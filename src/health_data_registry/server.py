@@ -357,8 +357,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line
-        reason. Filters: id_area (infectious_disease, denominator for population, or covariate for place measures
-        such as social vulnerability, read beside an infectious-disease rate for the same places), geography
+        reason. Filters: id_area (infectious_disease, denominator for population, covariate for place measures
+        such as social vulnerability, read beside an infectious-disease rate for the same places, or reference
+        for place-code lists used only to key places), geography
         level, years."""
         return safe(
             "search_datasets",

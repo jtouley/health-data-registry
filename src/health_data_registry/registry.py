@@ -4236,6 +4236,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
+    _check_reference(entry, semantic)
     _check_display_columns(entry.id, contract)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
@@ -4357,6 +4358,8 @@ def _check_period_status_readable(dataset: str, contract: Contract, semantic: Se
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
 COVARIATE = "covariate"
+# The research area of a place-code reference list that keys places (hard rule 11, ADR 0028).
+REFERENCE = "reference"
 
 
 def _check_display_columns(where: str, contract: Contract) -> None:
@@ -4389,6 +4392,25 @@ def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
         raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
     if semantic.series or semantic.generic_series:
         raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+
+
+def _check_reference(entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """A place-code reference list (ADR 0028) keys places, never answers on its own: research areas exactly
+    [reference], no id_areas, no conditions, no GBD cause and no series."""
+    if REFERENCE not in entry.research_areas:
+        return
+    why = (
+        "a place-code reference list is used only to key places, never as a topic of its own (hard rule 11, "
+        "ADR 0028)"
+    )
+    if entry.research_areas != [REFERENCE] or entry.id_areas:
+        raise RegistryError(
+            f"{entry.id}: a reference source's only research area is reference, with no id_areas: {why}"
+        )
+    if entry.conditions.labels or entry.gbd.causes:
+        raise RegistryError(f"{entry.id}: a reference source lists no conditions and no GBD causes: {why}")
+    if semantic.series or semantic.generic_series:
+        raise RegistryError(f"{entry.id}: a reference source's semantic model has no series: {why}")
 
 
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
