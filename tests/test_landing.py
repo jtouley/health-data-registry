@@ -253,3 +253,20 @@ def test_unreadable_records_past_the_kept_number_are_still_counted(
     kept = tmp_path / "lake" / "raw_records" / "toy_cases" / f"{m.snapshot_id}.rejected.jsonl"
     assert len(kept.read_text().splitlines()) == 2
     assert any(n.startswith("3 record(s)") for n in m.notes)
+
+
+def test_the_row_drop_fraction_is_the_one_beside_the_registry_that_loaded(
+    tmp_path: Path, registry: Registry
+) -> None:
+    (registry.root / "control_plane").mkdir(exist_ok=True)
+    config = (ROOT / "control_plane" / "ingestion.yaml").read_text(encoding="utf-8")
+    any_drop = config.replace("row_drop_warn_fraction: 0.5", "row_drop_warn_fraction: 0")
+    (registry.root / "control_plane" / "ingestion.yaml").write_text(any_drop)
+    ds = registry.get("toy_cases")
+    refresh_dataset(ds, tmp_path, serve)
+
+    def one_fewer(url: str) -> RawFetch:
+        return raw_fetch(url, RECORDS[:-1] if "offset=0" in url else [])
+
+    notes = " ".join(refresh_dataset(ds, tmp_path, one_fewer).notes)
+    assert f"This copy has {len(RECORDS) - 1} rows; the one before it had {len(RECORDS)}" in notes

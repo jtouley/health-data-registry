@@ -88,3 +88,8 @@ def test_a_run_whose_every_load_is_blocked_still_builds_and_publishes_from_the_l
 
 def test_the_hand_off_is_cleared_only_when_every_job_that_reads_it_is_done() -> None:
     assert "notes" in JOBS["clear"]["needs"] and "'skipped'" in yaml.safe_dump(JOBS["clear"])
+
+
+def test_the_publish_job_takes_the_lake_with_the_read_only_token_first() -> None:
+    token = step("publish", "Take the build's lake")["env"]["HF_TOKEN"]
+    assert token.startswith("${{ secrets.HF_HANDOFF_READ_TOKEN || ")

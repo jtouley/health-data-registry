@@ -680,3 +680,9 @@ def test_a_downgraded_failure_needs_the_setting_in_the_pin(tmp_path: Path) -> No
     build = rg.read_build(target(tmp_path, ran, invocation="r", pinned=recorded), inputs=recorded)
     assert "record HDR_CHECKS_QUALIFY" not in build.reason()
     assert [f["test"] for f in build.data_failures] == ["rows_b"]
+
+
+def test_the_serving_log_names_the_data_failures_a_release_carries(tmp_path: Path) -> None:
+    build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", "fail", "error")]))
+    row = rg.decide(tmp_path / "ops", build, now=T0, run_date="2026-11-25")
+    assert row["action"] == "pass" and row["data_failures"] == ["rows_b"]
