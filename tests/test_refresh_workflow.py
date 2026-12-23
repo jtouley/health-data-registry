@@ -75,3 +75,16 @@ def test_the_transform_and_the_publish_need_a_pull_of_every_source_and_a_verifie
 
 def test_verify_runs_for_single_source_refresh_so_raw_can_archive() -> None:
     assert "inputs.source" not in JOBS["verify"]["if"]
+
+
+def test_a_run_whose_every_load_is_blocked_still_builds_and_publishes_from_the_last_good_pulls() -> None:
+    for job in ("transform", "publish"):
+        take = step(job, "Take the build's lake")
+        assert "--require" not in take["run"] and "[ ! -d lake/datasets ]" in take["run"], job
+        # The build and its pin see the same setting: it is the whole job's, never one step's.
+        assert JOBS[job]["env"]["HDR_CHECKS_QUALIFY"] == "1", job
+        assert not any("HDR_CHECKS_QUALIFY" in (s.get("env") or {}) for s in JOBS[job]["steps"]), job
+
+
+def test_the_hand_off_is_cleared_only_when_every_job_that_reads_it_is_done() -> None:
+    assert "notes" in JOBS["clear"]["needs"] and "'skipped'" in yaml.safe_dump(JOBS["clear"])

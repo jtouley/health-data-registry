@@ -154,7 +154,9 @@ def test_a_failed_fetch_leaves_a_manifest_of_what_did_arrive(tmp_path: Path, reg
     assert json.dumps(doc)
 
 
-def test_a_record_that_cant_be_read_is_kept_with_its_text_and_why(tmp_path: Path, registry: Registry) -> None:
+def test_a_record_that_cant_be_read_is_listed_with_why_and_never_its_text(
+    tmp_path: Path, registry: Registry
+) -> None:
     def with_a_bad_row(url: str) -> RawFetch:
         return raw_fetch(url, [*RECORDS, "stray"] if "offset=0" in url else [])
 

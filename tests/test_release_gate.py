@@ -667,3 +667,16 @@ def test_the_digest_must_describe_this_build_its_run_and_every_table_dbt_built(t
     assert "not of run inv-1" in other_run
     (missing,) = rg.digest_problems(t, _digest(build, "inv-1", {"main.other": 1}), build)
     assert "lacks 1 table(s) dbt built (main.stg_a)" in missing
+
+
+def test_a_downgraded_failure_needs_the_setting_in_the_pin(tmp_path: Path) -> None:
+    """A release built with failed checks reported as warnings records that in its pin, so a rebuild reads the
+    same way; a run that downgraded them under a pin without it is held."""
+    ran = [*GOOD, ("test.p.rows_b.2", "warn", "error")]
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    unrecorded = rg.read_build(target(tmp_path, ran, pinned=pinned), inputs=pinned)
+    assert not unrecorded.servable and "the pin doesn't record HDR_CHECKS_QUALIFY" in unrecorded.reason()
+    recorded = {**pinned, "vars": {"HDR_CHECKS_QUALIFY": True}}
+    build = rg.read_build(target(tmp_path, ran, invocation="r", pinned=recorded), inputs=recorded)
+    assert "record HDR_CHECKS_QUALIFY" not in build.reason()
+    assert [f["test"] for f in build.data_failures] == ["rows_b"]

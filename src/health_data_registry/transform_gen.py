@@ -1380,7 +1380,7 @@ def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
 # lacks, and a source_id value must name the mart's own source. A view also declares its own conformedDimensions.
 # Views over live-only marts are refused until the live read runs them (live.py runs only fct_<id>).
 # "View" names the data product's port, not dbt's materialization: each is materialized as a table like every
-# mart, so its contract's constraints are enforced (dbt doesn't enforce them on a view) and a release can ship the
+# mart, so its contract is enforced (dbt doesn't enforce one on a view) and a release can ship the
 # port as its own file.
 VIEW = "view"
 # The physical types a view's one literal value may be declared as, by the value's YAML type.
@@ -3279,9 +3279,9 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
     intermediate, each declared status's accepted values, each enforced not-null column, and the warnings
     (not_all_empty, one_row_per_key, one_level_per_place). Read from the YAML itself, so the two can't list different checks.
 
-    A data test's id is its dbt test name. A not-null column is an enforced contract constraint in dbt, which fails
-    the model's build and reports no test, so its check takes the id <model>_<column>_not_null here; the live read
-    turns that build-time constraint into a check (a caveat when it fails, hard rule 2)."""
+    A data test's id is its dbt test name. A required column is a not-null data test. A not-null constraint, should
+    a mart declare one, fails the model's build and reports no test, so its check takes the id
+    <model>_<column>_not_null here and the live read runs it as a check (a caveat when it fails, hard rule 2)."""
     (model,) = (yaml.safe_load(yml) or {}).get("models") or [None]
     if not isinstance(model, dict):
         raise ValueError("a mart schema must describe exactly one model")
