@@ -97,7 +97,6 @@ class CrawlRun:
     source: str
     years: list[YearRun] = field(default_factory=list)
     requests: int | None = None  # sent this run, when a budget was given
-    tag_rules: dict[str, str | None] | None = None  # the settings file the tags came from
 
     @property
     def ok(self) -> bool:
@@ -110,10 +109,6 @@ class CrawlRun:
 
     def lines(self) -> list[str]:
         out = [line for y in self.years for line in y.lines()]
-        if self.tag_rules:
-            out.append(
-                f"tag rules: sha256 {self.tag_rules['sha256']}, dataset commit {self.tag_rules['commit']}"
-            )
         sent = f"{self.requests} requests sent; " if self.requests is not None else ""
         if self.finished:
             out.append(f"{self.source}: {sent}every year asked for is stored whole")
@@ -288,11 +283,6 @@ def crawl_into_private(
     ds = registry.get(source_id)
     private.require_private(ds)
     listing_config(ds.entry)
-    # Before any request: a crawl that can't tag stops now, not after hours of pages.
-    from health_data_registry import research_tags
-
-    research_tags.tables()
-    tag_rules = research_tags.settings_record()
     members = group(registry, ds)
     owner = members[0]
     allowed = years_of(owner.entry)
@@ -312,7 +302,7 @@ def crawl_into_private(
     conference = owner.entry.source.conference_name
     text_field = _text_field(members)
     _refuse_text_outside_text_store(members, text_field)
-    run = CrawlRun(source_id, requests=None if budget is None else 0, tag_rules=tag_rules)
+    run = CrawlRun(source_id, requests=None if budget is None else 0)
     for year in wanted:
         held = _stored_whole(lake, members, year)
         if held is not None:
@@ -367,7 +357,7 @@ def crawl_into_private(
             continue
         for d in members:
             yr.stored = private.write_rows(
-                lake, d, partition(year), staged[d.id], complete=True, replace=True, tag_rules=tag_rules
+                lake, d, partition(year), staged[d.id], complete=True, replace=True
             )
         yr.complete = True
     return run

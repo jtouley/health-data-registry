@@ -12,7 +12,6 @@ import csv
 import functools
 import io
 import re
-import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -2022,7 +2021,7 @@ def _suggest_literature(
 class Question:
     """A plain question read against the declarations: places, years, the measure asked, a modelled (GBD-only)
     measure, and the words left that can only name a condition. Every word list comes from
-    semantic/_question_words.yaml; every place from geo."""
+    semantic/_question_words.yaml; every place from geo (US) or the names abstracts are tagged with."""
 
     text: str
     words: set[str]
@@ -2053,11 +2052,10 @@ def _blank(text: str, phrase: str) -> tuple[bool, str]:
 
 
 def read_question(registry: Registry, question: str) -> Question:
+    from health_data_registry.research_tags import PLACE_NAMES
+
     qw = registry.words
-    # Accents folded first, so a country written with one is read whole ("Côte d'Ivoire").
-    folded = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode()
-    folded = re.sub(r"\b([dD])'(?=[A-Za-z])", r"\1", folded)
-    text = f" {norm_label(folded)} "
+    text = f" {norm_label(question)} "
     states: list[str] = []
     nation: list[str] = []
     named = sorted(((n, p) for p in geo.PLACES for n in geo.names_of(p)), key=lambda np: -len(np[0]))
@@ -2068,13 +2066,12 @@ def read_question(registry: Registry, question: str) -> Question:
                 nation.append(p.name)
             if p.level == "state" and p.name not in states:
                 states.append(p.name)
-    # Countries and WHO regions, from dim_place, written where a place goes ("in kenya"). US places were read
-    # first, so "Georgia" stays the state.
     elsewhere: list[str] = []
-    for name, label in geo.countries_after(text, _VOCAB.place_lead):
-        hit, text = _blank(text, name)
-        if hit and label not in elsewhere:
-            elsewhere.append(label)
+    for name in sorted(PLACE_NAMES, key=len, reverse=True):
+        if geo.place(name) is None:
+            hit, text = _blank(text, name)
+            if hit:
+                elsewhere.append(name)
     levels: set[str] = set()
     for level, ws in sorted(qw.geography_words.items(), key=lambda kv: -max(len(w) for w in kv[1])):
         for w in sorted(ws, key=len, reverse=True):
@@ -5816,7 +5813,7 @@ def find_prior_work(
     (index_incomplete)."""
     from health_data_registry import research_tags
 
-    # The catalog research area that selects the abstract sources: private settings (research_tags.yaml).
+    # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
     area = research_tags.tables()["PRIOR_WORK_AREA"]
     sources = [ds for ds in registry if area in ds.entry.research_areas]
     asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))

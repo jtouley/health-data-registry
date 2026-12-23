@@ -4,13 +4,18 @@ The research index (CROI and the DOI-published conferences: IDWeek, SHEA Spring,
 abstract the same way, from its title and, where we hold it, its text. A tag is a hint for finding prior work,
 not a fact about the study: a missing tag doesn't mean the topic is absent (ADR 0006: no model output is stored).
 
-The rules themselves are private settings (research_tags.yaml, read by private_settings.py), never part of
-this repository: this module reads them strictly the first time a rule is needed, and settings it can't have or
-use stop with a plain message rather than tagging with a guess.
+The rules themselves are control-plane config, control_plane/research_tags.yaml (hard rule 16, #723): this module
+reads it strictly the first time a rule is needed, and a file it can't use stops with a plain message rather than tagging
+with a guess. A rule changes in a pull request that changes only that file (contract_check.isolation), for the
+maintainer to approve. The condition, design, data-source and geography rules began as the CROI adapter's, with
+conditions for healthcare-associated infection and stewardship added for the infection-prevention meetings.
 
-A rule matches in any case unless it is written `(?-i:...)`: such a group matches only as written, a line with no
-lower-case letter (a title set in capitals) can't tell it apart, so these rules skip it, and a fellow's own
-search words still name it in any case (rules_for).
+Rules match in any case, except the short acronyms that are everyday words in lower case ("state of the art",
+"bowel prep", "a pep talk"): those are written `(?-i:...)`, so only ART, PrEP, PEP, TB and STI(s) in capitals tag an
+abstract, and TB right after a number ("40 TB of data") doesn't. A line with no lower-case letter (a title set in
+capitals) can't tell them apart, so these rules skip it. An abstract that writes "art" or "prep" in lower case for
+the drugs loses those tags unless another rule (hiv, antiretroviral, pre-exposure prophylaxis) finds it. A fellow's
+own search words still name them in any case (rules_for).
 """
 
 from __future__ import annotations
@@ -20,28 +25,26 @@ import re
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import private_settings
-
-# The rule tables are private settings (hard rule 16): this module reads them, strictly, and holds none.
-CONFIG_PATH = Path(private_settings.TAG_RULES)
+# The rule tables are control-plane config (hard rule 16, #723): this module reads them, strictly, and holds none.
+CONFIG_PATH = Path("control_plane/research_tags.yaml")
 TAG_COLUMNS = ("condition_tags", "design_tags", "data_source_tags")
 _KEYS = {"version", "prior_work_area", "tag_rules", "geography", "named_data_sets"}
 
 
 class ResearchTagsError(ValueError):
-    """The tag rules can't be had or used. The message is in plain words for whoever asked; `detail`
+    """control_plane/research_tags.yaml can't be used. The message is in plain words for whoever asked; `detail`
     says what to fix in the file, for `validate` and the maintainer."""
 
     code = "tag_rules_unavailable"
     next_step = (
-        "Search PubMed for this instead; every other tool still works. To have prior-work search set up here, "
-        "run the Something's wrong helper and mention this message."
+        "Prior-work search needs the maintainer's attention; every other tool still works. Run the Something's "
+        "wrong helper and mention this message."
     )
 
     def __init__(self, detail: str) -> None:
         super().__init__(
-            "Conference abstract search isn't available here: the word rules it uses are kept privately and "
-            "can't be used here right now."
+            "The word rules that prior-work search uses to tag and find conference abstracts can't be used right "
+            "now, so it can't search."
         )
         self.detail = detail
 
@@ -75,20 +78,22 @@ def place_tag(place: str) -> str:
     return place.lower().replace(" ", "_").replace("'", "")
 
 
-@functools.lru_cache(maxsize=8)
-def _config(data: bytes) -> dict[str, Any]:
+@functools.cache
+def _config(root: Path) -> dict[str, Any]:
     import yaml
 
     from health_data_registry.registry import load_yaml  # registry imports widely; read it only when needed
 
     try:
-        doc = load_yaml(data.decode("utf-8"))
-    except (ValueError, yaml.YAMLError) as e:
-        raise ResearchTagsError(f"{CONFIG_PATH} can't be read ({type(e).__name__}).") from e
+        doc = load_yaml((root / CONFIG_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        raise ResearchTagsError(
+            f"{CONFIG_PATH} can't be read ({type(e).__name__}); restore it from main."
+        ) from e
     version = doc.get("version") if isinstance(doc, dict) else None
     if not isinstance(doc, dict) or type(version) is not int or version != 1 or set(doc) != _KEYS:
         raise ResearchTagsError(
-            f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}; fix the settings file."
+            f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}; restore it from main."
         )
     area = doc["prior_work_area"]
     if not (isinstance(area, str) and area.strip()):
@@ -123,33 +128,29 @@ def _config(data: bytes) -> dict[str, Any]:
     }
 
 
-def _settings(folder: Path | None) -> private_settings.Settings:
-    try:
-        return private_settings.read(private_settings.TAG_RULES, folder=folder)
-    except private_settings.SettingsUnavailable as e:
-        raise ResearchTagsError(str(e)) from e
+def _root(root: Path | None) -> Path:
+    """The registry root to read from, resolved on every call (registry.default_root: HDR_REGISTRY, else the
+    checkout), so the caches below are keyed by the root actually in use, never by the first caller's."""
+    from health_data_registry.registry import default_root
+
+    return (root or default_root()).resolve()
 
 
-def settings_record(folder: Path | None = None) -> dict[str, str | None]:
-    """The sha256 and dataset commit of the rules in use, for a run's output."""
-    return _settings(folder).record()
+def load(root: Path | None = None) -> dict[str, Any]:
+    """The rule tables, read from the registry root's control_plane/research_tags.yaml."""
+    return _config(_root(root))
 
 
-def load(folder: Path | None = None) -> dict[str, Any]:
-    """The rule tables, read from the private settings (or from `folder`)."""
-    return _config(_settings(folder).data)
-
-
-def tables(folder: Path | None = None) -> dict[str, Any]:
-    """Every rule table, built from the settings the first time one is asked for (so importing this module reads no
+def tables(root: Path | None = None) -> dict[str, Any]:
+    """Every rule table, built from the config the first time one is asked for (so importing this module reads no
     file): the names in TABLE_NAMES, also readable as this module's attributes (research_tags.CONDITION_RULES).
-    Parsed once per file text."""
-    return _tables(_settings(folder).data)
+    Read once per registry root and process: a changed file takes effect when the server restarts."""
+    return _tables(_root(root))
 
 
-@functools.lru_cache(maxsize=8)
-def _tables(data: bytes) -> dict[str, Any]:
-    got = _config(data)
+@functools.cache
+def _tables(root: Path) -> dict[str, Any]:
+    got = _config(root)
     places: tuple[str, ...] = got["places"]
     geography = {place_tag(p): (rf"\b{re.escape(p)}\b",) for p in places}
     return {
@@ -158,7 +159,7 @@ def _tables(data: bytes) -> dict[str, Any]:
         "CONDITION_RULES": got["condition_tags"],
         "DESIGN_RULES": got["design_tags"],
         "DATA_SOURCE_RULES": got["data_source_tags"],
-        # The places, the United States among them, an abstract can name.
+        # The places, the United States among them, a question or an abstract can name (suggest_datasets too).
         "PLACE_NAMES": places,
         "GEOGRAPHY_RULES": geography,
         "_CASE_SENSITIVE_PLACES": got["case_sensitive"],

@@ -310,14 +310,13 @@ nothing is loaded.
 
 ### Private settings
 
-By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`), the research index's tag
-rules (`research_tags.yaml`) and the sitemap list (`sitemaps:` in `dashboard_scan.yaml`) are not in this
-repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
+By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`) and the sitemap list
+(`sitemaps:` in `dashboard_scan.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
 and `private_settings.py` reads them: from the folder `HDR_SETTINGS_DIR` (or a command's `--settings`) when set,
 else from the dataset, which must be private. A job that can't have them stops and says why; each run's output
 records the file's sha256 and the dataset commit. Each token needs read access to that dataset:
-`DISCOVERY_HF_TOKEN`, `HF_CRAWL_TOKEN` or `HF_TOKEN` (`crawl-croi.yml`, `crawl-doi.yml`, `sitemaps.yml`), and
-the Space's `HDR_PRIVATE_HF_TOKEN` (conference abstract search and the list of data not yet loaded).
+`DISCOVERY_HF_TOKEN`, `HF_CRAWL_TOKEN` or `HF_TOKEN` (`sitemaps.yml`), and the Space's `HDR_PRIVATE_HF_TOKEN`
+(the list of data not yet loaded).
 
 ### Deploy the Space (`deploy-space.yml`)
 

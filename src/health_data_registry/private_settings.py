@@ -36,9 +36,8 @@ JOB_ENV: Final = "HF_TOKEN"  # a workflow step's own token
 JOB: Final = "source-index"
 REMOTE_DIR: Final = "control_plane"
 DISCOVERY: Final = "discovery.yaml"
-TAG_RULES: Final = "research_tags.yaml"
 DASHBOARD_SCAN: Final = "dashboard_scan.yaml"
-FILES: Final = (DISCOVERY, TAG_RULES, DASHBOARD_SCAN)
+FILES: Final = (DISCOVERY, DASHBOARD_SCAN)
 RECORD: Final = "settings_record.json"
 TTL_S: Final = 3600.0
 
@@ -68,11 +67,6 @@ class Settings:
     def record(self) -> dict[str, str | None]:
         """What a run's output says about the settings it used."""
         return {"file": self.name, "sha256": self.sha256, "dataset": self.dataset, "commit": self.revision}
-
-
-def configured(folder: Path | None = None, *, token_env: str = TOKEN_ENV) -> bool:
-    """Whether a folder or a token is given at all: without one, a check that needs settings is skipped."""
-    return bool(folder or os.environ.get(DIR_ENV, "").strip() or os.environ.get(token_env, "").strip())
 
 
 def read(

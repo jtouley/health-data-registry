@@ -435,9 +435,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-    By the maintainer's decision of 23 Dec 2026, the discovery settings, the research index's tag rules and the
-    sitemap list live in a private Hugging Face dataset instead (`private_settings.py`), and change there without
-    a PR; the limits that protect publishers and keys stay fixed in code.
+    By the maintainer's decision of 23 Dec 2026, the discovery settings and the sitemap list live in a private
+    Hugging Face dataset instead (`private_settings.py`), and change there without a PR; the limits that protect
+    publishers and keys stay fixed in code.
 17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
     [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
     `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed

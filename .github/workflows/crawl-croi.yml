@@ -139,10 +139,6 @@ jobs:
           TEXT_REPO: ${{ steps.gate.outputs.text_repo }}
         run: |
           mkdir -p lake/private/croi_abstracts_index lake/private/croi_abstracts_text
-          # The tag rules are private settings: read here, where the token is, for the crawl step to use without it.
-          uv run --no-sync python -m health_data_registry.private_settings fetch --to "$RUNNER_TEMP/settings" \
-            research_tags.yaml
-          echo "HDR_SETTINGS_DIR=$RUNNER_TEMP/settings" >> "$GITHUB_ENV"
           uv run --no-sync hf download "$STATE_DATASET" --repo-type dataset --local-dir lake \
             --include "private/_crawl/*" --include "fetch_log/*"
           uv run --no-sync hf download "$INDEX_REPO" --repo-type dataset \

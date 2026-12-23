@@ -34,15 +34,7 @@ from health_data_registry import doi_harvest, naming, private
 from health_data_registry.adapters.doi_abstracts import ApiLayoutError
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import load_registry
-from health_data_registry.research_tags import ResearchTagsError
 from health_data_registry.store import lake_root
-
-
-def _reason(e: Exception) -> str:
-    """What the log says stopped the run: for tag rules, what to fix in the settings."""
-    if isinstance(e, ResearchTagsError):
-        return e.detail
-    return e.message if isinstance(e, FetchRefused) else str(e)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -87,15 +79,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             )
             _report(summaries[-1].lines())
-    except (
-        doi_harvest.HarvestRefused,
-        private.PrivateRefused,
-        ApiLayoutError,
-        FetchRefused,
-        ResearchTagsError,
-    ) as e:
+    except (doi_harvest.HarvestRefused, private.PrivateRefused, ApiLayoutError, FetchRefused) as e:
         _outputs(complete="false", rows=str(sum(s.rows for s in summaries)))
-        return _stopped(_reason(e))
+        return _stopped(e.message if isinstance(e, FetchRefused) else str(e))
     complete = all(s.complete for s in summaries)
     _outputs(complete="true" if complete else "false", rows=str(sum(s.rows for s in summaries)))
     return 0

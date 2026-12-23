@@ -135,7 +135,6 @@ class HarvestSummary:
     crossref_total: int | None = None  # works in the publication-date window, before the supplement filters
     complete: bool = False  # every page of the window was read (no --max-records stop)
     skipped: list[str] = field(default_factory=list)  # an enriching API that couldn't be read, in plain words
-    tag_rules: dict[str, str | None] | None = None  # the settings file the tags came from
 
     def lines(self) -> list[str]:
         reqs = ", ".join(f"{k} {v}" for k, v in sorted(self.requests.items())) or "none"
@@ -149,10 +148,6 @@ class HarvestSummary:
             else "a sample: the supplement was not read in full",
         ]
         out += [f"note: {s}" for s in self.skipped]
-        if self.tag_rules:
-            out.append(
-                f"tag rules: sha256 {self.tag_rules['sha256']}, dataset commit {self.tag_rules['commit']}"
-            )
         return out
 
 
@@ -296,8 +291,7 @@ def harvest(
         raise HarvestRefused("--max-records must be at least 1")
     if not sup.verified:
         max_records = 1  # an unverified route is checked with one record, never harvested in full
-    research_tags.tables()  # before any request: a harvest that can't tag stops now
-    summary = HarvestSummary(source=ds.id, year=sup.year, tag_rules=research_tags.settings_record())
+    summary = HarvestSummary(source=ds.id, year=sup.year)
     if get is None:
         # Only this source's hosts: OpenAlex and Europe PMC are reachable from this fetcher alone.
         hosts = ds.entry.source.hosts
@@ -376,12 +370,6 @@ def harvest(
     if out:
         # A run that read the whole supplement replaces the year's rows; a sample only upserts.
         summary.stored_rows = private.write_rows(
-            lake,
-            ds,
-            partition,
-            out,
-            complete=summary.complete,
-            replace=summary.complete,
-            tag_rules=summary.tag_rules,
+            lake, ds, partition, out, complete=summary.complete, replace=summary.complete
         )
     return summary

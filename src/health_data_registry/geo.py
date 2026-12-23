@@ -10,7 +10,7 @@ import functools
 import os
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -369,24 +369,6 @@ def countries_named(text: str, words: Sequence[str]) -> tuple[list[tuple[str, st
             found.append((country_label(code) or code, code))
             plain = pat.sub(" ", plain)
     return list(dict.fromkeys(found)), plain if found else text
-
-
-def countries_after(text: str, leads: Iterable[str]) -> list[tuple[str, str]]:
-    """The countries and WHO regions written where a place goes, in any case: right after one of `leads` ("in",
-    "from"), or after "and" or "or" later in that sentence. Each as (the name as written, plain lower case; the
-    place's label), longest names first; never a bare code ("PER")."""
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    lead = "|".join(map(re.escape, sorted(leads)))
-    found = []
-    for name, code in sorted(_country_codes().items(), key=lambda kv: -len(kv[0])):
-        if name == code.lower():
-            continue
-        words = r"[^a-z0-9.?!]+".join(map(re.escape, name.split()))
-        pat = rf"\b(?:{lead})\s+(?:the\s+)?(?:[^.?!]{{0,60}}?\b(?:and|or)\s+(?:the\s+)?)?{words}(?![\w-])"
-        if re.search(pat, plain):
-            found.append((name, country_label(code) or code))
-            plain = re.sub(rf"(?<![\w-]){words}(?![\w-])", " , ", plain)
-    return found
 
 
 def same_place(asked: str, area: str) -> bool:

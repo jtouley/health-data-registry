@@ -289,9 +289,9 @@ def test_sepsis_and_influenza_need_whole_words() -> None:
     def cond(title: str) -> str:
         return research_tags.tag_record(title, None)["condition_tags"]
 
-    assert cond("Switching to a new glove") == ""  # the invented rule wants the word, not the letters
-    assert cond("Itch in adults") == "blue_itch"
-    assert cond("Septic shock in adults") == "" and cond("Neonatal sepsis") == "sepsis"
+    assert cond("Chlorhexidine antiseptic bathing to reduce CLABSI") == "clabsi"
+    assert cond("Aseptic technique and antisepsis audits") == ""
+    assert cond("Septic shock in adults") == cond("Neonatal sepsis") == "sepsis"
     assert cond("Parainfluenza in children") == "" and cond("Influenza vaccine uptake") == "influenza"
 
 
@@ -299,27 +299,48 @@ def test_everyday_words_are_not_read_as_acronyms() -> None:
     def cond(title: str) -> str:
         return research_tags.tag_record(title, None)["condition_tags"]
 
-    assert cond("A loop of the audit cycle") == ""
-    assert cond("Zf and other words") == ""
-    # A title set in capitals can't tell an acronym from a word.
-    assert cond("WE ARE IN THE LOOP") == ""
-    assert research_tags.tag_record("ZF IN PRISONS", "ZF screening.")["condition_tags"] == "zed_fever"
+    assert cond("State of the art in infection prevention") == ""
+    assert cond("Bowel prep before colorectal surgery") == ""
+    assert cond("A pep talk for hand hygiene champions") == ""
+    assert cond("Tb of storage for the surveillance archive") == ""
+    assert cond("Sti and other words") == ""
+    # A number before TB is a size; a title set in capitals can't tell an acronym from a word.
+    assert cond("Storing 40 TB of NHSN surveillance data") == cond("A 2TB archive") == ""
+    assert cond("BOWEL PREP AND SURGICAL SITE INFECTION") == "ssi"
+    assert cond("STATE OF THE ART IN HAND HYGIENE") == ""
+    assert (
+        research_tags.tag_record("TB IN PRISONS", "TB screening reached 80%.")["condition_tags"]
+        == "tuberculosis"
+    )
 
 
 def test_acronyms_in_capitals_are_tagged() -> None:
     def cond(title: str) -> str:
         return research_tags.tag_record(title, None)["condition_tags"]
 
-    assert cond("Screening for ZF in clinics") == cond("Latent ZF") == cond("(ZF) care") == "zed_fever"
-    assert cond("LOOP uptake in clinics") == cond("LoOP persistence") == "loop_care"
+    assert cond("Early ART after diagnosis") == "hiv"
+    assert (
+        cond("PrEP uptake in clinics")
+        == cond("PREP persistence")
+        == cond("PEP after exposure")
+        == ("hiv_prevention")
+    )
+    assert (
+        cond("TB screening in prisons")
+        == cond("Latent TB in contacts")
+        == cond("(TB) care")
+        == "tuberculosis"
+    )
+    assert cond("STI testing in emergency departments") == cond("STIs among adolescents") == "stis"
 
 
 def test_a_search_word_names_an_acronym_tag_in_any_case() -> None:
-    assert research_tags.any_case(r"(?-i:\bZF\b)") == r"(?:\bZF\b)"
-    assert research_tags.any_case(r"\bitch\b") == r"\bitch\b"
-    two = research_tags.any_case(r"(?-i:\bLOOP\b)|(?-i:\bLoOP\b)")
-    assert two == r"(?:\bLOOP\b)|(?:\bLoOP\b)" and re.fullmatch(two, "loop", re.I)
-    for term, tag in (("zf", "zed_fever"), ("loop", "loop_care"), ("tb", "tuberculosis")):
+    assert research_tags.any_case(r"(?-i:\bART\b)") == r"(?:\bART\b)"
+    assert research_tags.any_case(r"\bhiv\b") == r"\bhiv\b"
+    two = research_tags.any_case(r"(?-i:\bART\b)|(?-i:\bcART\b)")
+    assert two == r"(?:\bART\b)|(?:\bcART\b)" and re.fullmatch(two, "cart", re.I)
+    for term, tag in (("art", "hiv"), ("prep", "hiv_prevention"), ("Pep", "hiv_prevention"),
+                      ("tb", "tuberculosis"), ("sti", "stis"), ("STIs", "stis")):  # fmt: skip
         assert tag in {t for _c, t, _p, _s in research_tags.rules_for(term)}, term
 
 
