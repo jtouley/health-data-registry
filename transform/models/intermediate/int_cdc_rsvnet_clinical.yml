@@ -43,6 +43,20 @@ models:
           contract: contracts/cdc_rsvnet_clinical.odcs.yaml
           checks: The two published kinds; each says what estimate holds.
   - odcs_check:
+      name: cdc_rsvnet_clinical_one_row_per_item
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT season, date_type, date, age_category, race, sex, state, data_type,
+          estimate_type, rate_type FROM {object} GROUP BY ALL HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: uniqueness
+          rule: one_row_per_item
+          contract: contracts/cdc_rsvnet_clinical.odcs.yaml
+          checks: One row per season, period, age, race, sex, item and rate type (none repeated in CDC's table on
+            2026-12-23); rate_type is empty on percent rows, so it is not a primary key.
+  - odcs_check:
       name: cdc_rsvnet_clinical_percent_between_0_and_100
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE estimate < 0 OR (estimate_type = 'Percent' AND estimate

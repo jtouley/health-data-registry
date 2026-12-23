@@ -25,7 +25,7 @@ models:
         none: One column per virus.
       time:
         column: week_end
-        grain: period_end
+        grain: week
   data_tests:
   - one_row_per_key:
       name: fct_cdc_nhsn_nursing_home_resp_one_row_per_jurisdiction_week_end

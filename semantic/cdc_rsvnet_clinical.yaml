@@ -9,6 +9,7 @@ dimensions:
   non_additive: true
   non_additive_reason: one season's percent can't be added to another's
   description: Surveillance season.
+  per_figure: true
 - name: period
   column: date
   type: time
@@ -16,36 +17,42 @@ dimensions:
   non_additive: true
   non_additive_reason: season, month and week rows sit in the same column
   description: 'The date text CDC writes: a week-ending date, a month or a season.'
+  per_figure: true
 - name: date_type
   column: date_type
   type: categorical
   non_additive: true
   non_additive_reason: weeks, months and seasons overlap
   description: Season, Week Ending Date or Year and Month.
+  per_figure: true
 - name: data_type
   column: data_type
   type: categorical
   non_additive: true
   non_additive_reason: a patient can have several conditions
   description: The clinical item, such as Asthma, or Demographic Information.
+  separates: true
 - name: age_group
   column: age_category
   type: categorical
   non_additive: true
   non_additive_reason: age groups overlap
   description: Age group; All is every age.
+  separates: true
 - name: race_ethnicity
   column: race
   type: categorical
   non_additive: true
   non_additive_reason: All sits beside each group
   description: Race and ethnicity; All is everyone.
+  separates: true
 - name: sex
   column: sex
   type: categorical
   non_additive: true
   non_additive_reason: All sits beside female and male
   description: Sex; All is both.
+  separates: true
 - name: rate_type
   column: rate_type
   type: categorical

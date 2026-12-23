@@ -7,11 +7,13 @@ The tables hold some rows under non-commercial terms, so each source is read liv
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import analysis
+from health_data_registry import analysis, tools
 from tests.fixture_lake_helpers import fixture_records, live_engine, registry, series, suggested
+from tests.release_blockers_helpers import rows
 
 SOURCES = {
     "cdc_nwss_measles": ("measles wastewater", "measles in wastewater in Michigan"),
@@ -41,21 +43,77 @@ def test_a_state_question_lists_each_sample_as_published(tmp_path: Path, dataset
     assert found is not None and found["can_answer"] != "no", found
 
 
-def test_a_sample_with_nothing_detected_stays_zero_and_sites_are_never_added(tmp_path: Path) -> None:
+def test_a_sample_with_nothing_detected_stays_zero_and_the_terms_are_shown(tmp_path: Path) -> None:
     engine = live_engine(tmp_path, "cdc_nwss_measles")
-    rows = series(engine, condition="measles wastewater", source_id="cdc_nwss_measles")
-    assert sorted(r["value"] for r in rows) == [0.0, 1500.5]
+    out = tools.get_series(
+        engine.registry,
+        engine,
+        condition="measles wastewater",
+        locations=["Michigan", "Ohio"],
+        source_id="cdc_nwss_measles",
+        fmt="json",
+    )
+    assert sorted(r["value"] for r in rows(out)) == [0.0, 1500.5]
+    assert isinstance(out, dict)
+    assert any("CC BY-NC 4.0" in n for n in out["notes"]), out["notes"]
 
 
-def test_a_trend_through_several_sites_says_it_pools_them(tmp_path: Path) -> None:
-    """The line is computed when asked (hard rule 2), and said to be no one site's trend."""
+@pytest.mark.parametrize("dataset_id", SOURCES)
+def test_only_the_states_and_years_asked_are_requested(tmp_path: Path, dataset_id: str) -> None:
+    asked: list[str] = []
+    engine = live_engine(tmp_path, dataset_id, asked=asked)
+    series(
+        engine,
+        condition=SOURCES[dataset_id][0],
+        locations=["Michigan"],
+        source_id=dataset_id,
+        year_start=2025,
+        year_end=2026,
+    )
+    where = parse_qs(urlsplit(asked[0]).query)["$where"][0]
+    assert where == (
+        "sample_collect_date >= '2025-01-01' AND sample_collect_date < '2027-01-01' AND state_territory in ('mi')"
+    )
+    # A read of those years never answers a question about every year.
+    series(engine, condition=SOURCES[dataset_id][0], locations=["Michigan"], source_id=dataset_id)
+    assert parse_qs(urlsplit(asked[-1]).query)["$where"] == ["state_territory in ('mi')"]
+
+
+@pytest.mark.parametrize("locations", [[], ["Wayne County, Michigan"], ["9001"]])
+def test_a_question_naming_no_state_reads_nothing(tmp_path: Path, locations: list[str]) -> None:
+    asked: list[str] = []
+    engine = live_engine(tmp_path, "cdc_nwss_mpox", asked=asked)
+    out = tools.get_series(
+        engine.registry,
+        engine,
+        condition="mpox wastewater",
+        locations=locations,
+        source_id="cdc_nwss_mpox",
+        fmt="json",
+    )
+    assert isinstance(out, dict) and out.get("refused"), out
+    assert "names no state" in str(out), out
+    assert not asked
+
+
+def _samples(*sites: tuple[str, str], days: tuple[str, ...] = ("09-07", "10-05", "11-02", "12-07")) -> list:
     michigan = next(r for r in fixture_records("cdc_nwss_measles") if r["state_territory"] == "mi")
-    two_sites = [
-        {**michigan, "site": site, "sample_id": f"{site}-{day}", "sample_collect_date": f"2026-{day}"}
-        for site in ("9001", "9003")
-        for day in ("09-07", "10-05", "11-02", "12-07")
+    return [
+        {
+            **michigan,
+            "site": site,
+            "pcr_target_units": units,
+            "sample_id": f"{site}-{units}-{day}",
+            "sample_collect_date": f"2026-{day}",
+            "pcr_target_avg_conc": str(100 + n),
+        }
+        for site, units in sites
+        for n, day in enumerate(days)
     ]
-    engine = live_engine(tmp_path, "cdc_nwss_measles", two_sites)
+
+
+def _trend(tmp_path: Path, records: list) -> list[dict]:
+    engine = live_engine(tmp_path, "cdc_nwss_measles", records)
     out = analysis.get_trend(
         engine.registry,
         engine,
@@ -65,5 +123,19 @@ def test_a_trend_through_several_sites_says_it_pools_them(tmp_path: Path) -> Non
         year_end=2026,
         fmt="json",
     )
-    assert isinstance(out, dict), out
-    assert any("It is not one group's or one site's trend" in n for n in out["notes"]), out["notes"]
+    return rows(out)
+
+
+def test_each_site_and_unit_is_fitted_apart_and_named(tmp_path: Path) -> None:
+    """Units never share a line, even where no two samples share a week."""
+    sludge = _samples(("9003", "copies/g dry sludge"), days=("09-14", "10-12", "11-09", "11-30"))
+    fitted = _trend(tmp_path, _samples(("9001", "copies/l wastewater")) + sludge)
+    assert [r["points_used"] for r in fitted] == [4, 4]
+    assert "sewershed: 9001" in fitted[0]["condition"] and "copies/l wastewater" in fitted[0]["condition"]
+    assert "sewershed: 9003" in fitted[1]["condition"] and "dry sludge" in fitted[1]["condition"]
+
+
+def test_two_samples_in_one_week_at_one_site_are_never_picked_or_combined(tmp_path: Path) -> None:
+    records = _samples(("9001", "copies/l wastewater"), days=("10-05", "10-06", "11-02", "12-07"))
+    [row] = _trend(tmp_path, records)
+    assert row["change"] is None and "more than one figure for one period" in row["change_is"]

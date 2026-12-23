@@ -50,13 +50,21 @@ def passing(tmp_path: Path, dataset_id: str) -> Engine:
     return engine
 
 
-def live_engine(tmp_path: Path, dataset_id: str, records: list[dict[str, Any]] | None = None) -> Engine:
-    """An engine for a source read live: the publisher's answer is the fixture records (or `records`), never stored."""
+def live_engine(
+    tmp_path: Path,
+    dataset_id: str,
+    records: list[dict[str, Any]] | None = None,
+    asked: list[str] | None = None,
+) -> Engine:
+    """An engine for a source read live: the publisher's answer is the fixture records (or `records`), never stored.
+    `asked` collects the addresses requested."""
     rows_sent = fixture_records(dataset_id) if records is None else records
     url = f"https://data.cdc.gov/resource/{dataset_id}.json"
 
-    def get(asked: str) -> RawFetch:
-        assert asked.startswith("https://data.cdc.gov/resource/"), asked
+    def get(requested: str) -> RawFetch:
+        assert requested.startswith("https://data.cdc.gov/resource/"), requested
+        if asked is not None:
+            asked.append(requested)
         return raw_fetch(url, rows_sent)
 
     return Engine(registry=registry(), lake=tmp_path / "none", hub=None, fetch_at_run_time=True, getter=get)

@@ -189,6 +189,15 @@ schema:
           says so, its monthly hospitalization rate per 100,000.
         isNot: Not a count. A percent is not a rate per 100,000, and which patients form its denominator is not stated.
     quality:
+    - id: one_row_per_item
+      dimension: uniqueness
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM (SELECT season, date_type, date, agecat_label, race_label, sex_label, state, data_type,
+        estimate_type, rate_type FROM {object} GROUP BY ALL HAVING COUNT(*) > 1)
+      mustBe: 0
+      description: One row per season, period, age, race, sex, item and rate type (none repeated in CDC's table on 2026-12-23);
+        rate_type is empty on percent rows, so it is not a primary key.
     - id: percent_between_0_and_100
       dimension: conformity
       severity: error

@@ -21,18 +21,21 @@ dimensions:
   non_additive: true
   non_additive_reason: a category is not added
   description: CDC's COVID-19 admission level.
+  per_figure: true
 - name: flu_level
   column: totalconfflunewadmper100klevel
   type: categorical
   non_additive: true
   non_additive_reason: a category is not added
   description: CDC's Influenza admission level.
+  per_figure: true
 - name: rsv_level
   column: totalconfrsvnewadmper100klevel
   type: categorical
   non_additive: true
   non_additive_reason: a category is not added
   description: CDC's RSV admission level.
+  per_figure: true
 measures:
 - name: c19_rate
   column: totalconfc19newadmper100k

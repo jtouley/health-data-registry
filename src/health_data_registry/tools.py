@@ -2933,6 +2933,12 @@ def suggest_datasets(
     # "rate", or a rate asked in other words ("per 100,000", "how common"; their own key, which ranks nothing, #925).
     rate_words = [*registry.words.measures.get("rate", []), *registry.words.rate_phrases]
     asks_rate = coverage.phrase_pattern(rate_words).search(low) is not None
+    # Read from the question once, not once per source: the time a long question takes must not grow with the catalog.
+    kinds_asked = [
+        kind
+        for kind, ws in registry.words.subgroup_question_words.items()
+        if coverage.phrase_pattern(ws).search(low)
+    ]
     picked_by_source: dict[str, list[str]] = {}
     roles: dict[str, str] = {}
     not_served: set[str] = set()  # sources this server can't read here
@@ -3056,12 +3062,11 @@ def suggest_datasets(
         # offered, never the lead (#1021).
         beside_gate = _beside_gate(registry, ds, hits, asked, gate_asked)
         why_not.extend(_gated_why(registry, ds, hits, asked, topic_words))
-        for kind, ws in registry.words.subgroup_question_words.items():
-            if coverage.phrase_pattern(ws).search(low):
-                split_why, rules_out = _subgroup_reason(registry, ds, kind)
-                subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
-                if split_why:
-                    (why_not if rules_out else unknown).append(split_why)
+        for kind in kinds_asked:
+            split_why, rules_out = _subgroup_reason(registry, ds, kind)
+            subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
+            if split_why:
+                (why_not if rules_out else unknown).append(split_why)
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
             not_served.add(e.id)

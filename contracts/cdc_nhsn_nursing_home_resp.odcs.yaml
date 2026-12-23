@@ -88,6 +88,11 @@ schema:
       value: numres
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Total number of residents residing in a nursing home for at least 1 day during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: faccount
     physicalType: BIGINT
     logicalType: integer
@@ -100,7 +105,13 @@ schema:
     - property: sourceField
       value: faccount
     - property: unit
-      value: residents
+      value: nursing homes
+    - property: measureMeaning
+      value:
+        is: Number of nursing homes reporting resident data during the week (column description); this column counts homes,
+          not residents.
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: totresuptodate
     physicalType: BIGINT
     logicalType: integer
@@ -113,6 +124,11 @@ schema:
       value: totresuptodate
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents up to date with COVID-19 vaccines during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: pct_totresuptodate
     physicalType: DOUBLE
     logicalType: number
@@ -125,6 +141,11 @@ schema:
       value: pct_totresuptodate
     - property: unit
       value: '%'
+    - property: measureMeaning
+      value:
+        is: Percentage of residents up to date with COVID-19 vaccines during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
     quality:
     - id: pct_totresuptodate_between_0_and_100
       dimension: conformity
@@ -145,6 +166,11 @@ schema:
       value: numresc19postest
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents with a positive test for COVID-19 during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresc19posutd
     physicalType: BIGINT
     logicalType: integer
@@ -158,6 +184,12 @@ schema:
       value: numresc19posutd
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents positive for COVID-19 during the week who had an up to date vaccine 14 days or more before the test
+          (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresc19hosppos
     physicalType: BIGINT
     logicalType: integer
@@ -170,6 +202,11 @@ schema:
       value: numresc19hosppos
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week who had a positive COVID-19 test in the last 10 days (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresc19hosputd
     physicalType: BIGINT
     logicalType: integer
@@ -183,6 +220,12 @@ schema:
       value: numresc19hosputd
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week who had an up to date vaccine 14 days or more before the positive test
+          (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresfluvacc
     physicalType: BIGINT
     logicalType: integer
@@ -196,6 +239,12 @@ schema:
       value: numresfluvacc
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents who have received the season's influenza vaccine (column description). Empty before influenza reporting
+          was required.
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: pct_numresfluvacc
     physicalType: DOUBLE
     logicalType: number
@@ -208,6 +257,11 @@ schema:
       value: pct_numresfluvacc
     - property: unit
       value: '%'
+    - property: measureMeaning
+      value:
+        is: Percentage of residents who have received the season's influenza vaccine during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
     quality:
     - id: pct_numresfluvacc_between_0_and_100
       dimension: conformity
@@ -228,6 +282,11 @@ schema:
       value: numresflupostest
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents with a positive test for influenza during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresfluposvacc
     physicalType: BIGINT
     logicalType: integer
@@ -241,6 +300,11 @@ schema:
       value: numresfluposvacc
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents positive for influenza who had received the season's vaccine 14 days or more before (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresfluhosppos
     physicalType: BIGINT
     logicalType: integer
@@ -253,6 +317,11 @@ schema:
       value: numresfluhosppos
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week with a positive influenza test in the last 10 days (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresfluhospvacc
     physicalType: BIGINT
     logicalType: integer
@@ -266,6 +335,12 @@ schema:
       value: numresfluhospvacc
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized who had received the season's influenza vaccine 14 days or more before the positive
+          test (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresrsvvacc
     physicalType: BIGINT
     logicalType: integer
@@ -278,6 +353,11 @@ schema:
       value: numresrsvvacc
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents who have received an RSV vaccine during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: pct_numresrsvvacc
     physicalType: DOUBLE
     logicalType: number
@@ -290,6 +370,11 @@ schema:
       value: pct_numresrsvvacc
     - property: unit
       value: '%'
+    - property: measureMeaning
+      value:
+        is: Percentage of residents who have received an RSV vaccine during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
     quality:
     - id: pct_numresrsvvacc_between_0_and_100
       dimension: conformity
@@ -310,6 +395,11 @@ schema:
       value: numresrsvpostest
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents with a positive test for RSV during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresrsvposvacc
     physicalType: BIGINT
     logicalType: integer
@@ -322,6 +412,11 @@ schema:
       value: numresrsvposvacc
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents positive for RSV who had received an RSV vaccine 14 days or more before (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresrsvhosppos
     physicalType: BIGINT
     logicalType: integer
@@ -334,6 +429,11 @@ schema:
       value: numresrsvhosppos
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week with a positive RSV test in the last 10 days (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
   - name: numresrsvhospvacc
     physicalType: BIGINT
     logicalType: integer
@@ -347,6 +447,12 @@ schema:
       value: numresrsvhospvacc
     - property: unit
       value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized who had received an RSV vaccine 14 days or more before the positive RSV test (column
+          description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
 customProperties:
 - property: licence
   value: public-domain-us-federal

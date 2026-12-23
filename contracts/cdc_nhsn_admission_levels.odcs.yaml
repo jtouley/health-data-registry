@@ -90,6 +90,10 @@ schema:
       value: totalconfc19newadm
     - property: unit
       value: admissions
+    - property: measureMeaning
+      value:
+        is: New hospital admissions with confirmed COVID-19 in the week, as first reported.
+        isNot: Not the revised figure (cdc_nhsn_hrd has that), not patients in hospital and not all infections.
   - name: totalconfc19newadmper100k
     physicalType: DOUBLE
     logicalType: number
@@ -102,6 +106,10 @@ schema:
       value: totalconfc19newadmper100k
     - property: unit
       value: per 100,000
+    - property: measureMeaning
+      value:
+        is: New confirmed COVID-19 admissions per 100,000 population in the week, as first reported.
+        isNot: Not the revised figure (cdc_nhsn_hrd has that), not patients in hospital and not all infections.
     quality:
     - id: c19_rate_not_negative
       dimension: conformity
@@ -182,6 +190,10 @@ schema:
       value: totalconfflunewadm
     - property: unit
       value: admissions
+    - property: measureMeaning
+      value:
+        is: New hospital admissions with confirmed Influenza in the week, as first reported.
+        isNot: Not the revised figure (cdc_nhsn_hrd has that), not patients in hospital and not all infections.
   - name: totalconfflunewadmper100k
     physicalType: DOUBLE
     logicalType: number
@@ -195,6 +207,10 @@ schema:
       value: totalconfflunewadmper100k
     - property: unit
       value: per 100,000
+    - property: measureMeaning
+      value:
+        is: New confirmed Influenza admissions per 100,000 population in the week, as first reported.
+        isNot: Not the revised figure (cdc_nhsn_hrd has that), not patients in hospital and not all infections.
     quality:
     - id: flu_rate_not_negative
       dimension: conformity
@@ -269,6 +285,10 @@ schema:
       value: totalconfrsvnewadm
     - property: unit
       value: admissions
+    - property: measureMeaning
+      value:
+        is: New hospital admissions with confirmed RSV in the week, as first reported.
+        isNot: Not the revised figure (cdc_nhsn_hrd has that), not patients in hospital and not all infections.
   - name: totalconfrsvnewadmper100k
     physicalType: DOUBLE
     logicalType: number
@@ -281,6 +301,10 @@ schema:
       value: totalconfrsvnewadmper100k
     - property: unit
       value: per 100,000
+    - property: measureMeaning
+      value:
+        is: New confirmed RSV admissions per 100,000 population in the week, as first reported.
+        isNot: Not the revised figure (cdc_nhsn_hrd has that), not patients in hospital and not all infections.
     quality:
     - id: rsv_rate_not_negative
       dimension: conformity

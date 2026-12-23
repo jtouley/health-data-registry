@@ -379,7 +379,7 @@ models:
       logical_type: integer
       physical_type: BIGINT
       source_field: faccount
-      unit: residents
+      unit: nursing homes
       codes: []
       missing_codes: []
   - name: totresuptodate

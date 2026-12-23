@@ -2181,10 +2181,13 @@ class Engine:
         place (get_provenance, query_sql, a series for every place) uses the read held, whatever pages it holds:
         its manifest says which places those are (live.scope_note). Only a question naming places the read lacks
         reads again."""
-        from health_data_registry.live import asked_places, covers, page_scope
+        from health_data_registry.live import ask_by, asked_places, covers, narrows_years, page_scope
 
         places = asked_places()
-        return places is None or covers(live.scope, page_scope(ds, places, place_match_key))
+        if places is None:
+            # A read narrowed to some states or years never answers a question that names no state.
+            return ask_by(ds) is None and not narrows_years(live.scope, ds)
+        return covers(live.scope, page_scope(ds, places, place_match_key))
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()

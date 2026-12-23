@@ -33,7 +33,7 @@ schema:
         none: One column per virus.
       time:
         column: week_end
-        grain: period_end
+        grain: week
   - property: source
     value: cdc_nhsn_nursing_home_resp
   - property: totalRows

@@ -8,6 +8,7 @@ dimensions:
   non_additive: true
   non_additive_reason: different targets are different measurements
   description: The PCR target measured.
+  separates: true
 - name: sample_date
   column: sample_collect_date
   type: time
@@ -27,24 +28,28 @@ dimensions:
   non_additive: true
   non_additive_reason: CDC advises against comparing concentrations across sites
   description: The sampling site, by CDC's anonymous identifier.
+  separates: true
 - name: units
   column: pcr_target_units
   type: categorical
   non_additive: true
   non_additive_reason: liquid and sludge units can't be mixed
   description: Units of the concentration.
+  separates: true
 - name: detected
   column: pcr_target_detect
   type: categorical
   non_additive: true
   non_additive_reason: a yes or no is not added
   description: Whether the target was detected in the sample.
+  per_figure: true
 - name: sample
   column: sample_id
   type: categorical
   non_additive: true
   non_additive_reason: each sample is its own measurement
   description: The sample's anonymised identifier.
+  per_figure: true
 measures:
 - name: concentration
   column: pcr_target_avg_conc

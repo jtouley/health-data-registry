@@ -27,12 +27,14 @@ dimensions:
   non_additive: true
   non_additive_reason: each kind of group splits the same visits again
   description: Age Group, Race/Ethnicity or Sex.
+  separates: true
 - name: group_value
   column: demographics_values
   type: categorical
   non_additive: true
   non_additive_reason: each percent has its own group's visits as its denominator
   description: The age group, sex or race and ethnicity group, as CDC labels it.
+  separates: true
 measures:
 - name: ed_visit_percent
   column: percent_visits

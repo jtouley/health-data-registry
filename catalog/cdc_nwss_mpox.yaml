@@ -33,6 +33,10 @@ source:
   api_url: https://data.cdc.gov/resource/xpxn-rzgz.json
   socrata:
     page_size: 30000
+    ask_by:
+      place_field: state_territory
+      place_values: postal_lower
+      date_field: sample_collect_date
 codebook_url: https://data.cdc.gov/api/views/xpxn-rzgz.json
 caveats:
 - 'CDC advises against comparing wastewater concentrations across sampling locations: sites sample at different frequencies
@@ -45,6 +49,8 @@ caveats:
   Stanford's CC BY-NC 4.0 (non-commercial) terms, with research use to be agreed with its team. So this source is read
   live and never republished.
 - CDC says data may be revised as new data arrives or methods change; each read is of the current table.
+- 'Read for the states a question names (and its years, where a series or trend question gives them): the whole table
+  is too large to read for one answer, so a question naming no state reads nothing.'
 gbd:
   location_column: null
   causes: []

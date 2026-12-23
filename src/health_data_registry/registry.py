@@ -2707,6 +2707,15 @@ class Dimension(_Strict):
     # of its last day, such as CMS's 12-month window: read as the year it ends in). The marts carry the same
     # declaration.
     grain: Literal["week", "year", "season", "school_year", "survey_cycle", "period_end"] | None = None
+    # For a week grain whose dates the publisher gives as the Sunday that ends a Monday to Sunday week: the analysis
+    # tools read each by the day before, so it falls in the MMWR week holding six of its days, never the next.
+    week_ends: Literal["sunday"] | None = None
+    # How a computed figure (a trend, a signal) treats rows that differ on this breakdown (published.one_series_each).
+    # separates: its values name separate series (units, sampling sites, targets), never joined into one, even when
+    # no two share a period. per_figure: a fact of a single figure (a sample's identifier, whether it was detected),
+    # which never names a series. Neither: its values are apart only where two of them share a period.
+    separates: bool = False
+    per_figure: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole

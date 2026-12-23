@@ -37,6 +37,8 @@ caveats:
 - Only CMS-certified nursing homes that are active reporters; the number of reporting homes is beside every week.
 - Before the week ending 12 January 2025 only COVID-19 was required, so influenza and RSV figures are empty then, never
   zero.
+- Each week is NHSN's Monday to Sunday week, dated by its Sunday; trend and signal tools read it as the MMWR week holding
+  six of its days.
 - 'Counts of residents are not rates, and no rate per 100,000 is worked out from them: their denominator is the residents
   in the reporting homes (the column beside), not a state''s people.'
 - The USA and Region rows are CDC's own totals, never added to the states.
