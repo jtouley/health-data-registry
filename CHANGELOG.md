@@ -8,6 +8,78 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.5] - 2026-12-23
+
+### Added
+
+- New source, draft (contract not yet reviewed): `cdc_nssp_ed_demographics`, CDC's National Syndromic Surveillance
+  Program's weekly percent of US emergency department visits for COVID-19, influenza, RSV and the three combined, by
+  age group, sex and race and ethnicity. `get_series` answers for one age group, sex or group under CDC's own labels
+  (ask for emergency department visits, or name the source).
+- New sources, draft: `cdc_nwss_measles`, `cdc_nwss_h5` and `cdc_nwss_mpox`, CDC's wastewater sample results for
+  measles, avian influenza A(H5) and mpox by sampling site. Some results come from WastewaterSCAN under
+  non-commercial terms, so these are read live from CDC and never published. They are too large to read whole, so
+  each question reads only the states it names (and its years); a question naming no state is told to name one.
+- New sources, draft: `cdc_covidnet_clinical` and `cdc_rsvnet_clinical`, the underlying conditions, likely reason for
+  admission and demographic make-up of COVID-19 and RSV hospitalizations in COVID-NET and RSV-NET. Their monthly rates
+  per 100,000 are loaded too, but no `get_series` answer reads them yet: `query_sql` does. The weekly and cumulative
+  rates and outcome percents already in `cdc_respnet` are not loaded a second time.
+- New source, draft: `cdc_nvsn_positivity`, CDC's New Vaccine Surveillance Network's weekly percent of enrolled
+  children with acute respiratory illness positive for RSV, influenza, SARS-CoV-2 and six other viruses, by age group,
+  since 2017. CDC's 12-month table of the same network repeats these all-ages percents and is not loaded.
+- New source, draft: `cdc_nhsn_nursing_home_resp`, weekly COVID-19, influenza and RSV infections, hospitalizations
+  and vaccination among nursing home residents from CDC's National Healthcare Safety Network, by state and nation.
+- New source, draft: `cdc_nhsn_admission_levels`, weekly COVID-19, influenza and RSV hospital admission rates per
+  100,000 with CDC's admission level (Very Low to Very High), as first reported and never revised. Plain admission
+  questions still go to the revised figures in `cdc_nhsn_hrd`.
+- Detroit Health Department dashboards a clinician can ask about, each read live with its source: respiratory
+  emergency visits by age and by race and ethnicity, respiratory immunization coverage and doses, measles cases
+  and MMR coverage, COVID-19 cases by ZIP code, COVID-19 vaccination by place, age and sex, hospital bed
+  occupancy, and the HIV Ending the Epidemic and Ryan White figures. Dates the dashboard shows without a year
+  are left as open questions. The measles MMR-by-ZIP map is not read, because its worksheet is not a
+  population count.
+- Michigan Department of Health and Human Services dashboards a clinician can ask about, each read live
+  with its source: respiratory immunization coverage and doses statewide, by age and on the county
+  maps; older-adult RSV vaccine and infant RSV antibody coverage; and respiratory emergency-visit shares and admissions. Dates the dashboard
+  shows without a year stay open questions. A marked figure is stored empty, with its mark shown.
+- Michigan's HIV mortality dashboard, read live: yearly all-cause deaths among persons with HIV with the chart's figure for each category, mortality by sex, and the
+  leading causes of death, as the front-page charts show them. The dashboard does not state what some of the rates
+  are per, so that stays an open question.
+- Five Detroit Health Department dashboards and Michigan's measles dashboard can now be kept as dated private
+  copies, never published: the Detroit ones are read once a week. Weeks a dashboard has since dropped stay, and an
+  answer says when a figure was revised between reads.
+- Detroit's daily COVID-19 cases and deaths can be asked for by week ("weekly COVID-19 cases in Detroit"). Each
+  week says how many of its days have no number; those are never counted as 0. A year of weekly figures is its MMWR year.
+- Michigan measles cases by county can be asked for by the date the dashboard was read, with "Wayne County,
+  Michigan" or "Wayne". The measles dashboard isn't answering at present, so it isn't read on a schedule and its figures may not be available here. A change
+  between two read dates is not a count of cases by date of illness.
+
+### Changed
+
+- IDWeek, SHEA, APIC and ICID abstract text is now kept whenever an open bibliographic service returns it, whatever
+  its licence. Each row still records the licence. APIC's abstracts have no text from those services, so they stay
+  title and link.
+- `get_trend` and `check_signal` never pick or combine figures that share a period (groups, sampling sites, units,
+  clinical items): each series is fitted or checked on its own row and named, and where nothing tells two figures
+  apart it says so instead. `get_rate` names each series too.
+- A weekly trend is fitted over the latest 8 weeks, not the latest 8 rows.
+- A long question takes no longer as sources are added: the breakdown words are read from it once.
+- A CROI page the registry can't read in full no longer holds back its whole meeting year. The abstract is listed
+  with what could be read (a title, number or text may be blank), and the search says how many there are.
+- Conference abstract search now gives each abstract's text with its authors, journal, licence and link, online
+  as well as on your own computer. Cite what you use and put it in your own words.
+
+### Fixed
+
+- CROI abstracts from 2022 to 2024 can be indexed. Those years print the title without the abstract's number, which
+  had stopped each year at its first page.
+- Conference abstract search (IDWeek, SHEA, APIC, ICID) works on the online server again, both from the prior
+  work search and from a direct query.
+- Michigan county syphilis, gonorrhea and chlamydia figures answer on the online server again, instead of
+  saying the question needed too much memory.
+- Michigan STI questions answer much faster on the online server.
+- Paging through a long answer on the online server keeps working after the server restarts.
+
 ## [0.1.4] - 2026-12-23
 
 ### Security
@@ -2229,7 +2301,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.5
 [0.1.4]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.4
 [0.1.3]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.3
 [0.1.2]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.2
