@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, published, stats
+from health_data_registry import analysis, published, stats, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake
@@ -182,6 +182,20 @@ def test_compare_rates_on_weekly_rates_uses_the_same_mmwr_week(real: tuple[Regis
     assert "MMWR week 52" in _text(out)
 
 
+def test_compare_rates_sets_one_week_beside_another_in_the_same_year(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    ask: dict[str, Any] = {"condition": "FluSurv-NET", "location": "Overall", "year": 2026}
+    rows = _rows(analysis.compare_rates(reg, eng, **ask, week=46, other_week=45))
+    figures = [float(r["estimate"]) for r in rows[:2]]
+    assert figures[0] / figures[1] == pytest.approx(1.1, rel=1e-3)  # each fixture week is 1.1 times the last
+    assert "week 46" in str(rows[0]) and "week 45" in str(rows[1])
+    assert "MMWR week 46 against week 45" in _text(
+        analysis.compare_rates(reg, eng, **ask, week=46, other_week=45)
+    )
+    alone = analysis.compare_rates(reg, eng, **ask, other_week=45, fmt="json")
+    assert isinstance(alone, dict) and "week and other_week" in alone["next_step"]
+
+
 def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = analysis.compare_rates(reg, eng, condition="HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)",
@@ -194,6 +208,19 @@ def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry
     # A difference of two percents is in percentage points; the relative change beside it is a percent.
     assert rows["difference"]["unit"] == "percentage points"
     assert rows["percent change"]["unit"] == "%"
+
+
+def test_a_share_of_one_is_said_as_a_percent_only_once_its_unit_is_settled(
+    real: tuple[Registry, Engine],
+) -> None:
+    assert tools.in_percent("proportion (0-1)", 0.0042) == "= 0.42%"
+    assert tools.in_percent("proportion (0-1)", 0.5, 0.4, 0.6) == "= 50% (40 to 60)"
+    assert tools.in_percent("proportion (0-1)", 0.0002, points=True) == "= 0.02 percentage points"
+    assert tools.in_percent("percent", 4.2) == "" and tools.in_percent("proportion (0-1)", None) == ""
+    # Detroit's unit is still a question for the maintainer in its contract, so no percent is worked out (hard rule 1).
+    ds = real[0].get("detroit_dhd_resp_ed_weekly")
+    unit = published.unit(ds, ds.semantic.series[0])
+    assert unit.startswith("fraction") and tools.in_percent(unit, 0.0042) == ""
 
 
 def test_a_two_digit_span_end_crosses_the_century() -> None:

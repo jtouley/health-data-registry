@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_tb_incidence
 name: Incidence of tuberculosis (per 100 000 population per year)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "WHO estimates of tuberculosis incidence per 100,000 population per year, with uncertainty bounds, by country, WHO region, World Bank income group and globally (GHO indicator MDG_0000000020)."
   usage: "Read one estimate and its bounds for a place and year; compare places or years only with the bounds shown; never add rates. Fetched from WHO at run time; never mirrored."
-  limitations: "Modelled estimates, revised in full each year; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization."
+  limitations: "Modelled estimates, revised in full each year; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization. WHO's table leaves some countries out: India and the Democratic People's Republic of Korea have no rows (checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/MDG_0000000020", description: "GHO OData endpoint for the indicator (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/Indicator", description: "GHO indicator list giving the code and name"}
@@ -162,6 +162,7 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: WHO publishes a modelled estimate with low and high bounds for every value; none is marked unreliable."}}
   - property: openQuestions
     value:
+      - "Countries left out: WHO's table leaves some countries out: India and the Democratic People's Republic of Korea have no rows (checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero. Why does WHO publish no estimate for them here?"
       - "Licence: read from the terms URL on 2026-11-24. It is WHO's own Terms and Conditions for datasets, not CC BY-NC-SA 3.0 IGO as the brief said: royalty-free use, copying and distribution for public health purposes; no use in promoting a commercial enterprise; alterations beyond minimal style changes need WHO's written authorization; WHO may terminate the licence. Maintainer to confirm that reading live and normalising column types in memory counts as a minimal change, and that the attribution format (WHO, dataset title, year, date of access, providing countries) is met by the citation."
       - "WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url must move. Current status not checked."
       - "Is the Date column the load date or the WHO release date? Needed for the snapshot version string."

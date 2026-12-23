@@ -382,11 +382,12 @@ done, this is why we have eval, why would I review these"); `decide review` is a
 needs.
 
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
-and served by the hosted server either way. An answer from a dataset whose contract text hasn't passed carries one
+and served by the hosted server either way, and so is every restricted source, live or from its private store
+(ADR 0027). An answer from a dataset whose contract text hasn't passed carries one
 short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
 
-The five datasets served before the go-live checks began (`grandfathered` in that config) are carried forward unchanged from
-release-2026-11-25 until each passes or its entry is removed in a pull request of its own.
+A dataset the config lists under `grandfathered`, if any, is carried forward unchanged from the release named there until
+it passes or its entry is removed in a pull request of its own. Every other dataset is published from the week's own fetch.
 
 ### In CI
 

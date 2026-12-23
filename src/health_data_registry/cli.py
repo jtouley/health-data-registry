@@ -611,7 +611,8 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
                      ("--location", {"action": "append"}), ("--source-id", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
-                          ("--other-location", {}), ("--other-year", {"type": int}), ("--source-id", {})],
+                          ("--other-location", {}), ("--other-year", {"type": int}), ("--week", {"type": int}),
+                          ("--other-week", {"type": int}), ("--source-id", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
                       ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
@@ -652,7 +653,8 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
-            other_location=a.other_location, other_year=a.other_year, source_id=a.source_id, **pg,
+            other_location=a.other_location, other_year=a.other_year, week=a.week, other_week=a.other_week,
+            source_id=a.source_id, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,

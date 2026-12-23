@@ -442,7 +442,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     least the config's threshold (80%) with every question answered. This replaces human contract review: the eval
     is the review.
     - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
-      hub release and served by the hosted server (rule 10 still keeps restricted licences out). An answer from a
+      hub release, and the hosted server serves every source, restricted ones live or from their private store
+      ([ADR 0027](docs/adr/0027-every-source-served-off-switch-per-source.md); rule 10 still keeps restricted
+      licences out of the release). `HDR_SOURCES_OFF` switches sources off by id. An answer from a
       dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
       (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
       gate's dbt build) qualify answers as before.
