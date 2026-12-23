@@ -489,6 +489,10 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
   then combines the test shards' coverage and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`)
   on the whole suite, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job
   or step of a CI run measures time.
+- **Report a red main** (main only): when a push to main or the nightly run fails, it opens the one open issue
+  "main is red", or comments on it, with the run and its failed jobs
+  ([#998](https://github.com/jtouley/health-data-registry/issues/998)). It holds `issues: write`, the only write in CI, on that job alone. It never runs on a pull request, and CI result
+  doesn't wait for it, so it can't hold up a merge. Fix main in a pull request, then close the issue.
 
 **Every commit on main gets its own CI run.** Each push to main has a concurrency group of its own (keyed by
 commit), so no push cancels or replaces another's run, and two merges that break only together show red on the

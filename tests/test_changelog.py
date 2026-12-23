@@ -34,6 +34,11 @@ HEAD = (
 FOOTER = "\n[Unreleased]: https://github.com/example/repo/commits/main\n"
 
 
+def _unreleased(version: str) -> str:
+    """The footer's [Unreleased] line once `version` is released: the changes since it (#718)."""
+    return f"\n[Unreleased]: https://github.com/example/repo/compare/v{version}...HEAD\n"
+
+
 def _link(version: str) -> str:
     return f"[{version}]: https://github.com/example/repo/releases/tag/v{version}\n"
 
@@ -149,7 +154,7 @@ def test_release_writes_the_version_below_unreleased_and_deletes_the_fragments(
         HEAD
         + "\n## [0.2.0] - 2026-12-11\n\n### Added\n\n- First added.\n- Second added.\n\n### Fixed\n\n- A fix.\n"
         + older
-        + FOOTER
+        + _unreleased("0.2.0")
         + _link("0.2.0")
     )
     assert _names(repo) == {"README.md"}
@@ -161,7 +166,20 @@ def test_release_with_no_released_section_keeps_the_footer_last(cl: ModuleType, 
     assert cl.main(["--root", str(repo), "release", "1.0.0", "--date", "2026-12-11"]) == 0
     text = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
     section = "\n## [1.0.0] - 2026-12-11\n\n### Security\n\n- Tighter.\n"
-    assert text == HEAD + section + FOOTER + _link("1.0.0")
+    assert text == HEAD + section + _unreleased("1.0.0") + _link("1.0.0")
+
+
+def test_each_release_points_unreleased_at_the_changes_since_it(cl: ModuleType, tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {"x.md": "### Fixed\n\n- One.\n"})
+    assert cl.main(["--root", str(repo), "release", "0.2.0", "--date", "2026-12-11"]) == 0
+    (repo / "changelog.d" / "y.md").write_text("### Fixed\n\n- Two.\n", encoding="utf-8")
+    cl.git(repo, "add", "-A")
+    assert cl.main(["--root", str(repo), "release", "0.3.0", "--date", "2026-12-12"]) == 0
+    text = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+    footer = text[text.index("\n[Unreleased]:") :]
+    assert footer == _unreleased("0.3.0") + _link("0.3.0") + _link("0.2.0")
+    assert "commits/main" not in text and "compare/v0.2.0" not in text
+    assert cl.check(repo) == []
 
 
 def test_release_without_an_unreleased_link_adds_no_link(cl: ModuleType, tmp_path: Path) -> None:
