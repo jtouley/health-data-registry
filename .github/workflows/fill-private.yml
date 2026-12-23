@@ -63,6 +63,7 @@ jobs:
   fill:
     name: Fill ${{ matrix.source }}
     needs: plan
+    if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
     runs-on: ubuntu-latest
     # 168 pages at 10 s is 28 minutes. The fill step has its own, shorter limit, so a fill that runs long stops
     # there and the upload still sends the places it finished; the job's limit leaves time for that upload.

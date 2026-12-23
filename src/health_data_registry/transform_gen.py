@@ -715,7 +715,10 @@ def model_contracts(root: Path) -> list[tuple[Path, Contract]]:
     computed in dbt doesn't have. Refused here, where the contract is parsed, so `validate` says so plainly."""
     out = []
     for path in sorted((root / MODEL_CONTRACTS).glob("*.odcs.yaml")):
-        doc = load_yaml(path.read_text(encoding="utf-8"))
+        try:
+            doc = load_yaml(path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as e:
+            raise RegistryError(f"{path}: not valid YAML: {e}") from e
         contract = parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml"))
         if contract.checks:
             raise RegistryError(
@@ -1599,11 +1602,29 @@ VIEW_NOTE = (
 def view_contract_text(path: str, text: str, contract: Contract, mart: Contract) -> str:
     """A view's contract with every column of its mart carried, as the mart declares it (see VIEW), so a change to a
     mart's column reaches each view of it. The view's own columns (derivedBy) come first; a column keeps the name
-    the view gives it, and the where column keeps the description the view gives it."""
+    the view gives it, and the where column keeps the description the view gives it.
+
+    A view's column the mart doesn't have is refused, never dropped: its readers would lose it unannounced."""
     custom = _custom_props((contract.raw.get("schema") or [{}])[0])
     where = _view_where(contract, custom[VIEW])
     mine = {str(_custom_props(p).get("sourceField") or p["name"]): p for p in _mart_properties(contract)}
     columns = [dict(p) for p in _mart_properties(contract) if DERIVED_BY in _custom_props(p)]
+    has, names = {str(p["name"]) for p in _mart_properties(mart)}, _view_names(contract)
+    lost = [
+        f"{p['name']} (reads {field})"
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+        and (
+            (field := str(_custom_props(p).get("sourceField") or p["name"])) not in has
+            or names[field] != p["name"]
+        )
+    ]
+    if lost:
+        raise ValueError(
+            f"{path}: each column of the view reads one column of {mart.id} that no other reads, and these don't: "
+            f"{', '.join(lost)}. If the mart renamed it, give the view's column the new sourceField; if it is gone, "
+            "delete it from the view"
+        )
     for prop in _mart_properties(mart):
         field = str(prop["name"])
         kept = [
@@ -3775,6 +3796,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--root", type=Path, default=Path.cwd())
     args = ap.parse_args(argv)
+    try:
+        return _run(args)
+    except ValueError as e:  # a hand-written file it can't use, or one of its own it won't change
+        print(f"make contracts stopped: {e}", file=sys.stderr)
+        return 1
+
+
+def _run(args: argparse.Namespace) -> int:
     registry = load_registry(args.root)
     if args.check_compiled is not None:
         differ = compiled_differences(registry, args.check_compiled)
@@ -3794,12 +3823,7 @@ def main(argv: list[str] | None = None) -> int:
         for p in differ:
             print(f"out of date: {p} (run make contracts)", file=sys.stderr)
         return 1 if differ else 0
-    try:
-        written = write(args.root, files)
-    except (NotGenerated, RawContractChanged) as e:
-        print(f"make contracts stopped: {e}", file=sys.stderr)
-        return 1
-    for p in written:
+    for p in write(args.root, files):
         print(f"wrote {p}")
     return 0
 

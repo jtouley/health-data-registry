@@ -254,13 +254,13 @@ def _field(entry: Any, path: str) -> Any:
 def pulled(rule: Mapping[str, Any], catalog: Path) -> list[str]:
     """The sources a workflow pulls: the ids its rule lists, or every catalog entry holding each value it names
     ({source.portal: doi}: the entry's source.portal is doi). `public` is {hosting: public}. None when the rule is
-    neither, or lists an id the catalog doesn't have."""
+    neither, names a field without a value, or lists an id the catalog doesn't have."""
     sources = rule["sources"]
     if isinstance(sources, list):
         return sources if set(sources) <= {e["id"] for e in entries(catalog)} else []
     wanted = {"hosting": "public"} if sources == "public" else sources
-    if not isinstance(wanted, dict):
-        return []
+    if not isinstance(wanted, dict) or not wanted or None in wanted.values():
+        return []  # no condition holds for every entry, and a field that no entry has reads as None
     return [e["id"] for e in entries(catalog) if all(_field(e, k) == v for k, v in wanted.items())]
 
 
