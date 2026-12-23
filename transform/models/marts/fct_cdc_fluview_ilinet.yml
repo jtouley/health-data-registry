@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_fluview_ilinet.odcs.yaml
     contract_id: fct_cdc_fluview_ilinet
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -1004,6 +1004,20 @@ models:
           - text: 'not published: CDC wrote '''
           - total_patient_visits_flag
           - text: ''', a code its contract does not list'
+    constraints:
+    - type: not_null
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "ILINet and Influenza/NREVSS
+      Collaborating Laboratory surveillance data are preliminary and subject to change as more data becomes available.",
+      quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
     constraints:
     - type: not_null
   - name: snapshot_id

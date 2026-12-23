@@ -14,5 +14,6 @@ select
   CASE trim("ili_visits_age_65_plus_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "ili_visits_age_65_plus_flag_meaning",
   CASE trim("ili_visits_total_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "ili_visits_total_flag_meaning",
   CASE trim("providers_reporting_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "providers_reporting_flag_meaning",
-  CASE trim("total_patient_visits_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "total_patient_visits_flag_meaning"
+  CASE trim("total_patient_visits_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "total_patient_visits_flag_meaning",
+  'provisional: the publisher says of the whole dataset "ILINet and Influenza/NREVSS Collaborating Laboratory surveillance data are preliminary and subject to change as more data becomes available."' AS "period_status"
 from {{ ref('stg_cdc_fluview_ilinet') }} as stg
