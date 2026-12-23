@@ -42,17 +42,17 @@ models:
           contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
           checks: 'Grain: one row per category and year.'
   - odcs_check:
-      name: mdhhs_hiv_deaths_by_year_some_deaths_present
+      name: mdhhs_hiv_deaths_by_year_some_total_deaths_present
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE deaths IS NOT NULL
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE total_deaths IS NOT NULL
         condition: measured > 0
       config:
         severity: error
         meta:
           dimension: completeness
-          rule: some_deaths_present
+          rule: some_total_deaths_present
           contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
-          checks: 'Fill rate: an all-empty deaths column would pass every value check.'
+          checks: 'Fill rate: an all-empty total_deaths column would pass every value check.'
   - odcs_check:
       name: mdhhs_hiv_deaths_by_year_some_line_value_present
       arguments:
@@ -65,6 +65,19 @@ models:
           rule: some_line_value_present
           contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
           checks: 'Fill rate: an all-empty line_value column would pass every value check.'
+  - odcs_check:
+      name: mdhhs_hiv_deaths_by_year_one_total_per_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING COUNT(DISTINCT total_deaths)
+          > 1)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: one_total_per_year
+          contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
+          checks: The total is one number a year, the same on every category row.
   columns:
   - name: view
     data_type: varchar
@@ -106,9 +119,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: deaths
+  - name: total_deaths
     data_type: bigint
-    description: Deaths among persons with HIV in the category and year.
+    description: All deaths among persons with HIV in the year, from every cause. The chart carries the same number
+      on all three category rows, so it is never the number for one category.
     meta:
       logical_type: integer
       physical_type: BIGINT

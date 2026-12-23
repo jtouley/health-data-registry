@@ -71,7 +71,8 @@ models:
       name: mdhhs_resp_imm_summary_places_no_figure_beside_its_mark
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR
-          (doses IS NOT NULL AND doses_flag IS NOT NULL) OR (population IS NOT NULL AND population_flag IS NOT NULL)
+          (residents_vaccinated IS NOT NULL AND residents_vaccinated_flag IS NOT NULL) OR (population IS NOT NULL
+          AND population_flag IS NOT NULL)
         condition: measured = 0
       config:
         severity: error
@@ -141,20 +142,19 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: doses
+  - name: residents_vaccinated
     data_type: bigint
-    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people vaccinated,
-      the doses charts as doses.
+    description: The number of residents of the place who are vaccinated, as the map's tooltip words it.
     meta:
       logical_type: integer
       physical_type: BIGINT
       source_field: SUM(Cumulative) (alias)
-      unit: doses
+      unit: people
       codes: []
       missing_codes: []
-  - name: doses_flag
+  - name: residents_vaccinated_flag
     data_type: varchar
-    description: The mark the dashboard shows in place of doses, exactly as shown.
+    description: The mark the dashboard shows in place of residents_vaccinated, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR

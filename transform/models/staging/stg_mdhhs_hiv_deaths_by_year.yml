@@ -65,9 +65,10 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: deaths
+  - name: total_deaths
     data_type: bigint
-    description: Deaths among persons with HIV in the category and year.
+    description: All deaths among persons with HIV in the year, from every cause. The chart carries the same number
+      on all three category rows, so it is never the number for one category.
     meta:
       logical_type: integer
       physical_type: BIGINT

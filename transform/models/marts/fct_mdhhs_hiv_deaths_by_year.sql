@@ -7,10 +7,10 @@ select
   "worksheet" as "worksheet",
   "year" as "year",
   "category" as "category",
-  "deaths" as "deaths",
+  "total_deaths" as "total_deaths",
   "line_value" as "line_value",
   "is_total_row" as "is_total_row",
-  case when "deaths" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "deaths_status",
+  case when "total_deaths" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "total_deaths_status",
   case when "line_value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "line_value_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"

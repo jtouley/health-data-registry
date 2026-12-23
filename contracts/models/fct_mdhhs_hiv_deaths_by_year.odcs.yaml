@@ -6,11 +6,11 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of mdhhs_hiv_deaths_by_year as the publisher sent it, each measure with a status saying whether
-    it was published.
+  purpose: Every row of mdhhs_hiv_deaths_by_year as the publisher sent it, each measure with a status saying
+    whether it was published.
   usage: 'The table every answer about mdhhs_hiv_deaths_by_year reads. The source is read live and never stored
-    (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it
-    from int_mdhhs_hiv_deaths_by_year only on CI''s synthetic fixtures.'
+    (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds
+    it from int_mdhhs_hiv_deaths_by_year only on CI''s synthetic fixtures.'
   limitations: The same limits as the source contract (contracts/mdhhs_hiv_deaths_by_year.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -75,11 +75,12 @@ schema:
     customProperties:
     - property: role
       value: dimension
-  - name: deaths
+  - name: total_deaths
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Deaths among persons with HIV in the category and year.
+    description: All deaths among persons with HIV in the year, from every cause. The chart carries the same
+      number on all three category rows, so it is never the number for one category.
     customProperties:
     - property: role
       value: measure
@@ -87,8 +88,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it is
-      the age-adjusted mortality rate, and per how many people, is not stated.
+    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it
+      is the age-adjusted mortality rate, and per how many people, is not stated.
     customProperties:
     - property: role
       value: measure
@@ -100,12 +101,12 @@ schema:
     customProperties:
     - property: role
       value: attribute
-  - name: deaths_status
+  - name: total_deaths_status
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published deaths in this row: ''published'', or why it was not. Every
-      row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published total_deaths in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -113,7 +114,7 @@ schema:
       value:
         cases:
         - when:
-            column: deaths
+            column: total_deaths
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
@@ -121,8 +122,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published line_value in this row: ''published'', or why it was not. Every
-      row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published line_value in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -148,8 +149,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
-      fetch order.
+    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated
+      in fetch order.
     customProperties:
     - property: role
       value: attribute

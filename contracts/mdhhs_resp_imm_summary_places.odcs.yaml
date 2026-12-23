@@ -382,12 +382,11 @@ schema:
         it empty.
     - property: flagFor
       value: coverage
-  - name: doses
+  - name: residents_vaccinated
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people
-      vaccinated, the doses charts as doses.
+    description: The number of residents of the place who are vaccinated, as the map's tooltip words it.
     customProperties:
     - property: role
       value: measure
@@ -398,12 +397,12 @@ schema:
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
     - property: unit
-      value: doses
-  - name: doses_flag
+      value: people
+  - name: residents_vaccinated_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The mark the dashboard shows in place of doses, exactly as shown.
+    description: The mark the dashboard shows in place of residents_vaccinated, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -414,7 +413,7 @@ schema:
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
     - property: flagFor
-      value: doses
+      value: residents_vaccinated
   - name: population
     physicalType: BIGINT
     logicalType: integer
@@ -477,8 +476,9 @@ schema:
     severity: error
     type: sql
     description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
-    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (doses
-      IS NOT NULL AND doses_flag IS NOT NULL) OR (population IS NOT NULL AND population_flag IS NOT NULL)
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (residents_vaccinated
+      IS NOT NULL AND residents_vaccinated_flag IS NOT NULL) OR (population IS NOT NULL AND population_flag
+      IS NOT NULL)
     mustBe: 0
 customProperties:
 - property: licence
@@ -502,9 +502,8 @@ customProperties:
   - retrieved_at: '2026-12-23'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary?:embed=y&:showVizHome=no
     read: 'Map summary_C and Map summary_F2 each have 84 places: 83 Michigan counties by plain name, and Detroit.
-      Geometry, latitude and longitude were not read.'
+      Geometry, latitude and longitude were not read. A county''s tooltip read on 2026-12-23 words the count
+      as residents vaccinated and shows the coverage figure as a percent.'
 - property: openQuestions
   value:
   - Whether Wayne County on this map excludes Detroit is not stated.
-  - Does the cumulative count (SUM(Cumulative)) count doses or people? The Summary tab words the statewide
-    figure as people vaccinated; the doses charts are titled Doses Administered.

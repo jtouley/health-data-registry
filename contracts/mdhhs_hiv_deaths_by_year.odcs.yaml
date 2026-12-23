@@ -6,9 +6,10 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Yearly deaths among persons with HIV in Michigan, by category.
-  usage: 'Read one category and year. All-cause deaths include the other two categories: never add them.'
-  limitations: The line value's unit is not stated.
+  purpose: Yearly deaths among persons with HIV in Michigan from all causes, and the chart's figure for each
+    category.
+  usage: Read the total once per year, and the line value for one category and year. Never add across categories.
+  limitations: The chart carries no count for each category, and the line value's unit is not stated.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
@@ -18,8 +19,8 @@ servers:
   server: mdhhstableau-public.michigan.gov
   type: api
   location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard
-  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession answer
-    (adapters/tableau.py).
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
 schema:
 - name: mdhhs_hiv_deaths_by_year
   physicalName: mdhhs_hiv_deaths_by_year
@@ -91,11 +92,12 @@ schema:
       value: dimension
     - property: sourceField
       value: Measure Names (alias)
-  - name: deaths
+  - name: total_deaths
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Deaths among persons with HIV in the category and year.
+    description: All deaths among persons with HIV in the year, from every cause. The chart carries the same
+      number on all three category rows, so it is never the number for one category.
     customProperties:
     - property: role
       value: measure
@@ -110,8 +112,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it is
-      the age-adjusted mortality rate, and per how many people, is not stated.
+    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it
+      is the age-adjusted mortality rate, and per how many people, is not stated.
     customProperties:
     - property: role
       value: measure
@@ -128,15 +130,15 @@ schema:
     severity: error
     type: sql
     description: 'Grain: one row per category and year.'
-    query: SELECT COUNT(*) FROM (SELECT category, year FROM {object} GROUP BY category, year HAVING COUNT(*) >
-      1)
+    query: SELECT COUNT(*) FROM (SELECT category, year FROM {object} GROUP BY category, year HAVING COUNT(*)
+      > 1)
     mustBe: 0
-  - id: some_deaths_present
+  - id: some_total_deaths_present
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty deaths column would pass every value check.'
-    query: SELECT COUNT(*) FROM {object} WHERE deaths IS NOT NULL
+    description: 'Fill rate: an all-empty total_deaths column would pass every value check.'
+    query: SELECT COUNT(*) FROM {object} WHERE total_deaths IS NOT NULL
     mustBeGreaterThan: 0
   - id: some_line_value_present
     dimension: completeness
@@ -145,13 +147,22 @@ schema:
     description: 'Fill rate: an all-empty line_value column would pass every value check.'
     query: SELECT COUNT(*) FROM {object} WHERE line_value IS NOT NULL
     mustBeGreaterThan: 0
+  - id: one_total_per_year
+    dimension: consistency
+    severity: error
+    type: sql
+    description: The total is one number a year, the same on every category row.
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING COUNT(DISTINCT total_deaths)
+      > 1)
+    mustBe: 0
 customProperties:
 - property: licence
   value: michigan-gov-policies
 - property: redistribution
   value: false
 - property: citation
-  value: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Mortality by Year. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+  value: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Mortality by Year.
+    https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
 - property: refresh
   value: annual
 - property: geographyBasis
@@ -171,9 +182,9 @@ customProperties:
       1990 to 2024.
 - property: openQuestions
   value:
-  - What is the line value (Measure Values) and per how many people?
+  - What is the line value (Measure Values) for each category, and per how many people?
   - How does MDHHS define an HIV-related and a non-HIV-related death? The dashboard points to technical notes
     that were not read.
   - Are recent years still being revised? The page read does not say.
-  - 'Licence: michigan.gov''s policies forbid copying without the State''s written permission. A maintainer to
-    confirm that live, unstored reads with attribution are acceptable.'
+  - 'Licence: michigan.gov''s policies forbid copying without the State''s written permission. A maintainer
+    to confirm that live, unstored reads with attribution are acceptable.'

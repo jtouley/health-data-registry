@@ -99,24 +99,23 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: doses
+  - name: residents_vaccinated
     data_type: bigint
-    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people vaccinated,
-      the doses charts as doses.
+    description: The number of residents of the place who are vaccinated, as the map's tooltip words it.
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: doses
+      source_field: residents_vaccinated
       unit: null
       codes: []
       missing_codes: []
-  - name: doses_flag
+  - name: residents_vaccinated_flag
     data_type: varchar
-    description: The mark the dashboard shows in place of doses, exactly as shown.
+    description: The mark the dashboard shows in place of residents_vaccinated, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: doses_flag
+      source_field: residents_vaccinated_flag
       unit: null
       codes: []
       missing_codes: []
@@ -180,10 +179,10 @@ models:
           - text: ''' in its place, a code the contract quotes no meaning for'
     constraints:
     - type: not_null
-  - name: doses_status
+  - name: residents_vaccinated_status
     data_type: varchar
-    description: 'Whether the publisher published doses in this row: ''published'', or why it was not. Every row
-      is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published residents_vaccinated in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -194,17 +193,17 @@ models:
       derived_by:
         cases:
         - when:
-            column: doses
+            column: residents_vaccinated
             filled: true
           then: published
         - when:
-            column: doses_flag
+            column: residents_vaccinated_flag
             blank: true
           then: 'not published: the publisher''s cell is empty'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''
-          - doses_flag
+          - residents_vaccinated_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
     constraints:
     - type: not_null

@@ -14,26 +14,19 @@ dimensions:
   non_additive_reason: all-cause deaths already include the other two
   description: Category of death.
 measures:
-- name: deaths
-  column: deaths
+- name: total_deaths
+  column: total_deaths
   kind: count
   unit: deaths
-  description: Deaths.
+  description: All deaths among persons with HIV in the year.
 metrics:
-- name: hiv_related_deaths
-  description: HIV-related deaths among persons with HIV.
-  measure: deaths
+- name: all_cause_deaths
+  description: All deaths among persons with HIV in a year, read from one category row.
+  measure: total_deaths
   aggregation: sum
   exclude_total_rows: false
   filters:
-  - category = 'HIV-related deaths'
+  - category = 'All-cause deaths'
   uncertainty: none
   uncertainty_reason: A count of deaths, with no interval.
-series:
-- condition: HIV
-  label: HIV-related deaths among persons with HIV in Michigan
-  metric: hiv_related_deaths
-  measure: deaths
-  place_coverage: Michigan (as MDHHS reports it)
-  place_is: Michigan
-  time_dimension: year
+series: []

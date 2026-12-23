@@ -79,13 +79,14 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: deaths
+  - name: total_deaths
     data_type: bigint
-    description: Deaths among persons with HIV in the category and year.
+    description: All deaths among persons with HIV in the year, from every cause. The chart carries the same number
+      on all three category rows, so it is never the number for one category.
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: deaths
+      source_field: total_deaths
       unit: null
       codes: []
       missing_codes: []
@@ -112,10 +113,10 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: deaths_status
+  - name: total_deaths_status
     data_type: varchar
-    description: 'Whether the publisher published deaths in this row: ''published'', or why it was not. Every row
-      is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published total_deaths in this row: ''published'', or why it was not. Every
+      row is kept and qualified, never dropped or filled with a zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -126,7 +127,7 @@ models:
       derived_by:
         cases:
         - when:
-            column: deaths
+            column: total_deaths
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
@@ -134,7 +135,7 @@ models:
     - type: not_null
     data_tests:
     - accepted_values:
-        name: fct_mdhhs_hiv_deaths_by_year_deaths_status_declared
+        name: fct_mdhhs_hiv_deaths_by_year_total_deaths_status_declared
         arguments:
           values:
           - '''published'''

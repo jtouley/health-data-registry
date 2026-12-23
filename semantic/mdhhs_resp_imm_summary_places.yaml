@@ -17,13 +17,13 @@ measures:
 - name: coverage
   column: coverage
   kind: percent
-  unit: "percent (0 to 100), as the dashboard shows it"
+  unit: percent (0 to 100), as the dashboard shows it
   description: Coverage for one place.
-- name: doses
-  column: doses
+- name: residents_vaccinated
+  column: residents_vaccinated
   kind: count
-  unit: doses
-  description: Cumulative doses for one place.
+  unit: people
+  description: Residents vaccinated, for one place.
 - name: population
   column: population
   kind: count

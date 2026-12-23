@@ -9701,8 +9701,9 @@ sources:
         how many people, is not stated.)
     - name: SUM(Number of deaths) (alias)
       data_type: varchar
-      description: Publisher field SUM(Number of deaths) (alias), as text; read into deaths (Deaths among persons
-        with HIV in the category and year.)
+      description: Publisher field SUM(Number of deaths) (alias), as text; read into total_deaths (All deaths among
+        persons with HIV in the year, from every cause. The chart carries the same number on all three category
+        rows, so it is never the number for one category.)
     - name: YEAR(Death Year) (alias)
       data_type: varchar
       description: Publisher field YEAR(Death Year) (alias), as text; read into year (Year of death.)
@@ -10867,12 +10868,12 @@ sources:
         shows in place of coverage, exactly as shown.)
     - name: SUM(Cumulative) (alias)
       data_type: varchar
-      description: Publisher field SUM(Cumulative) (alias), as text; read into doses (The cumulative count the chart
-        carries. The Summary tab words the statewide figure as people vaccinated, the doses charts as doses.)
+      description: Publisher field SUM(Cumulative) (alias), as text; read into residents_vaccinated (The number
+        of residents of the place who are vaccinated, as the map's tooltip words it.)
     - name: SUM(Cumulative) flag
       data_type: varchar
-      description: Publisher field SUM(Cumulative) flag, as text; read into doses_flag (The mark the dashboard shows
-        in place of doses, exactly as shown.)
+      description: Publisher field SUM(Cumulative) flag, as text; read into residents_vaccinated_flag (The mark
+        the dashboard shows in place of residents_vaccinated, exactly as shown.)
     - name: SUM(Population) (alias)
       data_type: varchar
       description: Publisher field SUM(Population) (alias), as text; read into population (The population the map
