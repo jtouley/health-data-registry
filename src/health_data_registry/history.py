@@ -88,32 +88,51 @@ def serve(rule: History, reads: Sequence[Read]) -> Served:
     return _observations(rule, ordered) if rule.keep == "every_read" else _latest(rule, ordered)
 
 
+def _last_seen(read: Read) -> str:
+    """The last date a stored read's records were seen: its own, or a later check that found them unchanged."""
+    return max((read.read_date, *read.checked))
+
+
+def partly_empty(rule: History, before: Sequence[Record], now: Sequence[Record]) -> str | None:
+    """What a new read lacks that the newest stored read holds, or None: a worksheet with no rows at all, or,
+    where answers read the newest read's rows (latest_read, every_read), a worksheet with fewer rows."""
+    held = Counter((str(r.get("view")), str(r.get("worksheet"))) for r in before)
+    have = Counter((str(r.get("view")), str(r.get("worksheet"))) for r in now)
+    for (view, worksheet), rows in sorted(held.items()):
+        found = have[view, worksheet]
+        if found == 0 or (rule.keep != "latest_of_each" and found < rows):
+            return f"{worksheet} of {view} has {found} rows, and {rows} in the newest stored read"
+    return None
+
+
 def _observations(rule: History, ordered: Sequence[Read]) -> Served:
     """Every read date is an observation of its own, saying when it differs from the one before."""
     # One observation a day: a second changed read on the same date is that date's figure.
     daily = list({r.read_date: r for r in ordered}.values())
-    before: dict[tuple[str, int], tuple[Record, str]] = {}
+    before: dict[tuple[str, int], tuple[Record, str]] = {}  # record, the last date it was seen
     rows: list[dict[str, Any]] = []
     for read in daily:
         for key, record in _keyed(rule, read.records).items():
             was = before.get(key)
             changed = was[1] if was is not None and was[0] != record else None
             rows.append(_row(record, read.read_date, changed))
-            before[key] = (record, read.read_date)
+            before[key] = (record, _last_seen(read))
     return Served(rows, revised=sum(1 for r in rows if r[REVISED_AFTER] is not None))
 
 
 def _latest(rule: History, ordered: Sequence[Read]) -> Served:
     """The newest value of each key (of the newest read's keys only, when a table is replaced whole)."""
     held: dict[tuple[str, int], tuple[Record, str, str | None]] = {}  # record, read date, revised after
+    seen: dict[tuple[str, int], str] = {}  # the last date each row's record was seen
     newest: set[tuple[str, int]] = set()
     for read in ordered:
         now = _keyed(rule, read.records)
         newest = set(now)
         for key, record in now.items():
             was = held.get(key)
-            revised_after = None if was is None else (was[1] if was[0] != record else was[2])
+            revised_after = None if was is None else (seen[key] if was[0] != record else was[2])
             held[key] = (record, read.read_date, revised_after)
+            seen[key] = _last_seen(read)
     keys = [k for k in held if rule.keep == "latest_of_each" or k in newest]
     rows = [_row(*held[k]) for k in keys]
     return Served(
@@ -123,7 +142,16 @@ def _latest(rule: History, ordered: Sequence[Read]) -> Served:
     )
 
 
-def notes(rule: History, reads: Sequence[Read], served: Served, *, publisher: str, today: date) -> list[str]:
+def overdue(rule: History, reads: Sequence[Read], today: date) -> str | None:
+    """That the copy hasn't been checked for two of its cadences: for get_provenance, never an answer (hard rule
+    2)."""
+    checked = last_checked(reads)
+    if checked is None or (today - date.fromisoformat(checked)).days <= 2 * rule.read_every_days:
+        return None
+    return f"The private copy was last checked on {checked}."
+
+
+def notes(rule: History, reads: Sequence[Read], served: Served, *, publisher: str) -> list[str]:
     """What an answer over stored reads says about their dates, in plain words."""
     if not reads:
         return []
@@ -134,10 +162,6 @@ def notes(rule: History, reads: Sequence[Read], served: Served, *, publisher: st
         f"read{'s' if len(dates) != 1 else ''} stored, from {dates[0]} to {dates[-1]}; last checked {checked}"
         + (f", when it was unchanged since {dates[-1]}." if checked > dates[-1] else ".")
     ]
-    if (today - date.fromisoformat(checked)).days > 2 * rule.read_every_days:
-        out.append(
-            f"The copy hasn't been checked since {checked}, so {publisher}'s dashboard may have changed since."
-        )
     if served.dropped:
         out.append(
             f"{served.dropped} row{'s' if served.dropped != 1 else ''} come from an earlier read: the dashboard no "

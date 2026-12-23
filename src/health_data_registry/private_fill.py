@@ -124,6 +124,9 @@ class FillSummary:
     failed: str | None = None  # the partition that stopped the run, if one did
     not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
+    warnings: list[str] = field(
+        default_factory=list
+    )  # data checks the read itself failed: reported, still stored
 
 
 def fill(
@@ -165,7 +168,7 @@ def fill(
         for part in todo:
             try:
                 records, fetches = _read_part(ds, paced, fields, part)
-                why = checked(ds, records, fetches)
+                why = checked(ds, records, fetches, summary.warnings)
             # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
             # stored stay, and the summary says where it stopped.
             except (FetchRefused, OSError, ValueError, RuntimeError) as e:
@@ -225,10 +228,15 @@ def _read_part(
     return records, fetches
 
 
-def checked(ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch]) -> str | None:
+def checked(
+    ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch], failed: list[str] | None = None
+) -> str | None:
     """Run the source's models over one partition's records in memory, as an answer would, before they replace the
     stored copy: why they can't be stored (a check that didn't run), or None. A layout the staging refuses raises its
-    own refusal. Nothing is kept: the connection is in memory and closed."""
+    own refusal. Nothing is kept: the connection is in memory and closed.
+
+    For a source with `history` the checks see this read alone, before answers add the earlier reads to it, and
+    what failed is added to `failed`: a shrunken dashboard is stored and said, not hidden by the earlier rows."""
     import duckdb
 
     from health_data_registry.live import load_live
@@ -240,6 +248,8 @@ def checked(ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch])
     con = duckdb.connect(":memory:")
     try:
         staged = load_live(con, ds, records, provenance=("fill-check", " ".join(f.sha256 for f in fetches)))
+        if failed is not None and ds.entry.history is not None:
+            failed.extend(staged.quality.caveats())
         return unchecked_message(
             ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract), publisher=ds.entry.publisher
         )

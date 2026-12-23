@@ -868,7 +868,8 @@ class History(_Strict):
     # the newest read (a table replaced whole), or every read (a running total: each read is an observation).
     keep: Literal["latest_of_each", "latest_read", "every_read"]
     # Why the source isn't read on a schedule for now, in plain words; unset when it is. The scheduled fill leaves it
-    # out (a run by hand still tries it), and the weekly crawl report gives it as a source not pulled.
+    # out (a run by hand still tries it), and no answer reads it live: with no stored read it says the figures aren't
+    # available here.
     blocked: str | None = Field(default=None, min_length=1)
 
 
@@ -4472,10 +4473,23 @@ def _check_bucket(entry: CatalogEntry, contract: Contract, d: Dimension) -> None
         raise RegistryError(f"{entry.id}: dimension {d.name} buckets days, so its column is a DATE")
 
 
+def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
+    """Each field of history.key is a publisher field the contract reads, once: a misspelt one would leave every
+    stored read out, and each run would store another copy."""
+    if entry.history is None:
+        return
+    read = {c.source_field for c in contract.columns if not c.source_field.startswith("hdr_")}
+    if unknown := [k for k in entry.history.key if k not in read]:
+        raise RegistryError(f"{entry.id}: history.key names {unknown[0]!r}, which no contract column reads")
+    if len(set(entry.history.key)) != len(entry.history.key):
+        raise RegistryError(f"{entry.id}: history.key names a field twice")
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
     _check_place_is(entry, contract, semantic)
+    _check_history_key(entry, contract)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}

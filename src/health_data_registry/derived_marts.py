@@ -50,12 +50,11 @@ def materialize(lake: Path, registry: Registry, dataset_id: str) -> list[str]:
     got = private.read_rows(lake, ds)
     if got is None:
         raise private.PrivateRefused("no_reads", f"{ds.id}: no stored read to build its marts from")
-    folder = private.area(lake, ds.id)
     reads = [
         {
             "partition": str(m["partition"]),
             "read_date": m.get("read_date"),
-            "sha256": hashlib.sha256((folder / f"{m['partition']}.jsonl").read_bytes()).hexdigest(),
+            "sha256": str(m["sha256"]),  # of the rows as read, wherever they were read from
         }
         for m in got.manifests
     ]

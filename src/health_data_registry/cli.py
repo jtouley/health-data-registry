@@ -119,6 +119,8 @@ def fill_private(
         print(f"ok   {dataset_id}: last read {summary.not_due}, so no read is due yet; nothing was fetched")
         return 0
     print(f"ok   {dataset_id}: {len(summary.written)} partitions stored, {summary.rows} records")
+    for warning in summary.warnings:  # a GitHub annotation in the fill workflow
+        print(f"::warning::{dataset_id}: {warning}")
     if only:  # private.read_rows reads a local store before the hub's, whatever it holds
         print(
             f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "

@@ -86,6 +86,7 @@ class PrivateRows:
     skipped: list[tuple[str, str]] = field(default_factory=list)
     # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
     history_notes: list[str] = field(default_factory=list)
+    overdue: str | None = None  # history.overdue, for get_provenance only
 
     @property
     def complete(self) -> bool:
@@ -422,6 +423,11 @@ def write_history(
             manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
             _write_manifest(folder, partition, manifest)
             return 0
+        if lacks := history.partly_empty(ds.entry.history, reads[newest].records, kept):
+            raise PrivateRefused(
+                "partial_read",
+                f"{ds.id}: {lacks}, so nothing was stored and the earlier reads stay as they were",
+            )
     partition = f"read={when:%Y%m%dt%H%M%S}z"
     target = folder / f"{partition}.jsonl"
     if target.exists():
@@ -843,10 +849,19 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
         return PrivateRows(rows, origin, manifests, revision, skipped)
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
-    said = history.notes(
-        ds.entry.history, reads, served, publisher=ds.entry.publisher, today=datetime.now(UTC).date()
-    )
-    return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said)
+    said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
+    late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
+    return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)
+
+
+def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:
+    """What was read, or None for a source with `history` whose every stored read was left out (or holds nothing):
+    an empty answer would read as no cases, so the store counts as not there."""
+    if got is None or ds.entry.history is None or got.rows:
+        return got
+    if got.skipped:
+        _log.warning("no stored read of %s can be used (%d left out)", ds.id, len(got.skipped))
+    return None
 
 
 def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) -> PrivateRows | None:
@@ -857,7 +872,7 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     require_private(ds)
     local = area(lake, ds.id)
     if local.is_dir() and any(local.glob("*.jsonl")):
-        return _rows_in(local, ds, "local")
+        return _usable(ds, _rows_in(local, ds, "local"))
     repo = hf_repo(ds.id)
     token = os.environ.get(HF_TOKEN_ENV, "").strip()
     if repo is None or not token:
@@ -892,7 +907,7 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             )
             return None
         _hub_read_at[repo] = time.monotonic()
-    got = _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None
+    got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
     if got is None or (not got.rows and not got.skipped):
         return None
     return got
