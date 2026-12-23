@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, tools
 from health_data_registry.query import Engine
 from tests.mdhhs_pdf_helpers import (
     compared_by_race,
@@ -152,3 +152,38 @@ def test_race_groups_are_compared_with_mdhhs_own_sti_rates(sti_editions: Engine)
 def test_michigan_sti_questions_are_sent_here(sti_editions: Engine, question: str) -> None:
     can = suggested(sti_editions, question)
     assert can[NEW] == "yes" and can.get(OLD) != "yes"
+
+
+@pytest.mark.parametrize(
+    ("asked", "stages"),
+    [
+        ("syphilis MSM", 2),
+        ("syphilis PWID", 2),
+        ("latent syphilis MSM", 1),
+    ],
+)
+def test_syphilis_beside_an_exposure_abbreviation_reaches_that_group(
+    sti_editions: Engine, asked: str, stages: int
+) -> None:
+    found = tools.series_for(sti_editions.registry, asked, source_id=NEW)
+    assert len(found) == stages
+    assert all(":" in s.condition for _, s in found)
+
+
+@pytest.mark.parametrize(
+    ("group_by", "group", "other_group"),
+    [("race", "Black", "White"), ("race_ethnicity", "Black", "White"), ("sex", "Male", "Female")],
+)
+def test_a_comparison_by_a_split_the_report_prints_joined_names_its_groups(
+    sti_editions: Engine, group_by: str, group: str, other_group: str
+) -> None:
+    got = analysis.compare_rates(
+        sti_editions.registry, sti_editions, condition=PS, location="Michigan", year=2024, group_by=group_by,
+        group=group, other_group=other_group, source_id=NEW, fmt="json",
+    )  # fmt: skip
+    assert isinstance(got, dict)
+    assert got["rows"] == []
+    first = got["notes"][0]
+    assert "group_by='race'" in first and "'Black/AA Female'" in first and "'White Male'" in first
+    assert not any(n.startswith("No published figures") for n in got["notes"])
+    assert ("no total by sex" in first) == (group_by == "sex")

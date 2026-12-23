@@ -778,6 +778,38 @@ def _nothing_to_compare(
     return None
 
 
+def _printed_groups(found: Sequence[tuple[Dataset, Series]], group_by: str | None) -> list[str]:
+    """What to ask for where a source prints a split only as joined groups (a breakdown's label_groups, e.g. each
+    race group by sex): its own names for them, for a comparison by that split or by sex that found nothing."""
+    out: dict[str, str] = {}
+    for ds, _ in found:
+        breakdowns = ds.semantic.breakdowns
+        for b in breakdowns:
+            joined = len(set(b.label_groups.values())) < len(b.label_groups)  # one group under several names
+            if joined and group_by in (b.by, b.dimension, "sex"):
+                why = "".join(f"{x.note} " for x in breakdowns if x.dimension == group_by == "sex" and x.note)
+                names = ", ".join(f"'{x}'" for x in sorted(b.label_groups))
+                out[ds.id] = (
+                    f"{why}{ds.id} compares only the groups it prints: ask again with group_by='{b.dimension}', "
+                    f"and two of these as group and other_group: {names}."
+                )
+    return list(out.values())
+
+
+def _nothing_between(
+    condition: str,
+    places: tuple[str, str],
+    years: tuple[int, int],
+    found: Sequence[tuple[Dataset, Series]],
+    group_by: str | None,
+) -> list[str]:
+    """What to say when neither side of a comparison has a published figure: the groups to ask for where a source
+    prints the split only as joined groups, else that nothing is published."""
+    where = " and ".join(dict.fromkeys(places))
+    when = " and ".join(dict.fromkeys(str(y) for y in years))
+    return _printed_groups(found, group_by) or [_nothing(condition, where, f"in {when}")]
+
+
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -881,9 +913,7 @@ def compare_rates(
             rows += got
             notes += said
     if not rows:
-        where = " and ".join(dict.fromkeys((location, loc_b)))
-        when = " and ".join(dict.fromkeys(str(y) for y in (year, year_b)))
-        notes.insert(0, _nothing(condition, where, f"in {when}"))
+        notes[:0] = _nothing_between(condition, (location, loc_b), (year, year_b), found, group_by)
     notes += [
         "Method: the ratio, the difference and the percent change (100 x (ratio - 1)) of two published figures. "
         "Where both are published with 95% "

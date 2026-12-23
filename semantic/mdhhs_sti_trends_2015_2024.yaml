@@ -240,7 +240,7 @@ series:
   no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
     figure.
 - condition: 'Primary and secondary syphilis: men who have sex with men'
-  label: Primary and secondary syphilis, new diagnoses among men who have sex with men (MDHHS STI Trends report, 2015-2024
+  label: Primary and secondary syphilis MSM, new diagnoses among men who have sex with men (MDHHS STI Trends report, 2015-2024
     edition)
   metric: diagnoses
   measure: cases
@@ -295,7 +295,7 @@ series:
     figure.
   count_of_group: heterosexual women
 - condition: 'Primary and secondary syphilis: people who inject drugs'
-  label: Primary and secondary syphilis, new diagnoses among people who inject drugs (MDHHS STI Trends report, 2015-2024
+  label: Primary and secondary syphilis PWID, new diagnoses among people who inject drugs (MDHHS STI Trends report, 2015-2024
     edition)
   metric: diagnoses
   measure: cases
@@ -314,7 +314,7 @@ series:
     figure.
   count_of_group: people who inject drugs
 - condition: 'Latent syphilis: men who have sex with men'
-  label: Latent syphilis, new diagnoses among men who have sex with men (MDHHS STI Trends report, 2015-2024 edition)
+  label: Latent syphilis MSM, new diagnoses among men who have sex with men (MDHHS STI Trends report, 2015-2024 edition)
   metric: diagnoses
   measure: cases
   filters:
@@ -368,7 +368,7 @@ series:
     figure.
   count_of_group: heterosexual women
 - condition: 'Latent syphilis: people who inject drugs'
-  label: Latent syphilis, new diagnoses among people who inject drugs (MDHHS STI Trends report, 2015-2024 edition)
+  label: Latent syphilis PWID, new diagnoses among people who inject drugs (MDHHS STI Trends report, 2015-2024 edition)
   metric: diagnoses
   measure: cases
   filters:

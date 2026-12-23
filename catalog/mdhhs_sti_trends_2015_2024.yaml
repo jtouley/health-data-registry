@@ -301,15 +301,6 @@ gbd:
   - condition: 'Latent syphilis: people who inject drugs'
     cause: Syphilis
     pathogen: null
-conditions:
-  dimension: condition
-  source: The titles of the report's tables (2015-2024), and its Key Definitions (read 2026-12-23).
-  labels:
-  - Chlamydia
-  - Gonorrhea
-  - Primary and secondary syphilis
-  - Latent syphilis
-  aliases: []
 hosting: private
 private_store: records
 contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml

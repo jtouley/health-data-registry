@@ -9,3 +9,4 @@
 
 - When you ask for one place by sex, race or age, `suggest_datasets` now says a source can't split its figures that
   way even if a source for some other state could.
+- `compare_rates` on a split these tables print only as joined groups (race by sex) now names the groups to ask for.
