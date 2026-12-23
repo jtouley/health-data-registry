@@ -1,0 +1,1184 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_hhs_hospital_capacity_facility
+name: Fact - HHS hospital capacity and COVID-19 and influenza patients by hospital and week (Michigan)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of HHS's hospital-level dataset loaded here (hhs_hospital_capacity_facility, read from Carnegie Mellon
+    University's copy) as one fact per hospital and week, with whether HHS published each figure and why not.
+  usage: Read one hospital's figure for one week, or follow one hospital over the weeks. Averages per day are never added
+    across weeks. Built from int_hhs_hospital_capacity_facility.
+  limitations: 'The same limits as the source contract: figures under four are suppressed, a blank has no stated meaning,
+    and a hospital''s patients may live anywhere.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/hhs_hospital_capacity_facility.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_hhs_hospital_capacity_facility
+  physicalName: fct_hhs_hospital_capacity_facility
+  physicalType: table
+  logicalType: object
+  description: 'One row per hospital and week: every row of int_hhs_hospital_capacity_facility, none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    value:
+      place:
+        none: 'Each row is one hospital, not a whole place: city and county_fips say where the building is and are never the
+          city''s or county''s figure; dim_place has no key for a hospital.'
+      condition:
+        none: 'One column per disease (COVID-19 and influenza): the table has no condition column.'
+      time:
+        column: week_start
+        grain: week
+    description: How this mart is keyed to the conformed dimensions (ADR 0020), or why there is none.
+  - property: source
+    value: hhs_hospital_capacity_facility
+  - property: totalRows
+    value: none
+    description: 'No total row: every row is one hospital.'
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: hospital_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'HHS''s key for one hospital (hospital_pk): here always the hospital''s six-character CMS Certification Number,
+      such as 230024. It identifies a building, never a patient.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: week_start
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: The first day of the seven-day reporting week (collection_week). Every week in this release starts on a Sunday,
+      although HHS's description says weeks run Friday to Thursday; an earlier release of the same figures does start on Fridays
+      (see openQuestions). Written YYYYMMDD in the copy.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: hospital_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The hospital's name exactly as HHS wrote it, in capitals. One name per hospital across every week of this
+      release, so an earlier week can show a name the hospital did not use then.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: city
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The city in the hospital's address, as HHS wrote it. Where the building is, not where its patients live.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: state
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The state the hospital is in, by postal code. Only Michigan (MI) is loaded.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: zip
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code in the hospital's address, as text.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: county_fips
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The five-digit FIPS code of the county the hospital is in (fips_code), as text, such as 26163 for Wayne County,
+      Michigan. Where the building is, not where its patients live.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: hospital_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s hospital subtype, as written: Short Term, Long Term, Critical Access Hospitals or Childrens Hospitals.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: ccn
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The hospital's CMS Certification Number. The same as hospital_id in every row loaded (checked 2026-12-23).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: serves_metro_or_micro_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Whether the hospital serves a metropolitan or micropolitan area (is_metro_micro): 1 for yes, 0 for no, as
+      the copy writes HHS''s true and false.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_corrected
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s mark that a field in the row was altered from what the hospital sent, to smooth out data anomalies
+      (is_corrected): 1 for yes, 0 for no, as the copy writes HHS''s true and false. It does not say which field.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: release_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: 'The date of the HHS release the row comes from (publication_date). One release is read: 8 March 2024, the
+      last one in the copy.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: inpatient_beds_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient beds, all ages, including
+      overflow, observation and surge beds used for inpatients and all ICU beds. Empty where HHS suppressed it (see inpatient_beds_avg_flag)
+      or sent nothing, never a zero. Read it with inpatient_beds_days_reported beside it. On 2026-12-23, 60 of 26,211 rows
+      were suppressed and 26 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds (average per day)
+  - name: inpatient_beds_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for inpatient_beds_avg, as written: -999999 (or -999999.0) means
+      suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: inpatient_beds_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published inpatient_beds_avg: ''published''; ''not published: '' and what HHS''s code means;
+      or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: inpatient_beds_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: inpatient_beds_avg_flag
+              filled: true
+            - column: inpatient_beds_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - inpatient_beds_avg_flag_meaning
+        - when:
+            column: inpatient_beds_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - inpatient_beds_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: inpatient_beds_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in inpatient_beds_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: inpatient_beds_used_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient beds that were occupied,
+      by any patient. Empty where HHS suppressed it (see inpatient_beds_used_avg_flag) or sent nothing, never a zero. Read
+      it with inpatient_beds_used_days_reported beside it. On 2026-12-23, 2,410 of 26,211 rows were suppressed and 26 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds (average per day)
+  - name: inpatient_beds_used_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for inpatient_beds_used_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: inpatient_beds_used_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published inpatient_beds_used_avg: ''published''; ''not published: '' and what HHS''s code means;
+      or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: inpatient_beds_used_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: inpatient_beds_used_avg_flag
+              filled: true
+            - column: inpatient_beds_used_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - inpatient_beds_used_avg_flag_meaning
+        - when:
+            column: inpatient_beds_used_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - inpatient_beds_used_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: inpatient_beds_used_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in inpatient_beds_used_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: icu_beds_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient ICU beds, all ages.
+      Empty where HHS suppressed it (see icu_beds_avg_flag) or sent nothing, never a zero. Read it with icu_beds_days_reported
+      beside it. On 2026-12-23, 1,066 of 26,211 rows were suppressed and 1 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds (average per day)
+  - name: icu_beds_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for icu_beds_avg, as written: -999999 (or -999999.0) means suppressed
+      because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: icu_beds_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published icu_beds_avg: ''published''; ''not published: '' and what HHS''s code means; or ''not
+      published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: icu_beds_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: icu_beds_avg_flag
+              filled: true
+            - column: icu_beds_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - icu_beds_avg_flag_meaning
+        - when:
+            column: icu_beds_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - icu_beds_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: icu_beds_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in icu_beds_avg (HHS''s coverage column):
+      7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s last
+      report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: icu_beds_used_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient ICU beds that were
+      occupied, by any patient. Empty where HHS suppressed it (see icu_beds_used_avg_flag) or sent nothing, never a zero.
+      Read it with icu_beds_used_days_reported beside it. On 2026-12-23, 3,130 of 26,211 rows were suppressed and 175 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds (average per day)
+  - name: icu_beds_used_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for icu_beds_used_avg, as written: -999999 (or -999999.0) means
+      suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: icu_beds_used_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published icu_beds_used_avg: ''published''; ''not published: '' and what HHS''s code means;
+      or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: icu_beds_used_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: icu_beds_used_avg_flag
+              filled: true
+            - column: icu_beds_used_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - icu_beds_used_avg_flag_meaning
+        - when:
+            column: icu_beds_used_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - icu_beds_used_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: icu_beds_used_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in icu_beds_used_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: adult_covid_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in an adult inpatient bed
+      with laboratory-confirmed COVID-19, including observation beds and patients who also had confirmed influenza. Empty
+      where HHS suppressed it (see adult_covid_patients_avg_flag) or sent nothing, never a zero. Read it with adult_covid_patients_days_reported
+      beside it. On 2026-12-23, 9,052 of 26,211 rows were suppressed and 15 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients (average per day)
+  - name: adult_covid_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_covid_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: adult_covid_patients_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published adult_covid_patients_avg: ''published''; ''not published: '' and what HHS''s code
+      means; or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: adult_covid_patients_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: adult_covid_patients_avg_flag
+              filled: true
+            - column: adult_covid_patients_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - adult_covid_patients_avg_flag_meaning
+        - when:
+            column: adult_covid_patients_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - adult_covid_patients_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: adult_covid_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_covid_patients_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: adult_covid_or_suspected_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in an adult inpatient bed
+      with laboratory-confirmed or suspected COVID-19, including observation beds. Empty where HHS suppressed it (see adult_covid_or_suspected_patients_avg_flag)
+      or sent nothing, never a zero. Read it with adult_covid_or_suspected_patients_days_reported beside it. On 2026-12-23,
+      7,535 of 26,211 rows were suppressed and 3,897 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients (average per day)
+  - name: adult_covid_or_suspected_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_covid_or_suspected_patients_avg, as written: -999999
+      (or -999999.0) means suppressed because the figure is less than four. Empty beside a published figure, and where HHS
+      sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: adult_covid_or_suspected_patients_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published adult_covid_or_suspected_patients_avg: ''published''; ''not published: '' and what
+      HHS''s code means; or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: adult_covid_or_suspected_patients_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: adult_covid_or_suspected_patients_avg_flag
+              filled: true
+            - column: adult_covid_or_suspected_patients_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - adult_covid_or_suspected_patients_avg_flag_meaning
+        - when:
+            column: adult_covid_or_suspected_patients_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - adult_covid_or_suspected_patients_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: adult_covid_or_suspected_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_covid_or_suspected_patients_avg
+      (HHS''s coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day
+      with the hospital''s last report for up to four days (the copy''s documentation), and whether those days count here
+      is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: pediatric_covid_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in a pediatric inpatient bed
+      (including NICU, PICU, newborn and nursery) with laboratory-confirmed COVID-19. Empty where HHS suppressed it (see pediatric_covid_patients_avg_flag)
+      or sent nothing, never a zero. Read it with pediatric_covid_patients_days_reported beside it. On 2026-12-23, 2,036 of
+      26,211 rows were suppressed and 15 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients (average per day)
+  - name: pediatric_covid_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for pediatric_covid_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pediatric_covid_patients_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published pediatric_covid_patients_avg: ''published''; ''not published: '' and what HHS''s code
+      means; or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: pediatric_covid_patients_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: pediatric_covid_patients_avg_flag
+              filled: true
+            - column: pediatric_covid_patients_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - pediatric_covid_patients_avg_flag_meaning
+        - when:
+            column: pediatric_covid_patients_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - pediatric_covid_patients_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: pediatric_covid_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in pediatric_covid_patients_avg (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: adult_icu_covid_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in a designated adult ICU
+      bed with laboratory-confirmed COVID-19, including those who also had confirmed influenza. Empty where HHS suppressed
+      it (see adult_icu_covid_patients_avg_flag) or sent nothing, never a zero. Read it with adult_icu_covid_patients_days_reported
+      beside it. On 2026-12-23, 8,335 of 26,211 rows were suppressed and 175 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients (average per day)
+  - name: adult_icu_covid_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_icu_covid_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: adult_icu_covid_patients_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published adult_icu_covid_patients_avg: ''published''; ''not published: '' and what HHS''s code
+      means; or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: adult_icu_covid_patients_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: adult_icu_covid_patients_avg_flag
+              filled: true
+            - column: adult_icu_covid_patients_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - adult_icu_covid_patients_avg_flag_meaning
+        - when:
+            column: adult_icu_covid_patients_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - adult_icu_covid_patients_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: adult_icu_covid_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_icu_covid_patients_avg (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: influenza_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients of all ages in an inpatient
+      bed with laboratory-confirmed influenza, including observation beds. Empty where HHS suppressed it (see influenza_patients_avg_flag)
+      or sent nothing, never a zero. Read it with influenza_patients_days_reported beside it. On 2026-12-23, 3,911 of 26,211
+      rows were suppressed and 1,609 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients (average per day)
+  - name: influenza_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for influenza_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: influenza_patients_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published influenza_patients_avg: ''published''; ''not published: '' and what HHS''s code means;
+      or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: influenza_patients_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: influenza_patients_avg_flag
+              filled: true
+            - column: influenza_patients_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - influenza_patients_avg_flag_meaning
+        - when:
+            column: influenza_patients_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - influenza_patients_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: influenza_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in influenza_patients_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: icu_influenza_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients of all ages in a designated
+      ICU bed with laboratory-confirmed influenza. Empty where HHS suppressed it (see icu_influenza_patients_avg_flag) or
+      sent nothing, never a zero. Read it with icu_influenza_patients_days_reported beside it. On 2026-12-23, 1,610 of 26,211
+      rows were suppressed and 1,601 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients (average per day)
+  - name: icu_influenza_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for icu_influenza_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: icu_influenza_patients_avg_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published icu_influenza_patients_avg: ''published''; ''not published: '' and what HHS''s code
+      means; or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: icu_influenza_patients_avg
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: icu_influenza_patients_avg_flag
+              filled: true
+            - column: icu_influenza_patients_avg_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - icu_influenza_patients_avg_flag_meaning
+        - when:
+            column: icu_influenza_patients_avg_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - icu_influenza_patients_avg_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: icu_influenza_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in icu_influenza_patients_avg (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: adult_covid_admissions
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: patients admitted to an adult
+      inpatient bed on the previous calendar day who had confirmed COVID-19 at admission. Empty where HHS suppressed it (see
+      adult_covid_admissions_flag) or sent nothing, never a zero. Read it with adult_covid_admissions_days_reported beside
+      it. On 2026-12-23, 5,898 of 26,211 rows were suppressed and 9 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions (total for the week)
+  - name: adult_covid_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_covid_admissions, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: adult_covid_admissions_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published adult_covid_admissions: ''published''; ''not published: '' and what HHS''s code means;
+      or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: adult_covid_admissions
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: adult_covid_admissions_flag
+              filled: true
+            - column: adult_covid_admissions_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - adult_covid_admissions_flag_meaning
+        - when:
+            column: adult_covid_admissions_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - adult_covid_admissions_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: adult_covid_admissions_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_covid_admissions (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: pediatric_covid_admissions
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: pediatric patients admitted
+      to an inpatient bed (including NICU, PICU, newborn and nursery) on the previous calendar day who had confirmed COVID-19
+      at admission. Empty where HHS suppressed it (see pediatric_covid_admissions_flag) or sent nothing, never a zero. Read
+      it with pediatric_covid_admissions_days_reported beside it. On 2026-12-23, 1,332 of 26,211 rows were suppressed and
+      63 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions (total for the week)
+  - name: pediatric_covid_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for pediatric_covid_admissions, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pediatric_covid_admissions_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published pediatric_covid_admissions: ''published''; ''not published: '' and what HHS''s code
+      means; or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: pediatric_covid_admissions
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: pediatric_covid_admissions_flag
+              filled: true
+            - column: pediatric_covid_admissions_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - pediatric_covid_admissions_flag_meaning
+        - when:
+            column: pediatric_covid_admissions_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - pediatric_covid_admissions_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: pediatric_covid_admissions_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in pediatric_covid_admissions (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: unit
+      value: days
+  - name: influenza_admissions
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: patients of all ages admitted
+      to an inpatient bed on the previous calendar day who had laboratory-confirmed influenza at admission. Empty where HHS
+      suppressed it (see influenza_admissions_flag) or sent nothing, never a zero. The file gives no days-reported column
+      for this figure. On 2026-12-23, 2,053 of 26,211 rows were suppressed and 1,601 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions (total for the week)
+  - name: influenza_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for influenza_admissions, as written: -999999 (or -999999.0) means
+      suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: influenza_admissions_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published influenza_admissions: ''published''; ''not published: '' and what HHS''s code means;
+      or ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: influenza_admissions
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: influenza_admissions_flag
+              filled: true
+            - column: influenza_admissions_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - influenza_admissions_flag_meaning
+        - when:
+            column: influenza_admissions_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - influenza_admissions_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: covid_ed_visits
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: emergency department visits
+      on the previous calendar day related to COVID-19 (meets the suspected or confirmed definition, or came for COVID testing).
+      Empty where HHS suppressed it (see covid_ed_visits_flag) or sent nothing, never a zero. The file gives no days-reported
+      column for this figure. On 2026-12-23, 1,328 of 26,211 rows were suppressed and 441 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: visits (total for the week)
+  - name: covid_ed_visits_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for covid_ed_visits, as written: -999999 (or -999999.0) means suppressed
+      because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: covid_ed_visits_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published covid_ed_visits: ''published''; ''not published: '' and what HHS''s code means; or
+      ''not published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: covid_ed_visits
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: covid_ed_visits_flag
+              filled: true
+            - column: covid_ed_visits_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - covid_ed_visits_flag_meaning
+        - when:
+            column: covid_ed_visits_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - covid_ed_visits_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: ed_visits
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: emergency department visits
+      on the previous calendar day for any reason, including patients who left before being seen. Empty where HHS suppressed
+      it (see ed_visits_flag) or sent nothing, never a zero. The file gives no days-reported column for this figure. On 2026-12-23,
+      1 of 26,211 rows were suppressed and 422 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: visits (total for the week)
+  - name: ed_visits_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for ed_visits, as written: -999999 (or -999999.0) means suppressed
+      because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: ed_visits_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether HHS published ed_visits: ''published''; ''not published: '' and what HHS''s code means; or ''not
+      published: the publisher''s cell is empty''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: ed_visits
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: ed_visits_flag
+              filled: true
+            - column: ed_visits_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - ed_visits_flag_meaning
+        - when:
+            column: ed_visits_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: HHS wrote '''
+            - ed_visits_flag
+            - text: ''', a code its description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load every value in the row came from; its manifest gives the source address and retrieval time
+      (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from: the exact bytes the copy sent (hard rule
+      8).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None with a threshold: see the source contract.'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/hhs_hospital_capacity_facility.odcs.yaml applies here: this fact only renames and qualifies
+    the published cells.'
