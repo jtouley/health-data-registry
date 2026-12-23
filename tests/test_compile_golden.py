@@ -265,6 +265,7 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
             "data_from": "lake",
             "release_id": None,
             "release_ref": None,
+            "release_commit": None,
             "release_contract_version": None,
             "release_files": {},
         },

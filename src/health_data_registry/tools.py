@@ -4090,7 +4090,10 @@ def provenance_note(ds: Dataset, m: Any) -> str:
         if m.origin == "publisher"
         else "raw file sha256 " + _no_hash(m)
     )
-    release = f"; hub release {m.release_ref} ({m.release_id})" if getattr(m, "release_id", None) else ""
+    commit = f", commit {m.release_commit}" if getattr(m, "release_commit", None) else ""
+    release = (
+        f"; hub release {m.release_ref} ({m.release_id}){commit}" if getattr(m, "release_id", None) else ""
+    )
     return (
         f"Provenance for {ds.id}: ({AUDIT_LABEL}) {cite_url(ds)}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
         f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
@@ -5361,8 +5364,15 @@ def get_provenance(
     notes.append("Add it to a Claude project: " + " ".join(prov["add_to_claude"]))
     if prov["release_id"]:
         notes.append(
-            f"Hub release {prov['release_id']} (run {prov['run_date']}, contract version "
-            f"{prov['release_contract_version']}). Release file fingerprints (sha256): "
+            f"Hub release {prov['release_id']} ("
+            + (
+                f"commit {prov['release_commit']}"  # pinned to a full commit id: no tag
+                if prov["release_ref"] == prov["release_commit"]
+                else f"tag {prov['release_ref']}"
+                + (f" at commit {prov['release_commit']}" if prov["release_commit"] else "")
+            )
+            + f", run {prov['run_date']}, contract version {prov['release_contract_version']}). Release file "
+            "fingerprints (sha256): "
             + "; ".join(f"{k} {v}" for k, v in sorted(prov["release_files"].items()))
         )
     if prov["build_id"]:
@@ -5370,7 +5380,8 @@ def get_provenance(
             f"Built by {prov['build_id']}, as the release states. Its build.json (sha256 "
             f"{prov['build_manifest_sha256']}, published with the release) lists every snapshot, contract, code "
             "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
-            "checks that the release names it consistently, not the file itself."
+            "downloaded it and checked that it has that fingerprint, that its build id is the hash of what it "
+            "says the build read, and that it passed the release gate."
         )
     if profile := profile_text(row_profile(ds, engine), ds):
         # The whole copy, every year: never read as the count for the year asked about.
