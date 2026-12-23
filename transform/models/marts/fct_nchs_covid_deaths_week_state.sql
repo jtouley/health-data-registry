@@ -28,6 +28,7 @@ select
   "percent_of_expected_deaths" as "percent_of_expected_deaths",
   "footnote" as "suppression_note",
   "data_as_of" as "data_as_of",
+  "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_nchs_covid_deaths_week_state') }}

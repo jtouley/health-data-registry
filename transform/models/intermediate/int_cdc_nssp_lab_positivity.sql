@@ -3,5 +3,6 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  'may be revised: the publisher says of the whole dataset "As additional results are reported, values for prior reporting periods may change."' AS "period_status"
 from {{ ref('stg_cdc_nssp_lab_positivity') }} as stg

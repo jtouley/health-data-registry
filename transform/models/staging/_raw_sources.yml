@@ -1366,6 +1366,158 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_atlasplus_sti
+    description: 'Raw records of NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis (primary and secondary, early
+      non-primary non-secondary, unknown duration or late, congenital) by state, race/ethnicity, sex and age group,
+      2000-2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
+      staging reshapes it (codebook_decode). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_atlasplus_sti.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - id
+      - name
+      - p00
+      - p01
+      - p02
+      - p03
+      - p04
+      - p05
+      - p06
+      - p07
+      - p08
+      - p09
+      - p10
+      - p11
+      - p12
+      - p13
+      - p14
+      - p15
+      - record_kind
+      - vtid
+      live_only: false
+    columns:
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the answer was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the raw
+        answer this row came from, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the request this row
+        came from (AtlasPlus''s data service).)'
+    - name: id
+      data_type: varchar
+      description: Publisher field id, as text; read by staging (codebook_decode) and kept as it is
+    - name: name
+      data_type: varchar
+      description: Publisher field name, as text; read by staging (codebook_decode) and kept as it is
+    - name: p00
+      data_type: varchar
+      description: Publisher field p00, as text; read into indicator_code (the integer code AtlasPlus sends for
+        the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it.)
+    - name: p01
+      data_type: varchar
+      description: Publisher field p01, as text; read into year_code (the integer code AtlasPlus sends for the year,
+        as CDC sent it (position 1 of each row); year holds the label CDC's codebook gives it.)
+    - name: p02
+      data_type: varchar
+      description: Publisher field p02, as text; read into geography_code (the integer code AtlasPlus sends for
+        the place, as CDC sent it (position 2 of each row); geography holds the label CDC's codebook gives it.)
+    - name: p03
+      data_type: varchar
+      description: Publisher field p03, as text; read into suppression_code (the integer code AtlasPlus sends for
+        the suppression status, as CDC sent it (position 3 of each row); suppression holds the label CDC's codebook
+        gives it.)
+    - name: p04
+      data_type: varchar
+      description: Publisher field p04, as text; read into race_code (the integer code AtlasPlus sends for the race/ethnicity
+        group, as CDC sent it (position 4 of each row); race_ethnicity holds the label CDC's codebook gives it.)
+    - name: p05
+      data_type: varchar
+      description: Publisher field p05, as text; read into sex_code (the integer code AtlasPlus sends for the sex,
+        as CDC sent it (position 5 of each row); sex holds the label CDC's codebook gives it.)
+    - name: p06
+      data_type: varchar
+      description: Publisher field p06, as text; read into age_code (the integer code AtlasPlus sends for the age
+        group, as CDC sent it (position 6 of each row); age_group holds the label CDC's codebook gives it.)
+    - name: p07
+      data_type: varchar
+      description: Publisher field p07, as text; read into transmission_code (the integer code AtlasPlus sends for
+        the transmission category, as CDC sent it (position 7 of each row); transmission_category holds the label
+        CDC's codebook gives it.)
+    - name: p08
+      data_type: varchar
+      description: 'Publisher field p08, as text: position p08, named rate and kept as sent (codebook_decode), into
+        rate (CDC''s rate, as sent (position 8): reported cases per 100,000 population, or per 100,000 live births
+        for congenital syphilis (AtlasPlus''s notes). CDC computed it on Census estimates with OMB race categories
+        (NCHS natality for congenital syphilis); it is never recomputed here. Empty where CDC sent none (suppressed
+        or unavailable rows).)'
+    - name: p09
+      data_type: varchar
+      description: 'Publisher field p09, as text: position p09, named cases and kept as sent (codebook_decode),
+        into cases (CDC''s count of reported cases, as sent (position 9): diagnoses meeting the current CSTE case
+        definition in the year. Empty where CDC sent none; never a zero in its place. CDC: the strata need not add
+        up to the total, because of missing information.)'
+    - name: p10
+      data_type: varchar
+      description: 'Publisher field p10, as text: position p10, named population and kept as sent (codebook_decode),
+        into population (The denominator CDC divided by, as sent (position 10): the Census population for the place,
+        year and group. Empty where CDC sent none, and on every congenital syphilis row on 2026-12-12: CDC divides
+        those by live births (NCHS natality) but sends no denominator.)'
+    - name: p11
+      data_type: varchar
+      description: Publisher field p11, as text; read into interval_field_11 (Position 11 of each row, as sent.
+        AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
+        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+    - name: p12
+      data_type: varchar
+      description: Publisher field p12, as text; read into interval_field_12 (Position 12 of each row, as sent.
+        AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
+        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+    - name: p13
+      data_type: varchar
+      description: Publisher field p13, as text; read into interval_field_13 (Position 13 of each row, as sent.
+        AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
+        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+    - name: p14
+      data_type: varchar
+      description: Publisher field p14, as text; read into interval_field_14 (Position 14 of each row, as sent.
+        AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
+        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+    - name: p15
+      data_type: varchar
+      description: Publisher field p15, as text; read into interval_field_15 (Position 15 of each row, as sent.
+        AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
+        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+    - name: record_kind
+      data_type: varchar
+      description: 'Publisher field record_kind, as text; read into record_kind (Added by the adapter, not by CDC:
+        the kind of record, ''sourcedata'' on every row of this table (the codebook''s own records, kind ''codebook'',
+        stay in the raw load).)'
+    - name: vtid
+      data_type: varchar
+      description: Publisher field vtid, as text; read by staging (codebook_decode) and kept as it is
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_beam_report
     description: 'Raw records of BEAM Dashboard - Report Data as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
@@ -1793,7 +1945,7 @@ sources:
       as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
       reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
       load: snapshot
       load_key: []
@@ -2256,7 +2408,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_haicviz_mugsi.odcs.yaml
       load: snapshot
       load_key: []
@@ -2368,6 +2520,285 @@ sources:
       data_type: varchar
       description: Publisher field year, as text; read into year (Year (2011 to 2023 on 2026-11-25; perinatal hepatitis
         C from 2018).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_hiv_diagnoses_characteristics
+    description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 1a,
+      HIV diagnoses by year and selected characteristics, United States as the adapter hands them on, every value
+      as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
+      load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 2020 (COVID-19 pandemic)a | No.
+      - 2020 (COVID-19 pandemic)a | Rateb
+      - 2021 | No.
+      - 2021 | Rateb
+      - 2022 | No.
+      - 2022 | Rateb
+      - 2023 | No.
+      - 2023 | Rateb
+      - 2024 | No.
+      - 2024 | Rateb
+      - area
+      - characteristic
+      - characteristic_group
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - sheet_row
+      - transmission_group
+      live_only: false
+    columns:
+    - name: 2020 (COVID-19 pandemic)a | No.
+      data_type: varchar
+      description: 'Publisher field 2020 (COVID-19 pandemic)a | No., as text: the value of  | No. for year_label
+        = 2020 (COVID-19 pandemic)a, unpivoted in staging to one row per year_label (wide_to_long), into diagnoses
+        (HIV diagnoses in the year in the row''s group, as published.)'
+    - name: 2020 (COVID-19 pandemic)a | Rateb
+      data_type: varchar
+      description: 'Publisher field 2020 (COVID-19 pandemic)a | Rateb, as text: the value of  | Rateb for year_label
+        = 2020 (COVID-19 pandemic)a, unpivoted in staging to one row per year_label (wide_to_long), into diagnosis_rate
+        (CDC''s rate of HIV diagnoses in the year per 100,000 population in the row''s group, as published; empty
+        on the transmission categories, where CDC prints ''—''.)'
+    - name: 2021 | No.
+      data_type: varchar
+      description: 'Publisher field 2021 | No., as text: the value of  | No. for year_label = 2021, unpivoted in
+        staging to one row per year_label (wide_to_long), into diagnoses (HIV diagnoses in the year in the row''s
+        group, as published.)'
+    - name: 2021 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2021 | Rateb, as text: the value of  | Rateb for year_label = 2021, unpivoted
+        in staging to one row per year_label (wide_to_long), into diagnosis_rate (CDC''s rate of HIV diagnoses in
+        the year per 100,000 population in the row''s group, as published; empty on the transmission categories,
+        where CDC prints ''—''.)'
+    - name: 2022 | No.
+      data_type: varchar
+      description: 'Publisher field 2022 | No., as text: the value of  | No. for year_label = 2022, unpivoted in
+        staging to one row per year_label (wide_to_long), into diagnoses (HIV diagnoses in the year in the row''s
+        group, as published.)'
+    - name: 2022 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2022 | Rateb, as text: the value of  | Rateb for year_label = 2022, unpivoted
+        in staging to one row per year_label (wide_to_long), into diagnosis_rate (CDC''s rate of HIV diagnoses in
+        the year per 100,000 population in the row''s group, as published; empty on the transmission categories,
+        where CDC prints ''—''.)'
+    - name: 2023 | No.
+      data_type: varchar
+      description: 'Publisher field 2023 | No., as text: the value of  | No. for year_label = 2023, unpivoted in
+        staging to one row per year_label (wide_to_long), into diagnoses (HIV diagnoses in the year in the row''s
+        group, as published.)'
+    - name: 2023 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2023 | Rateb, as text: the value of  | Rateb for year_label = 2023, unpivoted
+        in staging to one row per year_label (wide_to_long), into diagnosis_rate (CDC''s rate of HIV diagnoses in
+        the year per 100,000 population in the row''s group, as published; empty on the transmission categories,
+        where CDC prints ''—''.)'
+    - name: 2024 | No.
+      data_type: varchar
+      description: 'Publisher field 2024 | No., as text: the value of  | No. for year_label = 2024, unpivoted in
+        staging to one row per year_label (wide_to_long), into diagnoses (HIV diagnoses in the year in the row''s
+        group, as published.)'
+    - name: 2024 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2024 | Rateb, as text: the value of  | Rateb for year_label = 2024, unpivoted
+        in staging to one row per year_label (wide_to_long), into diagnosis_rate (CDC''s rate of HIV diagnoses in
+        the year per 100,000 population in the row''s group, as published; empty on the transmission categories,
+        where CDC prints ''—''.)'
+    - name: area
+      data_type: varchar
+      description: 'Publisher field area, as text; read into area (Added by the adapter from the table''s title,
+        not a column of CDC''s: the place every row covers, ''United States'' (the 50 states and DC; the territories
+        are in Table 1b and 12b, not read here).)'
+    - name: characteristic
+      data_type: varchar
+      description: 'Publisher field characteristic, as text; read into characteristic (The row''s label as CDC prints
+        it in column A, spaces and footnote letters kept: a sex (''Male '' and ''Female '', with the trailing space
+        CDC prints), an age group (''< 13'', ''13–14'' to ''70–74'', ''≥ 75'', with thin spaces), a race/ethnicity
+        group, a transmission category (indented, such as ''     Heterosexual contactg''), ''     Subtotal'', a
+        region, or ''Total''.)'
+    - name: characteristic_group
+      data_type: varchar
+      description: 'Publisher field characteristic_group, as text; read into characteristic_group (Added by the
+        adapter from CDC''s heading above the row, as printed: ''Sex'', ''Age at diagnosis (yr)'', ''Race/ethnicityc'',
+        ''Transmission categoryd'' or ''Region of residencej''. Each section counts the same people again, so rows
+        of different sections are never added. The Total row, printed last, carries ''Region of residencej'' but
+        is the total of every section.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: sheet_row
+      data_type: varchar
+      description: 'Publisher field sheet_row, as text; read into sheet_row (Added by the adapter, not by CDC: the
+        row''s 1-based row in the sheet. It keeps apart the rows CDC prints alike (''     Subtotal'' three times,
+        and the transmission categories printed under both the male and the female heading).)'
+    - name: transmission_group
+      data_type: varchar
+      description: Publisher field transmission_group, as text; read into transmission_group (Added by the adapter
+        from CDC's sex and age heading inside the transmission section, as printed ('Male (≥ 13 yrs at diagnosis)'
+        and the female and child headings); empty on every row outside that section. Transmission categories depend
+        on sex (footnote d), so a category is read under its heading.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_hiv_prevalence_characteristics
+    description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 12a,
+      persons living with diagnosed HIV by year and selected characteristics, United States as the adapter hands
+      them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
+      Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 2020 (COVID-19 pandemic)a | No.
+      - 2020 (COVID-19 pandemic)a | Rateb
+      - 2021 | No.
+      - 2021 | Rateb
+      - 2022 | No.
+      - 2022 | Rateb
+      - 2023 | No.
+      - 2023 | Rateb
+      - 2024 | No.
+      - 2024 | Rateb
+      - area
+      - characteristic
+      - characteristic_group
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - sheet_row
+      - transmission_group
+      live_only: false
+    columns:
+    - name: 2020 (COVID-19 pandemic)a | No.
+      data_type: varchar
+      description: 'Publisher field 2020 (COVID-19 pandemic)a | No., as text: the value of  | No. for year_label
+        = 2020 (COVID-19 pandemic)a, unpivoted in staging to one row per year_label (wide_to_long), into persons_living_with_hiv
+        (Persons living with diagnosed HIV at the end of the year in the row''s group, as published.)'
+    - name: 2020 (COVID-19 pandemic)a | Rateb
+      data_type: varchar
+      description: 'Publisher field 2020 (COVID-19 pandemic)a | Rateb, as text: the value of  | Rateb for year_label
+        = 2020 (COVID-19 pandemic)a, unpivoted in staging to one row per year_label (wide_to_long), into prevalence_rate
+        (CDC''s rate of persons living with diagnosed HIV at the end of the year per 100,000 population in the row''s
+        group, as published; empty on the transmission categories, where CDC prints ''—''.)'
+    - name: 2021 | No.
+      data_type: varchar
+      description: 'Publisher field 2021 | No., as text: the value of  | No. for year_label = 2021, unpivoted in
+        staging to one row per year_label (wide_to_long), into persons_living_with_hiv (Persons living with diagnosed
+        HIV at the end of the year in the row''s group, as published.)'
+    - name: 2021 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2021 | Rateb, as text: the value of  | Rateb for year_label = 2021, unpivoted
+        in staging to one row per year_label (wide_to_long), into prevalence_rate (CDC''s rate of persons living
+        with diagnosed HIV at the end of the year per 100,000 population in the row''s group, as published; empty
+        on the transmission categories, where CDC prints ''—''.)'
+    - name: 2022 | No.
+      data_type: varchar
+      description: 'Publisher field 2022 | No., as text: the value of  | No. for year_label = 2022, unpivoted in
+        staging to one row per year_label (wide_to_long), into persons_living_with_hiv (Persons living with diagnosed
+        HIV at the end of the year in the row''s group, as published.)'
+    - name: 2022 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2022 | Rateb, as text: the value of  | Rateb for year_label = 2022, unpivoted
+        in staging to one row per year_label (wide_to_long), into prevalence_rate (CDC''s rate of persons living
+        with diagnosed HIV at the end of the year per 100,000 population in the row''s group, as published; empty
+        on the transmission categories, where CDC prints ''—''.)'
+    - name: 2023 | No.
+      data_type: varchar
+      description: 'Publisher field 2023 | No., as text: the value of  | No. for year_label = 2023, unpivoted in
+        staging to one row per year_label (wide_to_long), into persons_living_with_hiv (Persons living with diagnosed
+        HIV at the end of the year in the row''s group, as published.)'
+    - name: 2023 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2023 | Rateb, as text: the value of  | Rateb for year_label = 2023, unpivoted
+        in staging to one row per year_label (wide_to_long), into prevalence_rate (CDC''s rate of persons living
+        with diagnosed HIV at the end of the year per 100,000 population in the row''s group, as published; empty
+        on the transmission categories, where CDC prints ''—''.)'
+    - name: 2024 | No.
+      data_type: varchar
+      description: 'Publisher field 2024 | No., as text: the value of  | No. for year_label = 2024, unpivoted in
+        staging to one row per year_label (wide_to_long), into persons_living_with_hiv (Persons living with diagnosed
+        HIV at the end of the year in the row''s group, as published.)'
+    - name: 2024 | Rateb
+      data_type: varchar
+      description: 'Publisher field 2024 | Rateb, as text: the value of  | Rateb for year_label = 2024, unpivoted
+        in staging to one row per year_label (wide_to_long), into prevalence_rate (CDC''s rate of persons living
+        with diagnosed HIV at the end of the year per 100,000 population in the row''s group, as published; empty
+        on the transmission categories, where CDC prints ''—''.)'
+    - name: area
+      data_type: varchar
+      description: 'Publisher field area, as text; read into area (Added by the adapter from the table''s title,
+        not a column of CDC''s: the place every row covers, ''United States'' (the 50 states and DC; the territories
+        are in Table 1b and 12b, not read here).)'
+    - name: characteristic
+      data_type: varchar
+      description: 'Publisher field characteristic, as text; read into characteristic (The row''s label as CDC prints
+        it in column A, spaces and footnote letters kept: a sex (''Male'' and ''Female''), an age group (''< 13'',
+        ''13–14'' to ''70–74'', ''≥ 75'', with thin spaces), a race/ethnicity group, a transmission category (indented,
+        such as ''     Heterosexual contactg''), ''     Subtotal'', a region, or ''Totalk''.)'
+    - name: characteristic_group
+      data_type: varchar
+      description: 'Publisher field characteristic_group, as text; read into characteristic_group (Added by the
+        adapter from CDC''s heading above the row, as printed: ''Sex'', ''Age at end of year'', ''Race/ethnicityc'',
+        ''Transmission categoryd'' or ''Region of residencej''. Each section counts the same people again, so rows
+        of different sections are never added. The Totalk row, printed last, carries ''Region of residencej'' but
+        is the total of every section.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: sheet_row
+      data_type: varchar
+      description: 'Publisher field sheet_row, as text; read into sheet_row (Added by the adapter, not by CDC: the
+        row''s 1-based row in the sheet. It keeps apart the rows CDC prints alike (''     Subtotal'' three times,
+        and the transmission categories printed under both the male and the female heading).)'
+    - name: transmission_group
+      data_type: varchar
+      description: Publisher field transmission_group, as text; read into transmission_group (Added by the adapter
+        from CDC's sex and age heading inside the transmission section, as printed ('     Male (≥ 13 yrs at end
+        of year)', indented as printed and the female and child headings); empty on every row outside that section.
+        Transmission categories depend on sex (footnote d), so a category is read under its heading.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -2579,7 +3010,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
       load: snapshot
       load_key: []
@@ -5595,7 +6026,7 @@ sources:
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
       the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nors_outbreaks.odcs.yaml
       load: snapshot
       load_key: []
@@ -5938,7 +6369,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -6118,7 +6549,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
@@ -6207,7 +6638,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -8844,7 +9275,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
       load: snapshot
       load_key: []
@@ -11045,7 +11476,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -11165,7 +11596,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
       load: snapshot
       load_key: []
