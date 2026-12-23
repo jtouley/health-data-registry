@@ -10,15 +10,15 @@ independently of the guard (json_serialize_sql, not sqlglot), sees as one SELECT
 - ends in a LIMIT no larger than MAX_ROWS.
 
 Any other exception, or an accepted query that breaks the property, is a finding (an uncaught exception
-makes Atheris report a crash with the input).
+makes Atheris report a crash with the input). Issues #56, #57 and #72 (a lone surrogate, a repeated table alias and
+initcap() with no value) are refused with SqlRefused now, so no exception is excused; nor is any name in the SQL
+that runs (#71, #77, #171: the guard now re-reads that SQL with DuckDB's own parser too).
 """
 
 from __future__ import annotations
 
 import json
-import re
 import sys
-import traceback
 from collections.abc import Iterator, Mapping
 from typing import Any
 
@@ -28,7 +28,6 @@ with atheris.instrument_imports():
     from health_data_registry.sql_guard import SqlRefused, guard_sql
 
 import duckdb
-from sqlglot.errors import OptimizeError, ParseError
 
 TABLES: dict[str, frozenset[str]] = {
     "deaths": frozenset({"state", "year", "cause", "deaths"}),
@@ -37,44 +36,8 @@ TABLES: dict[str, frozenset[str]] = {
 }
 JOINS = frozenset({frozenset({"deaths", "pop"})})
 MAX_ROWS = 100
-# Known findings, filed with reproducers; skipped so the harness keeps finding new ones. Each skip matches only its
-# issue's exact failure (exception type, raising function, message and input shape); any other failure still
-# crashes the run. Set each to False when its fix lands.
-KNOWN_LONE_SURROGATE = True  # issue #56
-KNOWN_OPTIMIZE_ERROR = True  # issue #57
-KNOWN_REWRITES = True  # issue #71
-KNOWN_GENERATE_PARSE_ERROR = True  # issue #72
-KNOWN_MINUS_TILDE = True  # issue #77
-KNOWN_MINUS_SLASH = True  # issue #171
-
-# Issue #77: sqlglot writes "- ~x" as "-~x", which DuckDB lexes as one operator "-~" (or "-~~", ...). Excused only
-# when the caller's text has a "~".
-_MINUS_TILDE = frozenset("-" + "~" * k for k in range(1, 9))
-
-# Issue #171: sqlglot reads "-//x" as a negated column named "//" and writes it as "-// //x", which DuckDB lexes as
-# one operator "-//". Excused only when the caller's text has a "//".
-_MINUS_SLASH = frozenset({"-//"})
-
-# Issue #71: functions the guard accepts by name that sqlglot rewrites, when it writes DuckDB SQL, into functions
-# (and a lambda) nobody allowlisted. Each pattern is matched against the caller's text; the rewritten names are
-# allowed only in an accepted query whose text names the function that produces them.
-_REWRITES: tuple[tuple[re.Pattern[str], frozenset[str], frozenset[str]], ...] = (
-    (
-        re.compile(r"\binitcap\b", re.IGNORECASE),
-        frozenset({"array_to_string", "list_transform", "regexp_extract_all", "chr"}),
-        frozenset({"LAMBDA"}),
-    ),
-    (
-        re.compile(r"\b(?:len|length|char_length|character_length)\b", re.IGNORECASE),
-        frozenset({"typeof", "octet_length"}),
-        frozenset(),
-    ),
-    (
-        re.compile(r"\b(?:current_date|current_timestamp|today)\b", re.IGNORECASE),
-        frozenset({"timezone"}),
-        frozenset(),
-    ),
-)
+# No known finding is skipped: issues #56, #57, #71, #72, #77 and #171 are fixed in the guard. A new finding is filed
+# with its reproducer; a skip for it, behind a KNOWN_* flag naming the issue, matches only that issue's exact failure.
 
 # DuckDB's names for what the guard allows. Written out by hand, so a function that reaches DuckDB under a
 # name nobody reviewed (a reader, a setting, a table function) is a finding, not a pass.
@@ -101,7 +64,7 @@ ALLOWED_FUNCTIONS = frozenset(
         # text
         "lower", "upper", "lcase", "ucase", "trim", "ltrim", "rtrim", "length", "len", "char_length",
         "bit_length", "substring", "substr", "replace", "concat", "concat_ws", "left", "right",
-        "split_part", "strpos", "instr", "position", "lpad", "rpad", "initcap", "reverse",
+        "split_part", "strpos", "instr", "position", "lpad", "rpad", "reverse",
         "starts_with", "ends_with", "suffix", "prefix", "contains", "regexp_matches",
         "regexp_full_match", "regexp_extract", "regexp_replace", "regexp_split_to_array", "levenshtein",
         "strip_accents", "string_split", "str_split", "printf", "format", "lower_case", "upper_case",
@@ -113,6 +76,9 @@ ALLOWED_FUNCTIONS = frozenset(
         "current_localtimestamp", "make_date", "make_timestamp", "last_day", "epoch", "epoch_ms",
         "dayname", "monthname", "yearweek", "isoyear", "century", "decade", "era", "to_years",
         "to_months", "to_days", "age", "time_bucket", "to_timestamp",
+        # INTERVAL n <unit>, as DuckDB reads it
+        "to_millennia", "to_centuries", "to_decades", "to_quarters", "to_weeks", "to_hours", "to_minutes",
+        "to_seconds", "to_milliseconds", "to_microseconds",
         # lists and structs built inline
         "list_value", "struct_pack", "row", "array_length", "list_contains", "array_contains",
         "list_has", "array_has", "array_value",
@@ -245,10 +211,8 @@ def _check_limit(root: dict[str, Any]) -> None:
     raise Finding("accepted query has no outer LIMIT")
 
 
-def check_accepted(
-    sql: str, extra_functions: frozenset[str] = frozenset(), extra_classes: frozenset[str] = frozenset()
-) -> None:
-    """The independent re-parse of SQL the guard accepted (the extras are for issues #71, #77 and #171 only)."""
+def check_accepted(sql: str) -> None:
+    """The independent re-parse of SQL the guard accepted."""
     statements = duckdb.extract_statements(sql)
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise Finding("accepted SQL is not exactly one SELECT")
@@ -261,7 +225,7 @@ def check_accepted(
     _check_limit(root)
     for d, ctes in _scoped(root, {}):
         cls = d.get("class")
-        if isinstance(cls, str) and cls not in ALLOWED_CLASSES and cls not in extra_classes:
+        if isinstance(cls, str) and cls not in ALLOWED_CLASSES:
             raise Finding(f"expression {cls} ({d.get('type')}) reached DuckDB")
         kind = d.get("type")
         if "from_table" in d:
@@ -278,73 +242,12 @@ def check_accepted(
             fname = str(d.get("function_name", "")).casefold()
             if d.get("schema") or d.get("catalog"):
                 raise Finding(f"schema-qualified function {fname} reached DuckDB")
-            if fname not in ALLOWED_FUNCTIONS | ALLOWED_OPERATORS | extra_functions:
+            if fname not in ALLOWED_FUNCTIONS | ALLOWED_OPERATORS:
                 raise Finding(f"function {fname!r} is not on the harness allowlist")
         if "from_table" in d and isinstance(d["from_table"], dict):
             for leaf in _leaves(d["from_table"], []):
                 if isinstance(leaf, dict) and leaf.get("type") not in ALLOWED_TABLE_REFS:
                     raise Finding(f"table reference {leaf.get('type')} reached DuckDB")
-
-
-def _raised_in(e: BaseException) -> str | None:
-    """The innermost sql_guard function the exception passed through (not a comprehension or generator frame,
-    which Python 3.11, the fuzz image's version, keeps and 3.12 partly inlines)."""
-    names = [
-        # Under mutation testing (mutmut) a function `f` runs as `x_f__mutmut_orig` or `x_f__mutmut_<n>`.
-        _MUTMUT_NAME.sub(r"\1", f.name)
-        for f in traceback.extract_tb(e.__traceback__)
-        if f.filename.endswith("sql_guard.py") and not f.name.startswith("<")
-    ]
-    return names[-1] if names else None
-
-
-_MUTMUT_NAME = re.compile(r"\Ax_(.+)__mutmut_(?:orig|\d+)\Z")
-
-
-def _is_utf8(text: str) -> bool:
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
-
-
-def known_guard_error(sql: str, e: Exception) -> bool:
-    """Whether an exception escaping guard_sql is exactly one of the filed, unfixed findings."""
-    where = _raised_in(e)
-    if KNOWN_LONE_SURROGATE and type(e) is TypeError and not _is_utf8(sql):
-        # issue #56: duckdb's binding can't take a lone surrogate
-        return where == "_require_single_select" and str(e).startswith(
-            "extract_statements(): incompatible function arguments"
-        )
-    if KNOWN_OPTIMIZE_ERROR and type(e) is OptimizeError:
-        # issue #57: two sources share an alias. sqlglot raises it from the lazy Scope.selected_sources, wherever
-        # in guard_sql's scope checks that is first read (_check_scope_sources, _check_columns, ...).
-        last = traceback.extract_tb(e.__traceback__)[-1]
-        return (
-            where is not None
-            and where.startswith("_")
-            and last.name == "selected_sources"
-            and last.filename.replace("\\", "/").endswith("optimizer/scope.py")
-            and re.fullmatch(r"Alias already used: .+", str(e)) is not None
-        )
-    if KNOWN_GENERATE_PARSE_ERROR and type(e) is ParseError and _REWRITES[0][0].search(sql):
-        # issue #72: initcap() with no argument fails in sqlglot's generator, after _parse
-        return where == "guard_sql"
-    return False
-
-
-def known_rewrites(sql: str) -> tuple[frozenset[str], frozenset[str]] | None:
-    """Issues #71, #77 and #171: the extra functions and classes the caller's text can produce through sqlglot's
-    output."""
-    hits = [(fns, classes) for pattern, fns, classes in _REWRITES if KNOWN_REWRITES and pattern.search(sql)]
-    if KNOWN_MINUS_TILDE and "~" in sql:
-        hits.append((_MINUS_TILDE, frozenset()))
-    if KNOWN_MINUS_SLASH and "//" in sql:
-        hits.append((_MINUS_SLASH, frozenset()))
-    if not hits:
-        return None
-    return frozenset().union(*(f for f, _ in hits)), frozenset().union(*(c for _, c in hits))
 
 
 def TestOneInput(data: bytes) -> None:
@@ -357,20 +260,9 @@ def TestOneInput(data: bytes) -> None:
         if not (e.code and e.message):
             raise Finding("a refusal without a code or a message") from e
         return
-    except Exception as e:
-        if known_guard_error(sql, e):
-            return
-        raise
     if not q.tables <= set(TABLES) or not 0 <= q.limit <= MAX_ROWS:
         raise Finding(f"GuardedQuery out of bounds: {q.tables} limit {q.limit}")
-    try:
-        check_accepted(q.sql)
-    except Finding:
-        extras = known_rewrites(sql)
-        if extras is None:
-            raise
-        # Only issues #71, #77 and #171's names are excused; anything else in the same query still fails.
-        check_accepted(q.sql, *extras)
+    check_accepted(q.sql)
 
 
 def main() -> None:

@@ -227,7 +227,9 @@ def execute(job: Job) -> tuple[str, Any, Any]:
         con = build_connection(job.sources, job.memory_limit)
         try:
             if job.guarded is not None:
-                cols, rows = run_guarded(con, job.guarded, timeout_s=job.timeout_s)
+                # The notes stay with the parent's GuardedQuery (Engine.run_guarded): the child returns rows only.
+                result = run_guarded(con, job.guarded, timeout_s=job.timeout_s)
+                cols, rows = result.columns, result.rows
             else:
                 cur = con.execute(job.sql, list(job.params))
                 cols = [d[0] for d in cur.description or []]

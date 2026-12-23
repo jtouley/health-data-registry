@@ -13,7 +13,14 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from health_data_registry import sql_guard
-from health_data_registry.sql_guard import GuardedQuery, SqlRefused, guard_sql, harden, run_guarded
+from health_data_registry.sql_guard import (
+    GuardedQuery,
+    GuardedResult,
+    SqlRefused,
+    guard_sql,
+    harden,
+    run_guarded,
+)
 
 TABLES: dict[str, frozenset[str]] = {
     "deaths": frozenset({"state", "year", "cause", "deaths"}),
@@ -99,7 +106,8 @@ def test_guard_runs_onHardenedConnection(con: duckdb.DuckDBPyConnection) -> None
     q = guard(
         "SELECT d.state, sum(d.deaths) AS total, max(p.population) AS pop FROM deaths d JOIN pop p USING (state) GROUP BY 1 ORDER BY 1"
     )
-    columns, rows = run_guarded(con, q)
+    result = run_guarded(con, q)
+    columns, rows = result.columns, result.rows
     assert columns == ["state", "total", "pop"]
     assert rows[0] == ("S0", 0 + 5 + 10 + 15 + 20 + 25, 100)
     assert q.tables == frozenset({"deaths", "pop"})
@@ -110,10 +118,10 @@ def test_no_row_limit_returns_every_row_and_keeps_a_limit_as_written(con: duckdb
     row is fetched, and a LIMIT the query has is still checked and kept exactly."""
     every = guard("SELECT state FROM deaths", max_rows=None)
     assert every.sql == "SELECT state FROM deaths" and every.limit is None
-    assert len(run_guarded(con, every)[1]) == 30
+    assert len(run_guarded(con, every).rows) == 30
     kept = guard("SELECT state FROM deaths LIMIT 9000", max_rows=None)
     assert kept.sql.endswith("LIMIT 9000") and kept.limit == 9000
-    assert len(run_guarded(con, kept)[1]) == 30
+    assert len(run_guarded(con, kept).rows) == 30
     with pytest.raises(SqlRefused) as caught:
         guard("SELECT state FROM deaths LIMIT ALL", max_rows=None)
     assert caught.value.code in {"bad_limit", "parse_error", "forbidden_construct"}
@@ -514,13 +522,12 @@ def test_runGuarded_slowQuery_interruptedAtTimeout(con: duckdb.DuckDBPyConnectio
         run_guarded(con, q, timeout_s=0.2)
     assert caught.value.code == "timeout"
     # the connection is usable afterwards, and a pending interrupt does not leak into the next query
-    assert run_guarded(con, guard("SELECT count(*) AS n FROM deaths")) == (["n"], [(30,)])
+    assert run_guarded(con, guard("SELECT count(*) AS n FROM deaths")) == GuardedResult(["n"], [(30,)])
 
 
 def test_runGuarded_fetchesAtMostLimit(con: duckdb.DuckDBPyConnection) -> None:
     q = GuardedQuery(sql="SELECT state FROM deaths", tables=frozenset({"deaths"}), limit=3)
-    _, rows = run_guarded(con, q)
-    assert len(rows) == 3
+    assert len(run_guarded(con, q).rows) == 3
 
 
 @pytest.mark.parametrize(
@@ -677,7 +684,7 @@ def test_property_benignQuery_acceptedClampedAndRunnable(case: tuple[str, int | 
     with duckdb.connect(":memory:") as connection:
         connection.execute("CREATE TABLE deaths (state VARCHAR, year INT, cause VARCHAR, deaths INT)")
         harden(connection)
-        columns, _ = run_guarded(connection, q)
+        columns = run_guarded(connection, q).columns
     assert len(columns) == 2
 
 

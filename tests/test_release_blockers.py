@@ -677,3 +677,49 @@ def test_incidence_counterpart_names_a_declared_label_and_an_incidence_one(tmp_p
         (root / "contracts" / "cdc_nndss_weekly.odcs.yaml").write_text(contract)
         with pytest.raises(RegistryError, match=why):
             load_registry(root)
+
+
+# ------------------------------------------------- query_sql names a notIncidence label's reason (issue #217)
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "",  # every label, screening included
+        f"WHERE label = '{SCREEN}'",
+        f"WHERE label IN ('{CLIN}', '{SCREEN}')",
+        f"WHERE label = '{CLIN}' OR states = 'MICHIGAN'",  # under OR nothing is kept out
+    ],
+)
+def test_query_sql_reading_screening_rows_carries_the_declarations_reason(
+    served: tuple[Registry, Engine], where: str
+) -> None:
+    _reg, eng = served
+    out = eng.query_sql(f"SELECT label, states, m3 FROM cdc_nndss_weekly {where}")
+    said = [c for c in out["caveats"] if "notIncidence" in c]
+    assert len(said) == 1
+    assert "notIncidence" in said[0] and f"'{CLIN}'" in said[0]
+    if SCREEN in where:
+        assert said[0].startswith(f"'{SCREEN}' counts ")
+    else:
+        assert f"may include '{SCREEN}' rows" in said[0]
+
+
+def test_query_sql_kept_to_other_labels_has_no_screening_caveat(served: tuple[Registry, Engine]) -> None:
+    _reg, eng = served
+    out = eng.query_sql(f"SELECT states, m3 FROM cdc_nndss_weekly WHERE label = '{CLIN}' AND year = 2024")
+    assert not [c for c in out["caveats"] if "notIncidence" in c]
+
+
+def test_a_joined_query_sql_answer_names_the_reason_with_its_source(served: tuple[Registry, Engine]) -> None:
+    from health_data_registry.query import not_incidence_caveats
+
+    reg, _eng = served
+    ds = reg.get("cdc_nndss_weekly")
+    sql = (
+        "SELECT n.states, n.m3, c.popestimate FROM cdc_nndss_weekly AS n JOIN census_county_pop AS c "
+        "ON n.year = c.year WHERE c.stname = 'Michigan'"
+    )
+    assert len(not_incidence_caveats(ds, sql)) == 1
+    inner = f"SELECT * FROM (SELECT * FROM cdc_nndss_weekly WHERE label = '{CLIN}') AS t"
+    assert not_incidence_caveats(ds, inner) == []

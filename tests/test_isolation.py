@@ -605,7 +605,9 @@ def test_only_the_tables_a_query_reads_go_to_the_child(lake: Path, registry: Reg
     eng._sources.append(Source("live", "broken_elsewhere"))  # would fail build_connection if it were sent
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis", "year": 2023})
     assert out["rows"] == [[710, 0]]
-    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[6]]
+    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [
+        [6, 5]
+    ]  # and without the total row
     assert eng.distinct_values("toy_cases", "year") == [2022, 2023, 2024]
     assert eng.loaded_values("toy_cases", "year") == [2022, 2023, 2024]
     assert [[s.dataset_id for s in j.sources] for j in jobs] == [["toy_cases"]] * 4
