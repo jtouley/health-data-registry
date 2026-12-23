@@ -73,8 +73,8 @@ schema:
       provisionalFlag: null
       datasetStatus:
         status: provisional
-        statement: "Provisional COVID-19 Deaths by Sex and Age"
-        source: "https://data.cdc.gov/api/views/9bhg-hcku.json"
+        statement: "The provisional counts for COVID-19 deaths are based on a current flow of mortality data in the National Vital Statistics System."
+        source: "https://www.cdc.gov/nchs/covid19/covid-19-mortality-data-files.htm"
     description: One column per cause, so there is no condition column; each cause column's description gives its ICD-10 codes.
       These are deaths on death certificates, not cases, so there is no case definition or case status. The period is the
       kind of period (group) with its first and last date. NCHS marks no row as provisional; the whole table stopped on 27

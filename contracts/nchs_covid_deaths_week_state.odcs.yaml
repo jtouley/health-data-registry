@@ -43,7 +43,7 @@ schema:
           provisionalFlag: null
           datasetStatus:
             status: provisional
-            statement: "Data from 2015-2019 are based on final data and data from 2020-2026 are provisional."
+            statement: "The provisional counts for COVID-19 deaths are based on a current flow of mortality data in the National Vital Statistics System."
             source: "https://www.cdc.gov/nchs/nvss/vsrr/covid19/index.htm"
         description: "One column per cause, so there is no condition column; each cause column's description gives its ICD-10 codes. These are deaths on death certificates, not cases, so there is no case definition or case status. The period is the kind of period (group) with its first and last date. NCHS marks no row as provisional: its page says data from 2020 onward are provisional (contract openQuestions)."
     quality:

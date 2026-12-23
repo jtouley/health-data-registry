@@ -1832,6 +1832,16 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
     return None if col.period_marks else col.name
 
 
+_MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|open question(?: '[^']*')?)\)")
+
+
+def _plain_basis(text: str | None) -> str | None:
+    """geographyBasis as an answer says it: without the contract's pointers to its own open questions."""
+    if text is None:
+        return None
+    return _MAINTAINER_POINTER.sub("", text).replace("is an open question", "is not yet confirmed")
+
+
 def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
     """idDimensions.datasetStatus, checked: a status it knows, the publisher's statement quoted in plain text, and
     the https page it was read from (hard rule 1)."""
@@ -2382,7 +2392,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         open_question_items=_open_questions(oq, expected_id),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
-        geography_basis=_text(top_custom.get("geographyBasis")),
+        geography_basis=_plain_basis(_text(top_custom.get("geographyBasis"))),
         rate_denominator=_text(top_custom.get("rateDenominator")),
         quality=_quality(doc, expected_id),
         checks=_checks(doc, expected_id),
@@ -2709,6 +2719,9 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # The publisher hasn't confirmed how to read the unit's scale (a share labelled %): an answer that says the
+    # figures another way says so too.
+    scale_unconfirmed: bool = False
     # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
     # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
     # default.

@@ -626,7 +626,7 @@ def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:
     # COVID vaccine coverage has one series for all adults and one for 65+: the groups are named, never offered as a
     # split of every age.
     can, why = _why(reg, "COVID-19 vaccination coverage by age group")["cdc_covid_adult_coverage"]
-    assert can != "yes" and "has figures by age group for '18+ years', '65+ years' only" in why
+    assert can != "yes" and "has series by age group for '18+ years', '65+ years' only" in why
 
 
 def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -> None:
@@ -745,3 +745,17 @@ def test_own_groups_needs_a_series_that_is_one_group(reg: Registry) -> None:
     sem["breakdowns"][0]["dimension"] = "place"
     with pytest.raises(ValueError, match="applies to no series"):
         type(semantic).model_validate(sem)
+
+
+@pytest.mark.parametrize("source", ["cdc_nis_child_coverage", "cdc_nis_teen_coverage"])
+def test_child_and_teen_coverage_declare_their_age(reg: Registry, source: str) -> None:
+    assert any(b.by == "age_group" and b.own_groups for b in reg.get(source).semantic.breakdowns)
+
+
+@pytest.mark.parametrize(("asked", "reads"), [("65+", True), ("75+", False)])
+def test_another_source_counts_only_when_it_holds_the_group_asked(
+    reg: Registry, asked: str, reads: bool
+) -> None:
+    ds = reg.get("cdc_fluvaxview_coverage")
+    kind = tools.BREAKDOWN_KIND["age_group"]
+    assert any(tools._reads_group(reg, ds, s, kind, asked) for s in ds.semantic.series) is reads

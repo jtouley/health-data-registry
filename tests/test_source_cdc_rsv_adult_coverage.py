@@ -204,7 +204,8 @@ def _asked(tmp_path: Path, **kw: Any) -> tuple[list[str], list[str]]:
 def test_an_age_group_nobody_holds_names_the_groups_held_and_never_says_everyone(tmp_path: Path) -> None:
     _, notes = _asked(tmp_path, age_group="65+")
     said = " ".join(notes)
-    assert "there is no '65+' age group here" in said
+    assert "get_series has no series for age group '65+' here; its series by age group are for" in said
+    assert "there is no" not in said and "No source that reports" not in said
     assert "'75+ years', '50-74 years (high risk)'" in said
     assert "not for the group asked" in notes[0]
     assert "everyone" not in said
@@ -221,3 +222,24 @@ def test_a_scale_nobody_confirmed_is_never_restated_as_fact(tmp_path: Path) -> N
     assert "read as percents (the publisher hasn't confirmed this scale)" in said
     assert "which CDC hasn't confirmed" in said and "means about 41%" not in said
     assert "Not yet confirmed with the publisher: CDC labels these coverage values as percents" in said
+
+
+def test_a_group_the_table_holds_without_a_series_is_said_to_be_there(tmp_path: Path) -> None:
+    reg, eng, _, _ = _build(tmp_path, [*RECORDS, rec("60+ years", "National", "2025-11-01", est="0.39")])
+    out = tools.get_series(
+        reg, eng, condition="RSV vaccination", locations=["United States"], age_group="60+", fmt="json"
+    )
+    said = " ".join(out["notes"])
+    assert (
+        "get_series has no series for age group '60+' here, but the table holds rows labelled '60+ years'"
+        in said
+    )
+    assert "query_sql on cdc_rsv_adult_coverage where age_group = '60+ years'" in said
+
+
+@pytest.mark.parametrize("kind", ["sex", "race_ethnicity"])
+def test_an_age_groups_figure_is_never_said_to_be_everyones_when_another_split_is_asked(
+    tmp_path: Path, kind: str
+) -> None:
+    said = " ".join(_asked(tmp_path, **{kind: "Female" if kind == "sex" else "Hispanic"})[1])
+    assert "not for the group asked" in said and "everyone" not in said

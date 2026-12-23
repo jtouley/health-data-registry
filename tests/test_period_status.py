@@ -19,6 +19,7 @@ import duckdb
 import pytest
 import yaml
 
+from health_data_registry import analysis
 from health_data_registry import transform_gen as tg
 from health_data_registry.period_status import (
     PERIOD_STATUS,
@@ -358,3 +359,26 @@ def test_a_publishers_statement_for_its_whole_table_is_declared(source: str) -> 
 def test_a_status_the_publisher_never_called_provisional_is_not_called_that() -> None:
     said = str(period_status_sql(_registry().get("cdc_nssp_lab_positivity").contract))
     assert said.startswith("'may be revised:")
+
+
+@pytest.mark.parametrize(
+    ("source", "starts"),
+    [("cdc_nssp_lab_positivity", "may be revised"), ("cdc_nors_outbreaks", "may be revised")],
+)
+def test_a_figure_the_publisher_may_revise_is_flagged_so(source: str, starts: str) -> None:
+    ds = _registry().get(source)
+    status = str(period_status_sql(ds.contract)).strip("'")
+    assert analysis._change_flag(status, ds).startswith(starts)
+    assert analysis._change_flag("", ds) == ""
+
+
+def test_hhs_hospital_figures_carry_hhs_own_words() -> None:
+    status = _registry().get("hhs_hospital_capacity_facility").contract.dataset_status
+    assert status is not None and status.statement.startswith(
+        "This data is preliminary and subject to change"
+    )
+
+
+def test_no_answer_sends_a_physician_to_a_contracts_open_questions() -> None:
+    bases = [ds.contract.geography_basis or "" for ds in _registry().datasets.values()]
+    assert not any("openQuestions" in b or "pen question" in b for b in bases)

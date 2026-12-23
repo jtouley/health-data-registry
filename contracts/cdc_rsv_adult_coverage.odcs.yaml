@@ -272,7 +272,7 @@ customProperties:
         plain: "CDC labels these coverage values as percents but publishes them between 0 and 1. Reading 0.41 as 41% is the likely meaning, not one CDC has confirmed; check CDC's RSVVaxView page before quoting a figure."
       - "States: the column description and metadata list a State geography level, but only National and Region rows were published on 2026-11-25. A state question is told the table has no state figures."
       - question: "Suppression flag: the suppression_flag column has no description. On 2026-11-25 it was '1' exactly where the estimate was empty. Its codes are kept as published and not given a meaning until a maintainer reads CDC's documentation."
-        plain: "A row flagged 1 has no estimate. What the flag means isn't described, so don't assume it was withheld for a small sample."
+        plain: "A row flagged 1 has no estimate. CDC says it suppresses an estimate when the cumulative sample is under 30 or the week's sample under 5; what the flag's codes mean isn't described."
       - "Half width: get_series can't return a half width as lower and upper bounds, and here the half width and the estimate are on different scales, so no interval is built (#172 for a declared staging extension)."
       - "Ever vaccinated: the dataset captures ever receiving a dose of RSV vaccine (dataset description), not vaccination in one season; the Up-to-date label is CDC's."
       - "Grain: age group x geography x demographic level x group x measure x category x week ending was unique over the whole table on 2026-11-25 (7,400 rows) and is declared as the key."
