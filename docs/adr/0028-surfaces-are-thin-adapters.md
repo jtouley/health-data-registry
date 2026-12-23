@@ -22,11 +22,14 @@ one place would leave the others behind.
    limits, the result cap, content-free counters, process isolation and plain-words wrapping of a failure. None of
    them imports the core's machinery (duckdb, sqlglot, the SQL guard, the statistics), asks the engine for rows
    itself, or writes a provenance field.
-3. **Checked, statically and by answer.** `tests/test_surfaces.py` fails a surface module that imports that
-   machinery, calls the engine's read methods other than through the core's tools, or (for the two answering
-   servers) names a provenance field; and it checks that the same request gets the same answer through the MCP
-   server and the CLI on one synthetic lake, and through the hosted server over HTTP and the core on one hub
-   release.
+3. **Checked, statically and by answer, as far as a test can.** `tests/test_surfaces.py` fails a surface module
+   that imports that machinery (directly, relatively or through another module), calls any engine method but
+   opening and closing it other than through the core's tools, or (for the two answering servers) names a
+   provenance field; each of those checks is also run on code that breaks it. It also checks that the same request
+   gets the same answer through the MCP server and the CLI on one synthetic lake, and through the hosted server over
+   HTTP and the core on one hub release. Aggregation or a refusal written in a surface's own Python can't be told
+   apart from a transport concern statically, so those checks catch it only for the requests they send; review
+   catches the rest. The surfaces are listed in the test (`SURFACES`): a new one is added there.
 
 ## Consequences
 

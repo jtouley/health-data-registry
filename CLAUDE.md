@@ -473,7 +473,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - Mutation tests gate nothing here (rule 13: an optional manual run).
 18. **Thin surfaces over one core** ([ADR 0028](docs/adr/0028-surfaces-are-thin-adapters.md), #51). The MCP server,
     the hosted HTTP API and the CLI are thin adapters over one shared core (registry, query, tools). No surface may
-    contain its own query, aggregation, refusal or provenance logic; `tests/test_surfaces.py` checks each one.
+    contain its own query, aggregation, refusal or provenance logic. `tests/test_surfaces.py` checks what a test can
+    (the machinery imports, engine reads and provenance fields, and the same answer through each surface; ADR 0028
+    lists what it can't), and review catches the rest.
 
 ## Skills and how to use them
 
