@@ -265,6 +265,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_atlasplus_sti
+    description: Reported chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or late, congenital) cases and CDC's own rates, 2000-2024, for the United States, each state, DC and five territories, by race/ethnicity, sex and age group, from CDC's NCHHSTP AtlasPlus.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_atlasplus_sti
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables
@@ -350,6 +358,22 @@ outputPorts:
     type: tables
     version: 0.2.0
     contractId: cdc_heptracker
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_hiv_diagnoses_characteristics
+    description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hiv_diagnoses_characteristics
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_hiv_prevalence_characteristics
+    description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
       value: true

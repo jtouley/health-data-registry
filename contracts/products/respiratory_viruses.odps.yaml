@@ -1,0 +1,56 @@
+# ODPS data product: respiratory viruses (COVID-19, influenza and RSV), one of the topic products in the maintainer's
+# source map. Each output port is one data product view (ADR 0020, proposed): a model in transform/models/marts/
+# generated from the ODCS contract in contracts/models/ whose id is the port's contractId. Each input port is a
+# mart a view reads. Figures from different sources are separate ports, never added or ranked (hard rule 2, ADR
+# 0004). `health-data-registry validate` and tests/test_product_views.py check every port against the model
+# contracts (product.product_problems). Follows the Bitol ODPS v1.1.0. Its first port is carried over from #583.
+apiVersion: v1.1.0
+kind: DataProduct
+id: respiratory_viruses
+name: Respiratory viruses (COVID-19, influenza and RSV)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: >-
+    Answers "How busy are COVID-19, flu and RSV, nationally and in Detroit?" from the sources already loaded. Its
+    first port is CDC's RESP-NET hospitalization rates per 100,000 (COVID-NET, FluSurv-NET and RSV-NET), with its
+    source and snapshot on every row.
+  usage: >-
+    Read one port at a time, and show ports side by side: a hospitalization rate, an emergency-department share and
+    a test positivity are different figures, never added together or ranked. Within a port, never add rates
+    together, and never add a total row to the rows it sums.
+  limitations: >-
+    One port so far. RESP-NET's sites are pooled surveillance areas, not whole states. Detroit's own respiratory
+    figures are read live and the live read does not run product views yet. Every contract is a draft until the
+    maintainer reviews it.
+tags: [infectious-disease, respiratory, covid-19, influenza, rsv, hospitalization, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
+inputPorts:
+  - name: fct_cdc_respnet
+    version: 0.1.0
+    contractId: fct_cdc_respnet
+# END generated ports
+outputPorts:
+  - name: respnet_hospitalization_rates
+    description: >-
+      Hospitalization rates per 100,000 for COVID-19, influenza and RSV by network, season, week or season total,
+      surveillance site and group (CDC RESP-NET), each with its status; the clinical-outcome percents stay in the
+      fact.
+    type: tables
+    version: 0.1.0
+    contractId: respnet_hospitalization_rates
+    customProperties:
+      - {property: firstPort, value: true}
+customProperties:
+  - property: question
+    value: "How busy are COVID-19, flu and RSV, nationally and in Detroit?"
+  - property: laterSources
+    description: Sources this product will read once each has a view.
+    value:
+      - {source: cdc_nssp_ed_trajectories, why: "its own port: an emergency-department share, not a rate"}
+      - {source: cdc_nssp_lab_positivity, why: "its own port: a percent of tests positive"}
+      - {source: cdc_nrevss_positivity, why: "its own port: a percent of tests positive"}
+      - {source: cdc_nwss_wval, why: "its own port: a wastewater viral activity level"}
+      - {source: cdc_nhsn_hrd, why: "its own port: hospital respiratory data"}
+      - {source: detroit_dhd_resp_ed_weekly, why: "read live; a view over a live-only mart waits for the live read to run views"}

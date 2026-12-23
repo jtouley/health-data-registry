@@ -23,6 +23,11 @@ def row_level_staging_is_refused(name: str) -> None:
                              {"Age", "Sex", "Year", "Week"}),
         "column_groups": ({"keep": ["Age", "Sex"], "key_field": "Year", "value_names": ["Onset "],
                            "groups": {"2024": ["Onset 2024"]}, "covers": "Onset .*"}, {"Age", "Sex", "Onset 2024"}),
+        "codebook_decode": ({"kind_field": "kind", "data_kind": "data", "codebook_kind": "book", "code_field": "id",
+                             "type_field": "vtid", "label_field": "name", "as_of_field": "at", "publisher": "CDC",
+                             "decode": [{"field": "p0", "type": "6", "into": "Sex"},
+                                        {"field": "p1", "type": "7", "into": "Age"}], "names": {}},
+                            {"kind", "p0", "p1", "id", "vtid", "name", "at"}),
         "label_columns": ({"columns": {"Onset date": [{"when": {"Age": "([0-9]+)"}, "from": "Age", "then": r"\1"}]}},
                           {"Age", "Sex"}),
     }[name]  # fmt: skip
