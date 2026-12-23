@@ -7,7 +7,9 @@ covers_ages: {groups: [adult], said: "adults 50 and older"}
 # The series' measure is "estimate", not "percent": the values read as proportions (0 to 1), so a measure column
 # saying percent beside 0.41 would understate coverage a hundredfold.
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
+# or names the groups held, and never calls a narrower group's figure everyone's.
+version: 0.3.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
   - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "each age group's coverage is its own share", description: "75+ years, or 50-74 years (high risk)."}
@@ -18,7 +20,7 @@ dimensions:
   - {name: category, column: indicator_category_label, type: categorical, non_additive: true, non_additive_reason: "categories of one measure are shares of the same adults and are never added here", description: "Yes for coverage, or a vaccination and intent level."}
   - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "each week's estimate is cumulative through that week, so weeks overlap", description: "The date the survey week ends."}
 measures:
-  - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %", description: "Weighted share of adults, cumulative through the week, as published (0 to 1)."}
+  - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %; this scale is not confirmed", scale_unconfirmed: true, description: "Weighted share of adults, cumulative through the week, as published (0 to 1)."}
 metrics:
   - name: weekly_vaccination_coverage
     description: "Weekly cumulative share of adults in one age group, place and demographic group ever vaccinated against RSV (Up-to-date, Yes), as published (a proportion from 0 to 1) and never added up."
@@ -53,3 +55,9 @@ series:
     location_dimension: place
     time_dimension: week_ending
     asked_with: ["vaccination", "vaccinated", "vaccine", "coverage", "up to date", "immunization", "uptake"]
+# Each series reads one age group's own published rows: never re-read as another group.
+breakdowns:
+  - by: age_group
+    dimension: age
+    own_groups: true
+    source: "the contract's age_group column (CDC's 'Age Group')"

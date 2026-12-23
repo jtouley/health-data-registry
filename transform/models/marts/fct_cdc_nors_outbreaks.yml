@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nors_outbreaks.odcs.yaml
     contract_id: fct_cdc_nors_outbreaks
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -374,6 +374,20 @@ models:
           - '''published'''
           - '''not reported'''
           quote: false
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "NORS is a dynamic system,
+      and reports can be modified when new information is available, even months or years after data have been closed
+      out.", quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source

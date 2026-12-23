@@ -1,7 +1,9 @@
 dataset: cdc_nis_child_coverage
-# NIS-Child is of children 0-35 months. A question naming another age group still gets these figures, with a note (#204).
+# 0.2.0: each series is one age's own figure (breakdowns, own_groups), so no other age is answered as it.
+# 0.3.0: covers_ages says whose figures these are; a question naming another age group in words still gets them, with a
+# note (#204).
+version: 0.3.0
 covers_ages: {groups: [childhood], said: "children 0-35 months"}
-version: 0.1.0
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Birth years and
 # birth cohorts overlap in one column, so the period dimension is non-additive too.
 dimensions:
@@ -154,3 +156,9 @@ generic_series:
     location_dimension: place
     time_dimension: birth_year
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "immunisation", "immunizations", "dose", "doses", "shot", "shots"]
+# Each series reads one age's own published rows (by 24 months, 13-17 years and so on): never re-read as another.
+breakdowns:
+  - by: age_group
+    dimension: group
+    own_groups: true
+    source: "the contract's dimension column (CDC's 'Dimension'), on rows whose group type is Age"

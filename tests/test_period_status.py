@@ -20,6 +20,7 @@ import duckdb
 import pytest
 import yaml
 
+from health_data_registry import analysis
 from health_data_registry import transform_gen as tg
 from health_data_registry.period_status import (
     NO_PERIOD_STATUS,
@@ -271,7 +272,7 @@ def test_no_declaration_means_no_status_column() -> None:
         ({"provisionalFlag": "nope"}, "must name a VARCHAR column"),
         ({"provisionalFlag": "pct"}, "must name a VARCHAR column"),
         ({"datasetStatus": {**STATEMENT, "statement": ""}}, "quoted"),
-        ({"datasetStatus": {**STATEMENT, "status": "final"}}, "status (provisional)"),
+        ({"datasetStatus": {**STATEMENT, "status": "final"}}, "status (provisional or may be revised)"),
         ({"datasetStatus": {**STATEMENT, "source": "http://example.gov/a"}}, "https source"),
         ({"datasetStatus": "provisional"}, "must be a mapping"),
         ({"provisionalFlag": "mark", "datasetStatus": STATEMENT}, "declare one of them"),
@@ -341,7 +342,8 @@ def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
 @pytest.mark.parametrize(
     ("reads", "why"),
     [
-        # A running total's status comes from the week it is read at and doesn't read idDimensions yet.
+        # A running total's status comes from the week it is read at: it adds a dataset-wide statement, but doesn't
+        # read a per-row provisional column.
         (lambda m: m.aggregation == "cumulative_latest", "running total"),
         # dbt review of #1030, finding 4: a newest-release read fills a missing period with an empty row that would
         # carry no status, against the column's not_null test.
@@ -351,8 +353,12 @@ def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
 def test_a_declared_status_the_source_s_metrics_cannot_read_fails_at_load(reads: Any, why: str) -> None:
     """A declared status that a metric's answers would leave unread is refused rather than dropped."""
     ds = next(d for d in _registry().datasets.values() if any(reads(m) for m in d.semantic.metrics))
-    declared = dataclasses.replace(
-        ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+    declared = (
+        dataclasses.replace(ds.contract, provisional_column="provisional_mark")
+        if why == "running total"
+        else dataclasses.replace(
+            ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+        )
     )
     with pytest.raises(RegistryError, match=why):
         _check_period_status_readable(ds.id, declared, ds.semantic)
@@ -412,3 +418,48 @@ def test_a_year_added_up_from_weeks_keeps_how_final_its_rows_are() -> None:
     )
     assert _summed_status([[None]], at) is None
     assert _summed_status([["x"]], {}) is None
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "cdc_fluview_ilinet",
+        "cdc_respnet",
+        "cdc_nrevss_positivity",
+        "cdc_nssp_lab_positivity",
+        "nchs_covid_deaths_week_state",
+        "nchs_covid_deaths_age_state",
+    ],
+)
+def test_a_publishers_statement_for_its_whole_table_is_declared(source: str) -> None:
+    contract = _registry().get(source).contract
+    status = contract.dataset_status
+    assert status is not None and status.statement in str(period_status_sql(contract))
+
+
+def test_a_status_the_publisher_never_called_provisional_is_not_called_that() -> None:
+    said = str(period_status_sql(_registry().get("cdc_nssp_lab_positivity").contract))
+    assert said.startswith("'may be revised:")
+
+
+@pytest.mark.parametrize(
+    ("source", "starts"),
+    [("cdc_nssp_lab_positivity", "may be revised"), ("cdc_nors_outbreaks", "may be revised")],
+)
+def test_a_figure_the_publisher_may_revise_is_flagged_so(source: str, starts: str) -> None:
+    ds = _registry().get(source)
+    status = str(period_status_sql(ds.contract)).strip("'")
+    assert analysis._change_flag(status, ds).startswith(starts)
+    assert analysis._change_flag("", ds) == ""
+
+
+def test_hhs_hospital_figures_carry_hhs_own_words() -> None:
+    status = _registry().get("hhs_hospital_capacity_facility").contract.dataset_status
+    assert status is not None and status.statement.startswith(
+        "This data is preliminary and subject to change"
+    )
+
+
+def test_no_answer_sends_a_physician_to_a_contracts_open_questions() -> None:
+    bases = [ds.contract.geography_basis or "" for ds in _registry().datasets.values()]
+    assert not any("openQuestions" in b or "pen question" in b for b in bases)

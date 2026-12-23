@@ -1,6 +1,8 @@
 dataset: cdc_nis_teen_coverage
-version: 0.1.0
-# NIS-Teen is of teens 13-17. A question naming another age group still gets these figures, with a note (#204).
+# 0.2.0: each series is one age's own figure (breakdowns, own_groups), so no other age is answered as it.
+# 0.3.0: covers_ages says whose figures these are; a question naming another age group in words still gets them, with a
+# note (#204).
+version: 0.3.0
 covers_ages: {groups: [teen], said: "teens 13-17"}
 # Every metric reads one published survey estimate (aggregation none): nothing is added up.
 # The survey year's grain is a year; a pooled range ('2018-2022') is kept by its label and never read as one year.
@@ -98,3 +100,9 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
+# Each series reads one age's own published rows (by 24 months, 13-17 years and so on): never re-read as another.
+breakdowns:
+  - by: age_group
+    dimension: group
+    own_groups: true
+    source: "the contract's dimension column (CDC's 'Dimension'), on rows whose group type is Age"

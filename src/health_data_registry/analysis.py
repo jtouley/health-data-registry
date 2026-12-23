@@ -454,6 +454,25 @@ def partial_area(ds: Dataset, s: Series, raw_place: str) -> str | None:
     return col.partial_note(raw_place)
 
 
+# A row's flag for a figure that may still change, and the sentence a comparison says for it.
+_CHANGE_NOTES = {
+    "provisional: may change": "At least one count is provisional and may change.",
+    "may be revised: the publisher says earlier figures may change": (
+        "At least one figure may be revised: its publisher says earlier figures may change."
+    ),
+}
+
+
+def _change_flag(status: str, ds: Dataset) -> str:
+    """What a figure whose publisher may still change it is flagged with: nothing for a settled one, or one from a
+    table its publisher stopped updating."""
+    if _may_change(status, ds):
+        return "provisional: may change"
+    if status.lower().startswith("may be revised") and ds.entry.discontinued is None:
+        return "may be revised: the publisher says earlier figures may change"
+    return ""
+
+
 def _provisional(status: str) -> bool:
     return status.lower().startswith("provisional")
 
@@ -1171,8 +1190,8 @@ def _rate_rows(
                 flags.append(_partial_sum(o))
             if o.flag:
                 flags.append(f"source flag: {o.flag}")
-            if _may_change(o.status, ds):
-                flags.append("provisional: may change")
+            if changing := _change_flag(o.status, ds):
+                flags.append(changing)
             if est is not None and _part_year(o.status):
                 flags.append(
                     "this rate sets the cases, deaths or hospitalized patients counted so far against the whole "
@@ -1571,8 +1590,8 @@ def _compare_rates_counts(
                              "years compared: part of any difference may be the definition, not the disease.")  # fmt: skip
         elif not defs:
             out_notes[0:0] = _open_definition_notes(a.case_ds, sorted({a.year, b.year}))
-    if any(_may_change(x.status, x.case_ds) for pair in pairs for x in pair):
-        out_notes.append("At least one count is provisional and may change.")
+    changing = {_change_flag(x.status, x.case_ds) for pair in pairs for x in pair} - {""}
+    out_notes += [_CHANGE_NOTES[flag] for flag in sorted(changing)]
     out_notes += [
         f"{place} {yr} covers only part of the year ({status}): its rate, and the ratio and difference beside "
         "it, set a part year's count against a whole year's population."

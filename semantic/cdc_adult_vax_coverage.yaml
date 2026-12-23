@@ -6,7 +6,9 @@ covers_ages: {groups: [adult], said: "adults"}
 # vaccination (asked_with). The series read the nation, HHS regions, states and local areas, never counties, whose
 # names repeat across states (query_sql reads them by fips). Survey years are four-digit text (a warn rule
 # reports any other form), so a year filter never mixes a pooled period with a single year.
-version: 0.1.0
+# 0.2.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
+# or names the groups held, and never calls a narrower group's figure everyone's.
+version: 0.2.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "Pneumococcal, Tetanus or Zoster (Shingles)."}
   - {name: dose, column: dose, type: categorical, non_additive: true, non_additive_reason: "Tdap is part of Td or Tdap", description: "'Td or Tdap' or 'Tdap' for tetanus; an empty text ('') for the other vaccines."}
@@ -68,3 +70,9 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: ["vaccination", "vaccinated", "vaccine", "coverage", "up to date", "immunization", "uptake"]
+# Each series reads one age group's own published rows: never re-read as another group.
+breakdowns:
+  - by: age_group
+    dimension: age
+    own_groups: true
+    source: "the contract's dimension_type column (the age group)"
