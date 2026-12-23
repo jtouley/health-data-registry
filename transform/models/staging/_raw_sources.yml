@@ -1840,6 +1840,83 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_covidnet_clinical
+    description: 'Raw records of COVID-NET Clinical Data: Underlying Conditions and Patient Demographics of COVID-19
+      Hospitalizations as the adapter hands them on, every value as text: the publisher''s own fields, or for a
+      wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_covidnet_clinical.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - agecat_label
+      - data_type
+      - date
+      - date_type
+      - estimate
+      - estimate_type
+      - race_label
+      - rate_type
+      - season
+      - sex_label
+      - state
+      live_only: false
+    columns:
+    - name: agecat_label
+      data_type: varchar
+      description: Publisher field agecat_label, as text; read into agecat_label (Age category (column description);
+        the categories overlap and All is every age.)
+    - name: data_type
+      data_type: varchar
+      description: 'Publisher field data_type, as text; read into data_type (Rate or clinical data item (column
+        description): an underlying condition, a likely reason for admission or Demographic Information.)'
+    - name: date
+      data_type: varchar
+      description: 'Publisher field date, as text; read into date (The date, as CDC writes it: a week-ending date,
+        a month and year, or a season (column description).)'
+    - name: date_type
+      data_type: varchar
+      description: 'Publisher field date_type, as text; read into date_type (Type of date: Season, Week Ending Date
+        or Year and Month (column description).)'
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (Point estimate (column description):
+        a percent, or on monthly rate rows a rate per 100,000 (estimate_type says which).)'
+    - name: estimate_type
+      data_type: varchar
+      description: 'Publisher field estimate_type, as text; read into estimate_type (Type of estimate: rate or percent
+        (column description).)'
+    - name: race_label
+      data_type: varchar
+      description: Publisher field race_label, as text; read into race_label (Race and ethnicity, as CDC labels
+        it.)
+    - name: rate_type
+      data_type: varchar
+      description: 'Publisher field rate_type, as text; read into rate_type (Rate type (column description), on
+        monthly rate rows: Observed, Age-Adjusted or Estimated; empty on percent rows.)'
+    - name: season
+      data_type: varchar
+      description: Publisher field season, as text; read into season (Season of surveillance, such as 2025-26 (column
+        description).)
+    - name: sex_label
+      data_type: varchar
+      description: Publisher field sex_label, as text; read into sex_label (Sex, as CDC labels it.)
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (COVID-NET catchment site: only COVID-NET, all
+        sites combined, in the rows read.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_fluvaxview_coverage
     description: 'Raw records of Influenza Vaccination Coverage for All Ages (6+ Months) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -3211,6 +3288,117 @@ sources:
       data_type: varchar
       description: 'Publisher field topic, as text; read into infection (The infection the antibody is to: Herpes
         simplex virus type 1 or Herpes simplex virus type 2 (TOPIC).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nhsn_admission_levels
+    description: 'Raw records of Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First
+      Reported (NHSN) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
+      table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nhsn_admission_levels.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - jurisdiction
+      - totalconfc19newadm
+      - totalconfc19newadmhosprep
+      - totalconfc19newadmper100k
+      - totalconfc19newadmper100klevel
+      - totalconfc19newadmperchosprep
+      - totalconfflunewadm
+      - totalconfflunewadmhosprep
+      - totalconfflunewadmper100k
+      - totalconfflunewadmper100klevel
+      - totalconfflunewadmperchosprep
+      - totalconfrsvnewadm
+      - totalconfrsvnewadmhosprep
+      - totalconfrsvnewadmper100k
+      - totalconfrsvnewadmper100klevel
+      - totalconfrsvnewadmperchosprep
+      - weekendingdate
+      live_only: false
+    columns:
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (Name of country or state (column
+        description): USA or a state or territory code.)'
+    - name: totalconfc19newadm
+      data_type: varchar
+      description: Publisher field totalconfc19newadm, as text; read into totalconfc19newadm (Number of new hospital
+        admissions of patients with confirmed COVID-19 in the week (column description), as first reported.)
+    - name: totalconfc19newadmhosprep
+      data_type: varchar
+      description: Publisher field totalconfc19newadmhosprep, as text; read into totalconfc19newadmhosprep (Number
+        of hospitals reporting COVID-19 admissions (column description).)
+    - name: totalconfc19newadmper100k
+      data_type: varchar
+      description: Publisher field totalconfc19newadmper100k, as text; read into totalconfc19newadmper100k (New
+        confirmed COVID-19 admissions per 100,000 population in the week (column description), as first reported.)
+    - name: totalconfc19newadmper100klevel
+      data_type: varchar
+      description: 'Publisher field totalconfc19newadmper100klevel, as text; read into totalconfc19newadmper100klevel
+        (CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+        (column description). CDC''s thresholds are its own and are never worked out here.)'
+    - name: totalconfc19newadmperchosprep
+      data_type: varchar
+      description: Publisher field totalconfc19newadmperchosprep, as text; read into totalconfc19newadmperchosprep
+        (Percent of hospitals reporting COVID-19 admissions (column description).)
+    - name: totalconfflunewadm
+      data_type: varchar
+      description: Publisher field totalconfflunewadm, as text; read into totalconfflunewadm (Number of new hospital
+        admissions of patients with confirmed Influenza in the week (column description), as first reported.)
+    - name: totalconfflunewadmhosprep
+      data_type: varchar
+      description: Publisher field totalconfflunewadmhosprep, as text; read into totalconfflunewadmhosprep (Number
+        of hospitals reporting Influenza admissions (column description).)
+    - name: totalconfflunewadmper100k
+      data_type: varchar
+      description: Publisher field totalconfflunewadmper100k, as text; read into totalconfflunewadmper100k (New
+        confirmed Influenza admissions per 100,000 population in the week (column description), as first reported.)
+    - name: totalconfflunewadmper100klevel
+      data_type: varchar
+      description: 'Publisher field totalconfflunewadmper100klevel, as text; read into totalconfflunewadmper100klevel
+        (CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+        (column description). CDC''s thresholds are its own and are never worked out here.)'
+    - name: totalconfflunewadmperchosprep
+      data_type: varchar
+      description: Publisher field totalconfflunewadmperchosprep, as text; read into totalconfflunewadmperchosprep
+        (Percent of hospitals reporting Influenza admissions (column description).)
+    - name: totalconfrsvnewadm
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadm, as text; read into totalconfrsvnewadm (Number of new hospital
+        admissions of patients with confirmed RSV in the week (column description), as first reported.)
+    - name: totalconfrsvnewadmhosprep
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadmhosprep, as text; read into totalconfrsvnewadmhosprep (Number
+        of hospitals reporting RSV admissions (column description).)
+    - name: totalconfrsvnewadmper100k
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadmper100k, as text; read into totalconfrsvnewadmper100k (New
+        confirmed RSV admissions per 100,000 population in the week (column description), as first reported.)
+    - name: totalconfrsvnewadmper100klevel
+      data_type: varchar
+      description: 'Publisher field totalconfrsvnewadmper100klevel, as text; read into totalconfrsvnewadmper100klevel
+        (CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+        (column description). CDC''s thresholds are its own and are never worked out here.)'
+    - name: totalconfrsvnewadmperchosprep
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadmperchosprep, as text; read into totalconfrsvnewadmperchosprep
+        (Percent of hospitals reporting RSV admissions (column description).)
+    - name: weekendingdate
+      data_type: varchar
+      description: Publisher field weekendingdate, as text; read into weekendingdate (MMWR week end date (column
+        description).)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -5627,6 +5815,139 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nhsn_nursing_home_resp
+    description: 'Raw records of Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents
+      by Jurisdiction (NHSN) as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - faccount
+      - jurisdiction
+      - numres
+      - numresc19hosppos
+      - numresc19hosputd
+      - numresc19postest
+      - numresc19posutd
+      - numresfluhosppos
+      - numresfluhospvacc
+      - numresflupostest
+      - numresfluposvacc
+      - numresfluvacc
+      - numresrsvhosppos
+      - numresrsvhospvacc
+      - numresrsvpostest
+      - numresrsvposvacc
+      - numresrsvvacc
+      - pct_numresfluvacc
+      - pct_numresrsvvacc
+      - pct_totresuptodate
+      - survweekend
+      - totresuptodate
+      live_only: false
+    columns:
+    - name: faccount
+      data_type: varchar
+      description: Publisher field faccount, as text; read into faccount (Number of nursing homes reporting resident
+        data during the week (column description); this column counts homes, not residents.)
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (Name of country, region or state
+        (column description): USA, Region 1 to 10, or a state or territory code.)'
+    - name: numres
+      data_type: varchar
+      description: Publisher field numres, as text; read into numres (Total number of residents residing in a nursing
+        home for at least 1 day during the week (column description).)
+    - name: numresc19hosppos
+      data_type: varchar
+      description: Publisher field numresc19hosppos, as text; read into numresc19hosppos (Residents hospitalized
+        during the week who had a positive COVID-19 test in the last 10 days (column description).)
+    - name: numresc19hosputd
+      data_type: varchar
+      description: Publisher field numresc19hosputd, as text; read into numresc19hosputd (Residents hospitalized
+        during the week who had an up to date vaccine 14 days or more before the positive test (column description).)
+    - name: numresc19postest
+      data_type: varchar
+      description: Publisher field numresc19postest, as text; read into numresc19postest (Residents with a positive
+        test for COVID-19 during the week (column description).)
+    - name: numresc19posutd
+      data_type: varchar
+      description: Publisher field numresc19posutd, as text; read into numresc19posutd (Residents positive for COVID-19
+        during the week who had an up to date vaccine 14 days or more before the test (column description).)
+    - name: numresfluhosppos
+      data_type: varchar
+      description: Publisher field numresfluhosppos, as text; read into numresfluhosppos (Residents hospitalized
+        during the week with a positive influenza test in the last 10 days (column description).)
+    - name: numresfluhospvacc
+      data_type: varchar
+      description: Publisher field numresfluhospvacc, as text; read into numresfluhospvacc (Residents hospitalized
+        who had received the season's influenza vaccine 14 days or more before the positive test (column description).)
+    - name: numresflupostest
+      data_type: varchar
+      description: Publisher field numresflupostest, as text; read into numresflupostest (Residents with a positive
+        test for influenza during the week (column description).)
+    - name: numresfluposvacc
+      data_type: varchar
+      description: Publisher field numresfluposvacc, as text; read into numresfluposvacc (Residents positive for
+        influenza who had received the season's vaccine 14 days or more before (column description).)
+    - name: numresfluvacc
+      data_type: varchar
+      description: Publisher field numresfluvacc, as text; read into numresfluvacc (Residents who have received
+        the season's influenza vaccine (column description). Empty before influenza reporting was required.)
+    - name: numresrsvhosppos
+      data_type: varchar
+      description: Publisher field numresrsvhosppos, as text; read into numresrsvhosppos (Residents hospitalized
+        during the week with a positive RSV test in the last 10 days (column description).)
+    - name: numresrsvhospvacc
+      data_type: varchar
+      description: Publisher field numresrsvhospvacc, as text; read into numresrsvhospvacc (Residents hospitalized
+        who had received an RSV vaccine 14 days or more before the positive RSV test (column description).)
+    - name: numresrsvpostest
+      data_type: varchar
+      description: Publisher field numresrsvpostest, as text; read into numresrsvpostest (Residents with a positive
+        test for RSV during the week (column description).)
+    - name: numresrsvposvacc
+      data_type: varchar
+      description: Publisher field numresrsvposvacc, as text; read into numresrsvposvacc (Residents positive for
+        RSV who had received an RSV vaccine 14 days or more before (column description).)
+    - name: numresrsvvacc
+      data_type: varchar
+      description: Publisher field numresrsvvacc, as text; read into numresrsvvacc (Residents who have received
+        an RSV vaccine during the week (column description).)
+    - name: pct_numresfluvacc
+      data_type: varchar
+      description: Publisher field pct_numresfluvacc, as text; read into pct_numresfluvacc (Percentage of residents
+        who have received the season's influenza vaccine during the week (column description).)
+    - name: pct_numresrsvvacc
+      data_type: varchar
+      description: Publisher field pct_numresrsvvacc, as text; read into pct_numresrsvvacc (Percentage of residents
+        who have received an RSV vaccine during the week (column description).)
+    - name: pct_totresuptodate
+      data_type: varchar
+      description: Publisher field pct_totresuptodate, as text; read into pct_totresuptodate (Percentage of residents
+        up to date with COVID-19 vaccines during the week (column description).)
+    - name: survweekend
+      data_type: varchar
+      description: Publisher field survweekend, as text; read into survweekend (Week of data collection, its end
+        date, a Sunday (column description); NHSN's week runs Monday to Sunday (dataset description).)
+    - name: totresuptodate
+      data_type: varchar
+      description: Publisher field totresuptodate, as text; read into totresuptodate (Residents up to date with
+        COVID-19 vaccines during the week (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nis_child_coverage
     description: 'Raw records of Vaccination Coverage among Young Children (0-35 Months) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -6200,6 +6521,59 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nssp_ed_demographics
+    description: 'Raw records of NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic
+      Category as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
+      pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - demographics_type
+      - demographics_values
+      - geography
+      - pathogen
+      - percent_visits
+      - week_end
+      live_only: false
+    columns:
+    - name: demographics_type
+      data_type: varchar
+      description: 'Publisher field demographics_type, as text; read into demographics_type (Demographic category:
+        age group, sex or race and ethnicity (column description).)'
+    - name: demographics_values
+      data_type: varchar
+      description: Publisher field demographics_values, as text; read into demographics_values (Value for age, sex,
+        or race/ethnicity, as CDC labels it (column description).)
+    - name: geography
+      data_type: varchar
+      description: Publisher field geography, as text; read into geography (Jurisdiction for summary value; 'United
+        States' only so far (column description).)
+    - name: pathogen
+      data_type: varchar
+      description: Publisher field pathogen, as text; read into pathogen (COVID-19, Influenza, RSV or Combined (unduplicated
+        patient visits for any one or more of the three), from coded ED discharge diagnoses (column description).)
+    - name: percent_visits
+      data_type: varchar
+      description: Publisher field percent_visits, as text; read into percent_visits (Percent of visits with the
+        specified pathogen and demographic category, of all visits for the specified geography and demographic category
+        and week (column description).)
+    - name: week_end
+      data_type: varchar
+      description: Publisher field week_end, as text; read into week_end (MMWR week ending on day (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nssp_ed_trajectories
     description: 'Raw records of NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19,
       Influenza, RSV, Combined) as the adapter hands them on, every value as text: the publisher''s own fields,
@@ -6426,6 +6800,425 @@ sources:
         page: ''Each row represents the number of laboratory tests performed with results considered either positive
         or negative'' (read 2026-12-01; see the contract''s evidence). Unknown, indeterminate and uninterpretable
         results are excluded (dataset description). Empty where CDC suppressed it.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nvsn_positivity
+    description: 'Raw records of NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory
+      Illness, 2017 to Present as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nvsn_positivity.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group
+      - footnote
+      - mmwr_week
+      - mmwr_week_end
+      - pathogen
+      - pct_positive
+      live_only: false
+    columns:
+    - name: age_group
+      data_type: varchar
+      description: Publisher field age_group, as text; read into age_group (NVSN age group with additional sub-groups,
+        written with '---' in front (column description).)
+    - name: footnote
+      data_type: varchar
+      description: Publisher field footnote, as text; read into footnote (Notes where the percent is based on fewer
+        than 10 patients in the denominator (column description).)
+    - name: mmwr_week
+      data_type: varchar
+      description: Publisher field mmwr_week, as text; read into mmwr_week (MMWR week number (column description).)
+    - name: mmwr_week_end
+      data_type: varchar
+      description: Publisher field mmwr_week_end, as text; read into mmwr_week_end (MMWR week end date, a Saturday
+        (column description).)
+    - name: pathogen
+      data_type: varchar
+      description: Publisher field pathogen, as text; read into pathogen (Pathogen variable name, as published (column
+        description).)
+    - name: pct_positive
+      data_type: varchar
+      description: 'Publisher field pct_positive, as text; read into pct_positive (Percent of patients who tested
+        positive for the pathogen that week in the age group: those eligible, enrolled in NVSN and tested (column
+        description).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nwss_h5
+    description: 'Raw records of CDC Wastewater Data for Avian Influenza A (H5) as the adapter hands them on, every
+      value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
+      (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on
+      each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
+      var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nwss_h5.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - counties_served
+      - county_fips
+      - date_updated
+      - lod_sewage
+      - major_lab_method
+      - pcr_gene_target_agg
+      - pcr_target
+      - pcr_target_avg_conc
+      - pcr_target_detect
+      - pcr_target_units
+      - population_served
+      - sample_collect_date
+      - sample_id
+      - sample_location
+      - sample_matrix
+      - sample_type
+      - site
+      - source
+      - state_territory
+      live_only: true
+    columns:
+    - name: counties_served
+      data_type: varchar
+      description: Publisher field counties_served, as text; read into counties_served (Names of the counties matching
+        county_fips (column description).)
+    - name: county_fips
+      data_type: varchar
+      description: Publisher field county_fips, as text; read into county_fips (5-digit FIPS codes of all counties
+        and county equivalents the site serves, comma-separated (column description).)
+    - name: date_updated
+      data_type: varchar
+      description: Publisher field date_updated, as text; read into date_updated (The 'as of' time of the CDC processing
+        run the table was posted from (column description), as sent.)
+    - name: lod_sewage
+      data_type: varchar
+      description: Publisher field lod_sewage, as text; read into lod_sewage (Lowest concentration the assay can
+        reliably detect, back-calculated to the unconcentrated sample (column description).)
+    - name: major_lab_method
+      data_type: varchar
+      description: Publisher field major_lab_method, as text; read into major_lab_method (Number distinguishing
+        major laboratory methods within a reporting jurisdiction; concentrations measured by different methods may
+        not be comparable, and the number is never compared across sites (column description).)
+    - name: pcr_gene_target_agg
+      data_type: varchar
+      description: Publisher field pcr_gene_target_agg, as text; read into pcr_gene_target_agg (PCR gene target(s)
+        used to quantify the target (column description).)
+    - name: pcr_target
+      data_type: varchar
+      description: Publisher field pcr_target, as text; read into pcr_target (The PCR target measured, as published
+        (avian influenza A(H5)); NWSS data dictionary value set vs_pcr_target.)
+    - name: pcr_target_avg_conc
+      data_type: varchar
+      description: Publisher field pcr_target_avg_conc, as text; read into pcr_target_avg_conc (Concentration of
+        the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification occurred (column
+        description). The units are in pcr_target_units.)
+    - name: pcr_target_detect
+      data_type: varchar
+      description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+    - name: pcr_target_units
+      data_type: varchar
+      description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
+        copies per litre of wastewater or per gram of dry sludge (column description and value set).)'
+    - name: population_served
+      data_type: varchar
+      description: Publisher field population_served, as text; read into population_served (Estimated number of
+        people the site serves (column description); not a count of people tested or ill. Never added across sites,
+        whose areas can overlap.)
+    - name: sample_collect_date
+      data_type: varchar
+      description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
+        date (column description).)
+    - name: sample_id
+      data_type: varchar
+      description: Publisher field sample_id, as text; read into sample_id (Anonymised identifier of the wastewater
+        sample; targets measured in one sample share it (column description). It can repeat across collection dates.)
+    - name: sample_location
+      data_type: varchar
+      description: 'Publisher field sample_location, as text; read into sample_location (Where the sample was collected:
+        ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column description).)'
+    - name: sample_matrix
+      data_type: varchar
+      description: Publisher field sample_matrix, as text; read into sample_matrix (Wastewater matrix the sample
+        came from (column description).)
+    - name: sample_type
+      data_type: varchar
+      description: Publisher field sample_type, as text; read into sample_type (Grab or composite sample, and the
+        composite's duration and kind (column description).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (Anonymous, stable identifier for one wastewater
+        treatment plant (column description).)
+    - name: source
+      data_type: varchar
+      description: 'Publisher field source, as text; read into source (Who produced the sample result: State_Territory,
+        CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN, an academic partner group (column description).)'
+    - name: state_territory
+      data_type: varchar
+      description: Publisher field state_territory, as text; read into state_territory (State, DC or territory of
+        the treatment plant, as a two-letter abbreviation, as published (lower case) (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nwss_measles
+    description: 'Raw records of CDC Wastewater Data for Measles as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nwss_measles.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - counties_served
+      - county_fips
+      - date_updated
+      - lod_sewage
+      - major_lab_method
+      - pcr_gene_target_agg
+      - pcr_target
+      - pcr_target_avg_conc
+      - pcr_target_detect
+      - pcr_target_units
+      - population_served
+      - sample_collect_date
+      - sample_id
+      - sample_location
+      - sample_matrix
+      - sample_type
+      - site
+      - source
+      - state_territory
+      live_only: true
+    columns:
+    - name: counties_served
+      data_type: varchar
+      description: Publisher field counties_served, as text; read into counties_served (Names of the counties matching
+        county_fips (column description).)
+    - name: county_fips
+      data_type: varchar
+      description: Publisher field county_fips, as text; read into county_fips (5-digit FIPS codes of all counties
+        and county equivalents the site serves, comma-separated (column description).)
+    - name: date_updated
+      data_type: varchar
+      description: Publisher field date_updated, as text; read into date_updated (The 'as of' time of the CDC processing
+        run the table was posted from (column description), as sent.)
+    - name: lod_sewage
+      data_type: varchar
+      description: Publisher field lod_sewage, as text; read into lod_sewage (Lowest concentration the assay can
+        reliably detect, back-calculated to the unconcentrated sample (column description).)
+    - name: major_lab_method
+      data_type: varchar
+      description: Publisher field major_lab_method, as text; read into major_lab_method (Number distinguishing
+        major laboratory methods within a reporting jurisdiction; concentrations measured by different methods may
+        not be comparable, and the number is never compared across sites (column description).)
+    - name: pcr_gene_target_agg
+      data_type: varchar
+      description: Publisher field pcr_gene_target_agg, as text; read into pcr_gene_target_agg (PCR gene target(s)
+        used to quantify the target (column description).)
+    - name: pcr_target
+      data_type: varchar
+      description: Publisher field pcr_target, as text; read into pcr_target (The PCR target measured, as published
+        (wild-type measles virus); NWSS data dictionary value set vs_pcr_target.)
+    - name: pcr_target_avg_conc
+      data_type: varchar
+      description: Publisher field pcr_target_avg_conc, as text; read into pcr_target_avg_conc (Concentration of
+        the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification occurred (column
+        description). The units are in pcr_target_units.)
+    - name: pcr_target_detect
+      data_type: varchar
+      description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+    - name: pcr_target_units
+      data_type: varchar
+      description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
+        copies per litre of wastewater or per gram of dry sludge (column description and value set).)'
+    - name: population_served
+      data_type: varchar
+      description: Publisher field population_served, as text; read into population_served (Estimated number of
+        people the site serves (column description); not a count of people tested or ill. Never added across sites,
+        whose areas can overlap.)
+    - name: sample_collect_date
+      data_type: varchar
+      description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
+        date (column description).)
+    - name: sample_id
+      data_type: varchar
+      description: Publisher field sample_id, as text; read into sample_id (Anonymised identifier of the wastewater
+        sample; targets measured in one sample share it (column description). It can repeat across collection dates.)
+    - name: sample_location
+      data_type: varchar
+      description: 'Publisher field sample_location, as text; read into sample_location (Where the sample was collected:
+        ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column description).)'
+    - name: sample_matrix
+      data_type: varchar
+      description: Publisher field sample_matrix, as text; read into sample_matrix (Wastewater matrix the sample
+        came from (column description).)
+    - name: sample_type
+      data_type: varchar
+      description: Publisher field sample_type, as text; read into sample_type (Grab or composite sample, and the
+        composite's duration and kind (column description).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (Anonymous, stable identifier for one wastewater
+        treatment plant (column description).)
+    - name: source
+      data_type: varchar
+      description: 'Publisher field source, as text; read into source (Who produced the sample result: State_Territory,
+        CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN, an academic partner group (column description).)'
+    - name: state_territory
+      data_type: varchar
+      description: Publisher field state_territory, as text; read into state_territory (State, DC or territory of
+        the treatment plant, as a two-letter abbreviation, as published (lower case) (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nwss_mpox
+    description: 'Raw records of CDC Wastewater Data for Mpox as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nwss_mpox.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - counties_served
+      - county_fips
+      - date_updated
+      - lod_sewage
+      - major_lab_method
+      - pcr_gene_target_agg
+      - pcr_target
+      - pcr_target_avg_conc
+      - pcr_target_detect
+      - pcr_target_units
+      - population_served
+      - sample_collect_date
+      - sample_id
+      - sample_location
+      - sample_matrix
+      - sample_type
+      - site
+      - source
+      - state_territory
+      live_only: true
+    columns:
+    - name: counties_served
+      data_type: varchar
+      description: Publisher field counties_served, as text; read into counties_served (Names of the counties matching
+        county_fips (column description).)
+    - name: county_fips
+      data_type: varchar
+      description: Publisher field county_fips, as text; read into county_fips (5-digit FIPS codes of all counties
+        and county equivalents the site serves, comma-separated (column description).)
+    - name: date_updated
+      data_type: varchar
+      description: Publisher field date_updated, as text; read into date_updated (The 'as of' time of the CDC processing
+        run the table was posted from (column description), as sent.)
+    - name: lod_sewage
+      data_type: varchar
+      description: Publisher field lod_sewage, as text; read into lod_sewage (Lowest concentration the assay can
+        reliably detect, back-calculated to the unconcentrated sample (column description).)
+    - name: major_lab_method
+      data_type: varchar
+      description: Publisher field major_lab_method, as text; read into major_lab_method (Number distinguishing
+        major laboratory methods within a reporting jurisdiction; concentrations measured by different methods may
+        not be comparable, and the number is never compared across sites (column description).)
+    - name: pcr_gene_target_agg
+      data_type: varchar
+      description: Publisher field pcr_gene_target_agg, as text; read into pcr_gene_target_agg (PCR gene target(s)
+        used to quantify the target (column description).)
+    - name: pcr_target
+      data_type: varchar
+      description: Publisher field pcr_target, as text; read into pcr_target (The PCR target measured, as published
+        (mpox virus and non-variola orthopoxvirus); NWSS data dictionary value set vs_pcr_target.)
+    - name: pcr_target_avg_conc
+      data_type: varchar
+      description: Publisher field pcr_target_avg_conc, as text; read into pcr_target_avg_conc (Concentration of
+        the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification occurred (column
+        description). The units are in pcr_target_units.)
+    - name: pcr_target_detect
+      data_type: varchar
+      description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+    - name: pcr_target_units
+      data_type: varchar
+      description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
+        copies per litre of wastewater or per gram of dry sludge (column description and value set).)'
+    - name: population_served
+      data_type: varchar
+      description: Publisher field population_served, as text; read into population_served (Estimated number of
+        people the site serves (column description); not a count of people tested or ill. Never added across sites,
+        whose areas can overlap.)
+    - name: sample_collect_date
+      data_type: varchar
+      description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
+        date (column description).)
+    - name: sample_id
+      data_type: varchar
+      description: Publisher field sample_id, as text; read into sample_id (Anonymised identifier of the wastewater
+        sample; targets measured in one sample share it (column description). It can repeat across collection dates.)
+    - name: sample_location
+      data_type: varchar
+      description: 'Publisher field sample_location, as text; read into sample_location (Where the sample was collected:
+        ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column description).)'
+    - name: sample_matrix
+      data_type: varchar
+      description: Publisher field sample_matrix, as text; read into sample_matrix (Wastewater matrix the sample
+        came from (column description).)
+    - name: sample_type
+      data_type: varchar
+      description: Publisher field sample_type, as text; read into sample_type (Grab or composite sample, and the
+        composite's duration and kind (column description).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (Anonymous, stable identifier for one wastewater
+        treatment plant (column description).)
+    - name: source
+      data_type: varchar
+      description: 'Publisher field source, as text; read into source (Who produced the sample result: State_Territory,
+        CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN, an academic partner group (column description).)'
+    - name: state_territory
+      data_type: varchar
+      description: Publisher field state_territory, as text; read into state_territory (State, DC or territory of
+        the treatment plant, as a two-letter abbreviation, as published (lower case) (column description).)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -6731,6 +7524,82 @@ sources:
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
         'Week Ending Date'); the estimate is cumulative through that week.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_rsvnet_clinical
+    description: 'Raw records of RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_rsvnet_clinical.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_category
+      - data_type
+      - date
+      - date_type
+      - estimate
+      - estimate_type
+      - race
+      - rate_type
+      - season
+      - sex
+      - state
+      live_only: false
+    columns:
+    - name: age_category
+      data_type: varchar
+      description: Publisher field age_category, as text; read into age_category (Age category (column description);
+        the categories overlap and All is every age.)
+    - name: data_type
+      data_type: varchar
+      description: 'Publisher field data_type, as text; read into data_type (Rate or clinical data item (column
+        description): an underlying condition, a likely reason for admission or Demographic Information.)'
+    - name: date
+      data_type: varchar
+      description: 'Publisher field date, as text; read into date (The date, as CDC writes it: a week-ending date,
+        a month and year, or a season (column description).)'
+    - name: date_type
+      data_type: varchar
+      description: 'Publisher field date_type, as text; read into date_type (Type of date: Season, Week Ending Date
+        or Year and Month (column description).)'
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (Point estimate (column description):
+        a percent, or on monthly rate rows a rate per 100,000 (estimate_type says which).)'
+    - name: estimate_type
+      data_type: varchar
+      description: 'Publisher field estimate_type, as text; read into estimate_type (Type of estimate: rate or percent
+        (column description).)'
+    - name: race
+      data_type: varchar
+      description: Publisher field race, as text; read into race (Race and ethnicity, as CDC labels it.)
+    - name: rate_type
+      data_type: varchar
+      description: 'Publisher field rate_type, as text; read into rate_type (Rate type (column description), on
+        monthly rate rows: Observed, Age-Adjusted or Estimated; empty on percent rows.)'
+    - name: season
+      data_type: varchar
+      description: Publisher field season, as text; read into season (Season of surveillance, such as 2025-26 (column
+        description).)
+    - name: sex
+      data_type: varchar
+      description: Publisher field sex, as text; read into sex (Sex, as CDC labels it.)
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (RSV-NET catchment site: only RSV-NET, all sites
+        combined, in the rows read.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

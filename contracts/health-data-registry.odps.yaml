@@ -297,6 +297,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_covidnet_clinical
+    description: COVID-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_covidnet_clinical
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
@@ -417,6 +425,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nhsn_admission_levels
+    description: NHSN weekly COVID-19, influenza and RSV admission rates and CDC's admission levels by state and nation, as first reported.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_admission_levels
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
@@ -430,6 +446,14 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_nhsn_hrd
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_nhsn_nursing_home_resp
+    description: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents, by state and nation.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_nursing_home_resp
     customProperties:
     - property: hosted
       value: true
@@ -481,6 +505,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nssp_ed_demographics
+    description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nssp_ed_demographics
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
@@ -497,6 +529,44 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nvsn_positivity
+    description: NVSN weekly percent of enrolled children with acute respiratory illness positive for each virus, by age group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nvsn_positivity
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_nwss_h5
+    description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_h5
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: cdc_nwss_measles
+    description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_measles
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: cdc_nwss_mpox
+    description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_mpox
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: cdc_nwss_wval
     description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
     type: tables
@@ -518,6 +588,14 @@ outputPorts:
     type: tables
     version: 0.2.1
     contractId: cdc_rsv_adult_coverage
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_rsvnet_clinical
+    description: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_rsvnet_clinical
     customProperties:
     - property: hosted
       value: true
