@@ -46,6 +46,10 @@ tableau_hosts:
   - mdhhstableau-public.michigan.gov
   - codtableau.detroitmi.gov
 
+# A host whose name ends with one of these is also treated as Tableau.
+tableau_host_suffixes:
+  - .tableau.com
+
 # Power BI for US government.
 powerbi_hosts:
   - app.powerbigov.us
