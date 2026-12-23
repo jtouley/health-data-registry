@@ -2890,6 +2890,25 @@ SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 COUNT_OR_POPULATION: tuple[str, ...] = ("cases", "deaths", "hospitalized", "population")
 
 
+class NotForComparison(_Strict):
+    """A publisher's advice that this series' figure should not be used to compare places or years, with the
+    series whose figure goes beside it (CDC ArboNET all-cases counts; #623). The figure is still shown."""
+
+    advice: str
+    source: str
+    beside: str
+
+    @model_validator(mode="after")
+    def _quoted(self) -> NotForComparison:
+        if not self.advice.strip() or not self.beside.strip():
+            raise ValueError(
+                "not_for_comparison needs the publisher's advice and the series to show beside it"
+            )
+        if not self.source.startswith("https://"):
+            raise ValueError("not_for_comparison.source is the https page the advice was read from")
+        return self
+
+
 class AgeBand(_Strict):
     """The ages a series' count or population covers, in completed years: `min` to `max`, both included; `max`
     None means "and over". A series with no `ages` covers people of every age. The rate tools divide a count by the
@@ -2998,6 +3017,9 @@ class Series(_Strict):
     # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
     # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
     place_is: str | None = None
+    # The publisher's advice that this figure should not be used to compare places or years, and the series whose
+    # figure goes beside it. get_rate, compare_rates and get_trend still return this figure, with the advice (#623).
+    not_for_comparison: NotForComparison | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -4308,6 +4330,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_period_status_readable(entry.id, contract, semantic)
+    _check_not_for_comparison(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
@@ -4407,6 +4430,25 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
             raise RegistryError(
                 f"{entry.id}: coverage of {p.place_key} from {p.valid_from} to {p.valid_to or 'now'} lies outside "
                 f"the catalog's years ({first} to {last or 'now'})"
+            )
+
+
+def _check_not_for_comparison(dataset: str, semantic: SemanticModel) -> None:
+    """not_for_comparison.beside names another series of this model, so the figure it points to can be read."""
+    labels = {s.label for s in semantic.series}
+    for s in semantic.series:
+        rule = s.not_for_comparison
+        if rule is None:
+            continue
+        if rule.beside == s.label:
+            raise RegistryError(
+                f"{dataset}: series {s.label!r} names itself as not_for_comparison.beside; name the series to "
+                "show beside it"
+            )
+        if rule.beside not in labels:
+            raise RegistryError(
+                f"{dataset}: series {s.label!r} not_for_comparison.beside {rule.beside!r} is not a series of "
+                "this model"
             )
 
 

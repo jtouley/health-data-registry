@@ -776,6 +776,14 @@ def _all_group_only(condition: str, matches: Sequence[tuple[Dataset, Series]], f
     )
 
 
+def comparison_series(ds: Dataset, s: Series) -> Series | None:
+    """The series a not_for_comparison declaration names to show beside this one, or None."""
+    rule = s.not_for_comparison
+    if rule is None:
+        return None
+    return next((c for c in ds.semantic.series if c.label == rule.beside), None)
+
+
 def counterpart_series(ds: Dataset, s: Series) -> Series | None:
     """For a notIncidence series, the series of the label the contract's incidenceCounterpart names, read the same
     way (same metric), so its figure goes beside the qualified one; None when there is none."""
@@ -797,6 +805,77 @@ def _with_counterparts(matches: Sequence[tuple[Dataset, Series]]) -> list[tuple[
         ):
             out.append((ds, c))
     return out
+
+
+def _with_comparison_series(matches: Sequence[tuple[Dataset, Series]]) -> list[tuple[Dataset, Series]]:
+    """The matched series, then each not_for_comparison series' beside series that isn't matched already."""
+    out = list(matches)
+    for ds, s in matches:
+        c = comparison_series(ds, s)
+        if c is not None and not any(d.id == ds.id and x.label == c.label for d, x in out):
+            out.append((ds, c))
+    return out
+
+
+def _beside_rate_rows(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    other: Series,
+    places_years: Sequence[tuple[str, int]],
+    observation: str,
+    fmt: Fmt,
+) -> tuple[list[list[Any]], list[str], Out | None]:
+    """Rates of `other` for each place and year, as compare_rates rows, or a note if they couldn't be read.
+    A busy engine is returned as a refusal; the comparison itself still stands if the beside figure fails."""
+    try:
+        beside = [
+            r
+            for place, y in places_years
+            for r in _rate_rows(
+                registry, engine, other.condition, [place], y, y, None, ds.id, counterparts=False
+            )[0]
+            if r.label == other.label and r.case_ds.id == ds.id and r.observation == observation
+        ]
+    except QueryRefused as e:
+        if e.code == "busy":
+            return [], [], refusal(e, fmt)
+        return (
+            [],
+            [
+                f"The rates for '{other.label}' that would go beside these couldn't be read ({plain(e)}); ask "
+                f"get_rate for '{other.label}' to see them."
+            ],
+            None,
+        )
+    rows = [[f"rate per 100,000 of {r.label}: {r.place} {r.year}", *_rate_side_cells(r)] for r in beside]
+    return rows, [], None
+
+
+def _rate_side_cells(r: RateRow) -> list[Any]:
+    """The estimate, interval, count, population, status and flags of one rate, as compare_rates prints them."""
+    return [
+        _sig(r.est.value) if r.est else None,
+        _sig(r.est.lower) if r.est else None,
+        _sig(r.est.upper) if r.est else None,
+        r.cases,
+        r.population,
+        r.status,
+        "; ".join(r.flags),
+    ]
+
+
+def _not_for_comparison_notes(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
+    """The publisher's advice that a matched series is not for comparing places or years, citing the declaration."""
+    out: list[str] = []
+    for ds, s in matches:
+        rule = s.not_for_comparison
+        if rule is None:
+            continue
+        beside = comparison_series(ds, s)
+        shown = f" The figure for '{beside.label}' is beside it." if beside else ""
+        out.append(f"'{s.label}': {rule.advice}{shown} ({ds.id} semantic model, not_for_comparison).")
+    return list(dict.fromkeys(out))
 
 
 def _qualified_notes(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
@@ -986,7 +1065,7 @@ def _rate_rows(
     still answer; the second value is the places asked that no series matched."""
     cases = count_series(registry, condition, source_id=source_id)
     if counterparts:
-        cases = _with_counterparts(cases)
+        cases = _with_comparison_series(_with_counterparts(cases))
     # A population that can't be read is told only when there are counts it was needed for.
     no_pop = Unread()
     pop, pop_years = populations(
@@ -1263,6 +1342,7 @@ def _get_rate_counts(
         "estimate. " + _CANT_SAY_SURVEILLANCE + " " + CRUDE_WARNING,
         *_rule_notes([r.case_ds for r in rows]),
         *_qualified_notes(matches),
+        *_not_for_comparison_notes(matches),
         *_restatement_notes([r.observation for r in rows]),
         *_not_cases_notes([(r.label, r.measure) for r in rows]),
         *dict.fromkeys(n for r in rows if (n := r.unit_note)),
@@ -1381,9 +1461,7 @@ def _compare_rates_counts(
                              "no count was found in the loaded sources"])  # fmt: skip
             for r in got:
                 kind = f" ({r.observation})" if r.observation != "as_published" else ""
-                held.append([f"rate per 100,000: {r.place} {r.year}{kind}", _sig(r.est.value) if r.est else None,
-                             _sig(r.est.lower) if r.est else None, _sig(r.est.upper) if r.est else None,
-                             r.cases, r.population, r.status, "; ".join(r.flags)])  # fmt: skip
+                held.append([f"rate per 100,000: {r.place} {r.year}{kind}", *_rate_side_cells(r)])
         first = (a_rows + b_rows)[:1]
         notes = [
             f"No rate ratio or difference is worked out: {reason}. The rows above are what the loaded sources hold "
@@ -1392,6 +1470,8 @@ def _compare_rates_counts(
             "population, or compare with another year (other_year) or place (other_location).",
             *_qualified_notes([(ds, sr) for r in first for ds, sr in matches
                                if ds.id == r.case_ds.id and sr.label == r.label][:1]),
+            *_not_for_comparison_notes([(ds, sr) for r in first for ds, sr in matches
+                                        if ds.id == r.case_ds.id and sr.label == r.label][:1]),
             *_not_cases_notes([(r.label, r.measure) for r in first]),
             *notes,
         ]  # fmt: skip
@@ -1412,35 +1492,17 @@ def _compare_rates_counts(
     qualified = [(ds, sr) for ds, sr in matches if ds.id == a.case_ds.id and sr.label == a.label]
     side_notes: list[str] = []
     for ds, sr in qualified[:1]:
-        other = counterpart_series(ds, sr)
-        if other is None:
-            continue
-        # The incidence counterpart's rates beside the qualified ones, described by what they are (ADR 0018). The
-        # counterpart is the same source's series, so only that source is read: another source with the same
-        # condition (NNDSS's annual tables beside its weekly data) is never asked, so it can't stop this.
-        try:
-            beside = [
-                r
-                for place, y in ((location, year), (loc_b, year_b))
-                for r in _rate_rows(
-                    registry, engine, other.condition, [place], y, y, None, ds.id, counterparts=False
-                )[0]
-                if r.label == other.label and r.case_ds.id == ds.id and r.observation == a.observation
-            ]
-        except QueryRefused as e:
-            if e.code == "busy":  # a poisoned engine: the clinician is told, and nothing further is read
-                return refusal(e, fmt)
-            # The figure beside the comparison is context: if it can't be read, the comparison still stands.
-            side_notes.append(
-                f"The rates for '{other.label}' that would go beside these couldn't be read ({plain(e)}); ask "
-                f"get_rate for '{other.label}' to see them."
-            )
-            beside = []
-        for r in beside:
-            table.append([f"rate per 100,000 of {r.label}: {r.place} {r.year}",
-                          _sig(r.est.value) if r.est else None, _sig(r.est.lower) if r.est else None,
-                          _sig(r.est.upper) if r.est else None, r.cases, r.population, r.status,
-                          "; ".join(r.flags)])  # fmt: skip
+        sides = ((location, year), (loc_b, year_b))
+        for other in (counterpart_series(ds, sr), comparison_series(ds, sr)):
+            if other is None:
+                continue
+            # The counterpart's or the comparison series' rates beside the qualified ones (ADR 0018). Same source
+            # only, so another source with the same condition can't stop this.
+            rows, failed, refused = _beside_rate_rows(registry, engine, ds, other, sides, a.observation, fmt)
+            if refused is not None:
+                return refused
+            table += rows
+            side_notes += failed
     out_notes = [
         "Method: the rate ratio's 95% interval uses the log method on the two Poisson case counts (standard error "
         "sqrt(1/a + 1/b)), or the exact conditional (Clopper-Pearson) interval when either group has fewer than 5 "
@@ -1453,6 +1515,7 @@ def _compare_rates_counts(
         *_not_cases_notes([(a.label, a.measure)]),
         *(n for n in [a.unit_note] if n),
         *_qualified_notes(qualified[:1]),
+        *_not_for_comparison_notes(qualified[:1]),
         *side_notes,
         *dict.fromkeys(
             f"The two rates are divided by different populations ({x.place} {x.year}: "
@@ -1622,6 +1685,9 @@ def _get_trend_counts(
         if (only := _all_group_only(condition, matches, fmt)) is not None:
             return only
         matches = [(ds, s) for ds, s in matches if not group_only_reason(s)]
+    # A series the publisher says is not for comparing places or years still gets a trend; the series it names
+    # as the one to compare with is fitted beside it (ADR 0018, #623).
+    matches = _with_comparison_series(matches)
     if on_rates:
         # A notIncidence series' incidence counterpart is fitted beside it (ADR 0018).
         matches = _with_counterparts(matches)
@@ -1840,6 +1906,7 @@ def _get_trend_counts(
         out_notes.append("Not fitted (no population for every year): " + "; ".join(no_denominator) + ".")
     if on_rates:
         out_notes += _qualified_notes(matches)
+    out_notes += _not_for_comparison_notes(asked)
     out_notes += _not_cases_notes(
         [(str(r[1]), s.measure) for ds, s in matches for r in table if r[1] == s.label]
     )

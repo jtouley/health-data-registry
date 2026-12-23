@@ -136,6 +136,63 @@ def test_rate_trend_and_comparison_answer_for_a_state(real: tuple[Registry, Engi
     assert isinstance(both, dict) and "rows" in both and "refused" not in both, both
 
 
+ALL_CASES = "West Nile virus disease, all reported cases"
+
+
+def test_all_cases_comparisons_carry_cdc_advice_and_the_neuroinvasive_figure(
+    real: tuple[Registry, Engine],
+) -> None:
+    """#623: CDC says all-cases counts are not for comparing places or years. The figure stays; the advice and
+    the neuroinvasive figure go beside it."""
+    reg, eng = real
+    all_cases = next(s for s in reg.get(DS).semantic.series if s.filters == {"type_of_case": ALL})
+    assert all_cases.not_for_comparison is not None
+    rate = analysis.get_rate(
+        reg, eng, condition=ALL_CASES, year=2025, locations=["Michigan"], source_id=DS, fmt="json"
+    )
+    assert isinstance(rate, dict) and "rows" in rate, rate
+    labels = {r["condition"] for r in _table(rate)}
+    assert any("all reported cases" in str(x) for x in labels)
+    assert any("Neuroinvasive" in str(x) for x in labels)
+    said = " ".join(rate["notes"])
+    assert "should not be used to make comparisons" in said
+    advice = next(n for n in rate["notes"] if "should not be used to make comparisons" in n)
+    assert "https://" not in advice
+    trend = analysis.get_trend(
+        reg, eng, condition=ALL_CASES, location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict) and "rows" in trend, trend
+    trend_labels = {str(r[1]) for r in trend["rows"]}
+    assert any("all reported cases" in x for x in trend_labels)
+    assert any("Neuroinvasive" in x for x in trend_labels)
+    assert "should not be used to make comparisons" in " ".join(trend["notes"])
+    compared = analysis.compare_rates(
+        reg,
+        eng,
+        condition=ALL_CASES,
+        location="Michigan",
+        year=2025,
+        other_year=2024,
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(compared, dict) and "rows" in compared, compared
+    beside = " ".join(str(c) for row in compared["rows"] for c in row)
+    assert "Neuroinvasive" in beside
+    assert "should not be used to make comparisons" in " ".join(compared["notes"])
+    neuro = analysis.get_trend(
+        reg,
+        eng,
+        condition="West Nile virus neuroinvasive disease",
+        location="Michigan",
+        fit_on="counts",
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(neuro, dict)
+    assert "should not be used to make comparisons" not in " ".join(neuro["notes"])
+
+
 def test_the_physicians_question_routes_here_first() -> None:
     q = "How many neuroinvasive West Nile cases did Michigan have each year?"
     rows = tools.suggest_datasets(load_registry(ROOT), q, fmt="json")

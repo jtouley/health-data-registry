@@ -35,3 +35,7 @@ series:
     filters: {type_of_case: "All disease cases"}
     location_dimension: place
     time_dimension: year
+    not_for_comparison:
+      advice: "CDC: 'Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time.' Mild illness is more likely to be under-reported than neuroinvasive disease. Compare places and years with the neuroinvasive rows. This all-cases figure is still shown."
+      source: https://www.cdc.gov/powassan/data-maps/historic-data.html
+      beside: "Neuroinvasive Powassan virus disease (Powassan virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
