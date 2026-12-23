@@ -363,13 +363,15 @@ def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) ->
 
 
 # Sources whose contracts declare their places from an exact structural fact (#223): NNDSS's reporting areas, the
-# Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of two Detroit dashboards.
+# Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of the Detroit dashboards.
 DECLARES_PLACES = frozenset(
     {
         "detroit_dhd_epi_annual",
         "cdc_nndss_weekly",
         "census_county_pop",
         "detroit_dhd_covid_archive_daily",
+        "detroit_dhd_covid_deaths_daily",
+        "detroit_dhd_covid_demographics",
         "detroit_dhd_resp_ed_weekly",
         "mdhhs_measles_county",
     }
@@ -391,6 +393,9 @@ DECLARES_PLACES = frozenset(
         ("Population of Michigan in 2022", "census_county_pop", "Michigan"),
         ("Tuberculosis in Detroit 2023", "detroit_dhd_epi_annual", "Detroit"),
         ("COVID-19 cases in Detroit 2021", "detroit_dhd_covid_archive_daily", "Detroit"),
+        ("COVID-19 deaths in Detroit 2021", "detroit_dhd_covid_deaths_daily", "Detroit"),
+        ("COVID-19 deaths in Detroit by race", "detroit_dhd_covid_demographics", "Detroit"),
+        ("COVID-19 cases in Detroit by age group", "detroit_dhd_covid_demographics", "Detroit"),
         ("Influenza emergency department visits in Detroit 2026", "detroit_dhd_resp_ed_weekly", "Detroit"),
         ("Measles in Michigan 2026", "mdhhs_measles_county", "Michigan"),
     ],

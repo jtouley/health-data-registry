@@ -36,7 +36,7 @@ from typing import Any, Final
 
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
 from health_data_registry.adapters.row_guard import check_grain
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
 # Tableau names an aggregated field after its aggregation: "SUM(Cases)", "AGG(Count Suppressed)", "CNT(Id)".
@@ -46,10 +46,12 @@ AGGREGATED: Final = re.compile(r"^[A-Z]+\(")
 # The aggregations that make a number of a group (not a date part such as YEAR(...) or MDY(...)): the fields whose
 # flag the drift check lists as served before any marker has appeared.
 COUNTING: Final = re.compile(r"^(SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(")
+NULL_MARKER: Final = "%null%"
 ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
 VIEW_FIELD: Final = "view"
+PERIOD_FIELD: Final = "period"
 
 
 class TableauLayoutError(LayoutError):
@@ -196,9 +198,13 @@ def _viz_models(chunks: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, A
 
 
 def _lookup(full: Mapping[str, list[Any]], data_type: str, index: int, *, alias: bool) -> Any:
-    """One value from the dictionary. Alias indices below zero point into the string list (Tableau's encoding)."""
-    if alias and index < 0:
-        values, index = full.get("cstring", []), -index - 1
+    """One value from the dictionary. An index below zero points into the string list (Tableau's encoding): display
+    text for an alias, and for a value only the marker Tableau gives a mark that has none, read as empty."""
+    if index < 0:
+        strings, at = full.get("cstring", []), -index - 1
+        if not alias and at < len(strings) and strings[at] == NULL_MARKER:
+            return None
+        values, index = (strings, at) if alias else ([], index)
     else:
         values = full.get(data_type, [])
     if not 0 <= index < len(values):
@@ -325,15 +331,33 @@ def _check_flags_kept(dataset: str, where: str, record: Mapping[str, Any], wante
             )
 
 
+def _check_declared_captions(dataset: str, view: TableauView, sheets: Mapping[str, Worksheet]) -> None:
+    """Refuse a suppressed_by field that no worksheet of the view has: a misspelled or renamed marker field would
+    otherwise read as "nothing suppressed" and serve the hidden number (hard rule 4)."""
+    captions = {c for name in view.worksheets if name in sheets for c in sheets[name].captions}
+    missing = sorted({x for pair in view.suppressed_by.items() for x in pair} - captions)
+    if captions and missing:
+        raise TableauLayoutError(
+            f"{dataset}: no worksheet of view {view.view} has the field {', '.join(missing)}, which the catalog "
+            "entry reads suppression from; the catalog entry needs review before this dashboard is read"
+        )
+
+
 def view_url(entry: CatalogEntry, view: str) -> str:
     base = entry.source.api_url.rstrip("/")
     return f"{base}/{view}?:embed=y&:showVizHome=no"
 
 
+def _view_tags(view: TableauView) -> dict[str, str]:
+    """What the adapter writes on every row of a view: its name and, where the catalog declares one, its period."""
+    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {})}
+
+
 def pages(
     entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
 ) -> Iterator[Page]:
-    """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet."""
+    """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet
+    (and with the period, where the catalog declares the view's)."""
     spec = entry.source.tableau
     if spec is None:  # pragma: no cover - the catalog model requires it for this portal
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
@@ -342,6 +366,7 @@ def pages(
     for view in spec.views:
         raw = fetcher(view_url(entry, view.view))
         sheets = read_worksheets(raw.content)
+        _check_declared_captions(entry.id, view, sheets)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
         tables: list[GuardTable] = []
@@ -364,7 +389,7 @@ def pages(
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
             for r in ws.records:
                 rec = {
-                    VIEW_FIELD: view.view,
+                    **_view_tags(view),
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(r, view.suppressed_by),
                 }
@@ -394,4 +419,5 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {count + FLAG_SUFFIX for count in view.suppressed_by}
+        out |= set(_view_tags(view))
     return out
