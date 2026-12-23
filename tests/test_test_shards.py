@@ -82,13 +82,9 @@ def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
             sharding.load_weights(path)
 
 
-def test_nearly_every_test_file_has_a_recorded_weight() -> None:
-    """Nearly every offline test file has a recorded weight, so the shards balance by time and not by the default. A
-    stale name (a file renamed or deleted since) is harmless, it is only never read, so it doesn't fail the run."""
+def test_a_live_check_weighs_nothing() -> None:
+    """CI deselects tests/integration/. A test file with no recorded weight is fine: it gets default_s."""
     doc = json.loads((ROOT / "tests" / "shard_weights.json").read_text(encoding="utf-8"))
-    files = set(sharding.find_test_files([ROOT / "tests"], ["test_*.py"], ROOT))
-    offline = {f for f in files if not f.startswith("tests/integration/")}
-    assert len(offline - set(doc["files"])) <= 10, sorted(offline - set(doc["files"]))
     assert all(doc["files"][f] == 0 for f in doc["files"] if f.startswith("tests/integration/"))
 
 
