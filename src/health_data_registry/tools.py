@@ -3655,13 +3655,28 @@ def _place_of(col: Column, text: str) -> geo.Place | None:
     return None
 
 
-def _place_key(col: Column) -> Callable[[str], str]:
+def _only_state(ds: Dataset) -> geo.Place | None:
+    """The one US state a source declares it covers (contract conformedDimensions), or None."""
+    keys = {p.key for p in ds.contract.conformed_places if p.key}
+    state = geo.place(keys.pop().removeprefix("US-")) if len(keys) == 1 else None
+    return state if state is not None and state.level == "state" else None
+
+
+def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], str]:
     """How a place label is compared with a place asked for: the place geo.py knows it as (directly or through the
-    contract's renamed labels), else the label's key with the contract's renamed labels mapped back."""
+    contract's renamed labels), else the label's key with the contract's renamed labels mapped back. In a source that
+    covers one state (``within``), a place is the same with or without that state after it ("Flint, Michigan",
+    "Flint, MI"), and a name the contract says people ask by (askedAs) is the label it stands for."""
+    names = {norm_label(asked): label for asked, label in col.asked_as}
 
     def key(text: str) -> str:
         p = _place_of(col, text)
-        return p.name if p else norm_label(col.canonical_label(text))
+        if p:
+            return p.name
+        head, comma, tail = text.rpartition(",")
+        if comma and head.strip() and within is not None and geo.place(tail.strip()) == within:
+            text = head
+        return norm_label(col.canonical_label(names.get(norm_label(text), text)))
 
     return key
 
@@ -3679,7 +3694,7 @@ def may_hold_places(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     if not col.enum:
         return True
-    key = _place_key(col)
+    key = _place_key(col, _only_state(ds))
     return bool({key(v) for v in col.enum} & {key(loc) for loc in locations})
 
 
@@ -3694,7 +3709,7 @@ def _match_places(
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
-    key = _place_key(col)
+    key = _place_key(col, _only_state(ds))
     wanted = {loc: key(loc) for loc in locations}
     if ds.entry.tier == "live" and not may_hold_places(ds, s, locations):
         # A source read live from the publisher whose contract lists every place the column takes, none of them

@@ -13,6 +13,7 @@
   "tests/adapters/test_metastore_url.py": 1.7,
   "tests/adapters/test_page_fields_and_split.py": 0.9,
   "tests/adapters/test_pdf_table.py": 0.6,
+  "tests/adapters/test_pdf_table_lines.py": 1,
   "tests/adapters/test_pdf_table_ruled.py": 0.9,
   "tests/adapters/test_printed_line.py": 0.2,
   "tests/adapters/test_reconcile.py": 0.2,

@@ -7,6 +7,7 @@ to a particular writer's output.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 WIDTH, HEIGHT = 612.0, 792.0
@@ -59,7 +60,25 @@ def _ops(table: Table) -> list[str]:
 
 def render(table: Table) -> bytes:
     """A one-page PDF of ``table``, with a correct cross-reference table."""
-    content = "\n".join(_ops(table)).encode("latin-1")
+    return _pdf(_ops(table))
+
+
+# Helvetica's widths, in thousandths of the type size, of what a printed number is made of.
+_WIDTHS = {",": 278, ".": 278, "%": 889}
+
+
+def render_words(
+    words: Sequence[tuple[float, float, str]], *, ends: Sequence[tuple[float, float, str]]
+) -> bytes:
+    """A one-page PDF of texts at (x, y down from the top): ``words`` start at x, the numbers of ``ends`` end at it."""
+    placed = [*words, *((x - sum(_WIDTHS.get(c, 556) for c in t) * SIZE / 1000, y, t) for x, y, t in ends)]
+    return _pdf(
+        [f"BT /F1 {SIZE:g} Tf {x:.2f} {HEIGHT - y - SIZE:.2f} Td ({_esc(t)}) Tj ET" for x, y, t in placed]
+    )
+
+
+def _pdf(ops: Sequence[str]) -> bytes:
+    content = "\n".join(ops).encode("latin-1")
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
