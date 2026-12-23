@@ -69,12 +69,14 @@ jobs:
           index=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$sitemaps"
           uv run --no-sync python -m health_data_registry.naming assert-private "$index"
-          # --quiet: the file paths name the sitemap hosts, and this log is public.
+          # The downloads print nothing: their file paths name the sitemap hosts, and this log is public.
           uv run --no-sync hf download "$sitemaps" --repo-type dataset --include "sitemaps/**/latest.json" \
-            --local-dir copies --quiet > /dev/null
+            --local-dir copies > /dev/null 2>&1 \
+            || { echo "::error::The sitemap copies could not be read."; exit 1; }
           mkdir -p previous
           uv run --no-sync hf download "$index" --repo-type dataset --include "dashboards/**" \
-            --local-dir previous --quiet > /dev/null
+            --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The last scan could not be read."; exit 1; }
 
       - name: Scan
         # Longer than the scan's own time budget (dashboard_scan.MAX_RUN_S), shorter than the job's, so a hang
