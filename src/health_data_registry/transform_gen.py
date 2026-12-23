@@ -497,6 +497,22 @@ def _tags(ds: Dataset, layer: str) -> list[str]:
     return [layer, LIVE_TAG] if is_live_only(ds) else [layer]
 
 
+def _counts_deaths_description(column: Any) -> str:
+    if not column.counts_deaths:
+        return ""
+    reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.counts_deaths)
+    return f" Labels whose counts are deaths, not cases: {reasons}."
+
+
+def _counts_deaths_meta(column: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if column.counts_deaths:
+        out["counts_deaths"] = dict(column.counts_deaths)
+    if column.counts_deaths_ages:
+        out["counts_deaths_ages"] = {label: ages.key for label, ages in column.counts_deaths_ages}
+    return out
+
+
 def _columns(
     contract: Contract,
     model: str,
@@ -529,9 +545,7 @@ def _columns(
                 for label, why in column.not_incidence
             )
             description = f"{description} Labels whose counts are not new cases of disease: {reasons}."
-        if column.counts_deaths:
-            reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.counts_deaths)
-            description = f"{description} Labels whose counts are deaths, not cases: {reasons}."
+        description += _counts_deaths_description(column)
         col: dict[str, Any] = {
             "name": c.name,
             "data_type": DBT_TYPES[c.physical_type],
@@ -544,12 +558,7 @@ def _columns(
                 "codes": list(c.codes),
                 "missing_codes": list(c.missing_codes),
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
-                **({"counts_deaths": dict(column.counts_deaths)} if column.counts_deaths else {}),
-                **(
-                    {"counts_deaths_ages": {label: ages.key for label, ages in column.counts_deaths_ages}}
-                    if column.counts_deaths_ages
-                    else {}
-                ),
+                **_counts_deaths_meta(column),
                 **(
                     {"not_incidence_label": dict(column.not_incidence_label)}
                     if column.not_incidence_label

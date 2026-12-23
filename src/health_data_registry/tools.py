@@ -2196,6 +2196,13 @@ def _all_words_asked(registry: Registry, label: str, asked: set[str]) -> bool:
     return bool(own) and own <= asked
 
 
+def _answers_deaths(registry: Registry, ds: Dataset, asked: set[str]) -> bool:
+    """True when `ds` declares deaths as a measure or has a countsDeaths label whose distinguishing words are asked."""
+    return _holds_measure(registry, ds, "deaths") or any(
+        ds.counts_deaths(x) and _all_words_asked(registry, x, asked) for x in ds.condition_labels
+    )
+
+
 def _gate_used(registry: Registry, s: Series, asked: set[str]) -> bool:
     """Whether a question's words use one of a series' asked_with words, or a word of the same measure
     (_question_words.yaml: "died" asks for deaths as "deaths" does). suggest_datasets reads the whole question, so
@@ -2873,13 +2880,7 @@ def suggest_datasets(
             and not asks_cases
             and hits
             and not gbd_measure
-            and not _holds_measure(registry, ds, "deaths")
-            # A label that counts deaths (countsDeaths, #471) whose every distinguishing word the question uses
-            # ("pediatric influenza deaths" in NNDSS); "influenza deaths in adults" or "COVID-19 deaths" still
-            # names the gap, since those labels count children's deaths only.
-            and not any(
-                ds.counts_deaths(x) and _all_words_asked(registry, x, asked) for x in ds.condition_labels
-            )
+            and not _answers_deaths(registry, ds, asked)
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
             measure_why[e.id] = why_not[-1]

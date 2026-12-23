@@ -4064,28 +4064,11 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 raise RegistryError(
                     f"{entry.id}: labelCrosswalk names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
-        for prop, by_label in (("notIncidence", c.not_incidence), ("countsDeaths", c.counts_deaths)):
-            if not by_label:
-                continue
-            label_col = dims[cond.dimension].column if cond.dimension in dims else None
-            if c.name != label_col:
-                raise RegistryError(
-                    f"{entry.id}: {c.name} declares {prop}, which belongs on the condition column "
-                    f"({label_col or 'none: the catalog names no conditions.dimension'})"
-                )
-            unknown = [label for label, _ in by_label if label not in cond.labels]
-            if unknown:
-                raise RegistryError(
-                    f"{entry.id}: {prop} names {unknown[0]!r}, which is not in the catalog's conditions.labels"
-                )
+        _check_label_properties(entry.id, c, cond, dims)
 
     # After every column's own checks, so a misplaced notIncidence is named first.
     for c in contract.columns:
-        aged = [label for label, _ in c.counts_deaths_ages if label not in dict(c.counts_deaths)]
-        if aged:
-            raise RegistryError(
-                f"{entry.id}: countsDeathsAges names {aged[0]!r}, which countsDeaths on the same column doesn't declare"
-            )
+        _check_label_property_pairs(entry.id, c)
         undeclared = [label for label, _ in c.not_incidence_label if label not in dict(c.not_incidence)]
         if undeclared:
             raise RegistryError(
@@ -4118,6 +4101,31 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                             f"{entry.id}: incidenceCounterpart gives {other!r} for {label!r}, but the semantic "
                             f"model has no {other!r} series on {ser.metric} to put beside {ser.label!r}"
                         )
+
+
+def _check_label_properties(dataset: str, c: Column, cond: Conditions, dims: Mapping[str, Dimension]) -> None:
+    label_col = dims[cond.dimension].column if cond.dimension is not None and cond.dimension in dims else None
+    for prop, by_label in (("notIncidence", c.not_incidence), ("countsDeaths", c.counts_deaths)):
+        if not by_label:
+            continue
+        if c.name != label_col:
+            raise RegistryError(
+                f"{dataset}: {c.name} declares {prop}, which belongs on the condition column "
+                f"({label_col or 'none: the catalog names no conditions.dimension'})"
+            )
+        unknown = [label for label, _ in by_label if label not in cond.labels]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: {prop} names {unknown[0]!r}, which is not in the catalog's conditions.labels"
+            )
+
+
+def _check_label_property_pairs(dataset: str, c: Column) -> None:
+    aged = [label for label, _ in c.counts_deaths_ages if label not in dict(c.counts_deaths)]
+    if aged:
+        raise RegistryError(
+            f"{dataset}: countsDeathsAges names {aged[0]!r}, which countsDeaths on the same column doesn't declare"
+        )
 
 
 def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:

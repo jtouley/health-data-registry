@@ -13,8 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from health_data_registry import tools
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry import registry, tools
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,21 +26,30 @@ DEATHS = [
 
 
 @pytest.fixture(scope="module")
-def reg() -> Registry:
-    return load_registry(ROOT)
+def nndss_reg() -> registry.Registry:
+    return registry.load_registry(ROOT)
+
+
+def _direct_sources(nndss_reg: registry.Registry, question: str) -> set[str]:
+    out = tools.suggest_datasets(nndss_reg, question, fmt="json")
+    assert isinstance(out, dict)
+    role = out["columns"].index("role")
+    return {r[0] for r in out["rows"] if r[role] == "direct"}
 
 
 @pytest.mark.parametrize(("source_id", "label"), DEATHS)
-def test_a_mortality_label_is_served_as_deaths(reg: Registry, source_id: str, label: str) -> None:
-    ds = reg.get(source_id)
+def test_a_mortality_label_is_served_as_deaths(
+    nndss_reg: registry.Registry, source_id: str, label: str
+) -> None:
+    ds = nndss_reg.get(source_id)
     series = ds.condition_series(label)
     assert series and {s.measure for s in series} == {"deaths"}, [(s.label, s.measure) for s in series]
     assert ds.counts_deaths(label)  # the declared reason, in plain words
 
 
 @pytest.mark.parametrize("source_id", ["cdc_nndss_annual_tables", "cdc_nndss_weekly"])
-def test_every_other_label_stays_a_count_of_cases(reg: Registry, source_id: str) -> None:
-    ds = reg.get(source_id)
+def test_every_other_label_stays_a_count_of_cases(nndss_reg: registry.Registry, source_id: str) -> None:
+    ds = nndss_reg.get(source_id)
     declared = {label for sid, label in DEATHS if sid == source_id}
     for label in ds.condition_labels:
         if label in declared:
@@ -50,9 +58,9 @@ def test_every_other_label_stays_a_count_of_cases(reg: Registry, source_id: str)
         assert "deaths" not in {s.measure for s in ds.condition_series(label)}, label
 
 
-def test_a_death_question_can_be_answered_from_nndss(reg: Registry) -> None:
+def test_a_death_question_can_be_answered_from_nndss(nndss_reg: registry.Registry) -> None:
     out = tools.suggest_datasets(
-        reg, "How many influenza-associated pediatric deaths in Michigan in 2023?", fmt="json"
+        nndss_reg, "How many influenza-associated pediatric deaths in Michigan in 2023?", fmt="json"
     )
     assert isinstance(out, dict)
     parts = {p["part"]: p for p in out["feasibility"]}
@@ -60,8 +68,10 @@ def test_a_death_question_can_be_answered_from_nndss(reg: Registry) -> None:
     assert "cdc_nndss_weekly" not in parts.get("measure", {}).get("detail", "")
 
 
-def test_a_death_question_about_a_condition_counted_as_cases_still_names_the_gap(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, "How many deaths from C. auris in Michigan in 2023?", fmt="json")
+def test_a_death_question_about_a_condition_counted_as_cases_still_names_the_gap(
+    nndss_reg: registry.Registry,
+) -> None:
+    out = tools.suggest_datasets(nndss_reg, "How many deaths from C. auris in Michigan in 2023?", fmt="json")
     assert isinstance(out, dict)
     parts = {p["part"]: p for p in out["feasibility"]}
     assert parts["condition"]["status"] == "listed" and "not deaths" in parts["measure"]["detail"]
@@ -75,14 +85,16 @@ def test_a_death_question_about_a_condition_counted_as_cases_still_names_the_gap
         ("cdc_nndss_annual_tables", "Influenza-\u200bassociated pediatric mortality"),
     ],
 )
-def test_pediatric_deaths_are_of_children_under_18(reg: Registry, source_id: str, label: str) -> None:
-    for s in reg.get(source_id).condition_series(label):
+def test_pediatric_deaths_are_of_children_under_18(
+    nndss_reg: registry.Registry, source_id: str, label: str
+) -> None:
+    for s in nndss_reg.get(source_id).condition_series(label):
         assert s.ages is not None and (s.ages.min, s.ages.max) == (0, 17)  # CDC's case definitions: <18 years
         assert s.no_gbd_measure and "every age" in s.no_gbd_measure  # no all-ages GBD call beside them
 
 
-def test_varicella_deaths_have_no_age_limit(reg: Registry) -> None:
-    for s in reg.get("cdc_nndss_annual_tables").condition_series("Varicella mortality"):
+def test_varicella_deaths_have_no_age_limit(nndss_reg: registry.Registry) -> None:
+    for s in nndss_reg.get("cdc_nndss_annual_tables").condition_series("Varicella mortality"):
         assert s.ages is None
 
 
@@ -90,23 +102,18 @@ def test_varicella_deaths_have_no_age_limit(reg: Registry) -> None:
     "question",
     ["influenza deaths among adults in Michigan in 2023", "COVID-19 deaths in Ohio in 2023"],
 )
-def test_children_s_deaths_never_answer_a_question_about_everyone(reg: Registry, question: str) -> None:
-    out = tools.suggest_datasets(reg, question, fmt="json")
-    assert isinstance(out, dict)
-    role = out["columns"].index("role")
-    assert not [r[0] for r in out["rows"] if r[0] == "cdc_nndss_weekly" and r[role] == "direct"]
+def test_children_s_deaths_never_answer_a_question_about_everyone(
+    nndss_reg: registry.Registry, question: str
+) -> None:
+    assert "cdc_nndss_weekly" not in _direct_sources(nndss_reg, question)
 
 
-def test_a_pediatric_death_question_in_plain_words_reaches_nndss(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, "pediatric COVID-19 deaths in Ohio in 2023", fmt="json")
-    assert isinstance(out, dict)
-    role = out["columns"].index("role")
-    assert "cdc_nndss_weekly" in {r[0] for r in out["rows"] if r[role] == "direct"}
+def test_a_pediatric_death_question_in_plain_words_reaches_nndss(nndss_reg: registry.Registry) -> None:
+    assert "cdc_nndss_weekly" in _direct_sources(nndss_reg, "pediatric COVID-19 deaths in Ohio in 2023")
 
 
 def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> None:
-    from health_data_registry.registry import RegistryError
-    from tests.test_contract_compatibility import _registry_copy
+    from tests.contract_compatibility_helpers import _registry_copy
 
     root = _registry_copy(tmp_path / "repo", "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
@@ -115,5 +122,5 @@ def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> Non
         text.replace('{"COVID-19-associated pediatric mortality": "deaths', '{"Not a label": "deaths', 1),
         encoding="utf-8",
     )
-    with pytest.raises(RegistryError, match="countsDeaths names 'Not a label'"):
-        load_registry(root)
+    with pytest.raises(registry.RegistryError, match="countsDeaths names 'Not a label'"):
+        registry.load_registry(root)
