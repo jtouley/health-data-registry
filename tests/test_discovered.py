@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import discovered, discovery, tools
+from health_data_registry import dashboard_scan, discovered, discovery, tools
 from health_data_registry.registry import Registry, load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -229,8 +229,12 @@ def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registr
     assert toy["link"].endswith("/views/ToyDashboard/Main")
     assert toy["published_by"] == "Michigan Department of Health and Human Services"
     assert "weekly check of michigan.gov" in toy["automated_suggestion"]
-    assert rows["Toy Detroit dashboard"]["published_by"] == "City of Detroit Health Department"
-    assert rows["Toy path dashboard"]["published_by"] == "Michigan Department of Health and Human Services"
+    scan = dashboard_scan.load_config(ROOT)
+    detroit = "https://codtableau.detroitmi.gov/t/DHD/views/Toy/Main"
+    path_only = "https://example.invalid/detroitmi.gov/views/Toy/Main"
+    assert rows["Toy Detroit dashboard"]["published_by"] == dashboard_scan.publisher_for(scan, detroit)
+    assert rows["Toy path dashboard"]["published_by"] == dashboard_scan.publisher_for(scan, path_only)
+    assert dashboard_scan.publisher_for(scan, detroit) != dashboard_scan.publisher_for(scan, path_only)
     assert "Measles Tracking Dashboard" not in rows
     text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
     assert isinstance(text, str) and "failures.json" not in text and "held_by" not in text

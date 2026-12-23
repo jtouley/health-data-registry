@@ -64,3 +64,11 @@ arcgis_hosts:
 arcgis_host_suffixes:
   - .maps.arcgis.com
   - .arcgis.com
+
+# Who find_unloaded_data names as the publisher of a found dashboard. A host matches when the
+# dashboard address's host is that name or a subdomain of it. The longest matching host wins.
+# An address that matches none of these uses default_dashboard_publisher.
+dashboard_publishers:
+  - host: detroitmi.gov
+    name: City of Detroit Health Department
+default_dashboard_publisher: Michigan Department of Health and Human Services

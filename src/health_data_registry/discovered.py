@@ -36,9 +36,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Final
-from urllib.parse import urlsplit
 
-from health_data_registry import deadline, discovery, naming, private
+from health_data_registry import dashboard_scan, deadline, discovery, naming, private
 
 logger = logging.getLogger(__name__)
 
@@ -485,14 +484,7 @@ def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) 
     return out
 
 
-def _dashboard_who(url: str) -> str:
-    host = (urlsplit(url).hostname or "").lower()
-    if host == "detroitmi.gov" or host.endswith(".detroitmi.gov"):
-        return "City of Detroit Health Department"
-    return "Michigan Department of Health and Human Services"
-
-
-def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
+def _dashboard_row(r: Mapping[str, str], hits: int, config: dashboard_scan.Config) -> Row:
     title = r.get("page_title", "").strip() or r.get("dashboard_url", "")
     platform = r.get("platform", "").strip() or "dashboard"
     page = r.get("page_url", "").strip()
@@ -509,7 +501,7 @@ def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
         0.0,
         {
             "source": title,
-            "published_by": _dashboard_who(r.get("dashboard_url", "")),
+            "published_by": dashboard_scan.publisher_for(config, r.get("dashboard_url", "")),
             "what_it_is": what,
             "how_current": current,
             "loaded_here": "No.",
@@ -527,9 +519,14 @@ def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
     )
 
 
-def dashboard_rows(index: Index, *, topic: str | None) -> list[Row]:
+def dashboard_rows(
+    index: Index, *, topic: str | None, config: dashboard_scan.Config | None = None
+) -> list[Row]:
     """Dashboards the weekly michigan.gov scan found that the catalog does not already hold. Finding one never
     loads it. Failures of that scan stay in the private index for the maintainer, not in this answer."""
+    from health_data_registry.registry import default_root
+
+    scan = config or dashboard_scan.load_config(default_root())
     words = topic_words(topic)
     out: list[Row] = []
     for r in index.dashboards:
@@ -539,7 +536,7 @@ def dashboard_rows(index: Index, *, topic: str | None) -> list[Row]:
         hits = _hits(words, text) if words else 0
         if words and not hits:
             continue
-        out.append(_dashboard_row(r, hits))
+        out.append(_dashboard_row(r, hits, scan))
     return out
 
 

@@ -41,6 +41,8 @@ _KEYS: Final = frozenset(
         "powerbi_hosts",
         "arcgis_hosts",
         "arcgis_host_suffixes",
+        "dashboard_publishers",
+        "default_dashboard_publisher",
     }
 )
 
@@ -62,6 +64,8 @@ class Config:
     powerbi_hosts: tuple[str, ...]
     arcgis_hosts: tuple[str, ...]
     arcgis_host_suffixes: tuple[str, ...]
+    dashboard_publishers: tuple[tuple[str, str], ...]
+    default_dashboard_publisher: str
 
 
 @dataclass(frozen=True)
@@ -104,6 +108,41 @@ def _pace(value: object) -> float:
     return float(value)
 
 
+def _publishers(value: object) -> tuple[tuple[str, str], ...]:
+    if not isinstance(value, list) or not value:
+        raise ScanError(f"{CONFIG_PATH}: dashboard_publishers must list one or more host and name pairs.")
+    out: list[tuple[str, str]] = []
+    for item in value:
+        if not isinstance(item, Mapping) or set(item) != {"host", "name"}:
+            raise ScanError(f"{CONFIG_PATH}: each dashboard_publishers entry needs host and name.")
+        host, name = item["host"], item["name"]
+        if not isinstance(host, str) or not isinstance(name, str) or not host.strip() or not name.strip():
+            raise ScanError(f"{CONFIG_PATH}: each dashboard_publishers entry needs host and name.")
+        host = host.strip()
+        if "/" in host or host != host.lower() or not host:
+            raise ScanError(f"{CONFIG_PATH}: dashboard_publishers hosts must be lowercase host names.")
+        out.append((host, name.strip()))
+    return tuple(out)
+
+
+def _publisher_name(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ScanError(f"{CONFIG_PATH}: default_dashboard_publisher must be a name.")
+    return value.strip()
+
+
+def publisher_for(config: Config, url: str) -> str:
+    """The publisher named in the scan config for this dashboard address's host."""
+    host = (urlsplit(url).hostname or "").lower()
+    matched = ""
+    name = config.default_dashboard_publisher
+    for listed, publisher in config.dashboard_publishers:
+        if (host == listed or host.endswith("." + listed)) and len(listed) > len(matched):
+            matched = listed
+            name = publisher
+    return name
+
+
 def _cap(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ScanError(f"{CONFIG_PATH}: max_pages_per_run must be a whole number of at least 1.")
@@ -131,6 +170,8 @@ def load_config(root: Path) -> Config:
         powerbi_hosts=_hosts(doc["powerbi_hosts"], "powerbi_hosts"),
         arcgis_hosts=_hosts(doc["arcgis_hosts"], "arcgis_hosts"),
         arcgis_host_suffixes=_strings(doc["arcgis_host_suffixes"], "arcgis_host_suffixes"),
+        dashboard_publishers=_publishers(doc["dashboard_publishers"]),
+        default_dashboard_publisher=_publisher_name(doc["default_dashboard_publisher"]),
     )
 
 

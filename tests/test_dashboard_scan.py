@@ -35,6 +35,8 @@ SYNTHETIC: dict[str, Any] = {
     "powerbi_hosts": ["app.powerbigov.us"],
     "arcgis_hosts": ["www.arcgis.com"],
     "arcgis_host_suffixes": [".maps.arcgis.com"],
+    "dashboard_publishers": [{"host": "example.invalid", "name": "Example health department"}],
+    "default_dashboard_publisher": "Example state health department",
 }
 
 
