@@ -137,6 +137,9 @@ class FetchResult:
     retrieved_at: datetime  # UTC
     method: str = "GET"
     request_sha256: str | None = None  # a POST: the sha256 of the exact body bytes sent (hard rule 8)
+    walk_choices: tuple[str, ...] = ()
+    walk_bodies: tuple[bytes, ...] = ()
+    walk_shown: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------

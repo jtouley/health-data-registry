@@ -82,6 +82,7 @@ class BrowserResult:
 
     page: FetchResult
     captured: tuple[FetchResult, ...]
+    walk: Any = None  # a Tableau filter walk's choices and tabdoc answers, when after_load ran
 
 
 def _default_factory() -> AbstractContextManager[Any]:
@@ -164,6 +165,12 @@ def _pin_rule(host: str, address: str) -> str:
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
 
 
+def _run_after_load(after_load: Callable[[Any], Any] | None, page: Any, captured: Sequence[Any]) -> Any:
+    if after_load is None or not captured:
+        return None
+    return after_load(page)
+
+
 def browser_fetch(
     url: str,
     *,
@@ -175,6 +182,7 @@ def browser_fetch(
     allow: Callable[[str], bool] | None = None,
     resolve: Resolver | None = None,
     playwright: PlaywrightFactory = _default_factory,
+    after_load: Callable[[Any], Any] | None = None,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -275,6 +283,7 @@ def browser_fetch(
     # is ever in its environment.
     launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}
     page: Any = None
+    walked: Any = None
 
     def on_page(p: Any) -> None:
         if page is not None and p is not page:  # a popup: never used, closed at once
@@ -306,6 +315,7 @@ def browser_fetch(
             deadline = time.monotonic() + min(timeout, capture_wait)
             while capture and not captured and time.monotonic() < deadline:
                 page.wait_for_timeout(500)  # the data request can follow the page by a few seconds
+            walked = _run_after_load(after_load, page, captured)
         finally:
             browser.close()
     if strays:
@@ -340,4 +350,4 @@ def browser_fetch(
     if popups:
         logger.info("browser fetch: %d popup windows were closed (host=%s)", len(popups), host)
     logger.info("browser fetched: host=%s bytes=%d captured=%d", host, len(main.content), len(captured))
-    return BrowserResult(page=main, captured=tuple(captured))
+    return BrowserResult(page=main, captured=tuple(captured), walk=walked)

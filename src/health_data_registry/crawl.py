@@ -448,6 +448,80 @@ class PoliteGetter:
             self.closer(reason)
 
 
+def _as_raw(r: Any, *, url: str, capture_url: str | None, request: int | None) -> RawFetch:
+    return RawFetch(
+        url=url,
+        content=r.content,
+        sha256=r.sha256,
+        retrieved_at=r.retrieved_at,
+        capture_url=capture_url,
+        method=r.method,
+        request_sha256=r.request_sha256,
+        request_index=request,
+        walk_choices=getattr(r, "walk_choices", ()),
+        walk_bodies=getattr(r, "walk_bodies", ()),
+        walk_shown=getattr(r, "walk_shown", ()),
+    )
+
+
+def _walk_after_load(
+    src: Source | None, url: str, sleep: Callable[[float], None]
+) -> Callable[[Any], Any] | None:
+    if src is None or src.tableau is None:
+        return None
+    from health_data_registry.adapters.tableau_walk import view_for_url, walk_filter
+
+    view = view_for_url(src.tableau.views, url)
+    if view is None:
+        return None
+
+    def after_load(page: Any) -> Any:
+        return walk_filter(page, view, sleep=sleep, pace_s=MIN_INTERVAL_S)
+
+    return after_load
+
+
+def _browser_answer(
+    url: str,
+    host: str,
+    src: Source | None,
+    kind: Any,
+    reach: frozenset[str],
+    timeout: float,
+    browser: Callable[..., BrowserResult] | None,
+    allow: Callable[[str], bool] | None,
+    sleep: Callable[[float], None],
+) -> FetchResult:
+    from health_data_registry.browser_fetch import browser_fetch
+    from health_data_registry.fetch import FetchRefused
+
+    capture = list(kind.browser_capture) if kind is not None else []
+    run = browser or browser_fetch
+    got = run(
+        url,
+        allowed_hosts=reach,
+        capture=capture,
+        timeout=timeout,
+        allow=allow,
+        after_load=_walk_after_load(src, url, sleep),
+    )
+    if not capture:
+        return got.page
+    data = [c for c in got.captured if c.status == 200 and c.content]
+    if not data:
+        raise FetchRefused("no_data", f"The dashboard at {host} opened but sent no data for this view.")
+    last = data[-1]
+    walked = getattr(got, "walk", None)
+    if walked is None:
+        return last
+    return replace(
+        last,
+        walk_choices=tuple(walked.choices),
+        walk_bodies=tuple(walked.bodies),
+        walk_shown=tuple(walked.shown),
+    )
+
+
 def fetcher(
     registry: Registry,
     log: FetchLog | None = None,
@@ -529,23 +603,17 @@ def fetcher(
                 return send(url, allowed_hosts=reach, headers=accept, timeout=timeout)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
             return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
-        from health_data_registry.browser_fetch import browser_fetch
-
-        capture = list(kind.browser_capture) if kind is not None else []
-        run = browser or browser_fetch
-        got = run(
+        return _browser_answer(
             url,
-            allowed_hosts=reach,
-            capture=capture,
-            timeout=timeout,
-            allow=policy.allowed if policy is not None else None,
+            host,
+            src,
+            kind,
+            reach,
+            timeout,
+            browser,
+            policy.allowed if policy is not None else None,
+            sleep,
         )
-        if not capture:
-            return got.page
-        data = [c for c in got.captured if c.status == 200 and c.content]
-        if not data:
-            raise FetchRefused("no_data", f"The dashboard at {host} opened but sent no data for this view.")
-        return data[-1]
 
     def block(host: str, status: int | None) -> None:
         if policy is not None:
@@ -570,9 +638,12 @@ def fetcher(
                                retry_after=e.retry_after) from None  # fmt: skip
         # Provenance never carries a key or token the URL held (hard rule 8, sharp edges): the manifest, the fetch
         # log and every answer cite the address without it.
-        return RawFetch(url=redact_url(r.url), content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                        capture_url=redact_url(r.capture_url) if r.capture_url else None, method=r.method,
-                        request_sha256=r.request_sha256, request_index=request)  # fmt: skip
+        return _as_raw(
+            r,
+            url=redact_url(r.url),
+            capture_url=redact_url(r.capture_url) if r.capture_url else None,
+            request=request,
+        )
 
     def _get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
         """One URL through the access policy. For a declared request, every attempt is sent with identical bytes,
@@ -702,9 +773,7 @@ def fetcher(
                    note=note, capture_url=capture)  # fmt: skip
             # The catalogued address is the source URL (hard rule 8): for a dashboard that is the view, never the
             # one-time session URL the data were captured from, which is kept beside it.
-            return RawFetch(url=url, content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                            capture_url=capture, method=r.method, request_sha256=r.request_sha256,
-                            request_index=request)  # fmt: skip
+            return _as_raw(r, url=url, capture_url=capture, request=request)
 
     def bind(source: Source) -> Getter:
         return lambda url: get(url, source)

@@ -288,6 +288,29 @@ class TableauView(_Strict):
     # reads "<16"): count field -> the field whose marker suppresses it. Where that marker is shown, the count is
     # read as suppressed (empty, with the marker in "<count> flag"), never as the number behind the chart.
     suppressed_by: dict[str, str] = {}
+    # The filter the view opens on one place (County, Health Department, Region): every value of that filter is
+    # chosen in turn, because the page shows only the default place. Empty: the view is read as it loads.
+    walk_filter: str | None = None
+    # The worksheet field that names the place after a choice (for example ATTR(Geography)). Required with
+    # walk_filter: after the walk, every filter-list place must appear in that field.
+    walk_place_field: str | None = None
+
+    @field_validator("walk_filter", "walk_place_field")
+    @classmethod
+    def _walk_names(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        if not v.strip() or v != v.strip():
+            raise ValueError(
+                "walk_filter and walk_place_field are the dashboard's own names, with no extra spaces"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def _walk_pair(self) -> TableauView:
+        if (self.walk_filter is None) != (self.walk_place_field is None):
+            raise ValueError("walk_filter and walk_place_field are set together, or not at all")
+        return self
 
     @field_validator("suppressed_by")
     @classmethod
