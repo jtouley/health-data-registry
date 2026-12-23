@@ -1,0 +1,4 @@
+{"view": "RyanWhitePartADashboard", "worksheet": "Cascade Data", "Aggregate Metric1": "Clients in Care", "Race/Gender1 (alias)": null, "SUM(Number of Individuals) (alias)": "10", "SUM(Number of Individuals) flag": null}
+{"view": "RyanWhitePartADashboard", "worksheet": "Gender", "Aggregate Metric1": null, "Race/Gender1 (alias)": "Female", "SUM(Number of Individuals) (alias)": "0.4", "SUM(Number of Individuals) flag": null}
+{"view": "RyanWhitePartADashboard", "worksheet": "Ryan White Part A Clients in Care", "Aggregate Metric1": null, "Race/Gender1 (alias)": null, "SUM(Number of Individuals) (alias)": "10", "SUM(Number of Individuals) flag": null}
+{"view": "RyanWhitePartADashboard", "worksheet": "Cascade Data", "Aggregate Metric1": "Viral Load Suppression", "Race/Gender1 (alias)": null, "SUM(Number of Individuals) (alias)": null, "SUM(Number of Individuals) flag": "<5"}

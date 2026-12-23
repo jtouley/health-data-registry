@@ -10,6 +10,8 @@ select
   "Case Status (alias)" AS "case_status",
   CASE WHEN CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in cases that has a fraction, so it isn''t a whole count') END AS "cases",
   "AGG(Confirmed & Probable Case Count) flag" AS "cases_flag",
+  CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+  CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'detroit_dhd_covid_archive_daily') }}

@@ -1,0 +1,73 @@
+dataset: mdhhs_resp_imm_summary
+version: 0.1.0
+dimensions:
+- name: vaccine
+  column: vaccine
+  type: categorical
+  description: COVID-19 or influenza, on the dose charts.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Which Summary chart the row came from.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date on the dose charts.
+  grain: week
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: "percent (0 to 100), as the dashboard shows it"
+  description: Statewide coverage as the chart carries it.
+- name: doses
+  column: doses
+  kind: count
+  unit: doses
+  description: Statewide cumulative doses.
+metrics:
+- name: statewide_coverage
+  description: Statewide coverage for one vaccine, never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet IN ('# sum admin_c', '# sum admin_f')
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+- name: statewide_doses
+  description: Statewide cumulative doses for one vaccine.
+  measure: doses
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet IN ('# sum admin_c', '# sum admin_f')
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: COVID-19 immunization coverage
+  label: COVID-19 immunization coverage in Michigan
+  metric: statewide_coverage
+  measure: percent
+  filters:
+    vaccine: COVID-19
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+- condition: Influenza immunization coverage
+  label: Influenza immunization coverage in Michigan
+  metric: statewide_coverage
+  measure: percent
+  filters:
+    vaccine: Influenza
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

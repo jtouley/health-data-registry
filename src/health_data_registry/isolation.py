@@ -174,9 +174,10 @@ class Table:
 
 @dataclass(frozen=True)
 class Source:
-    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet) or a finished table."""
+    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet), a finished table, or a
+    view over tables set up before it (view: a mart over stored reads, its SQL in `path`)."""
 
-    kind: str  # "attach" | "parquet" | "table"
+    kind: str  # "attach" | "parquet" | "table" | "view"
     dataset_id: str
     path: str | None = None
     table: Table | None = None  # table only: private and restricted rows, never written
@@ -278,6 +279,8 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
             parquet.append(s.path)
         elif s.kind == "table" and s.table is not None:
             load_table(con, s.dataset_id, s.table)
+        elif s.kind == "view" and s.path is not None:
+            con.execute(f"CREATE TEMP VIEW {_q(s.dataset_id)} AS {s.path}")
         else:
             raise ValueError(f"unknown source kind {s.kind!r} for {s.dataset_id}")
     harden(con, allowed_paths=parquet, memory_limit=memory_limit)

@@ -13,29 +13,9 @@ from hypothesis import strategies as st
 from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
-from health_data_registry.registry import TableauView
+from health_data_registry.registry import CatalogEntry, TableauView
 from health_data_registry.store import RawFetch
-from tests.tableau_helpers import entry, raw
-
-DATA = {
-    "integer": [2019, 2020, 120, 95, 40, 3],
-    "real": [1500.5, 1484.25, 505.75],
-    "cstring": ["Detroit", "Michigan", "<6", "12", "Feb 10, 2026"],
-}
-
-
-def col(caption: str | None, dtype: str | None, panes: list[int], cols: list[int]) -> dict[str, Any]:
-    c: dict[str, Any] = {"paneIndices": panes, "columnIndices": cols, "fn": "[x]"}
-    if caption is not None:
-        c["fieldCaption"] = caption
-    if dtype is not None:
-        c["dataType"] = dtype
-    return c
-
-
-def pane(*columns: tuple[list[int], list[int]]) -> dict[str, Any]:
-    return {"vizPaneColumns": [{"valueIndices": v, "aliasIndices": a} for v, a in columns]}
-
+from tests.tableau_helpers import DATA, boot, col, entry, pane, raw
 
 YEARLY = {
     "vizDataColumns": [
@@ -70,31 +50,6 @@ PERSONS = {
     "vizDataColumns": [col("Age", "integer", [0], [0]), col("Sex", "cstring", [0], [1])],
     "paneColumnsList": [pane(([2, 3], []), ([], [0, 1]))],
 }
-
-
-def boot(
-    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
-) -> bytes:
-    first = {
-        "sheetName": "TB",
-        "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
-            "zones": {str(i): {"worksheet": z} for i, z in enumerate(zones)} | {"99": {"name": "a text zone"}}
-        }}}},
-    }  # fmt: skip
-    data = DATA if data is None else data
-    second = {"secondaryInfo": {"presModelMap": {
-        "dataDictionary": {"presModelHolder": {"genDataDictionaryPresModel": {"dataSegments": {
-            "0": {"dataColumns": [{"dataType": k, "dataValues": v} for k, v in data.items()]}
-        }}}},
-        "vizData": {"presModelHolder": {"genPresModelMapPresModel": {"presModelMap": {
-            name: {"presModelHolder": {"genVizDataPresModel": {"paneColumnsData": cd}}} for name, cd in sheets.items()
-        }}}},
-    }}}  # fmt: skip
-    out = ""
-    for chunk in (first, second):
-        text = json.dumps(chunk)
-        out += f"{len(text)};{text}"
-    return out.encode()
 
 
 def test_yearly_worksheet_is_read_as_published() -> None:
@@ -395,6 +350,50 @@ def test_a_count_shown_suppressed_on_its_mark_is_never_read_as_a_number() -> Non
     assert "AGG(Case Count) flag" in tb.publisher_fields(e, serve(boot({"Curve": CURVE}, CURVE_DATA)))
 
 
+def _curve_marked(mark: str) -> tuple[CatalogEntry, Any]:
+    data = {**CURVE_DATA, "cstring": ["Detroit", "Michigan", mark, "12"]}
+    e = entry(
+        {"Curve": CURVE_HASH},
+        suppressed_by={"AGG(Case Count)": "AGG(Tooltip Cases)"},
+        suppression_words=["HIDDEN"],
+    )
+    return e, serve(boot({"Curve": CURVE}, data))
+
+
+@pytest.mark.parametrize("mark", ["HIDDEN", "hidden", " Hidden ", "<16"])
+def test_a_declared_mark_stores_the_figure_empty_whatever_its_case(mark: str) -> None:
+    e, get = _curve_marked(mark)
+    (page,) = tb.pages(e, get)
+    first, second = page.records
+    assert first["AGG(Case Count)"] is None and first["AGG(Case Count) flag"] == mark.strip()
+    assert first["AGG(Tooltip Cases) (alias)"] is None and first["AGG(Tooltip Cases) flag"] == mark.strip()
+    assert second["AGG(Case Count)"] == 3 and "AGG(Case Count) flag" not in second
+
+
+@pytest.mark.parametrize("mark", ["HIDEN", "HIDDEN*", "Suppressed", "n/a", "-", "%", "-%", "."])
+def test_a_corrected_spelling_or_a_new_word_stops_the_read(mark: str) -> None:
+    e, get = _curve_marked(mark)
+    with pytest.raises(tb.TableauLayoutError, match="neither a figure nor a mark"):
+        list(tb.pages(e, get))
+
+
+@pytest.mark.parametrize("shown", ["12", "1,234", "3.5", ".5", "-2", "12.5%", " 7 ", "", "%null%"])
+def test_a_shown_figure_or_no_value_is_not_a_mark(shown: str) -> None:
+    rec = {"AGG(N)": 4, "AGG(T) (alias)": shown}
+    assert tb.apply_suppressed_by(rec, {"AGG(N)": "AGG(T)"}, ["HIDDEN"]) == rec
+
+
+@pytest.mark.parametrize("words", [[], [""], [" HIDDEN"], ["HIDDEN "]])
+def test_a_marker_field_needs_declared_words_with_no_padding(words: list[str]) -> None:
+    with pytest.raises(ValueError, match="suppression_words"):
+        TableauView(
+            view="V",
+            worksheets={"S": "a" * 64},
+            suppressed_by={"AGG(N)": "AGG(T)"},
+            suppression_words=words,
+        )
+
+
 def test_without_a_declaration_the_count_is_read_as_published() -> None:
     (page,) = tb.pages(entry({"Curve": CURVE_HASH}), serve(boot({"Curve": CURVE}, CURVE_DATA)))
     assert [r["AGG(Case Count)"] for r in page.records] == [120, 3]
@@ -466,7 +465,9 @@ def test_view_url_joins_a_base_with_a_trailing_slash() -> None:
 
 
 def test_suppressed_by_accepts_two_different_fields() -> None:
-    v = TableauView(view="V", worksheets={"S": "a" * 64}, suppressed_by={"AGG(N)": "AGG(T)"})
+    v = TableauView(
+        view="V", worksheets={"S": "a" * 64}, suppressed_by={"AGG(N)": "AGG(T)"}, suppression_words=["<16"]
+    )
     assert v.suppressed_by == {"AGG(N)": "AGG(T)"}
 
 

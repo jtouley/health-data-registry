@@ -1,4 +1,4 @@
-"""Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
+"""Command line: serve [--http], refresh, fetch, fill-private, build-private-marts, discover, export-public, check-contracts, validate, eval,
 publication-outlook, choose-output-format, sitemaps snapshot, dashboard-scan, harvest-doi, crawl-listing, pin-build, digest-build, gate,
 decide, caps-report, and the analysis tools."""
 
@@ -100,7 +100,9 @@ def _discover(registry: Registry, out: Path, previous: Path | None, settings: Pa
     return 0
 
 
-def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path) -> int:
+def fill_private(
+    registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path, if_due: bool = False
+) -> int:
     """Read a private-store source's pages into its own private store, a partition at a time (private_fill)."""
     from health_data_registry.access import CrawlStopped
     from health_data_registry.private import PrivateRefused
@@ -108,11 +110,17 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
 
     try:
         ds = registry.get(dataset_id)
-        summary = fill(lake, ds, _fetcher(registry, FetchLog(lake, ds.id)), only=only or None)
+        get = _fetcher(registry, FetchLog(lake, ds.id))
+        summary = fill(lake, ds, get, only=only or None, if_due=if_due)
     except (PrivateRefused, CrawlStopped, ValueError) as e:  # CrawlStopped: another crawler holds the host
         print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
         return 1
+    if summary.not_due is not None:
+        print(f"ok   {dataset_id}: last read {summary.not_due}, so no read is due yet; nothing was fetched")
+        return 0
     print(f"ok   {dataset_id}: {len(summary.written)} partitions stored, {summary.rows} records")
+    for warning in summary.warnings:  # a GitHub annotation in the fill workflow
+        print(f"::warning::{dataset_id}: {warning}")
     if only:  # private.read_rows reads a local store before the hub's, whatever it holds
         print(
             f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "
@@ -126,6 +134,27 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
         )
         return 1
     return 0
+
+
+def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> int:
+    """Save the marts that read a private-store source, built from its stored reads (derived_marts.py)."""
+    from health_data_registry.derived_marts import materialize
+    from health_data_registry.private import PrivateRefused
+
+    try:
+        written = materialize(lake, registry, dataset_id)
+    except (PrivateRefused, KeyError, ValueError) as e:
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: marts written: {', '.join(written) or 'none (unchanged, or none reads it)'}")
+    return 0
+
+
+def private_command(registry: Registry, a: argparse.Namespace) -> int:
+    """The private-store jobs: fill a source's reads, or build the marts over them."""
+    if a.cmd == "build-private-marts":
+        return build_private_marts(registry, a.dataset, lake=lake_root())
+    return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
 
 
 def validate(registry: Registry, lake: Path) -> int:
@@ -1060,6 +1089,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     fp.add_argument("dataset")
     fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
+    fp.add_argument(
+        "--if-due",
+        action="store_true",
+        help="for a source with dated reads (catalog history): read only when its declared days have passed",
+    )
+    bm = sub.add_parser(
+        "build-private-marts",
+        help="save the marts over a private source's stored reads (weekly totals, changes between reads) beside them",
+    )
+    bm.add_argument("dataset")
     dc = sub.add_parser(
         "discover",
         help="the weekly discovery job: list the portals the private settings name, mark what the catalog holds "
@@ -1453,8 +1492,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if a.cmd == "discover":
         return discover(registry, a.out, a.previous, a.settings)
-    if a.cmd == "fill-private":
-        return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
+    if a.cmd in ("fill-private", "build-private-marts"):
+        return private_command(registry, a)
     if a.cmd == "fetch":
         return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)

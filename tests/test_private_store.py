@@ -886,6 +886,16 @@ def _entry(reg: Registry, source: str, **change: Any) -> dict[str, Any]:
     return {k: v for k, v in entry.items() if v is not None}
 
 
+DASHBOARDS = (
+    "detroit_dhd_covid_archive_daily",
+    "detroit_dhd_covid_deaths_daily",
+    "detroit_dhd_covid_demographics",
+    "detroit_dhd_epi_annual",
+    "detroit_dhd_resp_ed_weekly",
+    "mdhhs_measles_county",
+)
+
+
 def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     kinds = {ds.id: ds.entry.private_store for ds in reg if ds.entry.private_store}
     assert kinds == {
@@ -893,6 +903,7 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
+        **dict.fromkeys(DASHBOARDS, "records"),
     }  # fmt: skip
     assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {
         i for i, k in kinds.items() if k == "records"

@@ -3305,13 +3305,62 @@ def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
             "models": models,
         }
     body = yaml.dump(
-        {"raw_relation": LIVE_RAW, "provenance_columns": list(PROVENANCE), "datasets": datasets},
+        {
+            "raw_relation": LIVE_RAW,
+            "provenance_columns": list(PROVENANCE),
+            "datasets": datasets,
+            "derived": derived_read_marts(registry),
+        },
         Dumper=_LiteralDumper,
         sort_keys=False,
         allow_unicode=True,
         width=1000,
     )
     return f"# {HEADER.format(src='contracts/ (the live-only sources)')}\n{body}"
+
+
+# A hand-written mart over sources' stored reads declares them (schema customProperties.overStoredReads).
+OVER_STORED_READS = "overStoredReads"
+
+
+def derived_read_marts(registry: Registry) -> dict[str, Any]:
+    """The hand-written marts computed from sources' stored reads, compiled to run over the in-memory tables named
+    after those sources (derived_marts.py): each ref to a source's mart as that table, the MMWR calendar written in
+    from its own model and dbt_project.yml's years. Anything else Jinja would render is refused."""
+    if not (registry.root / "transform").is_dir():
+        return {}  # a registry with no dbt project (a test's copy of the declarations) has no hand-written marts
+    project = yaml.safe_load((registry.root / "transform" / "dbt_project.yml").read_text(encoding="utf-8"))
+    calendar = (registry.root / "transform" / "models" / "reference" / "mmwr_calendar.sql").read_text(
+        encoding="utf-8"
+    )
+    for var in ("mmwr_first_year", "mmwr_last_year"):
+        calendar = calendar.replace(f"{{{{ var('{var}') }}}}", str(project["vars"][var]))
+    out: dict[str, Any] = {}
+    for _, contract in model_contracts(registry.root):
+        custom = _custom_props((contract.raw.get("schema") or [{}])[0])
+        declared = custom.get(OVER_STORED_READS)
+        if declared is None:
+            continue
+        sql = (registry.root / "transform" / "models" / "marts" / f"{contract.id}.sql").read_text(
+            encoding="utf-8"
+        )
+        sql = sql.replace(LIVE_CONFIG + "\n", "").replace("{{ ref('mmwr_calendar') }}", f"(\n{calendar})")
+        parents = {}
+        for source_id in declared["sources"]:
+            sql = sql.replace(f"{{{{ ref('fct_{source_id}') }}}}", _q(source_id))
+            mart = live_mart(registry, registry.get(source_id))[1]
+            parents[source_id] = [[str(p["name"]), str(p["physicalType"])] for p in _mart_properties(mart)]
+        if "{{" in sql or "{%" in sql:
+            raise ValueError(f"{contract.id}: reads something other than its sources and the MMWR calendar")
+        out[contract.id] = {
+            "contract_version": contract.version,
+            "sources": parents,
+            "columns": [str(p["name"]) for p in _mart_properties(contract)],
+            "never_added_across": list(declared["neverAddedAcross"]),
+            "note": " ".join(str(contract.raw["description"]["limitations"]).split()),
+            "sql": sql,
+        }
+    return out
 
 
 class _LiteralDumper(yaml.SafeDumper):

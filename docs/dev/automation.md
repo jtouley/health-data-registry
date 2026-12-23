@@ -10,6 +10,7 @@ our own.
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
 | [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
@@ -242,6 +243,31 @@ The job fails, with the reason in its summary, when no `HF_CRAWL_TOKEN` or `HF_T
 harvest stopped or stored nothing without reading its supplements to the end, or when the conference's private dataset is missing and the token may not create it (`naming
 assert-private` reads an existing dataset and creates a missing one private only if the token allows). The
 summary then names the dataset to create, e.g. `jtouley/health-data-registry-private-idweek-abstracts`.
+
+### Dashboard fill (`fill-dashboards.yml`)
+
+A catalog entry with `history` is a dashboard the publisher overwrites. `history.read_every_days` is its cadence,
+`history.key` names what makes two rows the same figure, and `history.keep` says which rows answers read
+(`latest_of_each`, `latest_read` or `every_read`). The job runs every day, one source at a time. It downloads the
+source's earlier reads from its private dataset, runs `health-data-registry fill-private <source> --if-due` in
+Playwright's image, and uploads what is new. A read that changed nothing adds its date to the newest read's
+manifest. A changed one is written beside the earlier ones, which are never rewritten. Only rows as the dashboard
+shows them are stored, with each page's sha256; raw answers aren't kept. A read that lacks a worksheet the newest
+stored read has (or, for `latest_read` and `every_read`, has fewer rows in one) stores nothing and fails the job. A
+data check the new read fails on its own is reported as a warning, and the read is stored. When no stored read can be
+used (no store, not reached, or every read left out), the server reads the dashboard live for that answer, without
+the history. A refused token or a store that isn't private refuses instead. A running server reads a dashboard's
+store again after an hour.
+
+After the read, `health-data-registry build-private-marts <source>` rebuilds the marts over that source's stored
+reads (weekly COVID-19 totals, the change between measles reads) and saves each under `marts/` in the same private
+dataset, with a manifest naming the reads it came from. `query_sql` computes the same SQL from the same reads. A
+mart over two sources is saved in each one's dataset with that source's rows.
+
+A source with `history.blocked` is left out of the scheduled run; a run by hand still tries it. It is never read
+live: with no stored read, an answer says its figures aren't available here. The weekly crawl report doesn't cover
+this workflow yet, because `control_plane/crawl_slo.yaml` doesn't list it (a change to that file goes in a pull
+request of its own).
 
 ### Private-store fill (`fill-private.yml`)
 
@@ -646,7 +672,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
 | `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
-| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
+| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `fill-dashboards.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 
 | Variable | Default | Meaning |

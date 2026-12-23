@@ -52,7 +52,9 @@ _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # A publisher field name goes into generated SQL and dbt Jinja: braces, quotes, backslashes and control
 # characters are refused rather than escaped in every place it lands.
-_UNSAFE_FIELD = re.compile(r"[{}\\'\"`\x00-\x1f\x7f]")
+# Apostrophe is allowed: DuckDB identifiers are double-quoted, and a publisher field such as "Person's Residence"
+# is a name, not SQL. A double quote, brace, backtick or backslash still cannot be carried safely.
+_UNSAFE_FIELD = re.compile(r"[{}\\\"`\x00-\x1f\x7f]")
 _UNSAFE_STATEMENT = re.compile(r"[{}\x00-\x1f\x7f]")
 # A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
 _DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
@@ -288,6 +290,9 @@ class TableauView(_Strict):
     # reads "<16"): count field -> the field whose marker suppresses it. Where that marker is shown, the count is
     # read as suppressed (empty, with the marker in "<count> flag"), never as the number behind the chart.
     suppressed_by: dict[str, str] = {}
+    # The words a marker field of this view writes for a hidden figure ("<16"), as the dashboard spells them.
+    # Required with suppressed_by. A marker field showing other text stops the read (adapters/tableau.py).
+    suppression_words: tuple[str, ...] = ()
     # The period every figure on the view covers, in the words of the dashboard's own period selector ("All Time"),
     # where no worksheet carries a date. Metadata the adapter writes on each row as "period", like the view's name.
     period: str | None = Field(default=None, min_length=1)
@@ -298,6 +303,21 @@ class TableauView(_Strict):
         if any(not k.strip() or not m.strip() or k == m for k, m in v.items()):
             raise ValueError("suppressed_by maps a count field to another field that carries its marker")
         return v
+
+    @field_validator("suppression_words")
+    @classmethod
+    def _words(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not w or w != w.strip() for w in v):
+            raise ValueError("suppression_words are the dashboard's own words, never blank or padded")
+        return v
+
+    @model_validator(mode="after")
+    def _marker_words(self) -> TableauView:
+        if self.suppressed_by and not self.suppression_words:
+            raise ValueError(
+                "a view with suppressed_by declares the suppression_words its marker fields write"
+            )
+        return self
 
     @field_validator("view")
     @classmethod
@@ -857,6 +877,22 @@ class ResearchColumns(_Strict):
         return [c for c in out if c is not None]
 
 
+class History(_Strict):
+    """How a dashboard the publisher overwrites accumulates in its private store (history.py)."""
+
+    # How often the source is read (days between reads): the fill workflow runs daily and reads a source when due.
+    read_every_days: int = Field(ge=1)
+    # The publisher fields that identify one figure across reads (e.g. the week and the diagnosis).
+    key: list[str] = Field(min_length=1)
+    # Which stored rows answers read: for each key the newest read that had it (a week that drops off stays), only
+    # the newest read (a table replaced whole), or every read (a running total: each read is an observation).
+    keep: Literal["latest_of_each", "latest_read", "every_read"]
+    # Why the source isn't read on a schedule for now, in plain words; unset when it is. The scheduled fill leaves it
+    # out (a run by hand still tries it), and no answer reads it live: with no stored read it says the figures aren't
+    # available here.
+    blocked: str | None = Field(default=None, min_length=1)
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -898,6 +934,9 @@ class CatalogEntry(_Strict):
     # the public lake or a release, and it says what that store holds (PrivateStore: records or rows). Needs
     # `hosting: private` and a licence that forbids redistribution.
     private_store: PrivateStore | None = None
+    # A private store of records for a dashboard the publisher overwrites: every changed read is kept, dated
+    # (History, history.py), and the source is read on the declared schedule.
+    history: History | None = None
     # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
     research_columns: ResearchColumns | None = None
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
@@ -970,6 +1009,14 @@ class CatalogEntry(_Strict):
                 "private_store: records is read through the source's compiled models in memory on each read, so it "
                 "has all three dbt models (no dbt_models) and no models: entry; a store whose models aren't ready "
                 "is private_store: rows"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _history_is_a_store_of_records(self) -> CatalogEntry:
+        if self.history is not None and self.private_store != "records":
+            raise ValueError(
+                "history keeps dated reads in a private store of the publisher's records (private_store: records)"
             )
         return self
 
@@ -2387,7 +2434,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         source_field = str(cp.get("sourceField") or name)
         if _UNSAFE_FIELD.search(source_field):
             raise RegistryError(
-                f"{expected_id}.{name}: sourceField {source_field!r} has a brace, quote, backtick, backslash or "
+                f"{expected_id}.{name}: sourceField {source_field!r} has a brace, double quote, backtick, backslash or "
                 "control character, which generated SQL, dbt and a Socrata query can't carry safely"
             )
         may_be_empty = cp.get("mayBeEmpty", False)
@@ -2845,11 +2892,16 @@ class Dimension(_Strict):
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
     # joined text as one value (query.compile_metric). A categorical dimension on a text column only.
     separator: str | None = None
+    # For a time dimension over a DATE column of days: each value is the MMWR week (Sunday to Saturday) that holds the
+    # day, named by its Saturday, so a daily count is read by week. query.compile_metric groups and filters by it.
+    bucket: Literal["mmwr_week"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
         if self.grain is not None and self.type != "time":
             raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
+        if self.bucket is not None and self.grain != "week":
+            raise ValueError(f"dimension {self.name}: bucket goes only on a time dimension of grain week")
         if self.separator is not None and (self.type != "categorical" or not self.separator.strip()):
             raise ValueError(
                 f"dimension {self.name}: separator goes only on a categorical dimension, and is not blank"
@@ -4439,10 +4491,28 @@ def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticM
         )
 
 
+def _check_bucket(entry: CatalogEntry, contract: Contract, d: Dimension) -> None:
+    if d.bucket is not None and contract.column(d.column).physical_type != "DATE":
+        raise RegistryError(f"{entry.id}: dimension {d.name} buckets days, so its column is a DATE")
+
+
+def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
+    """Each field of history.key is a publisher field the contract reads, once: a misspelt one would leave every
+    stored read out, and each run would store another copy."""
+    if entry.history is None:
+        return
+    read = {c.source_field for c in contract.columns if not c.source_field.startswith("hdr_")}
+    if unknown := [k for k in entry.history.key if k not in read]:
+        raise RegistryError(f"{entry.id}: history.key names {unknown[0]!r}, which no contract column reads")
+    if len(set(entry.history.key)) != len(entry.history.key):
+        raise RegistryError(f"{entry.id}: history.key names a field twice")
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
     _check_place_is(entry, contract, semantic)
+    _check_history_key(entry, contract)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}
@@ -4513,6 +4583,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for d in semantic.dimensions:
         if d.column not in cols:
             raise RegistryError(f"{entry.id}: dimension {d.name} uses unknown column {d.column}")
+        _check_bucket(entry, contract, d)
         if d.separator is not None and contract.column(d.column).physical_type.upper() != "VARCHAR":
             raise RegistryError(
                 f"{entry.id}: dimension {d.name} holds several values a row (separator), so its column "
