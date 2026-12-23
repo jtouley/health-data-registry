@@ -72,6 +72,7 @@ class Script:
     responses: list[Resp] = field(default_factory=list)
     goto_error: Exception | None = None
     returns_none: bool = False
+    returns: Resp | None = None  # what goto returns when no response has been heard yet
     late: list[Resp] = field(default_factory=list)  # responses that arrive after goto returns
     sockets: int = 0  # WebSockets the page opens
     popups: int = 0  # popup windows the page opens
@@ -183,7 +184,15 @@ class FakePage:
             # Chromium reports the file's response, then starts a download and goto raises.
             self.download_handler(self.script.download)
             raise RuntimeError("Page.goto: Download is starting")
-        return None if self.script.returns_none else (self.script.responses or [None])[-1]
+        if self.script.returns_none:
+            return None
+        # As Playwright does: goto returns the page's own response, never one of its data requests.
+        pages = [
+            r
+            for r in self.script.responses
+            if r.request.resource_type == "document" and r.request.parent is None
+        ]
+        return self.script.returns or (pages or [None])[-1]
 
     def wait_for_timeout(self, ms: float) -> None:
         self.record["waits"] = self.record.get("waits", 0) + 1
@@ -837,6 +846,13 @@ def test_a_403_page_for_a_pdf_url_is_final() -> None:
             resolve=resolver(),
         )
     assert e.value.code == "blocked" and e.value.status == 403
+
+
+def test_a_large_page_is_waited_for_before_the_browser_closes() -> None:
+    # michigan.gov's 2.4 MB sitemap: goto returns while the page's bytes are still being handed over.
+    page = Resp(VIEW, content=b"<urlset/>")
+    got = run(Script(late=[page], returns=page))
+    assert got.page.content == b"<urlset/>"
 
 
 def test_a_workbook_download_is_refused() -> None:

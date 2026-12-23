@@ -201,6 +201,18 @@ def _read_response_body(resp: Any, max_bytes: int, host: str, large: _LargeBodie
     return None if len(body) > max_bytes else body
 
 
+def _await_page_body(
+    page: Any, response: Any, documents: list[FetchResult], oversized: list[str], left: float
+) -> None:
+    """Wait for the shown page's bytes, up to ``left`` seconds. goto returns once the page is parsed, while a large
+    page is still being handed over; closing the browser then would leave it empty."""
+    start = time.monotonic()
+    while response is not None and not oversized and time.monotonic() - start < left:
+        if any(doc.final_url == response.url for doc in documents):
+            return
+        page.wait_for_timeout(50)
+
+
 def _proxy_server() -> str | None:
     parsed = _proxy_from_env()
     if parsed is None:
@@ -529,6 +541,7 @@ def browser_fetch(
             large = _LargeBodies(context, page, capture, max_bytes) if capture else None
             page.on("response", on_response)
             page.on("download", on_download)
+            began = time.monotonic()
             response, started_download = _open_page(page, url, capture, timeout, host, downloads)
             kept_file = _finish_load(
                 page,
@@ -549,6 +562,7 @@ def browser_fetch(
                 oversized=oversized,
                 capture_wait=capture_wait,
             )
+            _await_page_body(page, response, documents, oversized, timeout - (time.monotonic() - began))
         finally:
             browser.close()
     if strays:
