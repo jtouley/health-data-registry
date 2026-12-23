@@ -22,10 +22,7 @@ up each column (``paneColumnsData``). This module reads those structures and not
   Department's server a dashboard view's .csv answered 404 (checked 2026-11-24); bootstrapSession works everywhere.
 
 The fetcher hands back the captured bootstrapSession for a view URL (crawl.py opens the view in the browser
-fetcher and captures the answer whose path contains ``/bootstrapSession/``). A view whose catalog names a
-``walk_filter`` is kept open after that load: each value of the filter is chosen, Tableau's
-``/commands/tabdoc/`` answers are read the same way, and the load fails if a listed place is missing or the
-page and the answer disagree.
+fetcher and captures the answer whose path contains ``/bootstrapSession/``).
 """
 
 from __future__ import annotations
@@ -54,10 +51,7 @@ ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
 VIEW_FIELD: Final = "view"
-FILTER_FIELD: Final = "filter_value"
 PERIOD_FIELD: Final = "period"
-# How many walked places are compared with the page: the first, one in the middle, and the last.
-COMPARE_PLACES: Final = 3
 
 
 class TableauLayoutError(LayoutError):
@@ -238,146 +232,60 @@ def _parse_column_places(
     return places
 
 
-def _columns_of(name: str, cd: Mapping[str, Any]) -> list[Column]:
-    panes = cd.get("paneColumnsList") or []
-    columns: list[Column] = []
-    for c in cd.get("vizDataColumns") or []:
-        caption = c.get("fieldCaption")
-        if not caption:
-            continue  # Tableau's own tuple ids, not a published field
-        name_ = str(caption)
-        places = _parse_column_places(name, name_, c, len(panes))
-        seen = sum(1 for x in columns if x.caption == name_ or x.caption.startswith(name_ + " #"))
-        # Two fields can share a caption (the same measure as a count and as a percent): number the repeats
-        # in published order so neither overwrites the other.
-        columns.append(Column(name_ if not seen else f"{name_} #{seen + 1}", str(c.get("dataType")), places))
-    return columns
-
-
-def _column_lists(
-    name: str,
-    viz: Sequence[Any],
-    here: Sequence[tuple[Column, int]],
-    full: Mapping[str, list[Any]],
-) -> dict[str, list[Any]]:
-    lists: dict[str, list[Any]] = {}
-    for col, idx in here:
-        if not 0 <= idx < len(viz):
-            raise TableauLayoutError(f"{name}: column {col.caption} points past its pane")
-        vals = viz[idx].get("valueIndices") or []
-        aliases = viz[idx].get("aliasIndices") or []
-        if vals:
-            lists[col.caption] = [_lookup(full, col.data_type, i, alias=False) for i in vals]
-        if aliases:
-            lists[col.caption + ALIAS_SUFFIX] = [_lookup(full, col.data_type, i, alias=True) for i in aliases]
-    return lists
-
-
-def _pane_records(name: str, lists: Mapping[str, list[Any]]) -> list[dict[str, Any]]:
-    if not lists:
-        return []
-    lengths = {len(v) for v in lists.values()}
-    if len(lengths) != 1:
-        raise TableauLayoutError(f"{name}: the columns of one pane have different lengths; not read")
-    n = lengths.pop()
-    return [_flag_suppressed({k: _cell(v[i]) for k, v in lists.items()}) for i in range(n)]
-
-
-def _records_of(
-    name: str, cd: Mapping[str, Any], columns: Sequence[Column], full: Mapping[str, list[Any]]
-) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    for p, pane in enumerate(cd.get("paneColumnsList") or []):
-        viz = pane.get("vizPaneColumns") or []
-        here = [(col, idx) for col in columns for (pi, idx) in col.places if pi == p]
-        records.extend(_pane_records(name, _column_lists(name, viz, here, full)))
-    return records
-
-
-def _sheet(name: str, cd: Mapping[str, Any], full: Mapping[str, list[Any]]) -> Worksheet | None:
-    columns = _columns_of(name, cd)
-    records = _records_of(name, cd, columns, full)
-    if not records:
-        return None
-    return Worksheet(name, tuple(columns), tuple(records))
-
-
 def read_worksheets(body: bytes | str) -> dict[str, Worksheet]:
     """Every worksheet with data in a bootstrapSession answer, as published (suppression split into flags)."""
     chunks = split_chunks(body)
     full = _data_dictionary(chunks)
     out: dict[str, Worksheet] = {}
     for name, cd in _viz_models(chunks).items():
-        sheet = _sheet(str(name), cd, full)
-        if sheet is not None:
-            out[str(name)] = sheet
+        panes = cd.get("paneColumnsList") or []
+        columns: list[Column] = []
+        for c in cd.get("vizDataColumns") or []:
+            caption = c.get("fieldCaption")
+            if not caption:
+                continue  # Tableau's own tuple ids, not a published field
+            name_ = str(caption)
+            places = _parse_column_places(name, name_, c, len(panes))
+            seen = sum(1 for x in columns if x.caption == name_ or x.caption.startswith(name_ + " #"))
+            # Two fields can share a caption (the same measure as a count and as a percent): number the repeats
+            # in published order so neither overwrites the other.
+            columns.append(
+                Column(name_ if not seen else f"{name_} #{seen + 1}", str(c.get("dataType")), places)
+            )
+        records: list[dict[str, Any]] = []
+        for p, pane in enumerate(panes):
+            viz = pane.get("vizPaneColumns") or []
+            here = [(col, idx) for col in columns for (pi, idx) in col.places if pi == p]
+            lists: dict[str, list[Any]] = {}
+            for col, idx in here:
+                if not 0 <= idx < len(viz):
+                    raise TableauLayoutError(f"{name}: column {col.caption} points past its pane")
+                vals = viz[idx].get("valueIndices") or []
+                aliases = viz[idx].get("aliasIndices") or []
+                if vals:
+                    lists[col.caption] = [_lookup(full, col.data_type, i, alias=False) for i in vals]
+                if aliases:
+                    lists[col.caption + ALIAS_SUFFIX] = [
+                        _lookup(full, col.data_type, i, alias=True) for i in aliases
+                    ]
+            if not lists:
+                continue
+            lengths = {len(v) for v in lists.values()}
+            if len(lengths) != 1:
+                raise TableauLayoutError(f"{name}: the columns of one pane have different lengths; not read")
+            n = lengths.pop()
+            for i in range(n):
+                records.append(_flag_suppressed({k: _cell(v[i]) for k, v in lists.items()}))
+        if records:
+            out[str(name)] = Worksheet(str(name), tuple(columns), tuple(records))
     return out
 
 
-def _tabdoc_object(body: bytes | str) -> dict[str, Any]:
-    try:
-        text = body.decode("utf-8") if isinstance(body, bytes) else body
-        obj = json.loads(text)
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise TableauLayoutError("the Tableau filter answer is not valid JSON") from e
-    if not isinstance(obj, dict):
-        raise TableauLayoutError("the Tableau filter answer is not a JSON object")
-    return obj
-
-
-def _tabdoc_dictionary(application: Mapping[str, Any]) -> dict[str, list[Any]]:
-    segs = _get(application, "dataDictionary", "dataSegments")
-    if not isinstance(segs, Mapping):
-        return {}
-    full: dict[str, list[Any]] = {}
-    _add_segments(full, segs)
-    return full
-
-
-def _tabdoc_models(application: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
-    zones = _get(application, "workbookPresModel", "dashboardPresModel", "zones")
-    if not isinstance(zones, Mapping):
-        return {}
-    out: dict[str, Mapping[str, Any]] = {}
-    for zone in zones.values():
-        name = zone.get("worksheet") if isinstance(zone, Mapping) else None
-        cd = _get(zone, "presModelHolder", "visual", "vizData", "paneColumnsData")
-        if name and isinstance(cd, Mapping):
-            out[str(name)] = cd
-    return out
-
-
-def read_tabdoc(body: bytes | str) -> dict[str, Worksheet]:
-    """Every worksheet with data in a Tableau tabdoc answer (JSON ``vqlCmdResponse``), as published."""
-    application = _get(_tabdoc_object(body), "vqlCmdResponse", "layoutStatus", "applicationPresModel")
-    if not isinstance(application, Mapping):
-        raise TableauLayoutError("the Tableau filter answer has no dashboard layout")
-    full = _tabdoc_dictionary(application)
-    out: dict[str, Worksheet] = {}
-    for name, cd in _tabdoc_models(application).items():
-        sheet = _sheet(name, cd, full)
-        if sheet is not None:
-            out[name] = sheet
-    return out
-
-
-def merge_worksheets(base: Mapping[str, Worksheet], update: Mapping[str, Worksheet]) -> dict[str, Worksheet]:
-    """Later filter answers can be incremental: a worksheet the new answer carries replaces the old one."""
-    out = dict(base)
-    out.update(update)
-    return out
-
-
-def _flag_suppressed(record: dict[str, Any], words: Sequence[str] = ()) -> dict[str, Any]:
+def _flag_suppressed(record: dict[str, Any]) -> dict[str, Any]:
     """A cell the dashboard shows as "<6" stays "<6", in a flag field; its own field is left empty, never a number."""
     out = dict(record)
     for k, v in record.items():
-        if (
-            isinstance(v, str)
-            and AGGREGATED.match(k)
-            and not k.endswith(FLAG_SUFFIX)
-            and (SUPPRESSED.match(v) or v.strip() in words)
-        ):
+        if isinstance(v, str) and AGGREGATED.match(k) and SUPPRESSED.match(v):
             base = k.removesuffix(ALIAS_SUFFIX)
             out[base + FLAG_SUFFIX] = v.strip()
             # Both the value and its display text are emptied, whatever the value field holds: a number behind a
@@ -440,186 +348,6 @@ def view_url(entry: CatalogEntry, view: str) -> str:
     return f"{base}/{view}?:embed=y&:showVizHome=no"
 
 
-def _place_values(ws: Worksheet, field: str) -> set[str]:
-    out: set[str] = set()
-    for rec in ws.records:
-        for key in (field, field + ALIAS_SUFFIX):
-            val = rec.get(key)
-            if val is not None and str(val).strip():
-                out.add(str(val).strip())
-    return out
-
-
-def _compare_indices(n: int) -> tuple[int, ...]:
-    if n <= 0:
-        return ()
-    if n == 1:
-        return (0,)
-    mid = n // 2
-    return tuple(dict.fromkeys((0, mid, n - 1)))[:COMPARE_PLACES]
-
-
-def _checked_walk(
-    entry: CatalogEntry, view: Any, raw: Any, sheets: dict[str, Worksheet]
-) -> list[tuple[str, dict[str, Worksheet]]]:
-    """Each filter choice's worksheets: bootstrap for the first showing, then merged tabdoc answers."""
-    if not view.walk_filter:
-        return [("", sheets)]
-    if (
-        not raw.walk_choices
-        or len(raw.walk_choices) != len(raw.walk_bodies)
-        or len(raw.walk_choices) != len(raw.walk_shown)
-    ):
-        raise TableauLayoutError(
-            f"{entry.id}: the dashboard view {view.view} names the filter {view.walk_filter!r}, but its places "
-            "were not walked; the catalog entry needs review"
-        )
-    walked = _walk_steps(entry, view, raw, sheets)
-    _require_walked_places(entry, view, raw.walk_choices, walked)
-    return walked
-
-
-def _walk_steps(
-    entry: CatalogEntry, view: Any, raw: Any, sheets: dict[str, Worksheet]
-) -> list[tuple[str, dict[str, Worksheet]]]:
-    walked: list[tuple[str, dict[str, Worksheet]]] = []
-    current = sheets
-    for choice, body, shown in zip(raw.walk_choices, raw.walk_bodies, raw.walk_shown, strict=True):
-        if body:
-            current = merge_worksheets(current, read_tabdoc(body))
-        walked.append((choice, current))
-        if shown.strip() != choice:
-            raise TableauLayoutError(
-                f"{entry.id}: after choosing {choice!r} on {view.walk_filter}, the page showed {shown!r}"
-            )
-    return walked
-
-
-def _require_walked_places(
-    entry: CatalogEntry,
-    view: Any,
-    choices: Sequence[str],
-    walked: Sequence[tuple[str, dict[str, Worksheet]]],
-) -> None:
-    field = view.walk_place_field or ""
-    seen: set[str] = set()
-    for _choice, current in walked:
-        for ws in current.values():
-            seen |= _place_values(ws, field)
-    missing = [c for c in choices if c not in seen]
-    if missing:
-        raise TableauLayoutError(
-            f"{entry.id}: the filter {view.walk_filter} lists {missing[0]!r}, which the walked answers do not show"
-        )
-    for i in _compare_indices(len(walked)):
-        choice, current = walked[i]
-        if not any(choice in _place_values(ws, field) for ws in current.values()):
-            raise TableauLayoutError(
-                f"{entry.id}: the page showed {choice!r} after that filter choice, but the answer does not"
-            )
-
-
-def _view_page(
-    entry: CatalogEntry,
-    view: Any,
-    raw: Any,
-    *,
-    wanted: set[str] | None,
-    left: int | None,
-) -> tuple[Page, int | None]:
-    sheets = read_worksheets(raw.content)
-    _check_declared_captions(entry.id, view, sheets)
-    walked = _checked_walk(entry, view, raw, sheets)
-    recs: list[dict[str, Any]] = []
-    layout: dict[str, str] = {}
-    tables: list[GuardTable] = []
-    seen_ws: set[str] = set()
-    for choice, current in walked:
-        if view.walk_filter:
-            _check_declared_captions(entry.id, view, current)
-        for ws_name, expected in view.worksheets.items():
-            ws = _checked_sheet(entry, view, current, ws_name, expected)
-            _note_sheet(entry, view, ws_name, choice, ws, seen_ws, layout, tables)
-            recs.extend(_sheet_records(entry, view, ws_name, choice, ws, wanted))
-    if left is not None:
-        recs, left = recs[: max(0, left)], max(0, left - len(recs))
-    return Page(fetch=raw, records=recs, layout=layout, tables=tuple(tables)), left
-
-
-def _checked_sheet(
-    entry: CatalogEntry, view: Any, current: Mapping[str, Worksheet], ws_name: str, expected: str
-) -> Worksheet:
-    ws = current.get(ws_name)
-    if ws is None:
-        raise TableauLayoutError(
-            f"{entry.id}: the dashboard view {view.view} no longer has the worksheet {ws_name!r}; "
-            "the catalog entry needs review"
-        )
-    if ws.layout_hash != expected:
-        raise TableauLayoutError(
-            f"{entry.id}: the worksheet {ws_name!r} in view {view.view} was redesigned (its columns are "
-            f"now {', '.join(c.caption for c in ws.columns)}); the contract needs review before it is read"
-        )
-    return ws
-
-
-def _note_sheet(
-    entry: CatalogEntry,
-    view: Any,
-    ws_name: str,
-    choice: str,
-    ws: Worksheet,
-    seen_ws: set[str],
-    layout: dict[str, str],
-    tables: list[GuardTable],
-) -> None:
-    label = (
-        f"{view.view}/{ws_name}"
-        if ws_name not in seen_ws or not view.walk_filter
-        else f"{view.view}/{ws_name}/{choice}"
-    )
-    if ws_name in seen_ws and not view.walk_filter:
-        return
-    check_grain(f"{entry.id}: {label}", ws.captions, ws.by_caption())
-    tables.append(GuardTable(label, ws.captions, ws.by_caption()))
-    if ws_name not in seen_ws:
-        layout[f"{view.view}/{ws_name}"] = ws.layout_hash
-        seen_ws.add(ws_name)
-
-
-def _sheet_records(
-    entry: CatalogEntry,
-    view: Any,
-    ws_name: str,
-    choice: str,
-    ws: Worksheet,
-    wanted: set[str] | None,
-) -> list[dict[str, Any]]:
-    recs: list[dict[str, Any]] = []
-    for r in ws.records:
-        if _other_place(view, ws, r, choice):
-            continue
-        rec = {
-            **_view_tags(view),
-            WORKSHEET_FIELD: ws_name,
-            **apply_suppressed_by(_flag_suppressed(dict(r), view.suppression_words), view.suppressed_by),
-        }
-        if view.walk_filter:
-            rec[FILTER_FIELD] = choice
-        if wanted is not None:
-            _check_flags_kept(entry.id, f"{view.view}/{ws_name}", rec, wanted)
-            rec = {k: v for k, v in rec.items() if k in wanted}
-        recs.append(rec)
-    return recs
-
-
-def _other_place(view: Any, ws: Worksheet, record: Mapping[str, Any], choice: str) -> bool:
-    if not (view.walk_filter and view.walk_place_field):
-        return False
-    places = _place_values(Worksheet(ws.name, ws.columns, (dict(record),)), view.walk_place_field)
-    return bool(places) and choice not in places
-
-
 def _view_tags(view: TableauView) -> dict[str, str]:
     """What the adapter writes on every row of a view: its name and, where the catalog declares one, its period."""
     return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {})}
@@ -637,8 +365,41 @@ def pages(
     wanted = set(fields) if fields else None
     for view in spec.views:
         raw = fetcher(view_url(entry, view.view))
-        page, left = _view_page(entry, view, raw, wanted=wanted, left=left)
-        yield page
+        sheets = read_worksheets(raw.content)
+        _check_declared_captions(entry.id, view, sheets)
+        recs: list[dict[str, Any]] = []
+        layout: dict[str, str] = {}
+        tables: list[GuardTable] = []
+        for ws_name, expected in view.worksheets.items():
+            ws = sheets.get(ws_name)
+            if ws is None:
+                raise TableauLayoutError(
+                    f"{entry.id}: the dashboard view {view.view} no longer has the worksheet {ws_name!r}; "
+                    "the catalog entry needs review"
+                )
+            if ws.layout_hash != expected:
+                raise TableauLayoutError(
+                    f"{entry.id}: the worksheet {ws_name!r} in view {view.view} was redesigned (its columns are "
+                    f"now {', '.join(c.caption for c in ws.columns)}); the contract needs review before it is read"
+                )
+            # Guarded here, by its captions, before anything is projected; adapters.pages guards it again, with
+            # the page, through the core (hard rule 4 has no opt-out).
+            check_grain(f"{entry.id}: {view.view}/{ws_name}", ws.captions, ws.by_caption())
+            tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
+            layout[f"{view.view}/{ws_name}"] = ws.layout_hash
+            for r in ws.records:
+                rec = {
+                    **_view_tags(view),
+                    WORKSHEET_FIELD: ws_name,
+                    **apply_suppressed_by(r, view.suppressed_by),
+                }
+                if wanted is not None:
+                    _check_flags_kept(entry.id, f"{view.view}/{ws_name}", rec, wanted)
+                    rec = {k: v for k, v in rec.items() if k in wanted}
+                recs.append(rec)
+        if left is not None:
+            recs, left = recs[: max(0, left)], max(0, left - len(recs))
+        yield Page(fetch=raw, records=recs, layout=layout, tables=tuple(tables))
         if left == 0:
             break  # the row limit is used up: no more views are opened
 
@@ -652,19 +413,11 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     out = {VIEW_FIELD, WORKSHEET_FIELD}
     spec = entry.source.tableau
     for view in spec.views if spec else []:
-        raw = fetcher(view_url(entry, view.view))
-        sheets = read_worksheets(raw.content)
-        states = [sheets]
-        if view.walk_filter:
-            out.add(FILTER_FIELD)
-            states = [current for _choice, current in _checked_walk(entry, view, raw, sheets)]
-        for current in states:
-            for ws_name in view.worksheets:
-                if ws_name in current:
-                    out |= set(current[ws_name].fields)
-                    out |= {
-                        c.caption + FLAG_SUFFIX for c in current[ws_name].columns if COUNTING.match(c.caption)
-                    }
+        sheets = read_worksheets(fetcher(view_url(entry, view.view)).content)
+        for ws_name in view.worksheets:
+            if ws_name in sheets:
+                out |= set(sheets[ws_name].fields)
+                out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {count + FLAG_SUFFIX for count in view.suppressed_by}
         out |= set(_view_tags(view))
     return out

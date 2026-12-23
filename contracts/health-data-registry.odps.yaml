@@ -739,30 +739,6 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_resp_imm_county_coverage
-    description: MDHHS respiratory immunization coverage by county and Detroit. Private tier, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.1
-    contractId: mdhhs_resp_imm_county_coverage
-    customProperties:
-      - {property: hosted, value: false}
-      - {property: tier, value: private}
-  - name: mdhhs_resp_imm_lhd_coverage
-    description: MDHHS respiratory immunization coverage by local health department. Private tier, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.1
-    contractId: mdhhs_resp_imm_lhd_coverage
-    customProperties:
-      - {property: hosted, value: false}
-      - {property: tier, value: private}
-  - name: mdhhs_resp_imm_region_coverage
-    description: MDHHS respiratory immunization coverage by emergency preparedness region. Private tier, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.1
-    contractId: mdhhs_resp_imm_region_coverage
-    customProperties:
-      - {property: hosted, value: false}
-      - {property: tier, value: private}
   - name: mdhhs_resp_ed_summary
     description: MDHHS respiratory virus dashboard summary, emergency visits, admissions and coverage. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables

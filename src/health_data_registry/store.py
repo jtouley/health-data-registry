@@ -85,11 +85,6 @@ class RawFetch:
     method: str = "GET"
     request_sha256: str | None = None
     request_index: int | None = None  # which declared body (0-based, in declared order)
-    # A Tableau view walked across a place filter: each choice, the tabdoc answer after it (empty when the
-    # choice was already showing and Tableau sent none), and the place the page showed after that choice.
-    walk_choices: tuple[str, ...] = ()
-    walk_bodies: tuple[bytes, ...] = ()
-    walk_shown: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

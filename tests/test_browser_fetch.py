@@ -1081,19 +1081,3 @@ def test_a_rendered_challenge_or_oversized_document_is_refused(dom: str, limit: 
     with pytest.raises(FetchRefused) as e:
         run(Script(responses=[Resp(VIEW)], dom=dom), rendered=True, max_bytes=limit)
     assert e.value.code == code
-
-
-@pytest.mark.parametrize("status, walked", [(200, "walked"), (403, None)])
-def test_a_refused_page_is_never_walked(status: int, walked: str | None) -> None:
-    ran = bf._run_after_load(
-        lambda _page: "walked",
-        None,
-        ["data"],
-        [
-            bf._result(
-                "https://dash.example.gov/v", "https://dash.example.gov/v", status, b"<html>x</html>", None
-            )
-        ],
-        ([], []),
-    )
-    assert ran == walked

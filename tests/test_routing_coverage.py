@@ -46,9 +46,6 @@ LOCAL = (
     "mdhhs_resp_imm_state_age",
     "mdhhs_resp_imm_rsv_older",
     "mdhhs_resp_imm_rsv_infant",
-    "mdhhs_resp_imm_county_coverage",
-    "mdhhs_resp_imm_lhd_coverage",
-    "mdhhs_resp_imm_region_coverage",
     "mdhhs_resp_ed_summary",
     "mdhhs_resp_ed_overall",
 )  # fmt: skip

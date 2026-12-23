@@ -85,7 +85,6 @@ register(
     AdapterType(
         "tableau", CONFIG_MODELS["tableau"], _tableau, _lazy("tableau", "publisher_fields"),
         browser_capture=("/bootstrapSession/",),  # the answer that carries a view's data
-        version="2",  # a walked view also tags each row with the filter value that produced it
     )
 )  # fmt: skip
 register(
