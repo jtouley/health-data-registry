@@ -111,7 +111,7 @@ PLAIN_QUESTIONS = [
     "How many cases of mycetoma were reported in Michigan in 2024?",
     "How many clinical C. auris cases were reported in Wayne County, Michigan in 2024?",
     "HIV diagnoses in Michigan in 2022",
-    "Syphilis in Ohio by race 2023",
+    "Legionellosis in Ohio by race 2023",  # syphilis by race is in AtlasPlus (cdc_atlasplus_sti) now
     "How many deaths from C. auris in Michigan in 2023?",
 ]
 
@@ -155,7 +155,9 @@ def test_the_plain_sentences_say_the_gap_as_a_colleague_would(reg: Registry) -> 
     assert any(
         "down by race and ethnicity; the overall figure is the closest." in n for n in by_race["notes"]
     )
-    assert tools.NO_DATA_HERE not in by_race["notes"]  # syphilis is listed here: "no data" would be false
+    assert (
+        tools.NO_DATA_HERE not in by_race["notes"]
+    )  # legionellosis is listed here: "no data" would be false
 
 
 def test_a_source_this_server_does_not_serve_is_not_served_not_absent(reg: Registry) -> None:
