@@ -895,46 +895,20 @@ def test_the_check_uses_the_stricter_config_and_the_config_lands_alone(tmp_path:
     assert any("change-class config" in f and "pull request of its own" in f for f in found)
 
 
-def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
-    """Hard rule 16 (#723): control_plane/research_tags.yaml changes only in a pull request that changes nothing
-    else."""
-    from health_data_registry import research_tags
-
+@pytest.mark.parametrize("name", ["research_tags.yaml", "discovery.yaml"])
+def test_deleting_a_settings_file_that_moved_out_of_the_repository_passes(tmp_path: Path, name: str) -> None:
+    """These settings live in a private dataset (private_settings.py), so hard rule 16's check no longer holds
+    their old files: removing one passes beside any other change."""
     root, base = _repo(tmp_path)
-    path = root / research_tags.CONFIG_PATH
-    if not path.exists():  # the registry copy may leave control_plane/ out
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((REPO / research_tags.CONFIG_PATH).read_text())
-        base = _commit(root, "the tag rules config")
-    text, old = path.read_text(), "syphilis: ['syphilis']"
-    assert old in text  # the edit below must happen, or the first check would test nothing
-    path.write_text(text.replace(old, "syphilis: ['syphilis', 'treponema']"))
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("tag rules" in f for f in found)  # alone: fine
-    (root / "README.md").write_text("another file\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
-
-
-def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
-    """Hard rule 16 (#911): control_plane/discovery.yaml changes only in a pull request that changes nothing
-    else."""
-    root, base = _repo(tmp_path)
-    path = root / contract_check.DISCOVERY_CONFIG
-    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path = root / "control_plane" / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("version: 1\ncurrency:\n  recent_days: 90\n")
-    base = _commit(root, "the discovery config")
-    path.write_text("version: 1\ncurrency:\n  recent_days: 60\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("discovery config" in f for f in found)  # alone: fine
+    path.write_text("version: 1\n")
+    base = _commit(root, "the old settings file")
+    path.unlink()
     (root / "README.md").write_text("another file\n")
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
-    assert any("the discovery config" in f and "pull request of its own" in f for f in found)
+    assert not any(name in f or "pull request of its own" in f for f in found)
 
 
 def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:

@@ -2,7 +2,7 @@
 
 Once a week (`.github/workflows/discovery.yml`, `health-data-registry discover`) the job:
 
-1. lists each portal in ``control_plane/discovery.yaml`` through the portal's own catalog API, on the publisher's
+1. lists each portal the private discovery settings name (discovery.yaml, private_settings.py) through the portal's own catalog API, on the publisher's
    own host, keeping only its official datasets, with the publisher's own metadata for each: name, description,
    column names, the data's last-updated date, category, licence and link. GET only, through the shared fetch core
    (fetch.py) to that one host;
@@ -16,7 +16,9 @@ Once a week (`.github/workflows/discovery.yml`, `health-data-registry discover`)
    do), for the workflow to upload to the private ops dataset ``health-data-registry-ops-source-index``.
 
 Nothing here loads a dataset or reads a data row. Every value that changes what is listed or asked (portals,
-hosts, model, questions, caps, day counts) is read from the config (hard rule 16).
+hosts, model, questions, caps, day counts) is read from those settings (hard rule 16). Because they change
+without a pull request, the limits are fixed here: HTTPS only, the one screen host, government portals only, at
+least GOVERNMENT_PACE_S between requests to one, and a run of at most MAX_RUN_MINUTES.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import io
 import json
 import logging
 import math
+import re
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
@@ -35,12 +38,20 @@ from pathlib import Path
 from typing import Any, Final, Literal
 from urllib.parse import urlencode, urlsplit
 
-from health_data_registry import fetch
-from health_data_registry.registry import load_yaml
+import yaml
+
+from health_data_registry import fetch, private_settings
+from health_data_registry.access import HostPace
+from health_data_registry.registry import is_government_host, load_yaml
 
 logger = logging.getLogger(__name__)
 
-CONFIG_PATH: Final = Path("control_plane/discovery.yaml")
+CONFIG_PATH: Final = Path(private_settings.DISCOVERY)
+# The least time between two requests to a government host (ADR 0013): no setting can shorten it.
+GOVERNMENT_PACE_S: Final = 10.0
+# The longest run: the workflow's job timeout leaves at least 20 minutes beyond it for setup and the upload.
+MAX_RUN_MINUTES: Final = 130
+_PORTAL_HOST: Final = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 KEY_ENV: Final = "GEMINI_API_KEY"
 KEY_HEADER: Final = "x-goog-api-key"
 # The one host the screen's key may be sent to, pinned here as well as named in the config: ADR 0025 makes this
@@ -134,6 +145,8 @@ class Config:
     # the config names neither, and then a busy page fails that portal's listing at once.
     listing_retries: int | None = None
     listing_max_wait_seconds: int | None = None
+    # The settings file's sha256 and dataset commit (private_settings.Settings.record), kept with each run.
+    settings: Mapping[str, str | None] = field(default_factory=dict)
 
     def catalog_url_for(self, portal: str) -> str:
         """The portal's own catalog endpoint: the config's URL with {portal} as the portal's domain."""
@@ -236,14 +249,18 @@ def _and(keys: Iterable[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def load_config(root: Path) -> Config:
-    """The discovery config, read strictly: a file it can't use stops the run with the reason."""
+def _yaml_doc(source: private_settings.Settings) -> Any:
     try:
-        doc = load_yaml((root / CONFIG_PATH).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise DiscoveryError(
-            f"{CONFIG_PATH} can't be read ({type(e).__name__}); restore it from main."
-        ) from e
+        return load_yaml(source.text)
+    except (ValueError, yaml.YAMLError) as e:
+        raise DiscoveryError(f"{CONFIG_PATH} can't be read ({type(e).__name__}).") from e
+
+
+def load_config(folder: Path | None = None) -> Config:
+    """The discovery settings, from `folder` or the private dataset (private_settings.read), read strictly: none,
+    or a file it can't use, stops the run with the reason (SettingsUnavailable, DiscoveryError)."""
+    source = private_settings.read(private_settings.DISCOVERY, folder=folder)
+    doc = _yaml_doc(source)
     if not isinstance(doc, Mapping) or set(doc) != _KEYS or doc.get("version") != 1:
         raise DiscoveryError(
             f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}."
@@ -252,10 +269,14 @@ def load_config(root: Path) -> Config:
     if (
         not isinstance(portals, list)
         or not portals
-        or not all(isinstance(p, str) and p and "/" not in p and p == p.lower() for p in portals)
+        or not all(isinstance(p, str) and _PORTAL_HOST.fullmatch(p) for p in portals)
     ):
         raise DiscoveryError(
             f"{CONFIG_PATH}: portals must list one or more portal domains, such as data.cdc.gov."
+        )
+    if not all(is_government_host(p) for p in portals):
+        raise DiscoveryError(
+            f"{CONFIG_PATH}: every portal must be a government host (registry.is_government_host)."
         )
     cat, scr, cur = doc["catalog_api"], doc["screen"], doc["currency"]
     if not isinstance(cat, Mapping) or not _CATALOG_KEYS <= set(cat) <= _CATALOG_KEYS | _CATALOG_RETRY_KEYS:
@@ -309,7 +330,7 @@ def load_config(root: Path) -> Config:
         max_per_run=_count(scr["max_per_run"], "screen.max_per_run", low=0, high=100_000),
         max_retries=_count(scr["max_retries"], "screen.max_retries", low=0, high=20),
         max_wait_seconds=_count(scr["max_wait_seconds"], "screen.max_wait_seconds", high=3600),
-        max_run_minutes=_count(scr["max_run_minutes"], "screen.max_run_minutes", high=24 * 60),
+        max_run_minutes=_count(scr["max_run_minutes"], "screen.max_run_minutes", high=MAX_RUN_MINUTES),
         questions=tuple(_question(k, v) for k, v in questions.items()),
         person_level_below=float(cutoff),
         person_level_terms=tuple(t.strip().lower() for t in terms),
@@ -321,6 +342,7 @@ def load_config(root: Path) -> Config:
         listing_max_wait_seconds=_count(cat["max_wait_seconds"], "catalog_api.max_wait_seconds", high=3600)
         if retry
         else None,
+        settings=source.record(),
     )
     if "population_level" not in {q.name for q in config.questions if q.type == "noul"}:
         raise DiscoveryError(
@@ -356,7 +378,11 @@ Poster = Callable[[str, bytes, Mapping[str, str]], bytes]
 
 
 def _get(host: str) -> Getter:
+    pace = HostPace(GOVERNMENT_PACE_S, sleep=time.sleep, clock=time.monotonic)
+
     def get(url: str) -> bytes:
+        if is_government_host(host):
+            pace.wait(url)
         return fetch.fetch(url, allowed_hosts=frozenset({host}), max_bytes=_CATALOG_MAX_BYTES).content
 
     return get
@@ -733,6 +759,7 @@ class RunReport:
     # Seconds the listings spent waiting on busy catalog pages: that time comes out of the run's minutes, before any
     # dataset is screened.
     listing_wait_seconds: float = 0.0
+    settings: dict[str, str | None] = field(default_factory=dict)
 
 
 def read_previous(folder: Path | None) -> dict[tuple[str, str], dict[str, str]]:
@@ -771,7 +798,7 @@ def run(
     of requests and the minutes), and mark each dataset that may hold one row per person."""
     deadline = clock() + config.max_run_minutes * 60
     started = (now or datetime.now(UTC)).isoformat(timespec="seconds")
-    report = RunReport(started_at=started, model=config.model, no_key=not key)
+    report = RunReport(started_at=started, model=config.model, no_key=not key, settings=dict(config.settings))
     candidates: list[Candidate] = []
     carried: list[dict[str, Any]] = []
 

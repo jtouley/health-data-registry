@@ -92,6 +92,16 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
 
+      # The tag rules are private settings. This step only copies them to a folder; the harvest, which parses what
+      # the APIs send, runs without the token.
+      - name: Read the tag rules from the private dataset
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch --to "$RUNNER_TEMP/settings" \
+            research_tags.yaml
+          echo "HDR_SETTINGS_DIR=$RUNNER_TEMP/settings" >> "$GITHUB_ENV"
+
       - name: Harvest ${{ matrix.source }}
         id: harvest
         continue-on-error: true

@@ -17,8 +17,8 @@
   - contracts/_change_classes.yaml changed in a pull request that changes anything else;
   - the go-live config (control_plane/golive.yaml) or run export (control_plane/readiness_runs/) changed in a pull
     request that changes anything else (hard rule 17);
-  - the research index's tag rules (control_plane/research_tags.yaml), the discovery config
-    (control_plane/discovery.yaml) or the live checks' config (control_plane/live_checks.yaml) changed in a pull request that changes anything else (hard rule 16).
+  - the live checks' config (control_plane/live_checks.yaml) changed in a pull request that changes anything else
+    (hard rule 16).
 
 It prints a note, without failing, when a contract served from the open data hub (catalog `hosting: public`, at the
 merge base or now) changes with no maintainer's decision letting it read the release built with the exact text it
@@ -58,7 +58,6 @@ from health_data_registry.contract_changes import (
 from health_data_registry.registry import load_yaml
 
 # The discovery config (ADR 0025, #911): read by the discovery job, kept in pull requests of its own (hard rule 16).
-DISCOVERY_CONFIG = PurePosixPath("control_plane/discovery.yaml")
 # The live checks' config (#526): the nightly live checks' retry wait, read by scripts/live_checks_nightly.py, kept in
 # pull requests of its own (hard rule 16).
 LIVE_CHECKS_CONFIG = PurePosixPath("control_plane/live_checks.yaml")
@@ -136,26 +135,21 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 
 
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
-    """The change-class config, the owner-decision export, the go-live config and run export, the tag rules
-    (control_plane/research_tags.yaml), the discovery config (control_plane/discovery.yaml) and the live checks'
+    """The change-class config, the owner-decision export, the go-live config and run export and the live checks'
     config (control_plane/live_checks.yaml) each change only in a pull request of their own."""
-    from health_data_registry import decisions, golive, research_tags
+    from health_data_registry import decisions, golive
 
     paths = sorted({p for _, p in changed})
     out = []
     export = decisions.EXPORT_DIR.as_posix()
     runs = golive.EXPORT_DIR.as_posix()
     golive_config = golive.CONFIG_PATH.as_posix()
-    tags_config = research_tags.CONFIG_PATH.as_posix()
-    discovery_config = DISCOVERY_CONFIG.as_posix()
     live_checks_config = LIVE_CHECKS_CONFIG.as_posix()
     groups: dict[str, tuple[Callable[[str], bool], str]] = {
         CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
         export: (lambda p: p.startswith(export + "/"), "the owner-decision export"),
         runs: (lambda p: p.startswith(runs + "/"), "the go-live run export"),
         golive_config: (lambda p: p == golive_config, "the go-live config (hard rule 17)"),
-        tags_config: (lambda p: p == tags_config, "the research index's tag rules (hard rule 16)"),
-        discovery_config: (lambda p: p == discovery_config, "the discovery config (hard rule 16)"),
         live_checks_config: (lambda p: p == live_checks_config, "the live checks' config (hard rule 16)"),
     }
     for key, (member, what) in groups.items():
@@ -362,7 +356,7 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     """(every problem, every notice) with the contract changes since `base`, in plain words. Decisions are checked
     against the contract texts in the history of HEAD and of each commit in `also_history` (what a merge being
     committed brings in, MERGE_HEAD, whose history HEAD does not hold yet)."""
-    from health_data_registry import decisions, golive, research_tags
+    from health_data_registry import decisions, golive
     from health_data_registry.registry import RegistryError, load_registry
 
     commit = _commit(root, base)
@@ -382,9 +376,6 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             decisions.EXPORT_DIR.as_posix(): base_export is not None,
             golive.EXPORT_DIR.as_posix(): base_runs is not None,
             golive.CONFIG_PATH.as_posix(): show(root, commit, golive.CONFIG_PATH.as_posix()) is not None,
-            research_tags.CONFIG_PATH.as_posix(): show(root, commit, research_tags.CONFIG_PATH.as_posix())
-            is not None,
-            DISCOVERY_CONFIG.as_posix(): show(root, commit, DISCOVERY_CONFIG.as_posix()) is not None,
             LIVE_CHECKS_CONFIG.as_posix(): show(root, commit, LIVE_CHECKS_CONFIG.as_posix()) is not None,
         },
     )

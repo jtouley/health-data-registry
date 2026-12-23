@@ -99,6 +99,8 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_settings": "Use suggest_datasets or search_datasets for the sources that are loaded. To have "
+    "this list set up here, run the Something's wrong helper and mention this message.",
     "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
     "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
     "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "

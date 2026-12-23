@@ -50,14 +50,14 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
     return 1 if failed else 0
 
 
-def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -> int:
+def discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None = None) -> int:
     """The weekly discovery job (discovery.py, ADR 0025): list the portals, mark what the catalog holds, screen what
     is new or changed when GEMINI_API_KEY is set, and write the run to ``out``. The key is never printed."""
-    from health_data_registry import discovery
+    from health_data_registry import discovery, private_settings
     from health_data_registry.fetch import FetchRefused
 
     try:
-        config = discovery.load_config(root)
+        config = discovery.load_config(settings)
         candidates, rows, report = discovery.run(
             config,
             discovery.known_ids(ds.entry for ds in registry),
@@ -65,7 +65,7 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
             os.environ.get(discovery.KEY_ENV) or None,
             fields=discovery.catalog_fields(registry),
         )
-    except (discovery.DiscoveryError, FetchRefused) as e:
+    except (discovery.DiscoveryError, private_settings.SettingsUnavailable, FetchRefused) as e:
         print(f"Discovery stopped: {e}", file=sys.stderr)
         return 1
     discovery.write_run(out, config, candidates, rows, report)
@@ -118,6 +118,26 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
             file=sys.stderr,
         )
         return 1
+    return 0
+
+
+def _validate_tag_rules() -> int:
+    """`validate`'s check of the research index's tag rules, which are private settings: skipped, and said so,
+    where neither a settings folder nor a token is given. Returns how many checks failed."""
+    from health_data_registry import private_settings, research_tags
+
+    if not private_settings.configured():
+        print(
+            f"skip research index tag rules: they are private settings, and neither {private_settings.DIR_ENV} "
+            f"nor {private_settings.TOKEN_ENV} is set"
+        )
+        return 0
+    try:
+        tag_rules = research_tags.tables()
+    except research_tags.ResearchTagsError as e:
+        print(f"FAIL research index tag rules: {e.detail}", file=sys.stderr)
+        return 1
+    print(f"ok   research index tag rules: {len(tag_rules['PLACE_NAMES'])} places")
     return 0
 
 
@@ -239,16 +259,7 @@ def validate(registry: Registry, lake: Path) -> int:
     except RubricError as e:
         failed += 1
         print(f"FAIL format rubric: {e}", file=sys.stderr)
-    from health_data_registry import research_tags
-
-    try:
-        tag_rules = research_tags.tables()
-        print(
-            f"ok   research index tag rules ({research_tags.CONFIG_PATH}): {len(tag_rules['PLACE_NAMES'])} places"
-        )
-    except research_tags.ResearchTagsError as e:
-        failed += 1
-        print(f"FAIL research index tag rules: {e.detail}", file=sys.stderr)
+    failed += _validate_tag_rules()
     for ds_id, extra in unlisted_condition_labels(registry, engine).items():
         if extra is None:
             print(f"skip {ds_id}: no local snapshot, so its condition labels weren't checked")
@@ -511,6 +522,7 @@ def harvest_doi(
     from health_data_registry.doi_harvest import HarvestRefused, harvest
     from health_data_registry.fetch import FetchRefused
     from health_data_registry.private import PrivateRefused
+    from health_data_registry.research_tags import ResearchTagsError
 
     try:
         summary = harvest(registry, lake, conference, year=year, max_records=max_records, enrich=enrich)
@@ -519,6 +531,9 @@ def harvest_doi(
         return 1
     except FetchRefused as e:
         print(f"harvest stopped: {e.message}", file=sys.stderr)
+        return 1
+    except ResearchTagsError as e:
+        print(f"harvest stopped: {e.detail}", file=sys.stderr)
         return 1
     for line in summary.lines():
         print(line)
@@ -554,11 +569,15 @@ def crawl_listing(
     from health_data_registry.private import PrivateRefused
     from health_data_registry.private_listing import crawl_into_private
     from health_data_registry.registry import UnknownDataset
+    from health_data_registry.research_tags import ResearchTagsError
 
     try:
         if max_requests is not None and max_requests < 1:
             raise ValueError("--max-requests is a whole number of requests, 1 or more")
         run = crawl_into_private(registry, lake, source_id, parse_years(years), max_requests=max_requests)
+    except ResearchTagsError as e:
+        print(f"crawl-listing stopped: {e.detail}", file=sys.stderr)
+        return 1
     except (ValueError, PrivateRefused, UnknownDataset) as e:
         print(f"crawl-listing stopped: {e}", file=sys.stderr)
         return 1
@@ -1038,10 +1057,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
     dc = sub.add_parser(
         "discover",
-        help="the weekly discovery job: list the portals in control_plane/discovery.yaml, mark what the catalog holds "
+        help="the weekly discovery job: list the portals the private settings name, mark what the catalog holds "
         "and screen what is new (an automated suggestion, never a fact)",
     )
     dc.add_argument("--out", type=Path, required=True, help="the folder the run is written to")
+    dc.add_argument(
+        "--settings",
+        type=Path,
+        default=None,
+        help="a folder holding discovery.yaml (default: HDR_SETTINGS_DIR)",
+    )
     dc.add_argument(
         "--previous", type=Path, default=None, help="the last run's folder, whose answers are kept"
     )
@@ -1413,7 +1438,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
         )
     if a.cmd == "discover":
-        return discover(registry, registry.root, a.out, a.previous)
+        return discover(registry, a.out, a.previous, a.settings)
     if a.cmd == "fill-private":
         return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
     if a.cmd == "fetch":

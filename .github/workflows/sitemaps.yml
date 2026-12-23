@@ -1,13 +1,14 @@
 # Weekly sitemap snapshots: `health-data-registry sitemaps snapshot` takes this week's copy of each seed sitemap
-# (michigan.gov /mdhhs/ and /emergingdiseases/, kentcountymi.gov) and uploads it, with its diff against last
-# week, to the PRIVATE dataset <owner>/health-data-registry-ops-sitemaps (named by naming.py). The dataset is
-# created private by the command on its first run if it is missing; an existing public one is refused.
+# and uploads it, with its diff against last week, to the PRIVATE dataset <owner>/health-data-registry-ops-sitemaps
+# (named by naming.py). The dataset is created private by the command on its first run if it is missing; an
+# existing public one is refused. Which sitemaps is a private setting, read by the same command from the ops
+# source-index dataset (private_settings.py), so the token must be able to read that dataset too.
 #
 # Fetcher: headless Chromium (browser_fetch.py, Playwright) with the repo's honest user agent, because
-# michigan.gov's edge network (Akamai) refuses plain HTTPS from cloud IPs and serves the same public sitemap to a
+# some government sites' edge network refuses plain HTTPS from cloud IPs and serves the same public sitemap to a
 # browser. The maintainer allowed the browser fetcher on government hosts under stop conditions, recorded in
 # docs/adr/0013-browser-fetcher-on-government-hosts.md: honest user agent, at least 10 s between requests to a
-# host, robots.txt obeyed, no evasion. The seed hosts are catalogued hosts or ADR 0013's recorded exceptions.
+# host, robots.txt obeyed, no evasion. Only government hosts are fetched, whatever the settings name.
 # browser_fetch.py arrives with the Michigan adapters (PR feat/michigan-tableau); until it is on main this job
 # falls back to `--fetcher http` with a notice, and the Michigan seeds are expected to be refused.
 #
@@ -20,7 +21,7 @@
 # pins; its Chromium and system libraries come with the image, so no browser is downloaded outside the lockfile and
 # the digest (tests/test_playwright_image.py keeps the tag equal to uv.lock's Playwright).
 #
-# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it with a token limited to the ops dataset). It is set only
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it; it must reach both ops datasets above). It is set only
 # on the step that uploads, never on the dependency installs.
 name: Weekly sitemap snapshots
 

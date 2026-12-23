@@ -1,0 +1,28 @@
+# Invented tag rules for the tests, never the real ones: just enough words to tag the synthetic abstracts.
+version: 1
+prior_work_area: research_landscape
+tag_rules:
+  condition_tags:
+    candida_auris: ['candida auris', 'c\. auris']
+    hiv: ['\bhiv\b', 'tenofovir']
+    influenza: ['\binfluenza\b']
+    measles: ['\bmeasles\b']
+    mrsa: ['\bmrsa\b']
+    sepsis: ['\bsepsis\b']
+    stis: ['\bsyphilis\b']
+    tuberculosis: ['\btuberculosis\b', '(?-i:\bTB\b)']
+    # Invented topics, for how a rule behaves: whole words, acronyms as written, either of two spellings.
+    blue_itch: ['\bitch\b']
+    zed_fever: ['(?-i:\bZF\b)', 'zed fever']
+    loop_care: ['(?-i:\bLOOP\b)|(?-i:\bLoOP\b)']
+  design_tags:
+    cohort: ['\bcohort\b']
+    outbreak_investigation: ['\boutbreak\b']
+  data_source_tags:
+    surveillance: ['\bsurveillance\b', '\bnhsn\b']
+geography:
+  places: ['United States', 'USA', 'Kenya', 'Brazil', 'South Africa', "Côte d'Ivoire"]
+  case_sensitive: [usa]
+named_data_sets:
+  gbd: ['(?-i:\bGBD\b)', 'institute for health metrics']
+  nhsn: ['(?-i:\bNHSN\b)']

@@ -1,0 +1,50 @@
+# Invented discovery settings for the tests, never the real ones.
+version: 1
+portals:
+- data.cdc.gov
+catalog_api:
+  url: https://{portal}/api/catalog/v1
+  page_size: 100
+  max_pages: 50
+screen:
+  url: https://generativelanguage.googleapis.com/v1beta/decisions
+  model: test-model
+  description_chars: 2000
+  max_columns: 60
+  max_per_run: 1500
+  max_retries: 5
+  max_wait_seconds: 300
+  max_run_minutes: 120
+  questions:
+    infectious:
+      type: noul
+      instructions: About infectious disease?
+    role:
+      type: choice
+      instructions: Its role?
+      criteria:
+        surveillance: Counts.
+        unrelated: Not related.
+    population_level:
+      type: noul
+      instructions: Aggregated to places or groups?
+    suppression:
+      type: noul
+      instructions: Small counts suppressed?
+    usefulness:
+      type: score
+      instructions: How useful?
+      criteria:
+      - None.
+      - Marginal.
+      - Some.
+      - Clear.
+      - Essential.
+person_level_below: 0.5
+person_level_terms:
+- public use
+- line list
+- microdata
+currency:
+  recent_days: 90
+  stale_days: 365

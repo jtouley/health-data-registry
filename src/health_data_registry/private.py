@@ -298,15 +298,22 @@ def write_records(
             for f in fetches
         ],
     }
+    _write_partition(folder, partition, folder / f"{partition}.jsonl", body, manifest)
+    return len(kept)
+
+
+def _write_partition(
+    folder: Path, partition: str, target: Path, body: str, manifest: Mapping[str, Any]
+) -> None:
+    """A partition and its manifest, owner-only: both written whole beside their names, then moved into place."""
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)
     mtmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
     mtmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     mtmp.chmod(0o600)
-    tmp.replace(folder / f"{partition}.jsonl")
+    tmp.replace(target)
     mtmp.replace(_manifest_path(folder, partition))
-    return len(kept)
 
 
 def write_rows(
@@ -317,6 +324,7 @@ def write_rows(
     *,
     complete: bool = False,
     replace: bool = False,
+    tag_rules: Mapping[str, str | None] | None = None,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -325,7 +333,8 @@ def write_rows(
     rows are projected onto the current contract's columns. A key already stored in another partition of the
     source is refused (the primary key is unique across the source). A manifest beside the partition
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
-    contract and harvester versions: its sha256 is the partition's version.
+    contract and harvester versions: its sha256 is the partition's version. ``tag_rules`` records the settings
+    file the rows' tags came from (private_settings.Settings.record).
     """
     require_private(ds)
     if ds.entry.models_in_memory:
@@ -371,14 +380,8 @@ def write_rows(
         "harvester_version": __version__,
         "store": "rows",
     }
-    tmp = folder / f".{partition}.jsonl.tmp"
-    tmp.write_text(body, encoding="utf-8")
-    tmp.chmod(0o600)
-    mtmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
-    mtmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    mtmp.chmod(0o600)
-    tmp.replace(target)
-    mtmp.replace(_manifest_path(folder, partition))
+    manifest.update({} if tag_rules is None else {"tag_rules": dict(tag_rules)})
+    _write_partition(folder, partition, target, body, manifest)
     return len(current)
 
 
@@ -573,7 +576,12 @@ def require_private_repo(repo_id: str, api: Any) -> str | None:
     return str(sha) if sha else None
 
 
-def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:  # pragma: no cover - network
+def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:
+    return download_private(repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}"])
+
+
+def download_private(repo_id: str, token: str, local_dir: Path, patterns: list[str]) -> str | None:
+    """The files matching `patterns` of a dataset that must be private, at the commit returned."""
     from huggingface_hub import HfApi, snapshot_download
 
     revision = require_private_repo(repo_id, HfApi(token=token))
@@ -583,7 +591,7 @@ def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:  # pr
         token=token,
         local_dir=str(local_dir),
         revision=revision,
-        allow_patterns=["*.jsonl", f"*{MANIFEST_SUFFIX}"],
+        allow_patterns=patterns,
     )
     return revision
 

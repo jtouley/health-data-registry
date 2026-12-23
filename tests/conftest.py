@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import textwrap
 import time
 from collections.abc import Iterator
@@ -20,6 +21,11 @@ from tests import (
     registry_cache,  # caches the real registry before any test module imports it (#1001)
     sharding,
 )
+
+# The strategy settings are private (private_settings.py): tests read invented ones from a folder, and no token of
+# the developer's or the runner's can send a test to the private dataset. Set here, before any test module reads.
+os.environ["HDR_SETTINGS_DIR"] = str(Path(__file__).resolve().parent / "fixtures" / "settings")
+os.environ.pop("HDR_PRIVATE_HF_TOKEN", None)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -275,13 +281,6 @@ def write_registry(
     matching = Path(__file__).resolve().parents[1] / CONDITION_MATCHING
     (root / CONDITION_MATCHING).parent.mkdir(parents=True, exist_ok=True)
     (root / CONDITION_MATCHING).write_text(matching.read_text(encoding="utf-8"))
-    # The research index's tag rules are control-plane config read from the registry root (research_tags.py), as in
-    # a real registry: the reviewed file itself, so a synthetic registry tags and searches as the real one does.
-    rules = Path(__file__).resolve().parents[1] / "control_plane" / "research_tags.yaml"
-    (root / "control_plane").mkdir(exist_ok=True)
-    (root / "control_plane" / "research_tags.yaml").write_text(
-        rules.read_text(encoding="utf-8"), encoding="utf-8"
-    )
     return root
 
 

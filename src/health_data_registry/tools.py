@@ -12,6 +12,7 @@ import csv
 import functools
 import io
 import re
+import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -2021,7 +2022,7 @@ def _suggest_literature(
 class Question:
     """A plain question read against the declarations: places, years, the measure asked, a modelled (GBD-only)
     measure, and the words left that can only name a condition. Every word list comes from
-    semantic/_question_words.yaml; every place from geo (US) or the names abstracts are tagged with."""
+    semantic/_question_words.yaml; every place from geo."""
 
     text: str
     words: set[str]
@@ -2052,10 +2053,11 @@ def _blank(text: str, phrase: str) -> tuple[bool, str]:
 
 
 def read_question(registry: Registry, question: str) -> Question:
-    from health_data_registry.research_tags import PLACE_NAMES
-
     qw = registry.words
-    text = f" {norm_label(question)} "
+    # Accents folded first, so a country written with one is read whole ("Côte d'Ivoire").
+    folded = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode()
+    folded = re.sub(r"\b([dD])'(?=[A-Za-z])", r"\1", folded)
+    text = f" {norm_label(folded)} "
     states: list[str] = []
     nation: list[str] = []
     named = sorted(((n, p) for p in geo.PLACES for n in geo.names_of(p)), key=lambda np: -len(np[0]))
@@ -2066,12 +2068,13 @@ def read_question(registry: Registry, question: str) -> Question:
                 nation.append(p.name)
             if p.level == "state" and p.name not in states:
                 states.append(p.name)
+    # Countries and WHO regions, from dim_place, written where a place goes ("in kenya"). US places were read
+    # first, so "Georgia" stays the state.
     elsewhere: list[str] = []
-    for name in sorted(PLACE_NAMES, key=len, reverse=True):
-        if geo.place(name) is None:
-            hit, text = _blank(text, name)
-            if hit:
-                elsewhere.append(name)
+    for name, label in geo.countries_after(text, _VOCAB.place_lead):
+        hit, text = _blank(text, name)
+        if hit and label not in elsewhere:
+            elsewhere.append(label)
     levels: set[str] = set()
     for level, ws in sorted(qw.geography_words.items(), key=lambda kv: -max(len(w) for w in kv[1])):
         for w in sorted(ws, key=len, reverse=True):
@@ -5550,6 +5553,34 @@ def list_caveats(
 UNLOADED_LIMIT = 25
 
 
+def _unloaded_inputs(where: Path, *, hosted: bool) -> tuple[Any, Any]:
+    """What find_unloaded_data reads: (the discovery index, the discovery settings), or (the plain words why it
+    can't be shown, the refusal's code)."""
+    from health_data_registry import discovered, discovery, private, private_settings
+
+    try:
+        index = discovered.read_index(where, hosted=hosted)
+    except private.PrivateRefused as err:
+        return (
+            "The list of public data that isn't loaded here is kept in a private store that isn't set up safely "
+            "right now, so nothing was read from it.",
+            "discovery_index_token_refused" if err.code == "hub_token_refused" else "discovery_index_refused",
+        )
+    if index is None:
+        return (
+            "The list of public data that isn't loaded here isn't available on this server right now.",
+            "no_discovery_index",
+        )
+    try:
+        return index, discovery.load_config()
+    except (private_settings.SettingsUnavailable, discovery.DiscoveryError):
+        return (
+            "The list of public data that isn't loaded here can't be shown here: the settings it is ranked and "
+            "checked with are kept privately and can't be used here right now.",
+            "no_discovery_settings",
+        )
+
+
 def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topic: str | None = None,
                        limit: int = UNLOADED_LIMIT, fmt: Fmt = "csv", lake: Path | None = None,
                        today: date | None = None) -> Out:  # fmt: skip
@@ -5557,28 +5588,14 @@ def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topi
     Michigan sources, each with what it is, how current it is, whether it may hold one row per person and the
     automated screen's suggestion, labelled as such (ADR 0025). The index is read from the engine's lake, so the
     hosted server never reads a local copy (hosted.py)."""
-    from health_data_registry import discovered, discovery, private
+    from health_data_registry import discovered
     from health_data_registry.store import lake_root
 
     where = lake or (engine.lake if engine is not None else lake_root())
-    try:
-        index = discovered.read_index(where, hosted=engine is not None and engine.hosted)
-    except private.PrivateRefused as err:
-        return message(
-            "The list of public data that isn't loaded here is kept in a private store that isn't set up safely "
-            "right now, so nothing was read from it.",
-            fmt,
-            refused="discovery_index_token_refused"
-            if err.code == "hub_token_refused"
-            else "discovery_index_refused",
-        )
-    if index is None:
-        return message(
-            "The list of public data that isn't loaded here isn't available on this server right now.",
-            fmt,
-            refused="no_discovery_index",
-        )
-    config = discovery.load_config(registry.root)
+    got = _unloaded_inputs(where, hosted=engine is not None and engine.hosted)
+    if isinstance(got[0], str):
+        return message(got[0], fmt, refused=got[1])
+    index, config = got
     day = today or datetime.now(UTC).date()
     agencies = {ds.entry.source.host.lower(): ds.entry.agency for ds in registry}
     titles = {ds.id: ds.entry.title for ds in registry}
@@ -5799,7 +5816,7 @@ def find_prior_work(
     (index_incomplete)."""
     from health_data_registry import research_tags
 
-    # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
+    # The catalog research area that selects the abstract sources: private settings (research_tags.yaml).
     area = research_tags.tables()["PRIOR_WORK_AREA"]
     sources = [ds for ds in registry if area in ds.entry.research_areas]
     asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))

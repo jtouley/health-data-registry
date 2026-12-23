@@ -20,7 +20,7 @@ KEY = "test-key-not-real"
 
 
 # A synthetic config, so a config-only pull request that changes a value in control_plane/discovery.yaml (hard rule
-# 16: it changes alone) never has to change these tests. Only test_the_committed_config_loads reads the real file.
+# 16: it changes alone) never has to change these tests. None of these tests reads the real settings.
 SYNTHETIC: dict[str, Any] = {
     "version": 1,
     "portals": ["data.cdc.gov"],
@@ -136,10 +136,8 @@ def _write_config(tmp_path: Path, **changes: Any) -> Path:
 # ---------------------------------------------------------------------------------------------------- config
 
 
-def test_the_committed_config_loads() -> None:
-    committed = discovery.load_config(
-        ROOT
-    )  # its values are the maintainer's: only that it loads is checked here
+def test_the_settings_file_loads() -> None:
+    committed = discovery.load_config()  # the invented fixture (tests/conftest.py), never the real settings
     assert committed.portals and committed.screen_host in discovery.SCREEN_HOSTS
     assert "population_level" in {q.name for q in committed.questions}
 
@@ -186,6 +184,24 @@ def test_a_config_it_cant_use_is_refused_with_the_reason(
     root = _write_config(tmp_path, **change)
     with pytest.raises(DiscoveryError, match=said):
         discovery.load_config(root)
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"portals": ["data.example.com"]}, "government"),
+        ({"screen__max_run_minutes": discovery.MAX_RUN_MINUTES + 1}, "max_run_minutes"),
+    ],
+)
+def test_the_settings_can_never_loosen_a_fixed_limit(
+    tmp_path: Path, change: dict[str, Any], said: str
+) -> None:
+    with pytest.raises(DiscoveryError, match=said):
+        discovery.load_config(_write_config(tmp_path, **change))
+
+
+def test_a_government_host_is_asked_at_most_every_ten_seconds() -> None:
+    assert discovery.GOVERNMENT_PACE_S >= 10.0
 
 
 # --------------------------------------------------------------------------------------------------- listing
@@ -708,7 +724,7 @@ def test_the_discover_command_writes_the_run(monkeypatch: pytest.MonkeyPatch, tm
     from health_data_registry import cli
 
     monkeypatch.delenv(discovery.KEY_ENV, raising=False)
-    config = discovery.load_config(ROOT)
+    config = discovery.load_config()
     monkeypatch.setattr(discovery, "_get", lambda _host: _listing([_result("kkkk-0001")], config.page_size))
     assert cli.main(["discover", "--out", str(tmp_path / "run")]) == 0
     report = json.loads((tmp_path / "run" / "run.json").read_text())
@@ -754,7 +770,7 @@ def test_the_job_outlasts_the_runs_own_minutes() -> None:
     for setup, the listing, the last request and the upload."""
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / "discovery.yml").read_text("utf-8"))
     timeout = wf["jobs"]["discover"]["timeout-minutes"]
-    assert timeout >= discovery.load_config(ROOT).max_run_minutes + 20
+    assert timeout >= discovery.MAX_RUN_MINUTES + 20
 
 
 def test_the_job_reads_only_the_discovery_environments_own_secrets() -> None:

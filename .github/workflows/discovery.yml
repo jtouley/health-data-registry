@@ -1,7 +1,10 @@
-# Dataset discovery (ADR 0025): once a week, list the public datasets of the portals in control_plane/discovery.yaml,
+# Dataset discovery (ADR 0025): once a week, list the public datasets of the portals the private settings name,
 # mark the ones the catalog already holds, and send each one that is new or whose publisher's last-updated date
 # changed to the automated screen named there. The screen's answers are a suggestion for a reviewer (hard rule 9),
 # never a fact, and nothing is loaded: adding a dataset is still a reviewed catalog entry and contract.
+#
+# The settings (discovery.yaml) are read from the private ops dataset below by the download step, the one that
+# holds the token, into a folder the run reads with no token (private_settings.py).
 #
 # The run goes to the private ops dataset health-data-registry-ops-source-index (naming.ops_dataset), as
 # discovery/<date>/ and discovery/latest/ (the folder the next run reads its earlier answers from). The Michigan
@@ -84,6 +87,9 @@ jobs:
           repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          uv run --no-sync python -m health_data_registry.private_settings fetch --to "$RUNNER_TEMP/settings" \
+            discovery.yaml
+          echo "HDR_SETTINGS_DIR=$RUNNER_TEMP/settings" >> "$GITHUB_ENV"
           uv run --no-sync hf download "$repo" --repo-type dataset --include "discovery/latest/*" \
             --local-dir previous
           if [ -f previous/discovery/latest/scored.csv ]; then
