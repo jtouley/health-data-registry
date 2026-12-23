@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 
 from health_data_registry import product
 from health_data_registry import transform_gen as tg
-from health_data_registry.registry import load_registry, load_yaml, parse_contract
+from health_data_registry.registry import Contract, load_registry, load_yaml, parse_contract
 from tests.conftest import CATALOG, CONTRACT, SEMANTIC
 
 REPO = Path(__file__).resolve().parents[1]
@@ -96,16 +97,111 @@ def test_a_view_whose_columns_are_not_last_is_refused() -> None:
         tg.view_contract_text("x", moved, contract, models["fct_cdc_sti_annual"])
 
 
+def _declared(contract: Contract) -> dict[str, dict[str, Any]]:
+    """Each column's declaration by its name, its customProperties beside its other fields."""
+    return {
+        p["name"]: {c["property"]: c.get("value") for c in p.get("customProperties") or []} | p
+        for p in contract.raw["schema"][0]["properties"]
+    }
+
+
 def test_a_mart_column_keeps_its_source_columns_type() -> None:
-    """A mart's contract repeats the type of each source column it passes on: the copies may never differ."""
+    """A mart's contract repeats the type of each source column it passes on: the copies may never differ. The
+    source's code lists stay with the source, so a mart that repeats one repeats it exactly."""
     registry = load_registry(REPO)
     for _path, contract in tg.model_contracts(REPO):
         if (source := tg.mart_source(contract)) is None:
             continue
-        columns = {p["name"]: p for p in registry.get(source).contract.raw["schema"][0]["properties"]}
-        for prop in contract.raw["schema"][0]["properties"]:
-            custom = {c["property"]: c.get("value") for c in prop.get("customProperties") or []}
-            of = columns.get(custom.get("sourceField") or prop["name"])
-            if of is not None and tg.DERIVED_BY not in custom:
-                for key in ("physicalType", "logicalType", "required"):
-                    assert prop.get(key) == of.get(key), f"{contract.id}.{prop['name']} {key}"
+        columns = _declared(registry.get(source).contract)
+        for name, column in _declared(contract).items():
+            of = columns.get(column.get("sourceField") or name)
+            if of is None or tg.DERIVED_BY in column:
+                continue
+            same = ["physicalType", "logicalType", "required"]
+            same += [key for key in ("enum", "flagCodes", "codeList") if key in column]
+            assert {k: column.get(k) for k in same} == {k: of.get(k) for k in same}, f"{contract.id}.{name}"
+
+
+def _edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+@pytest.mark.parametrize("change", ["removed", "renamed"])
+def test_a_view_never_loses_a_column_unannounced(
+    root: Path, capsys: pytest.CaptureFixture[str], change: str
+) -> None:
+    doc = load_yaml((root / MART).read_text(encoding="utf-8"))
+    columns = doc["schema"][0]["properties"]
+    week = next(p for p in columns if p["name"] == "mmwr_week")
+    if change == "removed":
+        columns.remove(week)
+    else:
+        week["name"] = "week_of_year"
+    (root / MART).write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    before = (root / VIEW).read_text(encoding="utf-8")
+    assert tg.main(["--root", str(root)]) == 1
+    said = capsys.readouterr().err
+    assert "make contracts stopped: contracts/models/" in said
+    assert "of fct_cdc_nndss_weekly that no other reads, and these don't: mmwr_week (reads mmwr_week)" in said
+    assert (root / VIEW).read_text(encoding="utf-8") == before
+
+
+def test_two_view_columns_never_read_one_mart_column(root: Path) -> None:
+    doc = load_yaml((root / VIEW).read_text(encoding="utf-8"))
+    columns = doc["schema"][0]["properties"]
+    columns.append({**next(p for p in columns if p["name"] == "mmwr_week"), "name": "week_again"})
+    (root / VIEW).write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"these don't: mmwr_week \(reads mmwr_week\)"):
+        tg.generate(load_registry(root))
+
+
+@pytest.mark.parametrize("path", [product.PRODUCT_FILE, STI])
+@pytest.mark.parametrize("marker", [product.PORTS_START, product.PORTS_END])
+@pytest.mark.parametrize("altered", ["", "{} "])
+def test_a_product_file_without_its_marker_lines_is_refused(
+    root: Path, capsys: pytest.CaptureFixture[str], path: Path, marker: str, altered: str
+) -> None:
+    _edit(root / path, marker + "\n", altered.format(marker) + "\n")
+    for args in (["--check"], []):
+        assert tg.main([*args, "--root", str(root)]) == 1
+        assert f"make contracts stopped: {path}: its generated ports go between" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("port", [
+    "version: 0.0.1\n    contractId: \"sti_us_annual\"",
+    "contractId: sti_us_annual\n    version: '0.0.1'  # the view's",
+    "version: 0.0.1\n    # the view it serves\n    contractId: sti_us_annual",
+])  # fmt: skip
+def test_an_output_ports_version_is_written_however_the_port_is_laid_out(root: Path, port: str) -> None:
+    views = {c.id: c.version for _p, c in tg.model_contracts(root)}
+    _edit(root / STI, f"version: {views['sti_us_annual']}\n    contractId: sti_us_annual", port)
+    text = tg.generate(load_registry(root))[STI]
+    ports = {p["name"]: p["version"] for p in load_yaml(text)["outputPorts"]}
+    assert ports == {name: views[name] for name in ports}
+    assert ("# the view" in port) == ("# the view" in text)
+
+
+@pytest.mark.parametrize(("path", "old", "new", "said"), [
+    (STI, "    contractId: sti_us_annual", "    contractId: sti_us_annual\n   x: 1", "not readable YAML"),
+    (VIEW, "kind: DataContract", "kind: DataContract\n  x: 1", "not valid YAML"),
+    (VIEW, "kind: DataContract", "kind: Contract", "kind must be DataContract"),
+])  # fmt: skip
+def test_a_hand_editing_mistake_is_said_plainly(
+    root: Path, capsys: pytest.CaptureFixture[str], path: Path, old: str, new: str, said: str
+) -> None:
+    _edit(root / path, old, new)
+    for args in (["--check"], []):
+        assert tg.main([*args, "--root", str(root)]) == 1
+        err = capsys.readouterr().err
+        assert err.startswith("make contracts stopped: ") and said in err and path.name.split(".")[0] in err
+
+
+def test_an_output_port_without_a_version_is_refused(root: Path) -> None:
+    views = {c.id: c.version for _p, c in tg.model_contracts(root)}
+    _edit(
+        root / STI, f"    version: {views['sti_us_annual']}\n    contractId: sti_us", "    contractId: sti_us"
+    )
+    with pytest.raises(ValueError, match="output port sti_us_annual has no version"):
+        tg.generate(load_registry(root))

@@ -240,7 +240,9 @@ def test_a_refused_rerun_is_an_error_and_the_next_crawl_is_still_tried(slo: Modu
 @pytest.mark.parametrize(("key", "value", "said"), [("target", 99, "target"), ("target", 1.0, "target"),
     ("attempts", 0, "attempts"), ("attempts", 2, "one wait"), ("retry_after_hours", 1, "list"),
     ("sources", "pubic", "sources"), ("sources", ["nope"], "sources"),
-    ("sources", {"hosting": "pubic"}, "sources"), ("checks", ["gone.yml"], "gone.yml")])  # fmt: skip
+    ("sources", {"hosting": "pubic"}, "sources"), ("sources", {}, "sources"),
+    ("sources", {"hosting": None}, "sources"), ("sources", {"hosting": "public", "privat_store": None}, "sources"),
+    ("sources", {"privat_store": "records"}, "sources"), ("checks", ["gone.yml"], "gone.yml")])  # fmt: skip
 def test_a_wrong_setting_stops_the_run(
     slo: ModuleType, catalog: Path, tmp_path: Path, key: str, value: Any, said: str
 ) -> None:
@@ -280,6 +282,8 @@ def test_the_private_fill_reads_its_sources_from_the_catalog() -> None:
     fill = yaml.safe_load((ROOT / ".github" / "workflows" / "fill-private.yml").read_text(encoding="utf-8"))
     listing = fill["jobs"]["plan"]["steps"][-1]["run"]
     assert 'for ds in load_registry() if ds.entry.private_store == "records"' in listing
+    # GitHub fails a job with an empty matrix: with no private store to fill, the job is skipped.
+    assert fill["jobs"]["fill"]["if"] == "needs.plan.outputs.sources != '[]'"
     assert (
         fill["jobs"]["fill"]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
     )

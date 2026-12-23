@@ -9,7 +9,6 @@ catalog and contracts, and each topic product's input ports and output versions 
 
 from __future__ import annotations
 
-import re
 import textwrap
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -197,8 +196,6 @@ PORTS_START = (
     "# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)"
 )
 PORTS_END = "# END generated ports"
-# An output port's version, written from the contract the line after it names.
-_PORT_VERSION = re.compile(r"(?m)^( +version: )\S+(\n +contractId: (\S+))$")
 
 
 def _block(key: str, ports: list[dict[str, Any]]) -> str:
@@ -206,11 +203,33 @@ def _block(key: str, ports: list[dict[str, Any]]) -> str:
     return f"{key}:\n" + textwrap.indent(body, "  ")
 
 
-def _with_ports(text: str, block: str) -> str:
-    """The file with its generated ports replaced by `block`; unchanged when it marks no place for them."""
+def _with_ports(path: Path, text: str, block: str) -> str:
+    """The file with its generated ports, between the two marker lines, replaced by `block`."""
     head, start, rest = text.partition(PORTS_START + "\n")
     _, end, tail = rest.partition(PORTS_END + "\n")
-    return head + start + block + end + tail if end else text
+    if not end:
+        raise ValueError(
+            f"{path}: its generated ports go between these two lines, each exactly as here: "
+            f"{PORTS_START!r} and {PORTS_END!r}"
+        )
+    return head + start + block + end + tail
+
+
+def _with_versions(path: Path, text: str, versions: Mapping[str, str]) -> str:
+    """The file with each output port's version replaced by its contract's, however the port is written."""
+    doc = yaml.compose(text, Loader=yaml.SafeLoader)
+    ports = {k.value: v for k, v in doc.value}.get("outputPorts") if doc else None
+    found = ports.value if isinstance(ports, yaml.SequenceNode) else []
+    for port in reversed(found):  # from the last, so the places of the ones before it stay right
+        fields = {k.value: v for k, v in port.value}
+        named = str(fields["contractId"].value) if "contractId" in fields else ""
+        if named not in versions:
+            continue  # product_problems says so
+        if "version" not in fields or not fields["version"].value:
+            raise ValueError(f"{path}: output port {named} has no version; add `version: {versions[named]}`")
+        at = fields["version"]
+        text = text[: at.start_mark.index] + versions[named] + text[at.end_mark.index :]
+    return text
 
 
 def hub_ports(registry: Registry) -> list[dict[str, Any]]:
@@ -241,15 +260,13 @@ def product_files(registry: Registry, models: Mapping[str, tuple[str, str | None
     if (root / PRODUCT_FILE).is_file():
         text = (root / PRODUCT_FILE).read_text(encoding="utf-8")
         ports = _block("outputPorts", hub_ports(registry))
-        out[PRODUCT_FILE] = _with_ports(text, ports)
+        out[PRODUCT_FILE] = _with_ports(PRODUCT_FILE, text, ports)
     for product in load_products(root).values():
         path = PRODUCTS_DIR / f"{product.id}.odps.yaml"
-        text = _PORT_VERSION.sub(
-            lambda m: f"{m[1]}{models[m[3]][0]}{m[2]}" if m[3] in models else m[0],
-            (root / path).read_text(encoding="utf-8"),
-        )
+        versions = {name: version for name, (version, _mart) in models.items()}
+        text = _with_versions(path, (root / path).read_text(encoding="utf-8"), versions)
         views = [models.get(p.contract_id, ("", None))[1] for p in product.outputs]
         read = dict.fromkeys(mart for mart in views if mart in models)
         inputs = [{"name": m, "version": models[m][0], "contractId": m} for m in read if m is not None]
-        out[path] = _with_ports(text, _block("inputPorts", inputs))
+        out[path] = _with_ports(path, text, _block("inputPorts", inputs))
     return out
