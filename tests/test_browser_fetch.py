@@ -78,6 +78,8 @@ class Script:
     popups: int = 0  # popup windows the page opens
     base64_bodies: bool = False  # the DevTools session answers in base64
     download: FakeDownload | None = None
+    # What Chromium says of the download, one step per wait: (bytes so far, the size stated or 0, state).
+    progress: list[tuple[int, int, str]] = field(default_factory=lambda: [(1, 0, "completed")])
 
 
 @dataclass
@@ -120,18 +122,27 @@ class FakeSession:
 
     def __init__(self, script: Script, record: dict[str, Any]) -> None:
         self.script, self.record = script, record
-        self.handler: Callable[[Any], None] = lambda e: None
+        self.handlers: dict[str, Callable[[Any], None]] = {}
         self.seen: dict[str, Resp] = {}
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
-        assert event == "Network.responseReceived"
-        self.handler = handler
+        assert event in ("Network.responseReceived", "Page.downloadProgress")
+        self.handlers[event] = handler
+
+    def tell(self, event: str, said: dict[str, Any]) -> None:
+        if event in self.handlers:
+            self.handlers[event](said)
 
     def hear(self, r: Resp) -> None:
         self.seen[f"id{len(self.seen)}"] = r
-        self.handler({"requestId": f"id{len(self.seen) - 1}", "response": {"url": r.url}})
+        self.tell(
+            "Network.responseReceived", {"requestId": f"id{len(self.seen) - 1}", "response": {"url": r.url}}
+        )
 
-    def send(self, method: str, params: dict[str, Any]) -> Any:
+    def send(self, method: str, params: dict[str, Any] | None = None) -> Any:
+        if method == "Page.enable":
+            return {}
+        assert params is not None
         self.record.setdefault("devtools", []).append((method, params))
         if method == "Network.enable":
             return {}
@@ -148,7 +159,7 @@ class FakePage:
         self.script, self.record, self.context = script, record, context
         self.handler: Callable[[Any], None] = lambda r: None
         self.download_handler: Callable[[Any], None] = lambda d: None
-        self.session: FakeSession | None = None
+        self.sessions: list[FakeSession] = []
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
         # As Playwright does to every handler: a built-in such as list.append refuses it.
@@ -159,8 +170,8 @@ class FakePage:
         assert event == "response"
 
         def heard(r: Any) -> None:
-            if self.session is not None:
-                self.session.hear(r)
+            for session in self.sessions:
+                session.hear(r)
             handler(r)
 
         self.handler = heard
@@ -198,6 +209,12 @@ class FakePage:
         self.record["waits"] = self.record.get("waits", 0) + 1
         while self.script.late:
             self.handler(self.script.late.pop(0))
+        if self.script.download is not None and self.script.progress:
+            got, total, state = self.script.progress.pop(0)
+            for session in self.sessions:
+                session.tell(
+                    "Page.downloadProgress", {"receivedBytes": got, "totalBytes": total, "state": state}
+                )
 
 
 def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]:
@@ -220,8 +237,8 @@ def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]
             self.page_handler = handler
 
         def new_cdp_session(self, page: FakePage) -> FakeSession:
-            page.session = FakeSession(script, record)
-            return page.session
+            page.sessions.append(FakeSession(script, record))
+            return page.sessions[-1]
 
         def new_page(self) -> FakePage:
             page = FakePage(script, record, self)
@@ -789,6 +806,36 @@ def test_a_download_over_the_byte_cap_is_refused() -> None:
             resolve=resolver(),
         )
     assert e.value.code == "too_large"
+
+
+@pytest.mark.parametrize(
+    ("progress", "code"),
+    [
+        (
+            [(4, 0, "inProgress"), (40, 0, "inProgress")],
+            "too_large",
+        ),  # no size stated: stopped once past the cap
+        ([(0, 40, "inProgress")], "too_large"),  # a stated size over the cap stops it before it arrives
+        ([(4, 9, "inProgress")], "timeout"),  # it never ends
+    ],
+)
+def test_a_download_too_large_or_too_slow_is_stopped_part_way(
+    progress: list[tuple[int, int, str]], code: str
+) -> None:
+    download = FakeDownload(PDF)
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            PDF,
+            allowed_hosts=HOSTS,
+            max_bytes=10,
+            timeout=0.05,
+            playwright=fake_playwright(
+                Script(responses=[_pdf_response()], download=download, progress=progress), {}
+            ),
+            resolve=resolver(),
+        )
+    assert e.value.code == code
+    assert download.cancelled is True and download.path_written is None  # never waited for, never read
 
 
 def test_a_download_redirected_to_a_host_that_is_not_allowed_is_refused() -> None:

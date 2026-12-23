@@ -28,8 +28,8 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
 - Pacing is the caller's (crawl.Robots): one page load per turn. The page's own scripts and its data request
   follow the page within the same load, so the pace is between page loads, not between every request.
 - A file the host starts as a download (a PDF Chromium will not show as a page) is kept under the same rules:
-  the download's address is checked against the allowlist, public addresses and ``allow``; its bytes are capped
-  by ``max_bytes``; a 401/403/429 or an edge challenge page is still a final block; workbooks stay refused.
+  the download's address is checked against the allowlist, public addresses and ``allow``; it is stopped once
+  more than ``max_bytes`` have arrived, or when it isn't whole within ``timeout``; a 401/403/429 or an edge challenge page is still a final block; workbooks stay refused.
   Nothing about the download is retried another way. A page the host serves in place of the file comes back as
   that page's bytes, for the caller to read.
 - What comes back is the same ``FetchResult``: the raw bytes of the page or of the downloaded file, or of the
@@ -248,6 +248,38 @@ def _await_download(page: Any, downloads: list[Any], timeout: float) -> None:
         page.wait_for_timeout(50)
 
 
+class _DownloadProgress:
+    """How much of a download has arrived. Playwright's own calls for a file wait for all of it, however large or
+    slow; a DevTools session on the page hears each step, so a download can be stopped part way."""
+
+    def __init__(self, context: Any, page: Any) -> None:
+        self._page = page
+        self._bytes = 0
+        self._ended = False
+        session = context.new_cdp_session(page)
+        session.on("Page.downloadProgress", self._step)
+        session.send("Page.enable")
+
+    def _step(self, event: Any) -> None:
+        self._bytes = max(self._bytes, int(event["receivedBytes"]), int(event["totalBytes"]))
+        self._ended = event["state"] != "inProgress"
+
+    def wait(self, download: Any, max_bytes: int, timeout: float, host: str) -> None:
+        """Until the download ends, for at most ``timeout`` seconds and ``max_bytes`` (the size the publisher states
+        counts as soon as it is known)."""
+        start = time.monotonic()
+        while self._bytes <= max_bytes and not self._ended:
+            if time.monotonic() - start >= timeout:
+                download.cancel()
+                raise FetchRefused("timeout", f"{host} took too long to send the file.")
+            self._page.wait_for_timeout(50)
+        if self._bytes > max_bytes:
+            download.cancel()
+            raise FetchRefused(
+                "too_large", f"A response from {host} is larger than the limit; it was not kept."
+            )
+
+
 def _read_download(download: Any, max_bytes: int, host: str) -> bytes:
     """The downloaded file's bytes, refused when the download failed or is larger than ``max_bytes``."""
     failure = download.failure()
@@ -318,6 +350,8 @@ class _DownloadGuards:
     max_bytes: int
     documents: list[FetchResult]
     strays: list[str]
+    progress: _DownloadProgress
+    timeout: float
 
 
 def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult | None:
@@ -341,6 +375,7 @@ def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult
         strays=guards.strays,
     ):
         return None
+    guards.progress.wait(download, guards.max_bytes, guards.timeout, guards.host)
     body = _read_download(download, guards.max_bytes, guards.host)
     seen = guards.documents[-1] if guards.documents else None
     status = seen.status if seen is not None else 200
@@ -381,11 +416,14 @@ def _finish_load(
     captured: list[FetchResult],
     oversized: list[str],
     capture_wait: float,
+    progress: _DownloadProgress,
 ) -> bool:
     """Keep a started download, or wait for the data a page was opened to capture. True when a file was kept."""
     if started_download:
         _await_download(page, downloads, timeout)
-    guards = _DownloadGuards(asked, host, allowed_hosts, reached, allow, max_bytes, documents, strays)
+    guards = _DownloadGuards(
+        asked, host, allowed_hosts, reached, allow, max_bytes, documents, strays, progress, timeout
+    )
     kept = _keep_download(downloads, guards)
     if kept is not None:
         documents[:] = [kept]
@@ -418,7 +456,7 @@ def browser_fetch(
         url: the catalogued page.
         allowed_hosts: hosts the page and its requests may reach; everything else is aborted.
         capture: substrings of response paths whose bodies are kept (e.g. "/bootstrapSession/").
-        timeout: deadline for loading the page, in seconds.
+        timeout: deadline for loading the page, in seconds; a file the page starts as a download gets as long again.
         max_bytes: cap on each kept body.
         capture_wait: how long to wait, after the page settles, for the page to ask for its data; once it has, the
             answer gets ``timeout``.
@@ -541,6 +579,7 @@ def browser_fetch(
             large = _LargeBodies(context, page, capture, max_bytes) if capture else None
             page.on("response", on_response)
             page.on("download", on_download)
+            progress = _DownloadProgress(context, page)
             began = time.monotonic()
             response, started_download = _open_page(page, url, capture, timeout, host, downloads)
             kept_file = _finish_load(
@@ -561,6 +600,7 @@ def browser_fetch(
                 captured=captured,
                 oversized=oversized,
                 capture_wait=capture_wait,
+                progress=progress,
             )
             _await_page_body(page, response, documents, oversized, timeout - (time.monotonic() - began))
         finally:
