@@ -47,7 +47,7 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
       # A source the catalog marks blocked (history.blocked) isn't read on the schedule, so it never turns it red; the
-      # weekly crawl report says why. A run by hand, or of a pull request, still tries it.
+      # catalog entry says why. A run by hand, or of a pull request, still tries it.
       - name: List the catalog's dated private stores
         id: list
         env:
@@ -64,8 +64,10 @@ jobs:
           PY
 
   fill:
-    name: Fill ${{ matrix.source }}
+    # A literal name (the Trusted gate can't read an expression); GitHub adds the source to it: "Fill a dashboard (<id>)".
+    name: Fill a dashboard
     needs: plan
+    if: needs.plan.outputs.sources != '[]'  # an empty matrix is a workflow error, not a day with nothing to do
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Playwright's image for the version uv.lock pins, by digest (tests/test_playwright_image.py).

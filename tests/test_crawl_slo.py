@@ -313,6 +313,12 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     for name, rule in config["workflows"].items():
         jobs = yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values()
         names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
+        # GitHub adds the matrix value to a matrix job's literal name.
+        names |= {
+            f"{j['name']} ({{source}})"
+            for j in jobs
+            if "source" in j.get("strategy", {}).get("matrix", {}) and "${{" not in j["name"]
+        }
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT
