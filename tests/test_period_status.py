@@ -1,8 +1,9 @@
 """How final a published row is, read from what each contract declares (idDimensions), never per source.
 
 idDimensions.provisionalFlag names the column in which a publisher marks its provisional rows;
-idDimensions.datasetStatus quotes a publisher's statement that holds for its whole table (issue #191). Synthetic
-contracts only (hard rule 5).
+idDimensions.datasetStatus quotes a publisher's statement that holds for its whole table (issue #191);
+idDimensions.periodStatuses quotes a status the publisher states in its notes for named periods, tied to the
+file's sha256 (issue #594). Synthetic contracts only (hard rule 5).
 """
 
 from __future__ import annotations
@@ -21,11 +22,14 @@ import yaml
 
 from health_data_registry import transform_gen as tg
 from health_data_registry.period_status import (
+    NO_PERIOD_STATUS,
     PERIOD_STATUS,
+    STALE_PERIOD_NOTES,
     UNMARKED_STATUS,
     period_status_sql,
     summed_period_status_sql,
 )
+from health_data_registry.query import PART_YEAR
 from health_data_registry.registry import (
     Registry,
     RegistryError,
@@ -126,6 +130,12 @@ def test_every_contract_s_declared_status_is_what_the_server_reads() -> None:
         assert (got is None) == (declared is None), ds.id
         if got is not None and declared is not None:
             assert (got.status, got.statement, got.source) == tuple(declared[k] for k in STATEMENT), ds.id
+        notes = ids.get("periodStatuses")
+        got_notes = ds.contract.period_statuses
+        assert (got_notes is None) == (notes is None), ds.id
+        if got_notes is not None and notes is not None:
+            assert got_notes.raw_sha256 == str(notes["rawSha256"]).lower(), ds.id
+            assert dict(got_notes.by_period) == {str(k): str(v) for k, v in notes["byPeriod"].items()}, ds.id
 
 
 def test_a_marked_row_keeps_the_publisher_s_mark_and_an_unmarked_one_is_never_called_final() -> None:
@@ -144,15 +154,39 @@ def test_a_marked_row_keeps_the_publisher_s_mark_and_an_unmarked_one_is_never_ca
 
 def test_the_intermediate_model_carries_the_status_column_with_a_not_null_test() -> None:
     """The status is a column of each declaring source's intermediate model (dbt), not worked out in a tool."""
-    for ds in tg.stored(_registry()):
+    for ds in [*tg.stored(_registry()), *tg.live_only(_registry())]:
         cols = {name: sql for name, _t, sql, _d in tg.derived_columns(ds.contract)}
-        declared = ds.contract.provisional_column or ds.contract.dataset_status
+        declared = ds.contract.provisional_column or ds.contract.dataset_status or ds.contract.period_statuses
         assert (PERIOD_STATUS in cols) == bool(declared), ds.id
         if declared:
             assert cols[PERIOD_STATUS] == period_status_sql(ds.contract), ds.id
             model = yaml.safe_load(tg.intermediate_yml(ds))["models"][0]
             (col,) = [c for c in model["columns"] if c["name"] == PERIOD_STATUS]
             assert col["data_tests"] == ["not_null"], ds.id
+
+
+def test_notes_period_statuses_apply_only_when_the_file_hash_matches() -> None:
+    """A later file cannot inherit a status recorded for an earlier one (#594)."""
+    ds = _registry().get("ahead_ehe_indicators")
+    sql = period_status_sql(ds.contract)
+    assert sql is not None and "document_sha256" in sql
+    notes = ds.contract.period_statuses
+    assert notes is not None
+    sha = notes.raw_sha256
+    got = [
+        r[0]
+        for r in duckdb.connect()
+        .execute(
+            f"SELECT {sql} FROM (VALUES (2023, '{sha}'), (2025, '{sha}'), (2026, '{sha}'), "
+            f"(2026, '{'0' * 64}')) t(year, document_sha256)"
+        )
+        .fetchall()
+    ]
+    assert got[0] == NO_PERIOD_STATUS
+    assert got[1].startswith("provisional:") and "2025" in got[1]
+    assert got[2].lower().startswith(PART_YEAR)
+    assert got[3] == STALE_PERIOD_NOTES
+    assert "https://" not in "".join(got)
 
 
 def test_a_dataset_wide_statement_is_quoted_on_every_row_without_its_url() -> None:

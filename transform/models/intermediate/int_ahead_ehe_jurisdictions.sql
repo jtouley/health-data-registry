@@ -4,5 +4,6 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  CASE WHEN NOT (lower(CAST("document_sha256" AS VARCHAR)) = '8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577') THEN 'the publisher''s notes naming which years are preliminary or a part year were recorded for an earlier copy of this file; this copy is a different file, so those notes are not applied to these rows' WHEN CAST("year" AS VARCHAR) = '2025' THEN 'provisional: AHEAD note I.a says data for 2025 are considered preliminary. Note I.b: preliminary data should not be used to assess trends or compare counts with previous years until a 12-month reporting delay has passed.' WHEN CAST("year" AS VARCHAR) = '2026' THEN 'provisional: covers only through June 2026: AHEAD note I.a says diagnoses data are preliminary through June 2026, and linkage to HIV medical care through March 2026. Notes I.a and I.b: 2025 and 2026 are preliminary and should not be used to assess trends or compare counts with previous years until a 12-month reporting delay has passed.' ELSE 'the publisher marks no provisional or final status for this row' END AS "period_status"
 from {{ ref('stg_ahead_ehe_jurisdictions') }} as stg

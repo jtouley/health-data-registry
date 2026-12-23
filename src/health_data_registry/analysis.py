@@ -1820,9 +1820,9 @@ def _get_trend_counts(
     ]
     if so_far or include_provisional:
         out_notes.append(
-            "A year still in progress (running total so far) is never fitted: it is not the whole year's count. Its "
-            "count so far is shown as its own row, with no percent change. Year-end running totals are used and stay "
-            "provisional."
+            "A year still in progress (a running total so far, or a year the publisher says covers only part of "
+            "it) is never fitted: it is not the whole year's count. Its count so far is shown as its own row, with "
+            "no percent change. Year-end running totals are used and stay provisional."
             + (
                 " include_provisional no longer adds a year in progress to the fit."
                 if include_provisional

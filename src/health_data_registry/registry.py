@@ -1760,6 +1760,17 @@ class DatasetStatus:
     source: str
 
 
+@dataclass(frozen=True)
+class PeriodStatuses:
+    """Statuses the publisher states in its notes for named periods (idDimensions.periodStatuses), tied to the
+    file those notes were read from so a later release cannot inherit a stale label (#594)."""
+
+    raw_sha256: str
+    source: str
+    period_column: str
+    by_period: tuple[tuple[str, str], ...]
+
+
 def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | None:
     """The contract column idDimensions.provisionalFlag names, by its name or, as idDimensions' other entries may
     be, by its publisher field; None for a mark written into the period itself ('2024*'), which is read from that
@@ -1806,27 +1817,85 @@ def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
     return DatasetStatus(st, said, src)
 
 
-def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str | None, DatasetStatus | None]:
-    """The provisional column and the dataset-wide status an idDimensions declaration names, checked: the column
-    is a text column of the contract, and a dataset-wide status quotes the publisher with an https source."""
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _https_source(src: str) -> bool:
+    url = urlsplit(src)
+    return url.scheme == "https" and bool(url.hostname)
+
+
+def _period_status_pairs(by: Any, where: str) -> tuple[tuple[str, str], ...]:
+    if not isinstance(by, Mapping) or not by:
+        raise RegistryError(
+            f"{where}: idDimensions.periodStatuses.byPeriod maps each named period to its status"
+        )
+    pairs: list[tuple[str, str]] = []
+    for key, said in by.items():
+        period_key, status = str(key).strip(), str(said or "").strip()
+        if not period_key or not status or _UNSAFE_STATEMENT.search(status):
+            raise RegistryError(
+                f"{where}: idDimensions.periodStatuses.byPeriod quotes each status in plain text, with no brace "
+                "or control character"
+            )
+        pairs.append((period_key, status))
+    return tuple(pairs)
+
+
+def _period_statuses(raw: Any, where: str, cols: Sequence[Column], period: Any) -> PeriodStatuses | None:
+    """idDimensions.periodStatuses: named periods' statuses from the publisher's notes, tied to the file's sha256."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise RegistryError(f"{where}: idDimensions.periodStatuses must be a mapping")
+    sha = str(raw.get("rawSha256") or "").strip().lower()
+    src = str(raw.get("source") or "").strip()
+    names = {c.name for c in cols}
+    period_col = str(period or "").strip()
+    if not _SHA256.fullmatch(sha) or not _https_source(src):
+        raise RegistryError(
+            f"{where}: idDimensions.periodStatuses needs the file's sha256 (64 hex digits) and the https source "
+            "the notes were read from (hard rule 1)"
+        )
+    if period_col not in names:
+        raise RegistryError(
+            f"{where}: idDimensions.periodStatuses reads the period from idDimensions.period, which must name a "
+            f"column of the contract (got {period!r})"
+        )
+    if "document_sha256" not in names:
+        raise RegistryError(
+            f"{where}: idDimensions.periodStatuses needs the document_sha256 column, so a later file cannot "
+            "inherit a status recorded for an earlier one"
+        )
+    return PeriodStatuses(sha, src, period_col, _period_status_pairs(raw.get("byPeriod"), where))
+
+
+def _id_dimensions(
+    value: Any, where: str, cols: Sequence[Column]
+) -> tuple[str | None, DatasetStatus | None, PeriodStatuses | None]:
+    """The provisional column, the dataset-wide status and the notes-based period statuses an idDimensions
+    declaration names, checked: the column is a text column of the contract, and a dataset-wide status quotes
+    the publisher with an https source."""
     if value is None:
-        return None, None
+        return None, None, None
     if not isinstance(value, Mapping):
         raise RegistryError(f"{where}: idDimensions value must be a mapping")
     flag = _provisional_flag(value.get("provisionalFlag"), where, cols)
     status = _dataset_status(value.get("datasetStatus"), where)
-    if status is not None and flag is not None:
+    notes = _period_statuses(value.get("periodStatuses"), where, cols, value.get("period"))
+    declared = [x is not None for x in (flag, status, notes)]
+    if sum(declared) > 1:
         raise RegistryError(
-            f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the publisher's "
-            "per-row mark is the one to read, so declare one of them"
+            f"{where}: idDimensions declares more than one of a provisional column, a dataset-wide status and "
+            "period statuses from the publisher's notes; declare one of them"
         )
     marked = next((c.name for c in cols if c.period_marks), None)
-    if status is not None and marked is not None:
+    if (status is not None or notes is not None) and marked is not None:
         raise RegistryError(
-            f"{where}: idDimensions declares a dataset-wide status, but column {marked} has periodMarks; the "
-            "publisher's mark on each period is the one to read, so declare one of them"
+            f"{where}: idDimensions declares a dataset-wide or notes-based status, but column {marked} has "
+            "periodMarks; the publisher's mark on each period is the one to read, so declare one of them"
         )
-    return flag, status
+    return flag, status, notes
 
 
 @dataclass(frozen=True)
@@ -1892,6 +1961,9 @@ class Contract:
     # idDimensions.datasetStatus: the publisher's own statement of a status that holds for every row, where it
     # marks none per row (issue #191).
     dataset_status: DatasetStatus | None = None
+    # idDimensions.periodStatuses: a status the publisher states in its notes for named periods, tied to the
+    # file those notes were read from (issue #594).
+    period_statuses: PeriodStatuses | None = None
 
     @property
     def unreliable_rule(self) -> str:
@@ -2304,7 +2376,9 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     )
     cols = _with_place_names(cols, conformed)
     total_s = str(total).strip()
-    provisional_column, dataset_status = _id_dimensions(obj_custom.get("idDimensions"), expected_id, cols)
+    provisional_column, dataset_status, period_statuses = _id_dimensions(
+        obj_custom.get("idDimensions"), expected_id, cols
+    )
     return Contract(
         id=expected_id,
         version=version,
@@ -2335,6 +2409,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
         provisional_column=provisional_column,
         dataset_status=dataset_status,
+        period_statuses=period_statuses,
     )
 
 
@@ -4338,7 +4413,7 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
 def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
     """A running total says how final it is from the week it is read at (query._compile_cumulative), which does not
     read idDimensions yet: refuse the pair rather than let a declared status go unread."""
-    if not (contract.provisional_column or contract.dataset_status):
+    if not (contract.provisional_column or contract.dataset_status or contract.period_statuses):
         return
     running = [m.name for m in semantic.metrics if m.aggregation == "cumulative_latest"]
     if running:

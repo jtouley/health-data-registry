@@ -302,3 +302,93 @@ def test_the_diagnoses_count_meets_the_real_census_population_aged_13_and_over(t
     mi = found["Michigan"]
     assert mi is not None and mi[0] == expected("26", 2023, 13, None) and mi[1].id == "census_state_pop_age"
     assert found["Puerto Rico"] is None
+
+
+def _diagnoses_years() -> list[dict[str, Any]]:
+    """Michigan and Puerto Rico diagnoses for 2017-2026: 2026 is half a year's count, so a trend that reads it as
+    a full year looks like a decline."""
+    rows: list[dict[str, Any]] = []
+    for year in range(2017, 2026):
+        rows.append(_row("Michigan", year, DX, count=700, rate_per_100000=8.2, population=8500000))
+        rows.append(_row("Puerto Rico", year, DX, count=300, rate_per_100000=10.7, population=2800000))
+    rows.append(_row("Michigan", 2026, DX, count=350, rate_per_100000=4.1, population=8500000))
+    rows.append(_row("Puerto Rico", 2026, DX, count=150, rate_per_100000=5.3, population=2800000))
+    return rows
+
+
+def _with_workbook_hash(reg: Registry, body: bytes) -> None:
+    """The notes statuses apply only when the file hash matches; a synthetic workbook is a different file."""
+    import dataclasses
+
+    sha = hashlib.sha256(body).hexdigest()
+    ds = reg.get(DS)
+    notes = ds.contract.period_statuses
+    assert notes is not None
+    updated = dataclasses.replace(ds.contract, period_statuses=dataclasses.replace(notes, raw_sha256=sha))
+    datasets = reg.datasets
+    assert isinstance(datasets, dict)
+    datasets[DS] = dataclasses.replace(ds, contract=updated)
+
+
+def test_a_part_year_from_the_notes_is_kept_and_qualified(tmp_path: Path) -> None:
+    """#594: 2026 is a part year in AHEAD's notes, not in the year cell. The figure stays; the trend does not
+    read half a year as a full year."""
+    from health_data_registry.query import PART_YEAR
+
+    body = _workbook(_diagnoses_years())
+    reg, eng, _ = _store(tmp_path, body)
+    _with_workbook_hash(reg, body)
+    series = tools.get_series(
+        reg, eng, condition="HIV diagnoses", locations=["Michigan"], source_id=DS, fmt="json"
+    )
+    by_year = {int(r["year"]): r for r in _table(series)}
+    assert by_year[2026]["value"] == 350
+    assert str(by_year[2026]["period_status"]).lower().startswith(PART_YEAR)
+    assert "preliminary" in str(by_year[2025]["period_status"])
+    trend = analysis.get_trend(
+        reg, eng, condition="HIV diagnoses", location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict)
+    years = {str(r[2]) for r in trend["rows"]}
+    fitted = [r for r in trend["rows"] if r[3]]
+    assert fitted and all("2026" not in str(r[2]) for r in fitted)
+    assert any("2026" in str(r) and "count so far" in str(r) for r in trend["rows"])
+    rate_trend = analysis.get_trend(
+        reg,
+        eng,
+        condition="HIV diagnosis rate per 100,000",
+        location="Michigan",
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(rate_trend, dict)
+    left = " ".join(str(x) for row in rate_trend["rows"] for x in row) + " ".join(rate_trend["notes"])
+    assert "2026" in left and "covers only through" in left.lower()
+    compared = analysis.compare_rates(
+        reg,
+        eng,
+        condition="HIV diagnosis rate per 100,000",
+        location="Michigan",
+        year=2026,
+        other_year=2025,
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(compared, dict)
+    said = " ".join(str(x) for row in compared["rows"] for x in row) + " ".join(compared["notes"])
+    assert "covers only through" in said.lower()
+    assert years  # the count trend returned rows
+
+
+def test_a_later_workbook_does_not_inherit_the_earlier_part_year_label(tmp_path: Path) -> None:
+    """The declaration is tied to the file's sha256: a different file is not labelled from the earlier notes."""
+    from health_data_registry.query import PART_YEAR
+
+    body = _workbook(_diagnoses_years())
+    reg, eng, _ = _store(tmp_path, body)
+    series = tools.get_series(
+        reg, eng, condition="HIV diagnoses", locations=["Michigan"], source_id=DS, year_start=2026, fmt="json"
+    )
+    status = str(_table(series)[0]["period_status"])
+    assert not status.lower().startswith(PART_YEAR)
+    assert "earlier copy" in status

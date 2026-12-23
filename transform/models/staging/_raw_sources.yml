@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -144,7 +144,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []

@@ -1686,14 +1686,22 @@ def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]
     status = period_status_sql(contract)
     if not status:
         return []
-    said = (
-        f"How final the publisher says this row is: its own provisional mark in {contract.provisional_column}, as "
-        "published, or, for an unmarked row, that the publisher marks its provisional rows and doesn't call an "
-        "unmarked one final."
-        if contract.provisional_column
-        else "How final the publisher says this row is: its statement for the whole dataset, quoted (where it says "
-        "so is in the contract and provenance)."
-    )
+    if contract.provisional_column:
+        said = (
+            f"How final the publisher says this row is: its own provisional mark in {contract.provisional_column}, as "
+            "published, or, for an unmarked row, that the publisher marks its provisional rows and doesn't call an "
+            "unmarked one final."
+        )
+    elif contract.dataset_status:
+        said = (
+            "How final the publisher says this row is: its statement for the whole dataset, quoted (where it says "
+            "so is in the contract and provenance)."
+        )
+    else:
+        said = (
+            "How final the publisher says this row is: the status its notes give this period, applied only when "
+            "the file's hash still matches the copy those notes were read from."
+        )
     return [(PERIOD_STATUS, "varchar", status, said)]
 
 
