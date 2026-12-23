@@ -27,6 +27,7 @@ from health_data_registry.period_status import (
 )
 from health_data_registry.registry import (
     Column,
+    Contract,
     Dataset,
     Dimension,
     Metric,
@@ -1124,6 +1125,12 @@ def _one(value: FilterValue) -> Any:
     return value[0] if isinstance(value, list | tuple) else value
 
 
+def _with_table_status(status: str, contract: Contract) -> str:
+    """A running total's status, then the publisher's statement for the whole table, when it makes one."""
+    wide = period_status_sql(contract)
+    return f"{status} || '; ' || {wide}" if wide else status
+
+
 def _compile_cumulative(
     ds: Dataset,
     metric: Metric,
@@ -1242,6 +1249,7 @@ def _compile_cumulative(
         f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
         f"{final_words}' END"
     )
+    status = _with_table_status(status, ds.contract)
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
     ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
     sel = [*(f"c.{_q(g)}" for g in group_by), f"c.v AS {_q(metric.name)}"]

@@ -455,6 +455,14 @@ def _measure_words(measure: str | None) -> set[str]:
     return set(norm_label(measure or "").split()) - {"cases"}
 
 
+def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
+    """The publisher's own label the series reads, where it holds the series' disease word and more ("Zoster
+    (Shingles)" for "Shingles vaccination")."""
+    dim = ds.entry.conditions.dimension
+    pinned = s.filters.get(dim) if dim else None
+    return [pinned] if isinstance(pinned, str) and core <= set(norm_label(pinned).split()) else []
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -503,6 +511,7 @@ def series_for(
             for a in ds.entry.conditions.aliases
             if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
         ]
+        aliases += _pinned_label(ds, s, core)
         return any(
             set(norm_label(text).split()) - gate - ds.matching.connectors == rest
             for text in (s.condition, *aliases)
@@ -951,6 +960,36 @@ def _served_as_other(
     )
 
 
+# An age group written into a condition ("adults 65 and older", "65+"): the lowest age asked.
+_AGE_IN_CONDITION = re.compile(
+    r"\s*(?:\b(?:in|among|for)\s+)?(?:\b(?:adults?|people|persons)\s+)?(?:\b(?:aged?|ages)\s+)?"
+    r"(?:\b(\d+)\s*(?:\+|(?:years?\s*)?(?:and|or)\s+(?:older|over|above))|(?:≥|>=)\s*(\d+))(?:\s*years?)?(?:\s+old)?",
+    re.I,
+)
+
+
+def _age_in_condition(registry: Registry, condition: str, source_id: str | None) -> tuple[str, str] | None:
+    """(the condition without its age words, the age group they ask), when the rest names series here."""
+    m = _AGE_IN_CONDITION.search(condition)
+    if m is None:
+        return None
+    bare = (condition[: m.start()] + condition[m.end() :]).strip()
+    if not bare or not series_for(registry, bare, source_id=source_id):
+        return None
+    return bare, f"{m.group(1) or m.group(2)}+"
+
+
+def _age_step(registry: Registry, condition: str, source_id: str | None, otherwise: str | None) -> str | None:
+    """The next step for an age written into the condition, else `otherwise`."""
+    if aged := _age_in_condition(registry, condition, source_id):
+        bare, ages = aged
+        return (
+            f"Ask get_series for '{bare}' with age_group '{ages}': it shows each source's figures for that group, or "
+            "names the age groups it holds instead."
+        )
+    return otherwise
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -1019,6 +1058,7 @@ def unknown_condition(
         )
     else:
         step = None
+    step = _age_step(registry, condition, source_id, step)
     return message(
         f"{who} '{condition}'"
         + (f" as {what}" if what else "")
@@ -2297,8 +2337,17 @@ def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, b
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
     said = breakdown_words(kind)
-    if any(b.by == kind for b in ds.semantic.breakdowns):
+    declared = [b for b in ds.semantic.breakdowns if b.by == kind]
+    if any(not b.own_groups for b in declared):
         return "", False
+    if declared:  # only the groups its series are each a figure for, never every group of this kind
+        groups = [
+            b.said(str(v))
+            for b in declared
+            for s in ds.semantic.series
+            if isinstance(v := s.filters.get(b.dimension), str)
+        ]
+        return f"has figures by {said} for {_listed_labels(list(dict.fromkeys(groups)))} only", False
     if values := _series_split(registry, ds, kind):
         return (
             f"has a separate series for each {said} ({_listed(values[:6])}), which get_series returns side by "
@@ -3812,7 +3861,13 @@ def percent_note(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
     ]
     if not said or len(said) > _PERCENTS_SAID:
         return []
-    return [f"{ds.id}: {s.label}, the same figures as percents: {'; '.join(said)}."]
+    # A unit that says its scale is not confirmed is never restated as fact (issue #1065).
+    how = (
+        "read as percents (the publisher hasn't confirmed this scale)"
+        if "not confirmed" in unit
+        else "the same figures as percents"
+    )
+    return [f"{ds.id}: {s.label}, {how}: {'; '.join(said)}."]
 
 
 def case_status_change_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
@@ -4254,6 +4309,57 @@ def _own_group(ds: Dataset, s: Series, kind: str) -> tuple[Breakdown, str] | Non
     return None
 
 
+class _OwnGroups:
+    """Series that are each one group's own figure (own_groups): per source and kind asked, the groups held, and
+    whether any of them is the group asked."""
+
+    def __init__(self) -> None:
+        self.held: dict[tuple[str, str], list[str]] = {}
+        self.found: set[tuple[str, str]] = set()
+
+    def record(self, source: str, kind: str, b: Breakdown, value: str, matched: bool) -> None:
+        if matched:
+            self.found.add((source, kind))
+        if b.own_groups:
+            groups = self.held.setdefault((source, kind), [])
+            if b.said(value) not in groups:
+                groups.append(b.said(value))
+
+    def notes(self, asked: Mapping[str, str]) -> list[str]:
+        """For each source holding groups of this kind but not the one asked: the groups it does hold."""
+        return [
+            f"{source}: there is no '{asked[kind]}' {breakdown_words(kind)} here. get_series has figures by "
+            f"{breakdown_words(kind)} for {_listed_labels(groups)} only. What to do next: Ask again with {kind} set "
+            "to one of these as written, if it is close enough to the group you mean; it is not the same group."
+            for (source, kind), groups in self.held.items()
+            if (source, kind) not in self.found
+        ]
+
+
+def _other_groups_note(
+    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]]
+) -> list[str]:
+    """Once per source and kind: it publishes other groups as series of their own (own_groups says it otherwise)."""
+    if b.own_groups or (ds.id, kind, "") in unmatched:
+        return []
+    unmatched.add((ds.id, kind, ""))
+    said = breakdown_words(kind)
+    return [
+        f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by {said}, read side by side, "
+        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side, ask again "
+        f"without {kind}, with '{said}' in the question."
+    ]
+
+
+def _cant_split(ds: Dataset, s: Series, kind: str) -> str:
+    """A series with no such split. One that is one group's own figure is never said to be everyone's."""
+    narrow = any((g := _own_group(ds, s, k)) is not None and g[0].own_groups for k in BREAKDOWN_KIND.values())
+    return (
+        f"{ds.id}: get_series can't read {s.label} by {breakdown_words(kind)}, so it isn't shown. What to do next: "
+        f"Ask again without {kind} to see it {'without that split' if narrow else 'for everyone'}."
+    )
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -4271,6 +4377,7 @@ def with_breakdowns(
     available: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
     unmatched: set[tuple[str, str, str]] = set()
+    own_groups = _OwnGroups()
     for ds, s in matches:
         bound: list[Series] = [s]
         taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
@@ -4287,22 +4394,16 @@ def with_breakdowns(
                     # never said not to be. The asked group's own series is kept as published; another group's
                     # is left out, with a note saying how to read the groups side by side.
                     o, value = group
-                    if _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text):
+                    matched = bool(
+                        _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text)
+                    )
+                    own_groups.record(ds.id, kind, o, value, matched)
+                    if matched:
                         taken |= {o.dimension: (kind, value)}
                         continue
-                    if (ds.id, kind, "") not in unmatched:
-                        unmatched.add((ds.id, kind, ""))
-                        notes.append(
-                            f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by "
-                            f"{said}, read side by side, not through {kind}, so they aren't shown here. What to do "
-                            f"next: To see every group side by side, ask again without {kind}, with '{said}' in the "
-                            "question."
-                        )
+                    notes += _other_groups_note(ds, kind, o, unmatched)
                 else:
-                    notes.append(
-                        f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. What to do next: "
-                        f"Ask again without {kind} to see it for everyone."
-                    )
+                    notes.append(_cant_split(ds, s, kind))
                 bound = []
                 break
             clash = next(
@@ -4383,6 +4484,7 @@ def with_breakdowns(
             if key not in seen:
                 seen.add(key)
                 out.append((ds, x))
+    notes += own_groups.notes(asked)
     return out, notes, available
 
 
@@ -4470,6 +4572,20 @@ _OPTIONAL_ASKS = (*BREAKDOWN_KIND, "measure", "source_id", "year_start", "year_e
 _OTHER_SOURCES_TRIED = 2  # a live source can take a minute to read, so only the closest few are
 
 
+_NARROW_ROWS = "these are not for the group asked; the condition column says which people each one covers"
+
+
+def _holds_own_groups(registry: Registry, ask: Mapping[str, Any], groups: Mapping[str, Any]) -> bool:
+    """Whether a source reporting the condition holds it as separate groups' own figures (own_groups), so the rows
+    without the group asked are not everyone's."""
+    kinds = {BREAKDOWN_KIND[k] for k in groups}
+    return any(
+        b.own_groups and b.by in kinds
+        for ds, _ in series_for(registry, ask["condition"], ask["measure"], ask["source_id"])
+        for b in ds.semantic.breakdowns
+    )
+
+
 def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     """The question loosened one step at a time, nearest first, each with what was changed in plain words: another
     source with that figure for that place; the source asked for everyone, then for the state a city or county is in;
@@ -4496,7 +4612,11 @@ def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[
         if states != places:
             yield f"{of_state}, and come from {said}", {**other, "locations": states}
     if groups:
-        yield "these are for everyone, not for the group asked", {**ask, **dict.fromkeys(groups)}
+        everyone = "these are for everyone, not for the group asked"
+        yield (
+            (_NARROW_ROWS if _holds_own_groups(registry, ask, groups) else everyone),
+            {**ask, **dict.fromkeys(groups)},
+        )
     if ask["measure"]:
         yield (
             f"these are not {ask['measure']}; the measure column says what each one is",

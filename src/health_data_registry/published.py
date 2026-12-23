@@ -1014,6 +1014,14 @@ def _slope_in_points(unit: str, per: str, fit: Any, log_scale: bool, said: str) 
     return "; ".join(filter(None, (points and f"change per {per} {points}", said)))
 
 
+def _not_fitted(why: stats.StatsError, points: int) -> str:
+    """Why no line was fitted, with a next step that works when there were too few points."""
+    said = f"not fitted: {why}"
+    if points < 3:
+        said += ". What to do next: ask for a span of years with at least three figures, or use get_series to read them"
+    return said
+
+
 def _published_trend_row(
     ds: Dataset,
     s: Series,
@@ -1068,7 +1076,7 @@ def _published_trend_row(
         row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
         row[11] = _slope_in_points(u, per, fit, log_scale, row[11])
     except stats.StatsError as e:
-        row[7] = f"not fitted: {e}"
+        row[7] = _not_fitted(e, len(use))
     return row
 
 

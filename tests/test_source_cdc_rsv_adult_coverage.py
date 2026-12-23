@@ -189,3 +189,35 @@ def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path, rule: str
 def test_an_estimate_over_100_blocks_the_copy(tmp_path: Path) -> None:
     with pytest.raises(QualityBlocked, match="estimate_within_0_to_100"):
         _build(tmp_path, [*RECORDS, rec(OLD, "Region 4", "2025-11-01", est="101")])
+
+
+def _asked(tmp_path: Path, **kw: Any) -> tuple[list[str], list[str]]:
+    """(conditions answered, notes) for RSV vaccination nationally (#289)."""
+    reg, eng, _, _ = _build(tmp_path, RECORDS)
+    out = tools.get_series(
+        reg, eng, condition="RSV vaccination", locations=["United States"], fmt="json", **kw
+    )
+    i = out["columns"].index("condition")
+    return [r[i] for r in out["rows"]], out["notes"]
+
+
+def test_an_age_group_nobody_holds_names_the_groups_held_and_never_says_everyone(tmp_path: Path) -> None:
+    _, notes = _asked(tmp_path, age_group="65+")
+    said = " ".join(notes)
+    assert "there is no '65+' age group here" in said
+    assert "'75+ years', '50-74 years (high risk)'" in said
+    assert "not for the group asked" in notes[0]
+    assert "everyone" not in said
+
+
+def test_the_age_group_a_series_is_stays_and_the_others_are_left_out(tmp_path: Path) -> None:
+    conditions, notes = _asked(tmp_path, age_group="75+")
+    assert {c.split(" (")[0] for c in conditions} == {"RSV vaccination coverage, adults 75 and older"}
+    assert not any("there is no" in n for n in notes)
+
+
+def test_a_scale_nobody_confirmed_is_never_restated_as_fact(tmp_path: Path) -> None:
+    said = " ".join(_asked(tmp_path)[1])
+    assert "read as percents (the publisher hasn't confirmed this scale)" in said
+    assert "which CDC hasn't confirmed" in said and "means about 41%" not in said
+    assert "Not yet confirmed with the publisher: CDC labels these coverage values as percents" in said

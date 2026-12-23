@@ -190,7 +190,7 @@ def test_no_declaration_means_no_status_column() -> None:
         ({"provisionalFlag": "nope"}, "must name a VARCHAR column"),
         ({"provisionalFlag": "pct"}, "must name a VARCHAR column"),
         ({"datasetStatus": {**STATEMENT, "statement": ""}}, "quoted"),
-        ({"datasetStatus": {**STATEMENT, "status": "final"}}, "status (provisional)"),
+        ({"datasetStatus": {**STATEMENT, "status": "final"}}, "status (provisional or may be revised)"),
         ({"datasetStatus": {**STATEMENT, "source": "http://example.gov/a"}}, "https source"),
         ({"datasetStatus": "provisional"}, "must be a mapping"),
         ({"provisionalFlag": "mark", "datasetStatus": STATEMENT}, "declare one of them"),
@@ -260,7 +260,8 @@ def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
 @pytest.mark.parametrize(
     ("reads", "why"),
     [
-        # A running total's status comes from the week it is read at and doesn't read idDimensions yet.
+        # A running total's status comes from the week it is read at: it adds a dataset-wide statement, but doesn't
+        # read a per-row provisional column.
         (lambda m: m.aggregation == "cumulative_latest", "running total"),
         # dbt review of #1030, finding 4: a newest-release read fills a missing period with an empty row that would
         # carry no status, against the column's not_null test.
@@ -270,8 +271,12 @@ def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
 def test_a_declared_status_the_source_s_metrics_cannot_read_fails_at_load(reads: Any, why: str) -> None:
     """A declared status that a metric's answers would leave unread is refused rather than dropped."""
     ds = next(d for d in _registry().datasets.values() if any(reads(m) for m in d.semantic.metrics))
-    declared = dataclasses.replace(
-        ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+    declared = (
+        dataclasses.replace(ds.contract, provisional_column="provisional_mark")
+        if why == "running total"
+        else dataclasses.replace(
+            ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+        )
     )
     with pytest.raises(RegistryError, match=why):
         _check_period_status_readable(ds.id, declared, ds.semantic)
@@ -331,3 +336,25 @@ def test_a_year_added_up_from_weeks_keeps_how_final_its_rows_are() -> None:
     )
     assert _summed_status([[None]], at) is None
     assert _summed_status([["x"]], {}) is None
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "cdc_fluview_ilinet",
+        "cdc_respnet",
+        "cdc_nrevss_positivity",
+        "cdc_nssp_lab_positivity",
+        "nchs_covid_deaths_week_state",
+        "nchs_covid_deaths_age_state",
+    ],
+)
+def test_a_publishers_statement_for_its_whole_table_is_declared(source: str) -> None:
+    contract = _registry().get(source).contract
+    status = contract.dataset_status
+    assert status is not None and status.statement in str(period_status_sql(contract))
+
+
+def test_a_status_the_publisher_never_called_provisional_is_not_called_that() -> None:
+    said = str(period_status_sql(_registry().get("cdc_nssp_lab_positivity").contract))
+    assert said.startswith("'may be revised:")
