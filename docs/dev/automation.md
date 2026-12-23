@@ -11,6 +11,7 @@ our own.
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens michigan.gov health pages from those copies and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -282,6 +283,20 @@ pages). The crawlers read that diff as their queue.
 
 Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice.
 
+### Michigan dashboard scan (`dashboard-scan.yml`)
+
+`health-data-registry dashboard-scan` reads this week's sitemap copies, keeps the health pages named in
+`control_plane/dashboard_scan.yaml`, opens each kept page in the browser fetcher (honest user agent, at least
+10 s apart, cap and resume from that file), and records Tableau, Power BI and ArcGIS addresses. Catalogued
+Tableau hosts are opened again to list every workbook tab. A dashboard the catalog already holds is marked;
+the rest appear in `find_unloaded_data`. Finding a dashboard never loads it.
+
+- **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, as `dashboards/latest/`
+  (`dashboards.csv`, `failures.json`) and `dashboards/checkpoint.json`. The Michigan source index
+  (`latest/sources.csv`) and the discovery run are never touched.
+- **Refused:** a challenge page, a 401, 403 or 429, or a refused robots.txt stops that host for the run and is
+  recorded. `detroitmi.gov` is never opened. Failures stay in the private index for the maintainer.
+
 ### Dataset discovery (`discovery.yml`)
 
 `health-data-registry discover` ([ADR 0025](../adr/0025-dataset-discovery.md), `discovery.py`) lists each portal
@@ -521,7 +536,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
 | `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
-| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `sitemaps.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
+| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 
 | Variable | Default | Meaning |

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import yaml
 
 from health_data_registry import dashboard_scan as ds
 from health_data_registry.fetch import FetchRefused
+from health_data_registry.registry import load_registry
 from health_data_registry.sitemaps import Pace, Page
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -339,3 +341,66 @@ def test_detroitmi_gov_is_never_opened(tmp_path: Path) -> None:
     assert fetch.calls == []
     assert result.failures[0].page_url == detroit.loc
     assert "not a host this scan may open" in result.failures[0].reason
+
+
+TAB_MAIN = "https://mdhhstableau-public.michigan.gov/views/ToyDashboard/Main"
+TAB_NOTES = "https://mdhhstableau-public.michigan.gov/views/ToyDashboard/Notes"
+MEASLES = "https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap"
+
+
+def _toy_copies(tmp_path: Path) -> Path:
+    copies = tmp_path / "sitemaps-copy"
+    _write_copy(copies, "mdhhs", [(P1, "1")])
+    _write_copy(copies, "emergingdiseases", [])
+    return copies
+
+
+def _toy_pages(*, notes: bool) -> FakePages:
+    tabs = f'<a href="{TAB_MAIN}">Main</a>'
+    if notes:
+        tabs += f'<a href="{TAB_NOTES}">Notes</a>'
+    return FakePages(
+        {
+            P1: _page(f'<iframe src="{TABLEAU}"></iframe>', title="Immunizations"),
+            TABLEAU: _page(tabs, title="Toy workbook"),
+        }
+    )
+
+
+def _toy_run(
+    tmp_path: Path, out: Path, pages: FakePages, day: date, previous: Path | None = None
+) -> list[ds.IndexRecord]:
+    return ds.weekly_run(
+        root=tmp_path,
+        sitemaps=_toy_copies(tmp_path),
+        out=out,
+        previous=previous,
+        fetch=pages,
+        today=day,
+        registry=load_registry(ROOT),
+        pace=_fast_pace(),
+    )
+
+
+def test_tableau_tabs_are_listed_and_the_catalog_mark_is_kept(tmp_path: Path) -> None:
+    _write_config(tmp_path)
+    out = tmp_path / "run"
+    records = _toy_run(tmp_path, out, _toy_pages(notes=True), date(2026, 12, 23))
+    urls = {r.dashboard_url: r for r in records}
+    assert TAB_MAIN in urls and TAB_NOTES in urls
+    assert urls[TAB_MAIN].page_url == P1
+    assert urls[TAB_MAIN].first_seen == "2026-12-23"
+    assert urls[TAB_MAIN].held_by == ""
+    assert ds.catalog_holder(MEASLES, load_registry(ROOT)) == "mdhhs_measles_county"
+    saved = ds.read_index_csv(out / ds.INDEX_CSV)
+    assert {r.dashboard_url for r in saved} == {TAB_MAIN, TAB_NOTES}
+
+
+def test_first_seen_is_kept_on_the_next_run(tmp_path: Path) -> None:
+    _write_config(tmp_path)
+    first = tmp_path / "run1"
+    _toy_run(tmp_path, first, _toy_pages(notes=False), date(2026, 12, 16))
+    second = _toy_run(
+        tmp_path, tmp_path / "run2", _toy_pages(notes=False), date(2026, 12, 23), previous=first
+    )
+    assert second[0].first_seen == "2026-12-16"

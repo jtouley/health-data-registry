@@ -10,13 +10,15 @@ Nothing here writes publisher page bodies to git. Tests use fake pages.
 
 from __future__ import annotations
 
+import csv
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters.html import PageTooLarge, parse_html
@@ -210,11 +212,12 @@ FetchPage = Callable[[str, frozenset[str]], bytes]
 
 @dataclass
 class Checkpoint:
-    """Where the last run stopped: pages opened, and pages that failed with their reason."""
+    """Where the last run stopped: pages opened, Tableau workbooks whose tabs were listed, and failures."""
 
     first_pass_complete: bool = False
     scanned: dict[str, str] = field(default_factory=dict)
     failed: dict[str, str] = field(default_factory=dict)
+    tabs_listed: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -238,6 +241,7 @@ class ScanResult:
     failures: list[PageFailure]
     checkpoint: Checkpoint
     stopped_hosts: tuple[str, ...]
+    loads: int = 0
 
 
 def _host(url: str) -> str:
@@ -323,6 +327,7 @@ def read_checkpoint(folder: Path | None) -> Checkpoint:
         first_pass_complete=bool(doc.get("first_pass_complete")),
         scanned=_str_map(doc.get("scanned")),
         failed=_str_map(doc.get("failed")),
+        tabs_listed=_str_map(doc.get("tabs_listed")),
     )
 
 
@@ -340,6 +345,7 @@ def write_checkpoint(folder: Path, checkpoint: Checkpoint) -> None:
                 "first_pass_complete": checkpoint.first_pass_complete,
                 "scanned": checkpoint.scanned,
                 "failed": checkpoint.failed,
+                "tabs_listed": checkpoint.tabs_listed,
             },
             indent=1,
         )
@@ -417,6 +423,31 @@ class _Run:
     checkpoint: Checkpoint
 
 
+def _fail_load(page: ListedPage, host: str, err: BaseException, run: _Run, *, out: Path | None) -> None:
+    _note_failure(page, _reason(err), run.checkpoint, run.failures, out=out)
+    if isinstance(err, FetchRefused) and _refusal(err):
+        run.stopped.add(host)
+    run.loads += 1
+
+
+def _load(
+    page: ListedPage,
+    host: str,
+    run: _Run,
+    *,
+    fetch: FetchPage,
+    robots: BrowserRobots | None,
+    paced: Pace,
+    out: Path | None,
+) -> bytes | None:
+    try:
+        _wait_turn(page.loc, robots=robots, paced=paced)
+        return fetch(page.loc, frozenset({host}))
+    except Exception as e:  # noqa: BLE001 - one page's failure is recorded; the run continues
+        _fail_load(page, host, e, run, out=out)
+        return None
+
+
 def _open_page(
     page: ListedPage,
     config: Config,
@@ -428,15 +459,13 @@ def _open_page(
     out: Path | None,
 ) -> None:
     host = _host(page.loc)
+    body = _load(page, host, run, fetch=fetch, robots=robots, paced=paced, out=out)
+    if body is None:
+        return
     try:
-        _wait_turn(page.loc, robots=robots, paced=paced)
-        body = fetch(page.loc, frozenset({host}))
         run.found.extend(dashboards_on(body, page.loc, config))
-    except Exception as e:  # noqa: BLE001 - one page's failure is recorded; the run continues
-        _note_failure(page, _reason(e), run.checkpoint, run.failures, out=out)
-        if isinstance(e, FetchRefused) and _refusal(e):
-            run.stopped.add(host)
-        run.loads += 1
+    except Exception as e:  # noqa: BLE001 - a page too large to read is recorded; the run continues
+        _fail_load(page, host, e, run, out=out)
         return
     run.checkpoint.scanned[page.loc] = _lastmod(page)
     run.checkpoint.failed.pop(page.loc, None)
@@ -473,7 +502,7 @@ def scan(
     if out is not None:
         write_checkpoint(out, checkpoint)
         _write_run_files(out, run.found, run.failures)
-    return ScanResult(run.opened, run.found, run.failures, checkpoint, tuple(sorted(run.stopped)))
+    return ScanResult(run.opened, run.found, run.failures, checkpoint, tuple(sorted(run.stopped)), run.loads)
 
 
 def _write_run_files(folder: Path, found: Sequence[FoundDashboard], failures: Sequence[PageFailure]) -> None:
@@ -512,3 +541,300 @@ def robots_for(allowed_hosts: frozenset[str], fetch: FetchPage, pace: Pace) -> B
         return fetch(url, allowed_hosts), datetime.now(UTC)
 
     return BrowserRobots(allowed_hosts, read, paced_hosts=allowed_hosts)
+
+
+INDEX_DIR: Final = Path("dashboards")
+INDEX_CSV: Final = INDEX_DIR / "latest" / "dashboards.csv"
+INDEX_FAILURES: Final = INDEX_DIR / "latest" / "failures.json"
+INDEX_CHECKPOINT: Final = INDEX_DIR / "checkpoint.json"
+INDEX_FIELDS: Final = (
+    "page_url",
+    "page_title",
+    "dashboard_url",
+    "platform",
+    "first_seen",
+    "held_by",
+)
+_TABLEAU_BOOK: Final = re.compile(r"^(https://[^/]+(?:/t/[^/]+)?/views/[^/?#]+)", re.I)
+
+
+@dataclass(frozen=True)
+class IndexRecord:
+    page_url: str
+    page_title: str
+    dashboard_url: str
+    platform: str
+    first_seen: str
+    held_by: str
+
+
+def bare_url(url: str) -> str:
+    """The address without a query or fragment, for Tableau view identity."""
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+
+def workbook_of(url: str) -> str | None:
+    """The Tableau workbook prefix of a view address, or None."""
+    match = _TABLEAU_BOOK.match(bare_url(url))
+    return match.group(1) if match else None
+
+
+def recorded_url(url: str, platform: str) -> str:
+    return bare_url(url) if platform == "tableau" else url
+
+
+def tabs_on(
+    html: bytes | str, dashboard_url: str, config: Config, page: FoundDashboard
+) -> list[FoundDashboard]:
+    """Every Tableau tab of this workbook named on the dashboard page; the opened address if none are listed."""
+    book = workbook_of(dashboard_url)
+    title = page_title(html) or page.page_title
+    tabs: dict[str, FoundDashboard] = {}
+    if book is not None:
+        for found in dashboards_on(html, dashboard_url, config):
+            tab_book = workbook_of(found.dashboard_url)
+            if tab_book == book:
+                clean = recorded_url(found.dashboard_url, "tableau")
+                tabs[clean] = FoundDashboard(page.page_url, title, clean, "tableau")
+    opened = recorded_url(dashboard_url, "tableau")
+    tabs.setdefault(opened, FoundDashboard(page.page_url, title, opened, "tableau"))
+    return list(tabs.values())
+
+
+def catalog_holder(url: str, registry: Any) -> str:
+    """The catalog source id that already holds this dashboard, or empty."""
+    target = bare_url(url).rstrip("/")
+    host = _host(url)
+    for ds in registry:
+        entry = ds.entry
+        if (urlsplit(entry.source.api_url).hostname or "").lower() != host and (
+            urlsplit(entry.source.landing_url).hostname or ""
+        ).lower() != host:
+            continue
+        for candidate in (entry.source.api_url, entry.source.landing_url):
+            base = bare_url(candidate).rstrip("/")
+            if target == base or target.startswith(base + "/"):
+                return str(ds.id)
+    return ""
+
+
+def read_index_csv(path: Path) -> list[IndexRecord]:
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    out: list[IndexRecord] = []
+    for row in rows:
+        url = str(row.get("dashboard_url") or "").strip()
+        if not url:
+            continue
+        out.append(
+            IndexRecord(
+                page_url=str(row.get("page_url") or ""),
+                page_title=str(row.get("page_title") or ""),
+                dashboard_url=url,
+                platform=str(row.get("platform") or ""),
+                first_seen=str(row.get("first_seen") or ""),
+                held_by=str(row.get("held_by") or ""),
+            )
+        )
+    return out
+
+
+def merge_index(
+    previous: Sequence[IndexRecord],
+    found: Sequence[FoundDashboard],
+    *,
+    today: str,
+    registry: Any,
+) -> list[IndexRecord]:
+    """Keep first_seen from the last run; mark dashboards the catalog already holds."""
+    by_url = {r.dashboard_url: r for r in previous}
+    for item in found:
+        url = recorded_url(item.dashboard_url, item.platform)
+        old = by_url.get(url)
+        by_url[url] = IndexRecord(
+            page_url=item.page_url or (old.page_url if old else ""),
+            page_title=item.page_title or (old.page_title if old else ""),
+            dashboard_url=url,
+            platform=item.platform,
+            first_seen=old.first_seen if old and old.first_seen else today,
+            held_by=catalog_holder(url, registry),
+        )
+    for url, old in list(by_url.items()):
+        by_url[url] = IndexRecord(
+            old.page_url,
+            old.page_title,
+            old.dashboard_url,
+            old.platform,
+            old.first_seen,
+            catalog_holder(url, registry),
+        )
+    return [by_url[k] for k in sorted(by_url)]
+
+
+def write_index(folder: Path, records: Sequence[IndexRecord], failures: Sequence[PageFailure]) -> None:
+    latest = folder / INDEX_DIR / "latest"
+    latest.mkdir(parents=True, exist_ok=True)
+    with (folder / INDEX_CSV).open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(INDEX_FIELDS))
+        writer.writeheader()
+        for row in records:
+            writer.writerow({k: getattr(row, k) for k in INDEX_FIELDS})
+    (folder / INDEX_FAILURES).write_text(
+        json.dumps([{"page_url": f.page_url, "reason": f.reason} for f in failures], indent=1) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _tab_queue(
+    found: Sequence[FoundDashboard], previous: Sequence[IndexRecord], config: Config, checkpoint: Checkpoint
+) -> list[FoundDashboard]:
+    seen: dict[str, FoundDashboard] = {}
+    for item in list(found) + [
+        FoundDashboard(r.page_url, r.page_title, r.dashboard_url, r.platform) for r in previous
+    ]:
+        if item.platform != "tableau":
+            continue
+        host = _host(item.dashboard_url)
+        book = workbook_of(item.dashboard_url)
+        if book is None or host not in config.tableau_hosts or book in checkpoint.tabs_listed:
+            continue
+        seen.setdefault(book, item)
+    return [seen[k] for k in sorted(seen)]
+
+
+def list_tableau_tabs(
+    queue: Sequence[FoundDashboard],
+    config: Config,
+    run: _Run,
+    *,
+    fetch: FetchPage,
+    allowed_hosts: frozenset[str],
+    robots: BrowserRobots | None,
+    paced: Pace,
+    remaining: int,
+    out: Path | None,
+) -> list[FoundDashboard]:
+    """Open each Tableau workbook on a catalogued host and record every tab. Counts toward the run cap."""
+    extra: list[FoundDashboard] = []
+    for item in queue:
+        if run.loads >= remaining:
+            break
+        url = item.dashboard_url
+        page = ListedPage(url, None, "tableau")
+        blocked = _may_open(page, config, allowed_hosts, run.stopped)
+        if blocked is not None:
+            _note_failure(page, blocked, run.checkpoint, run.failures, out=out)
+            continue
+        host = _host(url)
+        body = _load(page, host, run, fetch=fetch, robots=robots, paced=paced, out=out)
+        if body is None:
+            continue
+        try:
+            extra.extend(tabs_on(body, url, config, item))
+        except Exception as e:  # noqa: BLE001 - a dashboard page that can't be read is recorded
+            _fail_load(page, host, e, run, out=out)
+            continue
+        book = workbook_of(url) or url
+        run.checkpoint.tabs_listed[book] = "1"
+        run.loads += 1
+        if out is not None:
+            write_checkpoint(out / INDEX_DIR, run.checkpoint)
+    return extra
+
+
+def weekly_run(
+    *,
+    root: Path,
+    sitemaps: Path,
+    out: Path,
+    previous: Path | None = None,
+    fetch: FetchPage | None = None,
+    today: date | None = None,
+    registry: Any = None,
+    robots: BrowserRobots | None = None,
+    pace: Pace | None = None,
+) -> list[IndexRecord]:
+    """One weekly scan: health pages, Tableau tabs, catalog marks, source-index files. Never loads a dashboard."""
+    if registry is None:
+        from health_data_registry.registry import load_registry
+
+        registry = load_registry(root)
+    config = load_config(root)
+    pages = page_list(sitemaps, config)
+    allowed = allowed_scan_hosts(config, registry=registry)
+    paced = pace or Pace(config.pace_s)
+    opener = fetch or browser_fetch_page(allowed)
+    policy = robots
+    prev_dir = previous
+    checkpoint = read_checkpoint(prev_dir / INDEX_DIR if prev_dir is not None else None)
+    prior = read_index_csv(prev_dir / INDEX_CSV) if prev_dir is not None else []
+    result = scan(
+        pages,
+        config,
+        fetch=opener,
+        allowed_hosts=allowed,
+        previous=checkpoint,
+        pace=paced,
+        robots=policy,
+        out=out / INDEX_DIR,
+    )
+    run = _Run(
+        result.opened,
+        list(result.found),
+        list(result.failures),
+        set(result.stopped_hosts),
+        result.loads,
+        result.checkpoint,
+    )
+    tabs = list_tableau_tabs(
+        _tab_queue(result.found, prior, config, result.checkpoint),
+        config,
+        run,
+        fetch=opener,
+        allowed_hosts=allowed,
+        robots=policy,
+        paced=paced,
+        remaining=config.max_pages_per_run,
+        out=out,
+    )
+    day = (today or datetime.now(UTC).date()).isoformat()
+    records = merge_index(prior, [*result.found, *tabs], today=day, registry=registry)
+    write_checkpoint(out / INDEX_DIR, result.checkpoint)
+    write_index(out, records, run.failures)
+    return records
+
+
+def add_arguments(p: Any) -> None:
+    p.add_argument("--sitemaps", type=Path, required=True, help="local copy of the private sitemaps dataset")
+    p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
+    p.add_argument("--previous", type=Path, default=None, help="last run's source-index folder, for resume")
+
+
+def command(
+    root: Path, sitemaps: Path, out: Path, previous: Path | None, error: Callable[[str], None]
+) -> int:
+    try:
+        from health_data_registry.registry import load_registry
+
+        registry = load_registry(root)
+        config = load_config(root)
+        allowed = allowed_scan_hosts(config, registry=registry)
+        paced = Pace(config.pace_s)
+        fetch = browser_fetch_page(allowed)
+        weekly_run(
+            root=root,
+            sitemaps=sitemaps,
+            out=out,
+            previous=previous,
+            fetch=fetch,
+            registry=registry,
+            robots=robots_for(allowed, fetch, paced),
+            pace=paced,
+        )
+    except ScanError as e:
+        error(str(e))
+        return 1
+    return 0

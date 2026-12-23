@@ -172,6 +172,47 @@ def test_a_possibly_person_level_dataset_shows_its_name_and_columns_only(
     assert case["small_counts"] == "" and case["link"] == "" and case["possibly_person_level"] is True
 
 
+def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registry, lake: Path) -> None:
+    folder = lake / discovered.LOCAL_DIR / "dashboards" / "latest"
+    folder.mkdir(parents=True)
+    with (folder / "dashboards.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(
+            f,
+            fieldnames=["page_url", "page_title", "dashboard_url", "platform", "first_seen", "held_by"],
+        )
+        w.writeheader()
+        w.writerow(
+            {
+                "page_url": "https://www.michigan.gov/mdhhs/toy",
+                "page_title": "Toy immunizations dashboard",
+                "dashboard_url": "https://mdhhstableau-public.michigan.gov/views/ToyDashboard/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "",
+            }
+        )
+        w.writerow(
+            {
+                "page_url": "https://www.michigan.gov/mdhhs/measles",
+                "page_title": "Measles Tracking Dashboard",
+                "dashboard_url": "https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "mdhhs_measles_county",
+            }
+        )
+    rows = {
+        r["source"]: r for r in _rows(tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY))
+    }
+    toy = rows["Toy immunizations dashboard"]
+    assert toy["loaded_here"] == "No."
+    assert toy["link"].endswith("/views/ToyDashboard/Main")
+    assert "weekly check of michigan.gov" in toy["automated_suggestion"]
+    assert "Measles Tracking Dashboard" not in rows
+    text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
+    assert isinstance(text, str) and "failures.json" not in text and "held_by" not in text
+
+
 def test_the_michigan_list_is_labelled_as_the_maintainers(registry: Registry, lake: Path) -> None:
     out = tools.find_unloaded_data(registry, topic="measles", fmt="json", lake=lake, today=TODAY)
     rows = _rows(out)

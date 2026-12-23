@@ -2,7 +2,8 @@
 
 The weekly discovery job writes its runs to the private ops dataset ``health-data-registry-ops-source-index``
 (``discovery/latest/``); the same dataset holds the maintainer's hand-built index of Michigan sources
-(``latest/sources.csv``). This module reads both, from a local copy in the lake (``<lake>/ops/source-index/``) when
+(``latest/sources.csv``) and the weekly Michigan dashboard scan (``dashboards/latest/dashboards.csv``).
+This module reads them, from a local copy in the lake (``<lake>/ops/source-index/``) when
 there is one, else from the private hub dataset with the server's read-only private token, through the private
 stores' own swap-in (private.swap_in): a dataset that isn't private is never read, a refused token is reported as
 that, and the download runs within the call's deadline. The hosted server never reads a local copy: it passes its
@@ -47,7 +48,8 @@ SCORED: Final = "discovery/latest/scored.csv"
 CANDIDATES: Final = "discovery/latest/candidates.json"
 RUN: Final = "discovery/latest/run.json"
 MICHIGAN: Final = "latest/sources.csv"
-FILES: Final = (SCORED, CANDIDATES, RUN, MICHIGAN)
+DASHBOARDS: Final = "dashboards/latest/dashboards.csv"
+FILES: Final = (SCORED, CANDIDATES, RUN, MICHIGAN, DASHBOARDS)
 TOKEN_ENV: Final = private.HF_TOKEN_ENV
 HUB_TTL_S: Final = 3600.0
 DESCRIPTION_CHARS: Final = 600
@@ -82,6 +84,7 @@ CODE_COLUMNS: Final = [
 ]
 NOT_REVIEWED: Final = "not yet reviewed by a person"
 MICHIGAN_INDEX: Final = "the registry maintainer's list of Michigan sources"
+DASHBOARD_SCAN: Final = "the weekly check of michigan.gov health pages"
 CHECK_PAGE: Final = "Check the publisher's page before using it."
 
 
@@ -93,6 +96,7 @@ class Index:
     candidates: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     run: dict[str, Any] = field(default_factory=dict)
     michigan: list[dict[str, str]] = field(default_factory=list)
+    dashboards: list[dict[str, str]] = field(default_factory=list)
     where: str = "local"
 
 
@@ -109,7 +113,12 @@ def _read_csv(path: Path) -> list[dict[str, str]]:
 def _read_folder(folder: Path, where: str) -> Index | None:
     if not any((folder / f).is_file() for f in FILES):
         return None
-    index = Index(scored=_read_csv(folder / SCORED), michigan=_read_csv(folder / MICHIGAN), where=where)
+    index = Index(
+        scored=_read_csv(folder / SCORED),
+        michigan=_read_csv(folder / MICHIGAN),
+        dashboards=_read_csv(folder / DASHBOARDS),
+        where=where,
+    )
     cands = folder / CANDIDATES
     if cands.is_file():
         for c in json.loads(cands.read_text(encoding="utf-8")):
@@ -475,9 +484,67 @@ def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) 
     return out
 
 
+def _dashboard_who(url: str) -> str:
+    if "detroitmi.gov" in url.lower():
+        return "City of Detroit Health Department"
+    return "Michigan Department of Health and Human Services"
+
+
+def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
+    title = r.get("page_title", "").strip() or r.get("dashboard_url", "")
+    platform = r.get("platform", "").strip() or "dashboard"
+    page = r.get("page_url", "").strip()
+    seen = r.get("first_seen", "").strip()
+    what = f"A {platform} dashboard found on a michigan.gov health page"
+    what = f"{what} ({page})." if page else f"{what}."
+    current = (
+        f"First seen on {day_words(seen)}."
+        if day_words(seen)
+        else "The scan doesn't say when it was first seen."
+    )
+    return Row(
+        hits,
+        0.0,
+        {
+            "source": title,
+            "published_by": _dashboard_who(r.get("dashboard_url", "")),
+            "what_it_is": what,
+            "how_current": current,
+            "loaded_here": "No.",
+            "one_row_per_person": f"Not checked: the scan records the dashboard's address only. {CHECK_PAGE}",
+            "small_counts": "",
+            "automated_suggestion": f"From {DASHBOARD_SCAN}, not an automated screen.",
+            "link": r.get("dashboard_url", ""),
+        },
+        {
+            "portal": "dashboard_scan",
+            "dataset_id": r.get("dashboard_url", ""),
+            "last_updated": seen,
+            "possibly_person_level": None,
+        },
+    )
+
+
+def dashboard_rows(index: Index, *, topic: str | None) -> list[Row]:
+    """Dashboards the weekly michigan.gov scan found that the catalog does not already hold. Finding one never
+    loads it. Failures of that scan stay in the private index for the maintainer, not in this answer."""
+    words = topic_words(topic)
+    out: list[Row] = []
+    for r in index.dashboards:
+        if r.get("held_by", "").strip():
+            continue
+        text = " ".join(r.get(k, "") for k in ("page_title", "dashboard_url", "page_url", "platform"))
+        hits = _hits(words, text) if words else 0
+        if words and not hits:
+            continue
+        out.append(_dashboard_row(r, hits))
+    return out
+
+
 def ranked(*lists: Iterable[Row]) -> list[Row]:
-    """Most topic words first; then each list (the discovery run by usefulness, the Michigan list by its priority)
-    is ranked on its own scale and the lists are interleaved, best with best, so neither sinks below the other."""
+    """Most topic words first; then each list (the discovery run by usefulness, the Michigan list by its priority,
+    the dashboard scan as found) is ranked on its own scale and the lists are interleaved, best with best, so
+    none sinks below the others."""
     placed: list[tuple[int, int, Row]] = []
     for which, rows in enumerate(lists):
         seen: dict[int, int] = {}  # place within the list among rows with as many topic words

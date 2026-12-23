@@ -1,0 +1,109 @@
+# Weekly Michigan dashboard scan: `health-data-registry dashboard-scan` reads this week's sitemap copies, opens
+# michigan.gov health pages in the browser fetcher, lists Tableau workbook tabs, and writes the private
+# source-index dataset. Finding a dashboard never loads it.
+#
+# Fetcher: headless Chromium (browser_fetch.py) with the repo's honest user agent, at least 10 s between
+# requests to a host (ADR 0013). A challenge page, a 401, 403 or 429, or a refused robots.txt stops that host
+# for the run and is recorded. detroitmi.gov is never opened.
+#
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the download and upload steps.
+name: Weekly Michigan dashboard scan
+
+on:
+  schedule:
+    # Monday 05:17 UTC, after the sitemap copies at 04:43.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan michigan.gov health pages for dashboards
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      options: --shm-size=1g
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --extra browser
+
+      - name: Read this week's sitemap copies and the last scan
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::No HF_TOKEN: the scan cannot read the sitemap copies, so nothing was opened."
+            exit 1
+          fi
+          sitemaps=$(uv run --no-sync python -m health_data_registry.naming ops sitemaps)
+          index=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$sitemaps"
+          uv run --no-sync python -m health_data_registry.naming assert-private "$index"
+          uv run --no-sync hf download "$sitemaps" --repo-type dataset --include "sitemaps/**/latest.json" \
+            --local-dir copies
+          mkdir -p previous
+          uv run --no-sync hf download "$index" --repo-type dataset --include "dashboards/**" \
+            --local-dir previous
+
+      - name: Scan
+        run: |
+          uv run --no-sync health-data-registry dashboard-scan --sitemaps copies --out run --previous previous
+
+      - name: Upload to the source index
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
+            --commit-message "Michigan dashboard scan ${GITHUB_RUN_ID}"
+
+  report-failed:
+    name: Open or update the dashboard-scan issue
+    needs: scan
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on the dashboard-scan issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "Michigan dashboard scan needs attention"
+          LABELS: "type: data,area: data,priority: p2"
+        run: |
+          {
+            echo "This week's Michigan dashboard scan failed: $RUN_URL"
+            echo
+            echo "A refusal is recorded and not worked around. Failed pages are listed in the private"
+            echo "source-index dataset under dashboards/latest/failures.json."
+          } > body.md
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"$TITLE\" in:title" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md --label "$LABELS"
+          fi
