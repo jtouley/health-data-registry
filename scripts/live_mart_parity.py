@@ -14,7 +14,8 @@ an undeclared value, a column emptied, a key repeated, a place read at a second 
 broken check must not pass. Not-null columns are enforced constraints in dbt, not tests, so they have no compiled
 test to compare and are left out here (live._check_rule counts their empty rows the same way).
 
-Nothing it writes is kept. Exit 1, naming each check, when a pair differs or a broken check still passes.
+Nothing it writes is kept. Exit 1, naming each check, when a pair differs, a broken check still passes or a check
+has no way to be broken; and when no mart has checks at all.
 """
 
 from __future__ import annotations
@@ -124,7 +125,10 @@ def _broken_problems(
     broken = 0
     for c in checks:
         _copy(con, original, built)
-        if not _break(con, built, c):
+        if not _break(con, built, c):  # a new kind in live._check_rule needs its break in _break
+            problems.append(
+                f"{ds_id} {c['id']}: no way to break a {c['test']} check, so it is never seen failing"
+            )
             continue
         _copy(con, _q(name), built)
         dbt = _dbt_verdict(con, *compiled[c["id"]])
@@ -177,6 +181,8 @@ def main() -> int:
             broken += n_broken
     con.close()
     shutil.rmtree(work, ignore_errors=True)
+    if compared == 0:
+        problems.append(f"no live mart in {LIVE_MODELS.name} has checks, so nothing was compared")
     if problems:
         print("the live read's mart checks and dbt's tests disagree:\n  " + "\n  ".join(problems))
         return 1
