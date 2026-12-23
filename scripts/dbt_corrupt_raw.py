@@ -7,7 +7,8 @@ of the fixture build's DuckDB file, with the same pin. It then reads the run rec
 
     stg_<id>         status error, with the dbt_raw plugin's own refusal as its message (the copy's sha256
                      differs from the pin), so an error for any other reason doesn't count
-    every child      status skipped (dbt's child_map in the run's manifest)
+    everything below status skipped: every node built on stg_<id>, however far down (dbt's child_map in the
+                     run's manifest, walked to the end)
     the gate         release_gate.read_build names stg_<id> as the one model that failed and the children as
                      skipped. The run selects only stg_<id>+, so the gate would hold it for the models it didn't
                      build anyway; what this shows is that the gate reads the failure and the skips.
@@ -34,6 +35,18 @@ PIN = TARGET / "build-pin.json"
 LAKE = TRANSFORM.parent / "tests" / "fixtures" / "transform"
 SOURCE = "cdc_haicviz_cdi"  # small, with an intermediate and a mart built on it
 REFUSAL = "no longer holds the bytes the build pinned"  # dbt_raw's refusal of a changed raw object
+
+
+def _downstream(child_map: dict[str, list[str]], node: str) -> set[str]:
+    """Everything built on `node`, however far down (its tests, the intermediate model, the mart and theirs)."""
+    seen: set[str] = set()
+    todo = list(child_map.get(node, []))
+    while todo:
+        n = todo.pop()
+        if n not in seen:
+            seen.add(n)
+            todo += child_map.get(n, [])
+    return seen
 
 
 def main() -> int:
@@ -73,7 +86,7 @@ def main() -> int:
     messages = {r["unique_id"]: str(r.get("message") or "") for r in run}
     manifest = json.loads((run_dir / "manifest.json").read_text())
     stg = f"model.health_data_registry.stg_{SOURCE}"
-    children = {c for c in manifest["child_map"].get(stg, []) if c in results}
+    children = _downstream(manifest["child_map"], stg) & set(results)
     problems = []
     if results.get(stg) != "error":
         problems.append(f"stg_{SOURCE} ended {results.get(stg)!r}, not 'error'")
@@ -102,7 +115,7 @@ def main() -> int:
         print(f"the end of dbt's output:\n{done.stdout[-3000:]}")
         return 1
     print(
-        f"ok  corrupt raw object: stg_{SOURCE} refused its changed records, {len(children)} children skipped,"
+        f"ok  corrupt raw object: stg_{SOURCE} refused its changed records, {len(children)} nodes built on it skipped,"
         " and the gate names both"
     )
     return 0
