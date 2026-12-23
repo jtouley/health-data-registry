@@ -109,6 +109,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp
         description: MDHHS STI trend tables.
+  - name: www-michigan-gov
+    tags: [michigan, pdf]
+    customProperties:
+      - property: description
+        value: MDHHS HIV Trends Report tables (one PDF an edition, read in a browser), kept in the source's own private store and never published (michigan.gov's terms forbid copying without written permission).
+      - property: license
+        value: michigan-gov-policies
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://www.michigan.gov/mdhhs/keep-mi-healthy/chronicdiseases/hivsti/data-and-statistics
+        description: MDHHS HIV and STI data and statistics.
   - name: mdhhstableau-public-michigan-gov
     tags: [michigan, tableau]
     customProperties:

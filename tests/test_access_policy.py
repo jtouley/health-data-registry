@@ -426,6 +426,67 @@ def test_a_browser_host_that_is_not_tableau_returns_the_page(tmp_path: Path) -> 
     assert got.content == b"<html>" and browser.calls[0][1]["capture"] == []
 
 
+class _FileRegistry:
+    """The slice of a registry crawl.fetcher reads, for one pdf_table or https_file source."""
+
+    def __init__(self, source: Any) -> None:
+        self.source = source
+        self.hosts = frozenset({source.host})
+        self._dataset = type("D", (), {"id": "toy_file", "entry": type("E", (), {"source": source})()})()
+
+    def __iter__(self) -> Any:
+        return iter([self._dataset])
+
+    def get(self, _dataset_id: str) -> Any:
+        return self._dataset
+
+
+@pytest.mark.parametrize("kind", ["pdf_table", "https_file"])
+def test_browser_file_sources_return_the_downloaded_bytes(kind: str) -> None:
+    # Shared crawl path: browser: true on pdf_table and https_file returns the file, with no capture list.
+    from tests.adapters.helpers import entry
+
+    block = (
+        {"index_link_pattern": r"/files/reports/[a-z0-9-]+\.pdf"}
+        if kind == "pdf_table"
+        else {"format": "csv"}
+    )
+    source = entry(
+        kind,
+        block,
+        host=GOV,
+        landing_url=f"https://{GOV}/files",
+        api_url=f"https://{GOV}/files/index",
+        government_host=True,
+        browser=True,
+        scope_paths=["/files/"],
+    ).source
+    pdf = b"%PDF-1.4 toy"
+    url = f"https://{GOV}/files/reports/toy.pdf"
+
+    def browser(asked: str, **kw: Any) -> BrowserResult:
+        assert kw["capture"] == []
+        return BrowserResult(page=result(asked, pdf), captured=())
+
+    get = crawl.fetcher(_FileRegistry(source), None, sleep=lambda s: None, robots=False, browser=browser)  # type: ignore[arg-type]
+    got = get.for_source(source)(url)
+    assert got.content == pdf and got.url == url
+
+
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_a_file_refused_to_the_browser_is_never_asked_again(tmp_path: Path, status: int) -> None:
+    reg = write_registry(tmp_path / "reg")
+    refusal = fetch_mod.FetchRefused("blocked", "refused", status=status, final=True)
+    browser = FakeBrowser([], refusal)
+    waits: list[float] = []
+    get = crawl.fetcher(reg, None, sleep=waits.append, robots=False, browser=browser)
+    for _ in range(2):  # the second is refused here, without a request
+        with pytest.raises(fetch_mod.FetchRefused) as e:
+            get(VIEW)
+        assert e.value.code == "blocked"
+    assert len(browser.calls) == 1 and waits == []
+
+
 def test_a_block_is_logged_and_never_retried(tmp_path: Path) -> None:
     reg = write_registry(tmp_path / "reg")
     browser = FakeBrowser([], fetch_mod.FetchRefused("blocked", "blocked by the edge", status=403))

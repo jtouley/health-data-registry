@@ -550,6 +550,48 @@ def get_rate(
     )
 
 
+MAX_OWN_RATES = 12  # publisher's rates named in one note
+
+
+def add_own_rates(
+    registry: Registry,
+    engine: Engine,
+    out: Result,
+    condition: str,
+    year: int,
+    year_end: int | None,
+    locations: Sequence[str],
+    source_id: str | None,
+) -> None:
+    """Say, beside a count analysis' rows, the publisher's own yearly rate for each place and year it worked out none
+    for (Census has no population for a health department's jurisdiction, say). Its rows, columns and other notes are
+    left as they are."""
+    place, when, rate = (out.columns.index(c) for c in ("location", "year", "rate_per_100k"))
+    worked_out = {(r[place], str(r[when])) for r in out.rows if r[rate] is not None}
+    if len(worked_out) == len(out.rows) and len({r[place] for r in out.rows}) >= max(1, len(set(locations))):
+        return
+    run = _Run()
+    told = [
+        f"{p.place}, {_when_text(p)}: {p.value:g} {unit(ds, s)} ('{s.label}', {ds.id}"
+        + (f"; {flags}" if (flags := _flags(p, ds)) else "")
+        + ")"
+        for ds, s in matches(registry, condition, source_id)
+        if scale_kind(ds, s) == "rate"
+        for p in run.read(engine, ds, s, locations, year, year if year_end is None else max(year, year_end))
+        if p.value is not None and p.when.day is None and (p.place, _when_text(p)) not in worked_out
+    ]
+    if not told:
+        return
+    more = f"; and {len(told) - MAX_OWN_RATES} more, in get_series" if len(told) > MAX_OWN_RATES else ""
+    out.notes.append(
+        "No rate was worked out here for every place and year asked. The publisher's own rate, where none was: "
+        + "; ".join(told[:MAX_OWN_RATES])
+        + more
+        + ". These are the publisher's figures, not worked out here."
+    )
+    out.notes[:] = dict.fromkeys([*out.notes, *_source_notes(engine, run.used, run.conditions)])
+
+
 # ---------------------------------------------------------------------------------- compare_rates
 
 
