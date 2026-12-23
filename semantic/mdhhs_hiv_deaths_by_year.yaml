@@ -1,0 +1,39 @@
+dataset: mdhhs_hiv_deaths_by_year
+version: 0.1.0
+dimensions:
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: Year.
+- name: category
+  column: category
+  type: categorical
+  non_additive: true
+  non_additive_reason: all-cause deaths already include the other two
+  description: Category of death.
+measures:
+- name: deaths
+  column: deaths
+  kind: count
+  unit: deaths
+  description: Deaths.
+metrics:
+- name: hiv_related_deaths
+  description: HIV-related deaths among persons with HIV.
+  measure: deaths
+  aggregation: sum
+  exclude_total_rows: false
+  filters:
+  - category = 'HIV-related deaths'
+  uncertainty: none
+  uncertainty_reason: A count of deaths, with no interval.
+series:
+- condition: HIV
+  label: HIV-related deaths among persons with HIV in Michigan
+  metric: hiv_related_deaths
+  measure: deaths
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: year

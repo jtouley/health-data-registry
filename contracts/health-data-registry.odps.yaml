@@ -779,6 +779,27 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
+  - name: mdhhs_hiv_deaths_by_year
+    description: "Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard). Read live, never stored or hosted (michigan.gov terms forbid copying)."
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_hiv_deaths_by_year
+    customProperties:
+      - {property: hosted, value: false}
+  - name: mdhhs_hiv_mortality_demographics
+    description: "Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard). Read live, never stored or hosted (michigan.gov terms forbid copying)."
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_hiv_mortality_demographics
+    customProperties:
+      - {property: hosted, value: false}
+  - name: mdhhs_hiv_causes_of_death
+    description: "Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard). Read live, never stored or hosted (michigan.gov terms forbid copying)."
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_hiv_causes_of_death
+    customProperties:
+      - {property: hosted, value: false}
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables

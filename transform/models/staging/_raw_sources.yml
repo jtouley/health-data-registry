@@ -9611,6 +9611,180 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_hiv_causes_of_death
+    description: 'Raw records of Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality
+      Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake.
+      The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - COD subgroup (alias)
+      - SUM(COD Count) (alias)
+      - SUM(COD Percent) (alias)
+      - SUM(Total Deaths) (alias)
+      - YEAR(Death Yr) (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: COD subgroup (alias)
+      data_type: varchar
+      description: Publisher field COD subgroup (alias), as text; read into cause (The cause-of-death group as the
+        chart labels it.)
+    - name: SUM(COD Count) (alias)
+      data_type: varchar
+      description: Publisher field SUM(COD Count) (alias), as text; read into deaths (Deaths with this cause.)
+    - name: SUM(COD Percent) (alias)
+      data_type: varchar
+      description: Publisher field SUM(COD Percent) (alias), as text; read into share (The share of the year's deaths,
+        a fraction as the chart's data carry it.)
+    - name: SUM(Total Deaths) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Total Deaths) (alias), as text; read into total_deaths (The year's deaths
+        among persons with HIV, as the chart carries them.)
+    - name: YEAR(Death Yr) (alias)
+      data_type: varchar
+      description: Publisher field YEAR(Death Yr) (alias), as text; read into year (Year of death.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard view the row was read from; for
+        provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_hiv_deaths_by_year
+    description: 'Raw records of Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard)
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
+      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
+      synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Measure Names (alias)
+      - Measure Values
+      - SUM(Number of deaths) (alias)
+      - YEAR(Death Year) (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Measure Names (alias)
+      data_type: varchar
+      description: Publisher field Measure Names (alias), as text; read into category (All-cause, HIV-related or
+        non-HIV-related deaths.)
+    - name: Measure Values
+      data_type: varchar
+      description: Publisher field Measure Values, as text; read into line_value (The figure the chart draws its
+        line at. The data name it only 'Measure Values'; whether it is the age-adjusted mortality rate, and per
+        how many people, is not stated.)
+    - name: SUM(Number of deaths) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Number of deaths) (alias), as text; read into deaths (Deaths among persons
+        with HIV in the category and year.)
+    - name: YEAR(Death Year) (alias)
+      data_type: varchar
+      description: Publisher field YEAR(Death Year) (alias), as text; read into year (Year of death.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard view the row was read from; for
+        provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_hiv_mortality_demographics
+    description: 'Raw records of Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
+      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
+      synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Rate (figure)) (alias)
+      - ATTR(Variable) (alias)
+      - ATTR(Year (for tooltip)) (alias)
+      - Category (alias)
+      - Demographic (alias)
+      - SUM(Number) (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Rate (figure)) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Rate (figure)) (alias), as text; read into rate (The rate the chart plots
+        for the group. The page says mortality rates are age-adjusted to the U.S. 2000 standard population; per
+        how many people is not stated.)
+    - name: ATTR(Variable) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(Variable) (alias), as text; read into variable (The demographic variable
+        shown.)
+    - name: ATTR(Year (for tooltip)) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(Year (for tooltip)) (alias), as text; read into year (The year the chart's
+        tooltip names.)
+    - name: Category (alias)
+      data_type: varchar
+      description: Publisher field Category (alias), as text; read into category (All-cause, HIV-related or non-HIV-related
+        deaths.)
+    - name: Demographic (alias)
+      data_type: varchar
+      description: Publisher field Demographic (alias), as text; read into group_label (The group of that variable.)
+    - name: SUM(Number) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Number) (alias), as text; read into deaths (Deaths in the category and group.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard view the row was read from; for
+        provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_hiv_trends
     description: 'Raw records of New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables as the
       adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging reshapes

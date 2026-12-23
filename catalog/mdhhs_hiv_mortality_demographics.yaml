@@ -1,0 +1,57 @@
+id: mdhhs_hiv_mortality_demographics
+title: Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- hiv
+years:
+  start: 2024
+  end: null
+geography:
+- state
+shape: rate_table
+grain: One row is one category of death and one group, for the year the chart shows.
+refresh: annual
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read live
+    and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Mortality by Demographics.
+  https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: HIVMortalityDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: HOME
+      worksheets:
+        Mortality by demographics (preview): b91a1cd217c04db1491647d3fec8a2f51dead059209fdd58c0777766d02c6ec6
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+caveats:
+- Figures are deaths among persons with HIV (PWH) in Michigan, not only deaths caused by HIV.
+- Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are not read.
+- The rate's denominator (per how many persons with HIV) is not stated.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source is read
+  live from MDHHS for each question, never stored or published, and the terms are shown with every answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: HIV
+    cause: HIV/AIDS
+    pathogen: null
+contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
+semantic_model: semantic/mdhhs_hiv_mortality_demographics.yaml
+status: draft

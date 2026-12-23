@@ -1,0 +1,200 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_hiv_mortality_demographics
+name: Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Deaths and rates among persons with HIV in Michigan by sex.
+  usage: 'Read one category and group. Never add categories: all-cause deaths include the others.'
+  limitations: The rate's denominator is not stated.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: michigan_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession answer
+    (adapters/tableau.py).
+schema:
+- name: mdhhs_hiv_mortality_demographics
+  physicalName: mdhhs_hiv_mortality_demographics
+  physicalType: table
+  logicalType: object
+  description: One row is one category of death and one group, for the year the chart shows.
+  dataGranularityDescription: category x group
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: Every row is MDHHS's own figure for Michigan (dim_place US-26).
+  - property: totalRows
+    value: none
+    description: The chart has no total row (read 2026-12-23).
+  - property: tableShape
+    value: rate_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+    description: Every row is about persons with HIV; the chart shows one demographic variable (Sex) as it opens.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard view the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The year the chart's tooltip names.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Year (for tooltip)) (alias)
+  - name: category
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: All-cause, HIV-related or non-HIV-related deaths.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Category (alias)
+  - name: variable
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The demographic variable shown.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Variable) (alias)
+  - name: group_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The group of that variable.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Demographic (alias)
+  - name: deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths in the category and group.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Number) (alias)
+    - property: unit
+      value: deaths
+    - property: mayBeEmpty
+      value: true
+      description: Not every chart carries this figure, and a hidden figure is left empty.
+  - name: rate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The rate the chart plots for the group. The page says mortality rates are age-adjusted to the
+      U.S. 2000 standard population; per how many people is not stated.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AGG(Rate (figure)) (alias)
+    - property: unit
+      value: as published
+    - property: mayBeEmpty
+      value: true
+      description: Not every chart carries this figure, and a hidden figure is left empty.
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per category and variable and group_label and year.'
+    query: SELECT COUNT(*) FROM (SELECT category, variable, group_label, year FROM {object} GROUP BY category,
+      variable, group_label, year HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_deaths_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty deaths column would pass every value check.'
+    query: SELECT COUNT(*) FROM {object} WHERE deaths IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_rate_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty rate column would pass every value check.'
+    query: SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Mortality by Demographics.
+    https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+- property: refresh
+  value: annual
+- property: geographyBasis
+  value: deaths among persons with HIV in Michigan, as the dashboard describes them; how residence is assigned
+    is not stated on the page
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the preview charts hide no figure.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T03:30:13Z'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+    raw_sha256: 1450114226743bd76310f611532977ed30b10a57c31460a525ea26fce49750f1
+    read: The HOME tab's preview chart; its text says 'Explore total mortality among "persons with HIV" (PWH)
+      in Michigan. Mortality rates are age-adjusted using the U.S. 2000 standard population'. Three categories
+      by sex, year 2024.
+- property: openQuestions
+  value:
+  - Per how many persons is the rate?
+  - How does MDHHS define an HIV-related and a non-HIV-related death? The dashboard points to technical notes
+    that were not read.
+  - Are recent years still being revised? The page read does not say.
+  - 'Licence: michigan.gov''s policies forbid copying without the State''s written permission. A maintainer to
+    confirm that live, unstored reads with attribution are acceptable.'

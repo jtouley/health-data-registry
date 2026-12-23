@@ -1,0 +1,28 @@
+dataset: mdhhs_hiv_causes_of_death
+version: 0.1.0
+dimensions:
+- name: cause
+  column: cause
+  type: categorical
+  description: Cause.
+- name: year
+  column: year
+  type: time
+  grain: year
+  description: Year.
+measures:
+- name: share
+  column: share
+  kind: percent
+  unit: fraction as published
+  description: Share of deaths.
+metrics:
+- name: cause_share
+  description: The published share for one cause and year, never added.
+  measure: share
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series: []
