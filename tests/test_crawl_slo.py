@@ -81,7 +81,7 @@ def run(number: int, attempt: int = 1, day: int = 23, hour: int = 6, **jobs: str
                      "steps": [{"name": "Get the page", "conclusion": conclusion}]})  # fmt: skip
     ok = all(j["conclusion"] == "success" for j in made)
     return {"id": number, "run_attempt": attempt, "created_at": f"2026-12-{day:02}T{hour:02}:17:00Z", "jobs": made,
-            "updated_at": f"2026-12-{day:02}T{hour:02}:47:00Z", "status": "completed",
+            "updated_at": f"2026-12-{day:02}T{hour:02}:47:00Z", "status": "completed", "display_title": "Crawl",
             "conclusion": "success" if ok else "failure", "html_url": f"https://example.org/{number}"}  # fmt: skip
 
 
@@ -194,6 +194,24 @@ def test_retry_leaves_a_good_or_a_cancelled_run_alone(slo: ModuleType, changed: 
     assert slo.retry(hub, hub.send, "o/r", CONFIG, AT) == ([], True) and hub.sent == []
 
 
+def test_a_run_of_chosen_years_counts_for_nothing(slo: ModuleType) -> None:
+    narrow = {"display_title": "Crawl (2021 only)"}
+    good = run(2, day=23, Fetch_one="success", Publish="success") | narrow
+    failed = run(1, day=22, hour=14, Fetch_one="failure: it answered 503", Publish="skipped")
+    hub = Hub(weekly=[good, failed])
+    assert slo.measure(hub, CONFIG, ["one"], AT)[0].reason == "it answered 503"
+    slo.retry(hub, hub.send, "o/r", CONFIG, AT.replace(hour=5))
+    assert hub.sent == ["POST /repos/o/r/actions/runs/1/rerun-failed-jobs"]
+    hub = Hub(weekly=[run(3, Fetch_one="failure") | narrow])
+    assert slo.retry(hub, hub.send, "o/r", CONFIG, AT) == ([], True)
+
+
+@pytest.mark.parametrize("name", ["crawl-croi.yml", "crawl-doi.yml"])
+def test_the_workflows_mark_a_run_of_chosen_years(slo: ModuleType, name: str) -> None:
+    flow = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+    assert f"format(' ({{0}}{slo.NARROWED}'" in flow["run-name"]
+
+
 def test_retry_never_pushes_out_a_run_that_is_waiting(slo: ModuleType) -> None:
     hub = Hub(weekly=[run(2, hour=9) | {"status": "queued"}, run(1, Fetch_one="failure")])
     lines, _ = slo.retry(hub, hub.send, "o/r", CONFIG, AT)
@@ -233,7 +251,7 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     config = slo.settings(slo.CONFIG, ROOT / "catalog")
     for name, rule in config["workflows"].items():
         jobs = yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values()
-        names = {j["name"].replace("${{ matrix.source }}", "{source}").split("${{")[0] for j in jobs}
+        names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT

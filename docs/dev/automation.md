@@ -142,7 +142,8 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 - **On time** means that a source's fetch, and the job that keeps what was fetched, both passed in a run since the
   workflow was last due. Each due time comes from the workflow's own schedule, and one less than a day old doesn't
   count yet. For the weekly refresh the second job is the publish, so a held release counts against every
-  source in it. A run of chosen years (CROI or DOI) doesn't count. A CROI pass means one slice of the crawl ran, not
+  source in it. A run of chosen years (CROI or DOI) says so in its
+  title, and is neither counted nor retried. A CROI pass means one slice of the crawl ran, not
   that a year is finished, and the report says so.
 - **The target** is that more than 99% of scheduled sources are on time. The error budget is the misses that target
   allows over four weekly reports.

@@ -4,7 +4,7 @@
     uv run python scripts/crawl_slo.py report --repo OWNER/NAME [--out report.md]
 
 retry: reruns only the failed jobs of a crawl's recent failed run, scheduled or manual, unless a later run has since
-passed them. The sources already pulled are kept from that run. Run hourly, it goes by when each run ended, because
+passed them; a run of chosen years is left out. The sources already pulled are kept from that run. Run hourly, it goes by when each run ended, because
 GitHub starts scheduled runs hours late. It leaves a crawl alone while a run of it is under way or waiting (GitHub
 would drop the waiting one), and never restarts a run someone cancelled. A daily crawl resumes by itself.
 
@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "control_plane" / "crawl_slo.yaml"
 FLOWS = ROOT / ".github" / "workflows"
 FAILED = ("failure", "timed_out")
+NARROWED = " only)"  # how a run of chosen years ends its title (run-name in crawl-croi.yml and crawl-doi.yml)
 Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
 REASON_CHARS = 300
@@ -143,6 +144,11 @@ def why(get: Get, job: Mapping[str, Any]) -> str:
     return f'the step "{failed[0]}" failed' if failed else f"the job ended as {job['conclusion']}"
 
 
+def whole(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Without the runs of chosen years, which say nothing about what was due."""
+    return [r for r in found if not r["display_title"].endswith(NARROWED)]
+
+
 def finished(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in found if r["status"] == "completed"]
 
@@ -193,7 +199,7 @@ def retry_one(
     if len(finished(found)) < len(found):
         return [f"{workflow}: a run is under way or waiting, so nothing is rerun now"]
     out = []
-    for run in unpassed(get, found):
+    for run in unpassed(get, whole(found)):
         tried, url = run["run_attempt"], run["html_url"]
         if tried >= config["attempts"]:
             out.append(f"{workflow}: still failing after {tried} attempts ({url})")
@@ -232,7 +238,7 @@ def public_sources(catalog: Path) -> list[str]:
 def measure(get: Get, config: Mapping[str, Any], public: list[str], at: datetime) -> list[Pull]:
     out = []
     for workflow, rule in config["workflows"].items():
-        found = runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at)
+        found = whole(runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at))
         sources = public if rule["sources"] == "public" else rule["sources"]
         out += [pull(get, workflow, rule, s, found) for s in sources]
     return out

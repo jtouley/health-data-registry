@@ -31,6 +31,8 @@
 # the state can't be kept. The token is set only on the restore and save steps, never on the crawl step that parses
 # CROI's pages.
 name: CROI crawl
+# A run of chosen years says so in its title, so the crawl report never takes it for a scheduled one (crawl_slo.py).
+run-name: CROI crawl${{ inputs.years && format(' ({0} only)', inputs.years) || '' }}
 
 on:
   schedule:
@@ -58,8 +60,7 @@ concurrency:
 
 jobs:
   crawl:
-    # A run of chosen years has its own name, so the crawl report never takes it for the scheduled slice.
-    name: Index a CROI slice${{ inputs.years && format(' ({0} only)', inputs.years) || '' }}
+    name: Index a CROI slice
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:

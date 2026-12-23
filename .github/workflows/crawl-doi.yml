@@ -18,6 +18,8 @@
 # never reports success when nothing could be kept. A private dataset that doesn't exist yet is created private
 # when the token may create repos; otherwise the upload fails and its summary names the dataset to create.
 name: DOI conference crawl
+# A run of chosen years says so in its title, so the crawl report never takes it for a scheduled one (crawl_slo.py).
+run-name: DOI conference crawl${{ inputs.year && inputs.year != 'all' && format(' ({0} only)', inputs.year) || '' }}
 
 on:
   schedule:
@@ -41,8 +43,7 @@ permissions:
 
 jobs:
   harvest:
-    # A run of one chosen year has its own name, so the crawl report never takes it for the weekly harvest.
-    name: Harvest ${{ matrix.source }}${{ inputs.year && inputs.year != 'all' && format(' ({0} only)', inputs.year) || '' }}
+    name: Harvest ${{ matrix.source }}
     runs-on: ubuntu-latest
     # One year is minutes to about half an hour (Europe PMC's crawl delay in 100-DOI batches); `all` is up to twelve
     # years, so it gets most of the 6-hour job limit. The harvest step's own limit is shorter, so the upload still
