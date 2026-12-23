@@ -157,7 +157,7 @@ def _status(report: quality.QualityReport) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("ds", [NOW, MID, OLD])
-def test_each_table_passes_its_boundary_years_and_blocks_a_year_from_another_era(ds: str) -> None:
+def test_each_table_passes_its_boundary_years_and_flags_a_year_from_another_era(ds: str) -> None:
     first, last = ERA[ds]
     good: list[Row] = [(first, "MI", "26163", "Confirmed", "Female", "20+", 1)]
     if last is not None:
@@ -169,7 +169,7 @@ def test_each_table_passes_its_boundary_years_and_blocks_a_year_from_another_era
     for year in outside:
         bad = _rules_on(ds, [*good, (year, "MI", "26163", "Confirmed", "Female", "0-19", 1)])
         assert _status(bad)["year_in_this_tables_era"] == "fail", year
-        assert bad.blocking, year
+        assert not bad.blocking, year
 
 
 @pytest.mark.parametrize(

@@ -666,8 +666,7 @@ def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
 
 
 def _promote(lake: Path, ds: Dataset, manifest: Manifest) -> None:
-    """Point LATEST at a new snapshot, unless a contract rule blocks it (an error-severity failure or a rule that
-    could not run): then the snapshot and its raw records stay on disk for inspection, LATEST keeps naming the
+    """Point LATEST at a new snapshot, unless a check never ran (QualityReport.blocking): then the snapshot and its raw records stay on disk for inspection, LATEST keeps naming the
     copy before it, and QualityBlocked says why. A partial development sample is never published, so its rules
     are reported as caveats only. A check of the contract's that has no result never ran, so it blocks too."""
     reason = (
@@ -675,25 +674,9 @@ def _promote(lake: Path, ds: Dataset, manifest: Manifest) -> None:
         if manifest.partial
         else blocked_message(ds.id, manifest.quality, expected=expected_ids(ds.contract))
     )
-    if reason or (not manifest.partial and (reason := _unfit_for_a_release(manifest))):
+    if reason:
         raise QualityBlocked(reason)
     _point_latest(lake, ds.id, manifest.snapshot_id)
-
-
-def _unfit_for_a_release(manifest: Manifest) -> str | None:
-    """Why LATEST stays where it was although staging kept every row: a field the contract reads is gone, or a
-    required value is empty. The dbt build's tests would fail on such a copy and hold every source's release, so
-    it waits, kept whole for inspection, until a failed check no longer holds a release (#243, #701)."""
-    absent = list(manifest.silver.get("absent", ()))
-    empty = [c for c, reason, _n in manifest.silver.get("problems", ()) if reason.startswith("required")]
-    if not absent and not empty:
-        return None
-    what = [f"the publisher's records no longer have the field {', '.join(absent)}"] if absent else []
-    what += [f"required values are empty in {', '.join(empty)}"] if empty else []
-    return (
-        f"{manifest.dataset}: {' and '.join(what)}, so this copy is kept but not served and the copy before it "
-        "stays. Compare the data with the publisher's page, then have a maintainer fix the contract."
-    )
 
 
 def _point_latest(lake: Path, dataset_id: str, snapshot_id: str) -> None:

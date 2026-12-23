@@ -19,7 +19,6 @@ import yaml
 from pydantic import ValidationError
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import (
     Engine,
     QueryRefused,
@@ -40,6 +39,7 @@ from health_data_registry.registry import (
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import SEMANTIC, raw_fetch, write_registry
+from tests.quality_helpers import failed_checks
 from tests.real_contracts_helpers import nndss
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -877,15 +877,14 @@ def test_a_100_percent_row_without_an_upper_bound_never_holds_back_the_load(tmp_
     assert guard["status"] == "pass"
 
 
-def test_a_copy_with_no_upper_bound_at_all_is_still_held_back(tmp_path: Path) -> None:
+def test_a_copy_with_no_upper_bound_at_all_fails_an_error_check(tmp_path: Path) -> None:
     """Review of #388: with interval_filled_where_percent only a warning, a bound column that came in empty
-    everywhere (say CDC renamed it) must still hold back the copy, through the error rule beside it."""
+    everywhere (say CDC renamed it) must still be caught, through the error rule beside it."""
     ds = load_registry(ROOT).get("cdc_nhsn_ar_hai")
     records = [_nhsn_record("50.0", "32.5", ""), _nhsn_record("40.0", "23.9", "")]
     f = tmp_path / "p.ndjson"
     write_ndjson(f, records)
     lake = tmp_path / "lake"
     lake.mkdir()
-    with pytest.raises(QualityBlocked, match="interval_column_not_empty_where_percent failed"):
-        build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/7wz3-n6um.json", records)], [f])
-    assert not (lake / "datasets" / "cdc_nhsn_ar_hai" / "LATEST").exists()
+    m = build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/7wz3-n6um.json", records)], [f])
+    assert any("interval_column_not_empty_where_percent" in test for test in failed_checks(m))

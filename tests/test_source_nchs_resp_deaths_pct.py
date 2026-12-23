@@ -16,12 +16,12 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import series_for
 from tests.conftest import raw_fetch
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "nchs_resp_deaths_pct"
@@ -287,10 +287,10 @@ def test_a_relabelled_age_group_is_reported(tmp_path: Path) -> None:
     assert status["fill_rate_percent_deaths"] == "pass"
 
 
-def test_a_percent_over_100_blocks_the_copy(tmp_path: Path) -> None:
+def test_a_percent_over_100_qualifies_the_copy(tmp_path: Path) -> None:
     bad = [*RECORDS, rec("RSV", "Sex", "Male", "2026-01-03", "100.0", deaths="100.0", percent_deaths="100.5")]
-    with pytest.raises(QualityBlocked, match="percent_between_0_and_100"):
-        _build(tmp_path, bad)
+    *_, m = _build(tmp_path, bad)
+    assert any("percent_between_0_and_100" in test for test in failed_checks(m))
 
 
 class _OneRowEngine:

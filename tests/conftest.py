@@ -443,7 +443,7 @@ def pass_toy_build(registry: Registry, lake: Path, *, servable: bool = True) -> 
         models_built=1,
         tests_passed=1,
         passed=[{"test": "toy_cases_has_rows", "node": "test.toy.toy_cases_has_rows.1"}],
-        data_failures=[] if servable else [{"test": "toy_cases_codes", "failures": 2}],
+        rule_errors=[] if servable else [{"test": "toy_cases_codes", "error": "could not run"}],
     )
     bm.write_manifest(lake, bm.manifest_of(pinned, build))
     if servable:

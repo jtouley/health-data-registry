@@ -20,11 +20,11 @@ import yaml
 
 from health_data_registry import publish, tools, transform_gen
 from health_data_registry.adapters import https_csv
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import CatalogEntry, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch, without_whole_load
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "hhs_hospital_capacity_facility"
@@ -201,10 +201,10 @@ def test_each_rule_fires_on_the_row_it_is_for(tmp_path: Path, change: dict[str, 
     assert _fired(manifest) == [rule]
 
 
-def test_two_releases_in_one_copy_are_never_served(tmp_path: Path) -> None:
-    """Their weeks start on different days and overlap, so the load is refused and the copy before it stays."""
-    with pytest.raises(QualityBlocked, match="one_release"):
-        _build(tmp_path, [*RECORDS[:-1], {**RECORDS[-1], "publication_date": "20230623"}])
+def test_two_releases_in_one_copy_fail_a_check(tmp_path: Path) -> None:
+    """Their weeks start on different days and overlap; the load is served with the failed check on its answers."""
+    *_, m = _build(tmp_path, [*RECORDS[:-1], {**RECORDS[-1], "publication_date": "20230623"}])
+    assert any("one_release" in test for test in failed_checks(m))
 
 
 def test_the_request_is_one_release_of_michigan_hospitals_and_the_adapter_reads_its_csv() -> None:
@@ -262,18 +262,18 @@ def _sized_to(records: list[dict[str, str]]) -> Registry:
     return replace(reg, datasets={**reg.datasets, DS: held})
 
 
-def test_a_partial_or_altered_copy_is_never_taken_for_the_release(tmp_path: Path) -> None:
+def test_a_partial_or_altered_copy_fails_its_archive_check(tmp_path: Path) -> None:
     reg = _sized_to(PUBLISHED)
     *_, whole = _build(tmp_path / "whole", PUBLISHED, reg)
     assert not [r for r in _fired(whole) if r.startswith("archived_")]
-    with pytest.raises(QualityBlocked, match="archived_row_count"):
-        _build(tmp_path / "part", PUBLISHED[:-1], reg)
+    *_, part = _build(tmp_path / "part", PUBLISHED[:-1], reg)
+    assert any("archived_row_count" in test for test in failed_checks(part))
     field = "previous_day_admission_adult_covid_confirmed_7_day_sum"
     first = next(i for i, r in enumerate(PUBLISHED) if r.get(field) and not r[field].startswith("-999999"))
     altered = [*PUBLISHED]
     altered[first] = {**PUBLISHED[first], field: str(int(float(PUBLISHED[first][field])) + 1)}
-    with pytest.raises(QualityBlocked, match="archived_admission_totals"):
-        _build(tmp_path / "altered", altered, reg)
+    *_, other = _build(tmp_path / "altered", altered, reg)
+    assert any("archived_admission_totals" in test for test in failed_checks(other))
 
 
 def test_the_public_cards_say_the_figures_are_read_from_a_copy(

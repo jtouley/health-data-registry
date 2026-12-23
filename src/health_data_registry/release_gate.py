@@ -1,4 +1,4 @@
-"""The release gate: a hub release is served only when its transform build passed every error-severity test.
+"""The release gate: a hub release is served only when its transform build ran every check.
 
 After `dbt build`, the gate reads dbt's own record of the run (target/run_results.json, and target/manifest.json
 for each node's resource type, severity and dimension) and sorts every result into one of these outcomes:
@@ -10,7 +10,9 @@ for each node's resource type, severity and dimension) and sorts every result in
                     error, never counted as a data failure
     not evaluated   a value rule whose column has no values, so there was nothing to judge (its test's error
                     starts "Not evaluated"; transform/macros/odcs_check.sql): never a pass
-    data failure    an error-severity test, or a unit test, ran and failed
+    data failure    an error-severity test ran and failed: recorded, qualifies the release, never holds it
+                    (ADR 0018, #243; in the release build it is reported as a warning, so nothing after it is
+                    skipped). A failed unit test tests code, not data, and holds
     warning         a warn-severity test failed: served, and the warning travels with the answers
     incomplete      the run record has no results, or no test or unit test ran: nothing was judged
 
@@ -159,7 +161,7 @@ class Build:
             or self.skipped
             or self.rule_errors
             or self.not_evaluated
-            or self.data_failures
+            or any(f.get("type") == "unit_test" for f in self.data_failures)  # code, not a publisher's data
             or self.incomplete
         )
 
@@ -298,7 +300,9 @@ def read_build(
                 passed += 1
                 passes.append({k: v for k, v in item.items() if k != "failures"})
             elif status == "warn":
-                warnings.append(item)
+                # An error-severity check that failed, reported as a warning so nothing after it was skipped
+                # (transform/macros/qualify.sql): a data failure, which qualifies the release.
+                {"error": failures}.get(str(item["severity"]), warnings).append(item)
             elif status == "fail":
                 failures.append(item)
             elif status == "error" and NOT_EVALUATED in message.lower():

@@ -127,7 +127,10 @@ ends green with a notice and does nothing. Each starts working on its next run a
    snapshots than the ones it publishes. Each build manifest is kept under `builds/` in the private ops dataset,
    and the kept ones are restored before the gate runs, so a kept manifest is never replaced. The gate also
    holds the release unless every model, seed and snapshot built, at
-   least one test ran, nothing was skipped, every check ran and every error-severity test and unit test passed.
+   least one test ran, nothing was skipped, every check ran and every unit test passed. An error-severity data check
+   that ran and failed doesn't hold it: the gate records it, answers carry it, and **report-failed-checks** opens
+   the issue "Data checks failed in the weekly refresh" the same day (`HDR_CHECKS_QUALIFY`,
+   `transform/macros/qualify.sql`).
    A pass records only the verdict. After `export-public` has uploaded the release, `gate --confirm <tag>`
    records the exact tag it created (`release-<date>`, or `release-<date>.N` for a correction) as served and
    swaps `SERVING` to it. The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at

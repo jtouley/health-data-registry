@@ -15,12 +15,12 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import series_for
 from tests.conftest import raw_fetch
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_rsv_adult_coverage"
@@ -179,9 +179,9 @@ def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path, rule: str
     assert m.quality["rule_errors"] == []
 
 
-def test_an_estimate_over_100_blocks_the_copy(tmp_path: Path) -> None:
-    with pytest.raises(QualityBlocked, match="estimate_within_0_to_100"):
-        _build(tmp_path, [*RECORDS, rec(OLD, "Region 4", "2025-11-01", est="101")])
+def test_an_estimate_over_100_qualifies_the_copy(tmp_path: Path) -> None:
+    *_, m = _build(tmp_path, [*RECORDS, rec(OLD, "Region 4", "2025-11-01", est="101")])
+    assert any("estimate_within_0_to_100" in test for test in failed_checks(m))
 
 
 def _asked(tmp_path: Path, **kw: Any) -> tuple[list[str], list[str]]:

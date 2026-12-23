@@ -62,7 +62,7 @@ def test_every_test_the_contracts_expect_must_run(tmp_path: Path) -> None:
         target(tmp_path, [GOOD[0], ("test.p.codes_a.1", "warn", "warn"), *GOOD[2:]], invocation="down"),
         expected=TOY,
     )
-    assert [f["test"] for f in downgraded.data_failures] == ["codes_a"] and not downgraded.servable
+    assert [f["test"] for f in downgraded.data_failures] == ["codes_a"] and downgraded.servable
 
 
 def test_results_are_matched_by_name_never_by_position(tmp_path: Path) -> None:
@@ -333,10 +333,17 @@ def test_a_clean_build_passes_and_is_served_only_once_confirmed(tmp_path: Path) 
     assert not list(ops.glob(".*.tmp"))
 
 
+@pytest.mark.parametrize("status", ["fail", "warn"])
+def test_a_failed_data_check_is_recorded_and_never_holds(tmp_path: Path, status: str) -> None:
+    """An error-severity check that failed, as `dbt test` or as the release build reports it (macros/qualify.sql)."""
+    build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", status, "error")]))
+    assert [f["test"] for f in build.data_failures] == ["rows_b"]
+    assert build.servable and "rows_b" not in [w["test"] for w in build.warnings]
+
+
 @pytest.mark.parametrize(
     ("bad", "reason"),
     [
-        (("test.p.rows_b.3", "fail", "error"), "1 error-severity check(s) failed (rows_b)"),
         (("unit_test.p.queue_b.u", "fail", None), "1 error-severity check(s) failed (queue_b)"),
         (("test.p.rule_c.4", "error", "error"), "1 check(s) could not run"),
         (("unit_test.p.queue_c.u", "runtime error", None), "1 check(s) could not run"),

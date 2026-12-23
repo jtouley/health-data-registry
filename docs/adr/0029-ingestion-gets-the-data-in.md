@@ -19,9 +19,11 @@ it isn't. Raw is never served and isn't downloadable.
 3. Parsing reads saved bytes (`parse <id>`). A record that can't be read is kept with its text and a reason.
 4. Staging casts with `TRY_CAST`. A value it can't use leaves the row in with that cell empty, listed as sent in the
    review queue; a missing or new field and a sharp drop in rows are noted on answers. No code's meaning is guessed.
-5. A copy whose required values are empty, or that lacks a field the contract reads, is kept but does not replace
-   the served copy, because the dbt release build would fail on it and hold every source.
-
+5. A data check that ran and failed qualifies answers and holds nothing (0018, #243): the copy is served and
+   published with the failure on it, and an issue is opened the same day. What still blocks: a check that never ran
+   (it errored, was not evaluated or has no result), a model that didn't build, a failed unit test, and a copy with
+   no rows. In the release build a failed error check is reported as a warning (`transform/macros/qualify.sql`), so
+   dbt skips nothing after it and one source never holds the others (#701).
 6. Every crawl and private fill runs one command, `ingest`, with its job list read from the catalog by kind, so a
    new source of a kind that exists needs no code and no workflow. They share one checkpoint: the unit is one saved
    response, the bytes are kept before the checkpoint names them, both go to private storage during the run, and a
@@ -30,8 +32,6 @@ it isn't. Raw is never served and isn't downloadable.
 
 ## Not yet done
 
-- Failed checks should qualify answers rather than hold a copy or a release (#243, #701). Until the release build no
-  longer skips what follows a failed test, item 5 and the existing holds stay.
 - Tags on columns, masking on read from them, and the person-level guard becoming a detector. Until then the guard
   still refuses, and hard rule 4 is unchanged.
 - One workflow file. Four keep their own schedules and job names, which `control_plane/crawl_slo.yaml` names; that

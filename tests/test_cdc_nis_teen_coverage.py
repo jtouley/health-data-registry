@@ -13,11 +13,11 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import Manifest, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_nis_teen_coverage"
@@ -229,9 +229,9 @@ def test_a_childhood_tdap_question_still_shows_teen_rows_and_says_they_are_of_te
     assert any("teens 13-17" in n and "childhood" in n and "still shown" in n for n in out["notes"])
 
 
-def test_a_value_outside_0_to_100_blocks_the_copy(tmp_path: Path) -> None:
-    with pytest.raises(QualityBlocked, match="coverage_is_a_percent"):
-        _build(tmp_path, [*ROWS, row("Ohio", "2023", "101.0", "96.0 to 100.0")])
+def test_a_value_outside_0_to_100_qualifies_the_copy(tmp_path: Path) -> None:
+    *_, m = _build(tmp_path, [*ROWS, row("Ohio", "2023", "101.0", "96.0 to 100.0")])
+    assert any("coverage_is_a_percent" in test for test in failed_checks(m))
 
 
 WARN_RULES = (

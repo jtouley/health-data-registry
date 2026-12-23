@@ -469,22 +469,24 @@ class QualityReport:
 
     @property
     def blocking(self) -> bool:
-        """True when an error-severity rule failed or was not evaluated, any rule could not run, or a check
-        never ran (an expected check with no result, or no result at all)."""
-        return (
-            any(
-                r.get("status") == "fail"
-                or (r.get("status") == NOT_EVALUATED and r.get("severity") == "error")
-                for r in self.results
-            )
-            or bool(self.rule_errors)
-            or self.unchecked
-        )
+        """True when a check never ran: an error-severity rule was not evaluated, a rule could not run, or an
+        expected check has no result (or the record has none at all). A check that ran and failed never blocks: it
+        qualifies the answer (ADR 0018, #243)."""
+        unevaluated = any(map(_leaves_nothing_judged, self.results))
+        return unevaluated or bool(self.rule_errors) or self.unchecked
 
     @property
     def unchecked(self) -> bool:
         """Some check never ran: an expected check has no result, or the record has none at all."""
         return self.ran_nothing or bool(self.never_ran)
+
+
+def _leaves_nothing_judged(r: Mapping[str, Any]) -> bool:
+    """An error-severity rule that was not evaluated, or no rows at all: a copy with no rows leaves nothing for any
+    check to judge, so it never replaces the served one."""
+    if r.get("status") == NOT_EVALUATED:
+        return r.get("severity") == "error"
+    return r.get("status") == "fail" and r.get("test") == HAS_ROWS
 
 
 class QualityBlocked(ValueError):
