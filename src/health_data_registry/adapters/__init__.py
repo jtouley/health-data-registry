@@ -99,6 +99,8 @@ class AdapterType:
     scoped_pages: bool = False
     # Its config may declare a POST request (ADR 0021): the core sends it, and the type picks a body by position.
     takes_request: bool = False
+    # Parses a large file from disk in chunks (RawFetch.path), so it is never held whole in memory.
+    reads_files: bool = False
 
 
 TYPES: dict[str, AdapterType] = {}

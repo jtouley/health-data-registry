@@ -10,29 +10,40 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import re
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, TextIO
 
 from health_data_registry.adapters import Fetcher, Page
 from health_data_registry.registry import CatalogEntry, WideToLong
+from health_data_registry.store import RawFetch
+
+# Rows per page when a large file is parsed from disk.
+CHUNK_ROWS = 50_000
 
 
-def read_rows(entry: CatalogEntry, content: bytes) -> tuple[list[str], list[dict[str, str]]]:
-    """The header and the rows of the file, decoded with the encoding the catalog names."""
-    text = content.decode(entry.source.encoding)
-    reader = csv.DictReader(io.StringIO(text, newline=""))
+def _open(entry: CatalogEntry, text: TextIO) -> tuple[list[str], Iterator[dict[str, str]]]:
+    reader = csv.DictReader(text)
     header = list(reader.fieldnames or [])
     if not header:
         raise ValueError(f"{entry.id}: the file has no header row")
     if len(set(header)) != len(header):
         raise ValueError(f"{entry.id}: the file repeats a column name")
-    rows: list[dict[str, str]] = []
-    for i, r in enumerate(reader, start=2):
-        if None in r or any(v is None for v in r.values()):
-            raise ValueError(f"{entry.id}: line {i} does not have one value per column")
-        rows.append(r)
-    return header, rows
+
+    def rows() -> Iterator[dict[str, str]]:
+        for i, r in enumerate(reader, start=2):
+            if None in r or any(v is None for v in r.values()):
+                raise ValueError(f"{entry.id}: line {i} does not have one value per column")
+            yield r
+
+    return header, rows()
+
+
+def read_rows(entry: CatalogEntry, content: bytes) -> tuple[list[str], list[dict[str, str]]]:
+    """The header and the rows of the file, decoded with the encoding the catalog names."""
+    header, rows = _open(entry, io.StringIO(content.decode(entry.source.encoding), newline=""))
+    return header, list(rows)
 
 
 def _keys(spec: WideToLong, header: list[str]) -> list[str]:
@@ -78,7 +89,10 @@ def wide_to_long(spec: WideToLong, header: list[str], rows: list[dict[str, str]]
 
 
 def records(entry: CatalogEntry, content: bytes) -> list[dict[str, Any]]:
-    header, rows = read_rows(entry, content)
+    return _reshaped(entry, *read_rows(entry, content))
+
+
+def _reshaped(entry: CatalogEntry, header: list[str], rows: list[dict[str, str]]) -> list[dict[str, Any]]:
     if entry.source.reshape is None:
         return [dict(r) for r in rows]
     return [dict(r) for r in wide_to_long(entry.source.reshape.wide_to_long, header, rows)]
@@ -88,14 +102,35 @@ def pages(
     entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
 ) -> Iterator[Page]:
     raw = fetcher(entry.source.api_url)
-    recs = records(entry, raw.content)
-    if fields:
-        # Only the fields the contract reads are handed on; the raw bytes keep everything.
-        keep = set(fields)
-        recs = [{k: v for k, v in r.items() if k in keep} for r in recs]
+    chunks = _chunks(entry, raw)
     if max_rows is not None:
-        recs = recs[: max(0, max_rows)]
-    yield Page(fetch=raw, records=recs)
+        chunks = _first(chunks, max(0, max_rows))
+    for recs in chunks:
+        if fields:
+            # Only the fields the contract reads are handed on; the raw bytes keep everything.
+            keep = set(fields)
+            recs = [{k: v for k, v in r.items() if k in keep} for r in recs]
+        yield Page(fetch=raw, records=recs)
+
+
+def _first(chunks: Iterator[list[dict[str, Any]]], left: int) -> Iterator[list[dict[str, Any]]]:
+    """The chunks' first ``left`` records, one page at least."""
+    for recs in chunks:
+        yield recs[:left]
+        left -= len(recs[:left])
+        if left <= 0:
+            return
+
+
+def _chunks(entry: CatalogEntry, raw: RawFetch) -> Iterator[list[dict[str, Any]]]:
+    """The file's records: all at once, or CHUNK_ROWS rows at a time when it was left on disk."""
+    if raw.path is None:
+        yield records(entry, raw.content)
+        return
+    with raw.path.open(encoding=entry.source.encoding, newline="") as text:
+        header, rows = _open(entry, text)
+        while chunk := list(itertools.islice(rows, CHUNK_ROWS)):
+            yield _reshaped(entry, header, chunk)
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

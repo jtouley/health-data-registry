@@ -18,6 +18,8 @@ lake/ planted in a folder a clinician opens is never read (issue #74).
                                          dbt staging models in transform/ read; full loads only, never partial
     builds/<build_id>/build.json         a transform build's manifest (build_manifest.py), written by the release
                                          gate when the build passes; builds/LATEST names it until a hold
+    landing/<id>/<load>.json             one load's manifest of what arrived (landing.py), kept whatever a parse or a
+                                         check then finds
     fetch_log/source=<id>/run_date=<YYYY-MM-DD>.jsonl
                                          one row per fetch attempt, ok or error: URL, time, status, bytes,
                                          sha256, the error in plain words and its code
@@ -85,6 +87,8 @@ class RawFetch:
     method: str = "GET"
     request_sha256: str | None = None
     request_index: int | None = None  # which declared body (0-based, in declared order)
+    # A large file left on disk (lake/raw/<sha256>) for a type that parses it in chunks; ``content`` is then empty.
+    path: Path | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

@@ -336,10 +336,10 @@ def test_tableau_pages_are_guarded_per_worksheet_and_again_by_the_core(
         list(adapters.pages(_entry("tableau"), lambda u: page.fetch))
 
 
-def test_row_level_refused_removes_earlier_raw_pages_from_lake(
+def test_what_ingestion_saved_stays_saved_when_a_later_page_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, registry: Any
 ) -> None:
-    """Hard rule 4: a load refused by the person-level guard leaves no raw bytes in the lake to be archived."""
+    """Ingestion's job is to get the data in: no parse or grain result undoes a saved response."""
     from health_data_registry import adapters, crawl
     from tests.tableau_helpers import raw
 
@@ -354,4 +354,4 @@ def test_row_level_refused_removes_earlier_raw_pages_from_lake(
     lake = tmp_path / "lake"
     with pytest.raises(RowLevelRefused):
         crawl._refresh(ds, lake, lambda u: page1.fetch, max_rows=None)
-    assert not (lake / "raw" / page1.fetch.sha256).exists()
+    assert (lake / "raw" / page1.fetch.sha256).read_bytes() == b"page-one"

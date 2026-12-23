@@ -1,0 +1,6 @@
+# Ingestion's and the raw-to-staging gate's limits (hard rule 16; docs/adr/0028). Ingestion has no small caps: one
+# ceiling stops a runaway response, and it is lowered to what the disk can hold.
+max_response_bytes: 8000000000          # the most one publisher response may be, on the wire or inflated
+disk_reserve_bytes: 2000000000          # disk left free for everything else
+parse_in_chunks_over_bytes: 100000000   # a larger file of a type that reads files is parsed in chunks, not in memory
+row_drop_warn_fraction: 0.5             # a load with fewer than this share of the copy before it fails a check

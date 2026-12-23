@@ -1,0 +1,136 @@
+"""Ingestion's record of what it got in: every publisher response saved, and one manifest per load.
+
+``lake/landing/<id>/<load>.json`` lists each response (URL, time, sha256, size, status, method), how many were
+expected where that is known and how many arrived. It is written as each one arrives, so nothing that happens
+afterwards (a page that doesn't parse, an unexpected column, a failed check) can stop or undo it; reading the saved
+bytes (crawl.parse_landed) needs no network.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import shutil
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+
+from pydantic import Field
+
+from health_data_registry.registry import CatalogEntry, load_yaml
+from health_data_registry.source_config import Strict
+from health_data_registry.store import RawFetch, write_raw
+
+CONFIG: Final = Path("control_plane/ingestion.yaml")
+
+
+class Ingestion(Strict):
+    """control_plane/ingestion.yaml."""
+
+    max_response_bytes: int = Field(gt=0)
+    disk_reserve_bytes: int = Field(ge=0)
+    parse_in_chunks_over_bytes: int = Field(gt=0)
+    row_drop_warn_fraction: float = Field(ge=0, le=1)
+
+    def ceiling(self, where: Path) -> int:
+        """The most one response may be: the configured ceiling, lowered to what the disk at `where` can hold."""
+        while not where.exists():
+            where = where.parent
+        return max(1, min(self.max_response_bytes, shutil.disk_usage(where).free - self.disk_reserve_bytes))
+
+
+def ingestion(root: Path) -> Ingestion | None:
+    """The config beside the registry at `root`; None where there is none (a registry without a control plane), and
+    the fetcher's own limits apply."""
+    path = root / CONFIG
+    if not path.is_file():
+        return None
+    return Ingestion.model_validate(load_yaml(path.read_text(encoding="utf-8")))
+
+
+def expected_fetches(entry: CatalogEntry) -> int | None:
+    """How many responses a load of this source asks for, where its config says so before the first one."""
+    config = entry.source.config()
+    request = getattr(config, "request", None)
+    if request is not None:
+        return len(request.payloads())
+    if entry.source.kind == "https_csv":
+        return 1
+    return None
+
+
+class Landing:
+    """One load's landing manifest, rewritten whole as each response arrives."""
+
+    def __init__(self, lake: Path, entry: CatalogEntry) -> None:
+        self.lake = lake
+        stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}-{os.getpid()}"
+        self.path = lake / "landing" / entry.id / f"{stamp}.json"
+        self.doc: dict[str, Any] = {
+            "dataset": entry.id,
+            "method": entry.source.kind,
+            "expected": expected_fetches(entry),
+            "got": 0,
+            "fetched_all": False,
+            "problem": None,
+            "fetches": [],
+        }
+
+    def keep(self, f: RawFetch) -> RawFetch:
+        write_raw(self.lake, [f])
+        self.doc["fetches"].append(
+            {
+                "url": f.url,
+                "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat(),
+                "sha256": f.sha256,
+                "size": (self.lake / "raw" / f.sha256).stat().st_size,
+                "status": 200,  # a response with any other status is refused before it gets here
+                "method": f.method,
+                "capture_url": f.capture_url,
+                "request_index": f.request_index,
+                "request_sha256": f.request_sha256,
+            }
+        )
+        self.doc["got"] = len(self.doc["fetches"])
+        self.save()
+        return f
+
+    def save(self, *, fetched_all: bool = False, problem: str | None = None) -> None:
+        self.doc.update(fetched_all=fetched_all, problem=problem)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(f".{self.path.name}.tmp")
+        tmp.write_text(json.dumps(self.doc, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def wrap(self, get: Any) -> Any:
+        """`get` (a PoliteGetter or a plain getter), saving every response it returns before anyone reads it."""
+
+        def kept(one: Any) -> Any:
+            return lambda *args: self.keep(one(*args))
+
+        def declarer(one: Any) -> Any:
+            def send_all(url: str) -> Iterator[RawFetch]:
+                for f in one(url):
+                    yield self.keep(f)
+
+            return send_all
+
+        from health_data_registry.crawl import PoliteGetter
+
+        if not isinstance(get, PoliteGetter):
+            return kept(get)
+        bound, declaring = get.bound, get.declarer
+        return dataclasses.replace(
+            get,
+            get=kept(get.get),
+            bound=None if bound is None else lambda source: kept(bound(source)),
+            declarer=None if declaring is None else lambda source: declarer(declaring(source)),
+        )
+
+
+def latest_landed(lake: Path, dataset_id: str) -> dict[str, Any] | None:
+    """The newest load's landing manifest."""
+    found = sorted((lake / "landing" / dataset_id).glob("*.json"))
+    return json.loads(found[-1].read_text(encoding="utf-8")) if found else None
