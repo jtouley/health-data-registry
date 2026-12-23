@@ -392,6 +392,7 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             is not None,
             LIVE_CHECKS_CONFIG.as_posix(): show(root, commit, LIVE_CHECKS_CONFIG.as_posix()) is not None,
             MUTATION_CONFIG.as_posix(): show(root, commit, MUTATION_CONFIG.as_posix()) is not None,
+            INGESTION_CONFIG.as_posix(): show(root, commit, INGESTION_CONFIG.as_posix()) is not None,
         },
     )
     before = decisions.parse_events(base_export.decode("utf-8")) if base_export is not None else ()

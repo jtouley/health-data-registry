@@ -140,6 +140,7 @@ MAY_LEAVE_A_RUNNER = {
     "control_plane/readiness_runs/",
     ".mutmut-cache/stats.json",
     "mutation-report/",
+    "mutation-queue/left-out.json",  # module names the manual mutation run left out
     "*.mcpb",
     "transform/target/build-pin.json\ntransform/target/build-outputs.json\n"
     "transform/target/run_results.json\ntransform/target/manifest.json\n",  # hashes and dbt's run record
