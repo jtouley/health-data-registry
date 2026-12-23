@@ -195,8 +195,8 @@ class FakeHub:
 def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", Apis()), api=hub) == 0
-    store = "jtouley/health-data-catalogue-private-idweek-abstracts"
-    state = "jtouley/health-data-catalogue-ops-ingest-idweek-abstracts"
+    store = "jtouley/health-data-registry-private-idweek-abstracts"
+    state = "jtouley/health-data-registry-ops-ingest-idweek-abstracts"
     assert [c[:2] for c in hub.calls] == [
         ("get", state),
         ("get", store),
@@ -207,7 +207,7 @@ def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Regi
     assert hub.calls[-2][2] == ("private/idweek_abstracts/raw/*",)
     assert "crawl_state/**" in hub.calls[-1][2]
     croi = ingest.storage(hub, tmp_path, catalogue.get("croi_abstracts_index"), [], cfg())
-    assert croi.state == "jtouley/health-data-catalogue-ops-croi-crawl"  # the checkpoint it already has
+    assert croi.state == "jtouley/health-data-registry-ops-croi-crawl"  # the checkpoint it already has
 
 
 def test_nothing_is_read_into_a_public_dataset(
