@@ -7,10 +7,8 @@ import importlib.util
 import json
 import os
 import subprocess
-import urllib.error
 from collections.abc import Callable
 from datetime import UTC, datetime
-from email.message import Message
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -24,6 +22,7 @@ from health_data_registry.crawl import CantRebuild, rebuild_dataset, refresh_dat
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch, latest_snapshot
 from tests.conftest import CATALOG, CONTRACT, RECORDS, raw_fetch, write_registry
+from tests.handoff_helpers import FakeBuckets
 
 ROOT = Path(__file__).resolve().parents[1]
 REFRESH = ".github/workflows/refresh.yml"
@@ -39,105 +38,52 @@ def lg(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     return module
 
 
-def art(number: int, day: int, *, run: int, **changed: Any) -> dict[str, Any]:
-    made: dict[str, Any] = {"id": number, "expired": False, "created_at": f"2026-12-{day:02}T07:00:00Z"}
-    made["workflow_run"] = {"id": run, "head_branch": "main"}
-    return made | changed
+def keep(tmp_path: Path, bucket: FakeBuckets, source: str, pulled: str) -> None:
+    note = tmp_path / "note.json"
+    note.write_text(json.dumps({"retrieved_at": pulled}))
+    raw = tmp_path / "raw"
+    raw.write_text(source)
+    bucket.put(f"good/{source}/pulled.json", note)
+    bucket.put(f"good/{source}/raw/{source}", raw)
 
 
 def find(
-    lg: ModuleType,
-    capsys: pytest.CaptureFixture[str],
-    *found: dict[str, Any],
-    path: str = REFRESH,
-    compared: str = "behind",
-    unpublished: tuple[int, ...] = (),
+    lg: ModuleType, capsys: pytest.CaptureFixture[str], bucket: FakeBuckets, lake: Path, *sources: str
 ) -> Any:
-    def get(url: str) -> Any:
-        if "/compare/main...sha" in url:
-            return {"status": compared}
-        if "/jobs?" in url:
-            held = int(url.split("/")[-2]) in unpublished
-            return {"jobs": [{"name": lg.PUBLISH_JOB, "conclusion": "failure" if held else "success"}]}
-        if "/runs/" in url:
-            return {"path": path, "head_sha": "sha", "head_branch": "main"}
-        return {"artifacts": list(found)}
-
-    code = lg.main(["find", "--repo", "o/r", "--run-id", "50", "--sources", '["one"]'], get)
+    args = ["find", "--lake", str(lake), "--run-id", "50", "--sources", json.dumps(sources)]
+    code = lg.main(args, bucket)
     out = capsys.readouterr()
     return code, out.out.strip(), out.err
 
 
-def test_the_newest_earlier_pull_stands_in(lg: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
-    code, out, _ = find(lg, capsys, art(1, 8, run=40), art(2, 15, run=45))
-    assert (code, out) == (0, "one 2 2026-12-15T07:00:00Z")
+@pytest.fixture
+def bucket(tmp_path: Path) -> FakeBuckets:
+    """A hand-off bucket holding source one's last published pull."""
+    held = FakeBuckets(tmp_path / "hub")
+    keep(tmp_path, held, "one", "2026-12-15T07:00:00+00:00")
+    return held
 
 
-def test_a_source_this_run_pulled_needs_no_stand_in(
-    lg: ModuleType, capsys: pytest.CaptureFixture[str]
+def test_a_published_pull_stands_in_for_a_source_this_run_didnt_pull(
+    lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path, bucket: FakeBuckets
 ) -> None:
-    assert find(lg, capsys, art(1, 15, run=45), art(2, 22, run=50))[:2] == (0, "")
+    keep(tmp_path, bucket, "two", "2026-12-15T07:00:00+00:00")
+    bucket.put("runs/50/pull/two/raw/two", tmp_path / "raw")
+    code, out, _ = find(lg, capsys, bucket, tmp_path / "kept", "one", "two")
+    assert (code, out) == (0, "one 2026-12-15T07:00:00+00:00")
+    assert [p.name for p in (tmp_path / "kept" / "raw").iterdir()] == ["one"]  # two was pulled by this run
 
 
-def test_a_newer_published_pull_is_used_over_this_runs_own(
-    lg: ModuleType, capsys: pytest.CaptureFixture[str]
+def test_a_source_with_no_published_pull_is_named(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """A rerun of an old refresh must not put back a pull older than the one already published."""
-    assert find(lg, capsys, art(1, 15, run=50), art(2, 22, run=60))[1].split()[1] == "2"
-
-
-def test_a_pull_the_gate_held_or_an_expired_one_gives_way_to_an_older_good_one(
-    lg: ModuleType, capsys: pytest.CaptureFixture[str]
-) -> None:
-    held = find(lg, capsys, art(1, 8, run=40), art(2, 15, run=45), unpublished=(45,))
-    gone = find(lg, capsys, art(1, 8, run=40), art(2, 15, run=45, expired=True))
-    assert held[1].split()[1] == gone[1].split()[1] == "1"
-
-
-@pytest.mark.parametrize("changed", [{"compared": "diverged"}, {"compared": "ahead"}, {"path": "ci.yml"},
-                                     {"unpublished": (45,)}])  # fmt: skip
-def test_a_pull_from_code_not_on_main_never_stands_in(
-    lg: ModuleType, capsys: pytest.CaptureFixture[str], changed: dict[str, Any]
-) -> None:
-    """The run's branch is named main in each case: a tag can be named main too, so only its commit counts."""
-    code, out, err = find(lg, capsys, art(2, 15, run=45), **changed)
-    assert (code, out) == (1, "") and "No published pull" in err and "one" in err
-
-
-def test_the_publish_job_it_looks_for_exists(lg: ModuleType) -> None:
-    jobs = yaml.safe_load((ROOT / REFRESH).read_text(encoding="utf-8"))["jobs"]
-    assert jobs["publish"]["name"] == lg.PUBLISH_JOB
-
-
-def test_a_kept_pull_that_cant_be_published_is_named(
-    lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    source = "cdc_nndss_weekly"
-    assert lg.main(["stale", "--lake", str(tmp_path), "--sources", f'["{source}"]']) == 0
-    assert capsys.readouterr().out.strip() == source
-
-
-def test_a_brief_github_error_is_asked_again_and_a_refusal_is_not(lg: ModuleType) -> None:
-    asked: list[str] = []
-
-    def fails(code: int) -> Any:
-        def get(path: str) -> Any:
-            asked.append(path)
-            if len(asked) < 3:
-                raise urllib.error.HTTPError(path, code, "no", Message(), None)
-            return "answer"
-
-        return lg._github_api.retrying(get, waits=(0, 0))
-
-    assert fails(502)("/x") == "answer" and len(asked) == 3
-    asked.clear()
-    with pytest.raises(urllib.error.HTTPError):
-        fails(404)("/x")
-    assert len(asked) == 1
+    # A blocked load of this run's is no pull.
+    bucket.put("runs/50/blocked/two/raw/two", tmp_path / "raw")
+    code, _, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two")
+    assert code == 1 and "No published pull to fall back on: two" in err
 
 
 PULLED = datetime(2026, 12, 8, 6, 30, tzinfo=UTC)
-
 
 # The toy source read with no $select, so its address doesn't change with the contract's fields.
 ALL_FIELDS = CATALOG.replace("codebook_url:", "  socrata: {select: all}\ncodebook_url:")
@@ -316,21 +262,23 @@ def test_the_step_asks_the_publisher_only_when_a_rebuild_fails(
     tmp_path: Path, rebuilt: int, fetched: int, code: int, asked: bool
 ) -> None:
     steps = yaml.safe_load((ROOT / REFRESH).read_text(encoding="utf-8"))["jobs"]["last-good"]["steps"]
-    step = next(s for s in steps if s.get("name") == "Collect each missing source's last good pull")
+    step = next(s for s in steps if s.get("name", "").startswith("Rebuild a kept pull"))
+    assert "env" not in step  # it reads publishers, so it holds no token
+    (tmp_path / "kept.txt").write_text("one 2026-12-15T07:00:00+00:00\n")
+    (tmp_path / "kept").mkdir()
     stub = tmp_path / "bin" / "uv"
     stub.parent.mkdir()
     stub.write_text(STUB_UV)
     stub.chmod(0o755)
     env = {"PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}", "REBUILD": str(rebuilt),
-           "FETCH": str(fetched), "GITHUB_RUN_ID": "1", "GITHUB_REPOSITORY": "o/r", "PUBLIC": "[]",
-           "GITHUB_TOKEN": "none"}  # fmt: skip
+           "FETCH": str(fetched)}  # fmt: skip
     (tmp_path / "step.sh").write_text(step["run"])
     ran = subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=False)
     calls = (tmp_path / "calls").read_text()
     assert ran.returncode == code
     assert ("health-data-registry fetch one" in calls) is asked
-    # Both write to the folder the next step uploads.
-    uploaded = next(s["with"]["path"] for s in steps if s.get("with", {}).get("name") == "lake-pulled-again")
-    assert uploaded == "again/" and "--out again " in calls
+    # Both write to the folder the next step hands to the build.
+    handed = next(s["run"] for s in steps if s.get("name", "").startswith("Hand them to the build"))
+    assert "--lake again" in handed and "--out again " in calls
     if asked:
         assert (tmp_path / "fetched_into").read_text().strip() == str(tmp_path / "again")

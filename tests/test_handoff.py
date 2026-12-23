@@ -1,0 +1,164 @@
+"""handoff.py: the lake goes from one refresh job to the next through a private bucket, and no workflow puts raw
+bytes or raw records into anything a reader of the public repository can download."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+import yaml
+
+from health_data_registry import handoff, naming
+from tests.handoff_helpers import FakeBuckets
+
+ROOT = Path(__file__).resolve().parents[1]
+BUCKET = "jtouley/health-data-registry-ops-refresh-handoff"
+PULLED = datetime(2026, 12, 15, 7, tzinfo=UTC).isoformat()
+
+
+@pytest.fixture(autouse=True)
+def _owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(naming.OWNER_ENV, raising=False)
+
+
+def lake(root: Path, source: str = "one", pulled: str = PULLED, raw: str = "a" * 64) -> Path:
+    sid = "20261215T070000Z-000000000000"
+    snapshot = root / "datasets" / source / "run_date=2026-12-15" / sid
+    snapshot.mkdir(parents=True)
+    manifest = {
+        "dataset": source, "snapshot_id": sid, "contract_version": "1", "semantic_version": "1",
+        "catalog_status": "draft", "retrieved_at": pulled, "source_urls": [], "raw_sha256": [raw],
+        "row_count": 1, "licence": "x", "redistribution": True, "partial": False,
+    }  # fmt: skip
+    (snapshot / "manifest.json").write_text(json.dumps(manifest))
+    (root / "datasets" / source / "LATEST").write_text(sid + "\n")
+    for rel in (f"raw/{raw}", f"raw_records/{source}/{sid}.ndjson", f"fetch_log/source={source}/r.jsonl"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("{}\n")
+    (root / "raw" / "half.tmp").write_text("x")
+    (root / "ops").mkdir()
+    (root / "ops" / "SERVING").write_text("x")
+    return root
+
+
+def test_a_missing_bucket_is_created_private(tmp_path: Path) -> None:
+    api = FakeBuckets(tmp_path / "hub", private=None)
+    handoff.push(handoff.Bucket(api), lake(tmp_path / "lake"), "runs/1/pull/one")
+    assert api.private is True and api.writes
+
+
+def test_nothing_is_written_to_or_read_from_a_public_bucket(tmp_path: Path) -> None:
+    api = FakeBuckets(tmp_path / "hub", private=False)
+    bucket = handoff.Bucket(api)
+    with pytest.raises(naming.NotPrivate, match="public"):
+        handoff.push(bucket, lake(tmp_path / "lake"), "runs/1/pull/one")
+    with pytest.raises(naming.NotPrivate, match="public"):
+        bucket.download("runs/1", tmp_path / "out")
+    assert not api.writes
+
+
+def test_a_bucket_of_another_owner_is_refused(tmp_path: Path) -> None:
+    api = FakeBuckets(tmp_path / "hub")
+    with pytest.raises(naming.NotPrivate, match="not a private or ops bucket"):
+        handoff.Bucket(api, "someone/health-data-registry-ops-refresh-handoff").files("runs")
+
+
+def test_each_jobs_pull_merges_back_into_one_lake_without_temporary_files_or_gate_state(
+    tmp_path: Path,
+) -> None:
+    api = FakeBuckets(tmp_path / "hub")
+    for source, raw in (("one", "a" * 64), ("two", "b" * 64)):
+        handoff.push(handoff.Bucket(api), lake(tmp_path / source, source, raw=raw), f"runs/1/pull/{source}")
+    assert handoff.Bucket(api).download("runs/1/pull", tmp_path / "merged", strip=1) == 10
+    merged = {p.relative_to(tmp_path / "merged").as_posix() for p in (tmp_path / "merged").rglob("*")}
+    assert {f"raw/{'a' * 64}", f"raw/{'b' * 64}", "datasets/one/LATEST", "datasets/two/LATEST"} <= merged
+    assert not any(p.startswith("ops") or p.endswith(".tmp") for p in merged)
+
+
+def test_a_rerun_replaces_its_own_pull_and_drops_its_blocked_one(tmp_path: Path) -> None:
+    api = FakeBuckets(tmp_path / "hub")
+    bucket = handoff.Bucket(api)
+    handoff.push(bucket, lake(tmp_path / "bad"), "runs/1/blocked/one")
+    handoff.push(bucket, lake(tmp_path / "good", raw="b" * 64), "runs/1/pull/one", drop="runs/1/blocked/one")
+    assert all(p.startswith("runs/1/pull/one/") for p in api.paths())
+
+
+def test_an_empty_lake_is_refused_only_when_one_is_required(tmp_path: Path) -> None:
+    bucket = handoff.Bucket(FakeBuckets(tmp_path / "hub"))
+    (tmp_path / "lake").mkdir()
+    assert handoff.push(bucket, tmp_path / "lake", "runs/1/kept") == 0
+    with pytest.raises(handoff.HandoffFailed):
+        handoff.push(bucket, tmp_path / "lake", "runs/1/kept", require=True)
+
+
+def test_the_last_good_pull_is_replaced_only_by_a_newer_one(tmp_path: Path) -> None:
+    api = FakeBuckets(tmp_path / "hub")
+    bucket = handoff.Bucket(api)
+    newer = lake(tmp_path / "newer", raw="b" * 64)
+    older = lake(tmp_path / "older", pulled="2026-12-01T07:00:00+00:00")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    assert handoff.keep_good(bucket, older, ["one"], scratch) == ["one"]
+    assert handoff.keep_good(bucket, newer, ["one"], scratch) == ["one"]
+    assert handoff.keep_good(bucket, older, ["one"], scratch) == []
+    assert f"good/one/raw/{'b' * 64}" in api.paths() and f"good/one/raw/{'a' * 64}" not in api.paths()
+    back = tmp_path / "back"
+    bucket.download("good/one", back)
+    assert (back / "datasets" / "one" / "LATEST").is_file() and not (back / "pulled.json").exists()
+
+
+@pytest.mark.parametrize(("done", "left"), [("true", []), ("false", ["runs/2/kept/x"])])
+def test_a_successful_run_clears_the_hand_off_and_a_failed_one_keeps_its_own(
+    tmp_path: Path, done: str, left: list[str]
+) -> None:
+    api = FakeBuckets(tmp_path / "hub")
+    (tmp_path / "x").write_text("x")
+    for path in ("runs/1/kept/x", "runs/2/kept/x", "good/one/x"):
+        api.put(path, tmp_path / "x")
+    assert handoff.main(["sweep", "--run-id", "2", "--done", done], api=api) == 0
+    assert api.paths() == ["good/one/x", *left]
+
+
+def test_the_commands_say_why_in_plain_words(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    api = FakeBuckets(tmp_path / "hub", private=False)
+    assert handoff.main(["pull", "--from", "runs/1", "--lake", str(tmp_path)], api=api) == 1
+    assert "public on Hugging Face" in capsys.readouterr().err
+
+
+# Every file or folder any workflow uploads as an artifact or caches. The repository is public, so anyone signed in
+# to GitHub can download an artifact: none of these may hold raw bytes, raw records or a lake. A new one is added
+# here only after checking that.
+MAY_LEAVE_A_RUNNER = {
+    "report.md\nchanges.md\n",  # branch hygiene
+    "dist/projects-kit/",
+    "transform/dbt_packages",  # cache: third-party dbt packages
+    "coverage-${{ matrix.python-version }}-${{ matrix.shard }}.db",
+    "${{ runner.temp }}/read.md",
+    "${{ runner.temp }}/out/",  # go-live eval: questions, answers and scores
+    "control_plane/readiness_runs/",
+    ".mutmut-cache/stats.json",
+    "mutation-report/",
+    "*.mcpb",
+    "transform/target/build-pin.json\ntransform/target/build-outputs.json\n"
+    "transform/target/run_results.json\ntransform/target/manifest.json\n",  # hashes and dbt's run record
+    "build/release-preview/publish-checklist.md",
+    "dist/",
+    "kit/",
+    "sbom/",
+    "signatures/",
+    "results.sarif",
+    "not-taken.txt",
+}
+
+
+def test_no_workflow_uploads_or_caches_a_lake() -> None:
+    found = set()
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values():
+            for step in job.get("steps", []):
+                uses = step.get("uses", "")
+                if "upload-artifact" in uses or "actions/cache" in uses or "upload-pages-artifact" in uses:
+                    found.add(step["with"]["path"])
+    assert found <= MAY_LEAVE_A_RUNNER, found - MAY_LEAVE_A_RUNNER

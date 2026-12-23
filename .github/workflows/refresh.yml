@@ -3,16 +3,19 @@
 #   plan     lists the sources whose catalog entry says `hosting: public` (which needs a licence that allows
 #            redistribution); every other source is private or read live and is never fetched here
 #   fetch    one job per source (matrix, fail-fast off): fresh fetch into an empty lake, checked against its
-#            contract and uploaded as an artifact; nothing is restored from the Actions cache
+#            contract and handed to the later jobs through a private Hugging Face bucket (handoff.py); nothing is
+#            restored from the Actions cache, and no raw bytes or records go into an artifact (the repository is
+#            public)
 #   last-good  for each public source with no new pull (its fetch failed, or the run asked for other sources), its
-#            last good pull from a refresh of main that was published (scripts/last_good.py), dated as it was pulled;
-#            one made under an earlier contract is rebuilt from its own raw bytes, else pulled again
+#            last published pull from the bucket (scripts/last_good.py), dated as it was pulled; one made under an
+#            earlier contract is rebuilt from its own raw bytes, else pulled again
 #   raw      the raw publisher bytes, fetch logs and parsed raw records with their load metadata go to the private
 #            dataset <owner>/health-data-registry-ops-raw-archive, never to the public release
 #   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the owner-decision export,
 #            the contracts, the commit, uv.lock, dbt vars and engine versions), then dbt builds staging,
 #            intermediate and the review queues from exactly the pinned loads and runs every contract rule as a
-#            test; dbt records the pin's build id in its run record. It holds no secret and runs outside the
+#            test; dbt records the pin's build id in its run record. Its one secret is a token on the step that takes
+#            the lake from the bucket, before any third-party code, and it runs outside the
 #            hub-publish environment, so third-party code never shares a job with the publish token: dbt and its
 #            dependencies (uv.lock), and the dbt packages `dbt deps` fetches at run time from hub.getdbt.com and
 #            codeload.github.com, outside PyPI and uv.lock (pinned in transform/package-lock.yml and checked
@@ -32,10 +35,11 @@
 #            never block it (hard rule 13). The gate's state (SERVING, builds.jsonl, serving_log.jsonl) is restored from
 #            and kept in the private ops dataset <owner>/health-data-registry-ops-release-gate (naming.py),
 #            checked private first.
+#   clear    empties the run's folder of the hand-off bucket once the run succeeded
 #   report-failure  opens (or comments on) one issue when any job fails on main
 #
 # Secrets: HF_TOKEN is the one secret. HF_PUBLISH_TOKEN and HF_CRAWL_TOKEN, if ever set, override it for the
-# publish and the raw archive (narrower tokens); they are optional. The publish job runs in the GitHub
+# publish and the raw archive (narrower tokens), and HF_HANDOFF_READ_TOKEN (read only) for the transform job; they are optional. The publish job runs in the GitHub
 # environment `hub-publish`, whose deployment rule allows only main (docs/dev/automation.md); its secrets live
 # there. The token is set only on the steps that upload.
 # Variables: HDR_HF_OWNER owns the public dataset; HDR_PRIVATE_HF_OWNER owns the private raw archive.
@@ -106,7 +110,12 @@ jobs:
 
   fetch:
     name: Fetch ${{ matrix.source }}
-    needs: plan
+    # On main it hands raw bytes over with an HF token and runs repository code, so it waits for verify. A branch run
+    # fetches and checks only: it holds no token and hands nothing on.
+    needs: [plan, verify]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+      (needs.verify.result == 'success' || github.ref != 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # One fetch per source at a time, across runs as well as within this one.
@@ -137,29 +146,31 @@ jobs:
       # Checked here, per source, so a publisher that changed its table costs only its own pull.
       - name: The publisher still serves every contract field
         run: uv run --no-sync health-data-registry check-contracts --source "$SOURCE"
-      # A blocked or failed load (`fetch` exits 1) is kept too, for the raw archive and a maintainer to inspect. Its
-      # artifact has a name of its own, so nothing takes it for a pull: only a good load is ever `lake-<source>`.
-      - name: Keep this source's lake for the publish job
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ job.status == 'success' && 'lake' || 'blocked' }}-${{ matrix.source }}
-          path: lake/
-          if-no-files-found: error
-          include-hidden-files: false
-          overwrite: true # a rerun of this job replaces its own pull
-          retention-days: 90 # a later run falls back on it (last-good)
+      # A blocked or failed load (`fetch` exits 1) is handed on too, for the raw archive and a maintainer to inspect,
+      # under blocked/, so nothing takes it for a pull. Never an artifact: the repository is public.
+      - name: Hand this source's lake to the next jobs (private bucket)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+          KIND: ${{ job.status == 'success' && 'pull' || 'blocked' }}
+        run: |
+          run="runs/$GITHUB_RUN_ID"
+          other=$([ "$KIND" = pull ] && echo blocked || echo pull)
+          mkdir -p lake
+          uv run --no-sync python -m health_data_registry.handoff push --lake lake \
+            --to "$run/$KIND/$SOURCE" --drop "$run/$other/$SOURCE"
 
   last-good:
     name: Reuse the last good pulls
-    needs: [plan, fetch]
+    needs: [plan, fetch, verify]
     # After the fetches, whether or not each passed: a source with no new pull is held at its last good one.
-    if: ${{ !cancelled() && needs.plan.result == 'success' && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.verify.result == 'success' &&
+      github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120 # the time a fetch gets, for a kept pull that has to be pulled again
-    permissions:
-      actions: read # list and download earlier refreshes' artifacts
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -173,22 +184,22 @@ jobs:
         run: uv sync --locked --no-dev
       - name: Collect each missing source's last good pull
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
           PUBLIC: ${{ needs.plan.outputs.public }}
         run: |
           mkdir -p kept
-          uv run --no-sync python scripts/last_good.py find --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
+          uv run --no-sync python scripts/last_good.py find --lake kept --run-id "$GITHUB_RUN_ID" \
             --sources "$PUBLIC" > kept.txt
-          while read -r source artifact pulled; do
+          while read -r source pulled; do
             echo "::warning::$source has no newer pull in this run; the release uses its pull of $pulled."
-            GH_TOKEN="$GITHUB_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > pull.zip
-            # Two pulls can share a raw file, which is named by its own sha256, so overwriting it changes nothing.
-            unzip -qo pull.zip -d kept < /dev/null
-            rm pull.zip
           done < kept.txt
-          # A pull made under an earlier contract can't be published. It is rebuilt under the current one from its own
-          # raw bytes, dated as it was pulled, and pulled again only when that can't be done. A kept pull refused as
-          # person-level (hard rule 4) stops the run for a maintainer to look.
+      # A pull made under an earlier contract can't be published. It is rebuilt under the current one from its own
+      # raw bytes, dated as it was pulled, and pulled again only when that can't be done. A kept pull refused as
+      # person-level (hard rule 4) stops the run for a maintainer to look. No token here: this step reads publishers.
+      - name: Rebuild a kept pull made under an earlier contract, or pull it again
+        run: |
           names=$(cut -d ' ' -f 1 kept.txt | jq -Rnc '[inputs]')
           uv run --no-sync python scripts/last_good.py stale --lake kept --sources "$names" > stale.txt
           while read -r source; do
@@ -212,29 +223,21 @@ jobs:
               exit 1
             fi
           done < stale.txt
-          mkdir -p kept/kept && mv kept.txt "kept/kept/$GITHUB_RUN_ID.txt" # so the artifact is never empty
-      - name: Hand on what was rebuilt or pulled again
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lake-pulled-again
-          path: again/
-          if-no-files-found: ignore
-          include-hidden-files: false
-          overwrite: true
-          retention-days: 7
-      - name: Hand them to the build
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: kept-pulls
-          path: kept/
-          if-no-files-found: error
-          overwrite: true # a rerun may have pulled a source this held
-          retention-days: 7
+      - name: Hand them to the build (private bucket)
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          mkdir -p again
+          uv run --no-sync python -m health_data_registry.handoff push --lake kept --to "runs/$GITHUB_RUN_ID/kept"
+          uv run --no-sync python -m health_data_registry.handoff push --lake again \
+            --to "runs/$GITHUB_RUN_ID/pull/again"
 
   raw:
     name: Archive raw bytes (private)
     # raw holds an HF token and runs repository code, so it waits for verify; if main hasn't passed CI yet,
-    # re-running verify and raw within 90 days recovers the load from the fetch artifact. last-good may pull a
+    # re-running the failed jobs recovers the load from the hand-off bucket. last-good may pull a
     # source again, and its loads are archived too.
     needs: [plan, fetch, last-good, verify]
     if: ${{ !cancelled() && needs.verify.result == 'success' && github.ref == 'refs/heads/main' }}
@@ -259,11 +262,17 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: "{lake,blocked}-*"
-          path: lake/
-          merge-multiple: true
+      - name: Take this run's pulls and blocked loads (private bucket)
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          mkdir -p lake
+          for kind in pull blocked; do
+            uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/$kind" \
+              --strip 1 --lake lake
+          done
       - name: Upload raw bytes and fetch logs to the private dataset
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
@@ -277,7 +286,7 @@ jobs:
           uv run --no-sync python -m health_data_registry.naming assert-private "$RAW_DATASET"
           # raw/<sha256> is content-addressed, so a file already archived is the same bytes.
           # raw_records/<id>/<snapshot id>.ndjson and .meta.json: the parsed loads and their fetch metadata, which
-          # otherwise last only as long as the 90-day lake artifacts.
+          # otherwise last only while they are a source's last good pull in the hand-off bucket.
           # fetch_log/ is named by day: the run id keeps a second run that day from replacing the first one's log.
           find lake/fetch_log -name 'run_date=*.jsonl' -exec sh -c \
             'for f; do mv "$f" "${f%.jsonl}.run=${GITHUB_RUN_ID}.jsonl"; done' sh {} +
@@ -363,15 +372,16 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: lake-*
-          path: lake/
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kept-pulls
-          path: lake/
+      # The one step with a token, before any third-party code runs: a read-only one where it is set.
+      - name: Take the build's lake (private bucket)
+        env:
+          HF_TOKEN: ${{ secrets.HF_HANDOFF_READ_TOKEN || secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/pull" \
+            --strip 1 --lake lake --require
+          uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/kept" --lake lake
       # The dbt packages the generated tests use, at the exact versions in transform/package-lock.yml
       # (metaplane/dbt_expectations 0.10.10, godatadriven/dbt_date 0.21.0). The job fails if `dbt deps` would
       # change the lock (re-resolved versions) or the installed files are not the reviewed ones (a moved tag), so
@@ -468,15 +478,15 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: lake-*
-          path: lake/
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kept-pulls
-          path: lake/
+      - name: Take the build's lake (private bucket)
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/pull" \
+            --strip 1 --lake lake --require
+          uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/kept" --lake lake
       # Data only (four JSON files the gate parses); no code from the transform job runs here.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true # a missing run record is judged by the gate, which holds the release
@@ -573,6 +583,16 @@ jobs:
           tag=$(cat "$RUNNER_TEMP/release-tag")
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           uv run --no-sync health-data-registry gate --target transform/target --ops "$HDR_LAKE/ops" --confirm "$tag"
+      # Only a published release's pulls can stand in for a later run's failed fetch.
+      - name: Keep each source's last good pull (private bucket)
+        if: ${{ steps.served.outputs.tag != '' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+          SOURCES: ${{ needs.plan.outputs.public }}
+        run: |
+          uv run --no-sync python -m health_data_registry.handoff keep-good --lake "$HDR_LAKE" --sources "$SOURCES"
       # Runs after a hold too, so the hold is kept in the log; only when the state was restored first.
       - name: Keep the release gate's state (private ops dataset)
         if: ${{ always() && steps.ops.outputs.go == 'true' }}
@@ -621,9 +641,36 @@ jobs:
         run: |
           gh workflow run crawl-report.yml --repo "$GITHUB_REPOSITORY" --ref main -f job=check -f release="$TAG"
 
+  # Clears the hand-off: this run's folder once every job succeeded (a failed run keeps it, so its failed jobs can be
+  # re-run), and any earlier run's.
+  clear:
+    name: Clear the private hand-off
+    needs: [plan, fetch, raw, last-good, transform, verify, publish]
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Clear the hand-off
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+          DONE: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        run: uv run --no-sync python -m health_data_registry.handoff sweep --run-id "$GITHUB_RUN_ID" --done "$DONE"
+
   report-failure:
     name: Open or update the failure issue
-    needs: [plan, fetch, raw, notes, last-good, transform, verify, publish]
+    needs: [plan, fetch, raw, notes, last-good, transform, verify, publish, clear]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -67,18 +67,19 @@ ends green with a notice and does nothing. Each starts working on its next run a
    restricted sources are never fetched here; the server reads them live.
 2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
    others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
-   serves every field the contract reads, and uploads its lake as an artifact kept 90 days. A blocked or failed
-   load is uploaded too, as `blocked-<source>`: the raw archive keeps it for a maintainer to inspect, and it is
-   never built, published or kept as a last good pull. Nothing is restored from the Actions cache, and `setup-uv`
-   caching is off.
+   serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
+   bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
+   maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from
+   the Actions cache, and `setup-uv` caching is off. On main it waits for **verify**; a run of another branch
+   fetches and checks only, with no token, and hands nothing on.
 3. **raw** uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load
    metadata (`raw_records/`) to the private dataset `<owner>/health-data-registry-ops-raw-archive`
    ([naming.md](naming.md)). They never go in the public release. It waits for
    **verify**, and fails if the token is missing or that dataset is public.
 
-   **last-good** (main only) finds, for each public source with no new pull in this run, its newest pull from a
-   refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
-   that was down and a run that asked for only some sources. A pull the gate held is never used. One made under an
+   **last-good** (main only) takes, for each public source with no new pull in this run, its last published pull
+   from the bucket (`scripts/last_good.py`). That covers a publisher that was down and a run that asked for only some
+   sources. Only the publish job writes it, after the release is uploaded, so a pull the gate held is never used. One made under an
    earlier contract is rebuilt under the current one from the pull's own raw bytes (`raw/<sha256>`), with no
    network: a new snapshot with the same URLs, hashes and retrieval dates, so it never looks freshly fetched, whose
    manifest names the snapshot it came from (`rebuilt_from`). The build's checks and the release's file checks run
@@ -106,8 +107,9 @@ ends green with a notice and does nothing. Each starts working on its next run a
    Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build
    (`pin-build`: each source's `LATEST` load and its sha256, with every raw file it cites re-hashed, the contracts,
    the commit, `uv.lock`, the engines and the dbt vars) and runs `dbt build` on exactly the pinned loads, outside
-   the `hub-publish` environment and with no secret (so dbt and its dependencies never share a job with the publish
-   token). `digest-build` then writes a content digest of every table dbt wrote. The job hands over only
+   the `hub-publish` environment (so dbt and its dependencies never share a job with the publish token). Its one
+   secret is on the step that takes the lake from the bucket, before any third-party code; set
+   `HF_HANDOFF_READ_TOKEN` to make that a read-only token. `digest-build` then writes a content digest of every table dbt wrote. The job hands over only
    `build-pin.json`, `build-outputs.json`, `run_results.json` and `manifest.json`, as an artifact. dbt runs with
    the pin's build id, which it writes into its run record. The gate pins again from the publish job's own
    checkout, lake and installed dbt and DuckDB, re-hashing the raw files again, and holds the release unless the
@@ -134,6 +136,17 @@ ends green with a notice and does nothing. Each starts working on its next run a
    expire, and a later run can't read an earlier run's artifacts without a broader token.
 6. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, whenever any job
    fails, so a source that wasn't pulled always has an issue. `crawl-report.yml` retries it within hours.
+
+**The hand-off bucket.** The repository is public, so anyone signed in to GitHub can download a workflow's
+artifacts. No raw bytes, raw records or lake ever go into one. The jobs pass the lake through the private bucket
+`<owner>/health-data-registry-ops-refresh-handoff` (`handoff.py`): `runs/<run id>/` for the run in hand and
+`good/<source>/` for each source's last published pull. A bucket is public unless made otherwise, so it is created
+private and every push, pull and delete first checks that Hugging Face reports it private. The **clear** job empties
+the run's folder when every job succeeded; after a failure it stays, so the failed jobs can be re-run, until the
+next run clears it. A test over the workflow files lists every path any workflow uploads or caches.
+
+`good/` starts empty. Until a source has been published once from it, a failed fetch of that source holds the
+release.
 
 To pull one source, or a few, at any time: run the workflow with their ids in the `source` input, separated by
 commas. It pulls those, keeps every other source at its last good pull, and publishes. Name every source you want in
@@ -600,7 +613,7 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 | Concurrent jobs, free plan | 20 (5 macOS) | The refresh matrix is 5 jobs; the DOI matrix 4 |
 | Matrix size | 256 jobs per run | 5 |
 | Cache | 10 GB per repo; entries not accessed in 7 days are evicted; oldest first when full; branch-scoped | Not used for correctness: every run fetches fresh and crawl state is on Hugging Face |
-| Artifacts and logs | Kept 90 days by default; 1 to 90 days in a public repo | Per-source lakes kept 7 days; publish checklist 30 days |
+| Artifacts and logs | Kept 90 days by default; 1 to 90 days in a public repo | No lake goes into an artifact (the hand-off bucket); publish checklist and dbt's run record 30 days |
 | Schedule | Delayed under high load, especially at the top of the hour; runs only on the default branch; shortest interval 5 min | Every cron is off the hour; nothing relies on exact timing |
 | Inactive repos | Scheduled workflows are disabled after 60 days with no repository activity (public repos) | Weekly keep-alive job |
 | Concurrency groups | One run running and one pending per group; a newer pending run cancels the older pending one | `cancel-in-progress: false` in every scheduled workflow, so a running crawl, refresh or batch fuzzing run is never cancelled; a skipped pending slice is picked up by the next schedule. `cflite_pr.yml` sets `cancel-in-progress: true`, so a newer push cancels the PR fuzzing run it supersedes |
@@ -643,6 +656,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 | Secret | Used by | Access it needs |
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
+| `HF_HANDOFF_READ_TOKEN` (optional) | Read-only token for the step in `refresh.yml` transform that takes the lake from the hand-off bucket | Read the ops bucket |
 | `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
 | `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
