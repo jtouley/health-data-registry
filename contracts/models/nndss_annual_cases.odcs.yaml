@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_annual_cases
 name: Data product view - NNDSS provisional cases by MMWR year
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -154,6 +154,16 @@ schema:
       value: attribute
     - property: sourceField
       value: condition
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What the row's counts count: 'deaths' where the condition is COVID-19-associated pediatric mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else 'cases'. It names what is counted; it changes no number."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counts_what
   - name: mmwr_year
     physicalType: BIGINT
     logicalType: integer
@@ -212,7 +222,7 @@ schema:
     required: false
     description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the year''s
       total only where value_kind is ''year_end''. Empty where no week of the year has a number; never a zero, and weekly
-      counts are never added up in its place (late reports reach only the year-to-date count).'
+      counts are never added up in its place (late reports reach only the year-to-date count). Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -344,7 +354,7 @@ schema:
     description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week with a number:
       an unverified restatement, shown beside ytd_cases and never in its place, because CDC doesn''t say the two count the
       same thing and for some conditions they differ widely (the source contract''s open question). Empty where none was published,
-      never a zero.'
+      never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure

@@ -97,8 +97,8 @@ The main findings:
 ### `adapters/tableau.py`
 
 - **Type:** `dashboard_export`, flavour `tableau`.
-- **Hard-coded per source:** none. Views, worksheets, layout hashes and `suppressed_by` come from
-  `source.tableau`. The suppression pattern (`SUPPRESSED`), the alias and flag suffixes and `view_url`'s
+- **Hard-coded per source:** none. Views, worksheets, layout hashes, `suppressed_by` and `period` (the dashboard
+  selector's own words, for a view with no date) come from `source.tableau`. The suppression pattern (`SUPPRESSED`), the alias and flag suffixes and `view_url`'s
   `?:embed=y&:showVizHome=no` are Tableau facts.
 - **Per-source branches:** none in the module. Two sit outside it: `crawl.py` decides to capture
   `/bootstrapSession/` with `src.portal == "tableau"` (`crawl.py:72`, `:384`), and `adapters/__init__.py:38` skips the

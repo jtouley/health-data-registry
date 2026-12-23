@@ -19,7 +19,7 @@ import pytest
 from health_data_registry import transform_gen as tg
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
+from tests.conftest import raw_fetch, without_whole_load
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform" / "raw_records"
@@ -43,6 +43,7 @@ STORED = (
     "cdc_arbonet_wnv",
     "cdc_arln_cauris",
     "cdc_atlasplus_hiv_historic",
+    "cdc_atlasplus_sti",
     "cdc_beam_report",
     "cdc_covid_adult_coverage",
     "cdc_covid_variants",
@@ -54,6 +55,8 @@ STORED = (
     "cdc_haicviz_isa",
     "cdc_haicviz_mugsi",
     "cdc_heptracker",
+    "cdc_hiv_diagnoses_characteristics",
+    "cdc_hiv_prevalence_characteristics",
     "cdc_hiv_surveillance_report",
     "cdc_lyme_county",
     "cdc_lyme_county_1992_2007",
@@ -82,6 +85,7 @@ STORED = (
     "census_state_pop_age",
     "cms_hai_national",
     "cms_hai_state",
+    "hhs_hospital_capacity_facility",
     "nchs_covid_deaths_age_state",
     "nchs_covid_deaths_week_state",
     "nchs_resp_deaths_pct",
@@ -112,7 +116,7 @@ def _kept(
     tmp_path: Path, registry: Registry, dataset_id: str, records: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The raw records a snapshot of `records` writes for dbt, read back."""
-    ds = registry.get(dataset_id)
+    ds = without_whole_load(registry, dataset_id).get(dataset_id)
     lake = tmp_path / "lake"
     lake.mkdir()
     sent = tmp_path / "records.ndjson"

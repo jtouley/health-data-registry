@@ -172,3 +172,16 @@ def test_the_python_reading_of_digit_grouping_matches_the_sql_one(text: str) -> 
     # The live checks read the publisher's text with ungroup(); staging reads it with ungrouped_sql(). Same rule.
     sql = duckdb.connect().execute(f"SELECT {ungrouped_sql('?', ',')}", [text] * 3).fetchone()
     assert sql is not None and ungroup(text, ",") == sql[0]
+
+
+def test_a_percent_sign_is_taken_off_a_number_only() -> None:
+    contract = _contract([{"property": "percentSign", "value": True}], ptype="DOUBLE", flag_props=[
+        {"property": "inlineCodes", "value": True}])  # fmt: skip
+    rows, _report = _stage(contract, ["12.5%", " 7 % ", "31", "%", "about 5%"])
+    assert [r[1:] for r in rows] == [(12.5, None), (7.0, None), (31.0, None), (None, "%"), (None, "about 5%")]
+
+
+@pytest.mark.parametrize(("value", "ptype"), [(True, "BIGINT"), ("yes", "DOUBLE")])
+def test_percent_sign_goes_on_a_number_with_decimals(value: Any, ptype: str) -> None:
+    with pytest.raises(RegistryError, match="percentSign"):
+        _contract([{"property": "percentSign", "value": value}], flag=False, ptype=ptype)

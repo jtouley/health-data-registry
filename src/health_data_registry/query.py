@@ -290,9 +290,10 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
     )
 
 
-def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None]:
-    """The columns that qualify a published figure: its text as printed, and the number printed beside it."""
-    return ds.contract.display_column(column), ds.contract.margin_column(column)
+def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, Column | None]:
+    """The columns that qualify a published figure: its text as printed, the number printed beside it, and its note."""
+    c = ds.contract
+    return c.display_column(column), c.margin_column(column), c.note_column(column)
 
 
 def _cell_flag_sql(
@@ -301,6 +302,7 @@ def _cell_flag_sql(
     note: Column | None,
     shown_as: Column | None = None,
     margin: Column | None = None,
+    said: Column | None = None,
 ) -> str:
     """What a published cell's flag column says, as SQL: the publisher's flag; its row note, where the cell is empty;
     and, where the text it prints for the figure ('<0.01 [<0.01 - <0.1]') makes it a limit, that text and what it
@@ -321,6 +323,8 @@ def _cell_flag_sql(
             f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
             f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
         )
+    if said is not None:
+        parts.append(_q(said.name))
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
 
 
@@ -473,6 +477,7 @@ def compile_metric(
         if end is not None:
             period_where.append(f"{col} <= {cast}")
             period_params.append(end)
+        period_where, period_params = _or_spans(ds.contract.column(tcol), period_where, period_params)
 
     group_cols = [dim(g) for g in group_by]
     # A sum never adds across a dimension the semantic model declares non-additive (its values overlap or count
@@ -548,6 +553,7 @@ def compile_metric(
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
+    mark_sel += _span_marks(ds, dims, group_by)
     # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
     through = [
         ds.contract.column(dims[g].column)
@@ -964,6 +970,32 @@ def period_mark_sql(column: Column, expr: str) -> str:
         for m, why in column.period_marks
     )
     return f"CASE {whens} END" if whens else "NULL"
+
+
+def _or_spans(column: Column, where: list[str], params: list[Any]) -> tuple[list[str], list[Any]]:
+    """A year filter that also keeps the column's whole spans ("All Time"): no year to compare, so each is kept for
+    any years asked, and its row says what it covers (period_span_sql)."""
+    spans = [label for label, _ in column.period_spans]
+    if not (spans and where):
+        return where, params
+    holds = ", ".join("?" for _ in spans)
+    return [f"(({' AND '.join(where)}) OR {_q(column.name)} IN ({holds}))"], [*params, *spans]
+
+
+def _span_marks(ds: Dataset, dims: Mapping[str, Any], group_by: Sequence[str]) -> list[str]:
+    """The period_mark of each time dimension grouped by that holds whole spans."""
+    columns = (ds.contract.column(dims[g].column) for g in group_by if g in dims and dims[g].type == "time")
+    return [period_span_sql(c, _q(c.name)) + " AS period_mark" for c in columns if c.period_spans]
+
+
+def period_span_sql(column: Column, expr: str) -> str:
+    """SQL for what a whole-span period covers, from the contract's periodSpans, else NULL."""
+    whens = " ".join(
+        f"WHEN CAST({expr} AS VARCHAR) = {_lit(label)} THEN "
+        f"{_lit(f'one total for the whole period {label!r} ({covers}), not a figure for any one year or range of years')}"
+        for label, covers in column.period_spans
+    )
+    return f"CASE {whens} END"
 
 
 # The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or
