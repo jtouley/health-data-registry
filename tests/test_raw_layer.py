@@ -69,6 +69,7 @@ STORED = (
     "cdc_nndss_weekly",
     "cdc_nors_outbreaks",
     "cdc_nrevss_positivity",
+    "cdc_nssp_ed_demographics",
     "cdc_nssp_ed_trajectories",
     "cdc_nssp_lab_positivity",
     "cdc_nwss_wval",

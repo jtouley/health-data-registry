@@ -1,0 +1,68 @@
+id: cdc_nssp_ed_demographics
+title: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Syndromic Surveillance Program (NSSP)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years:
+  start: 2022
+  end: null
+geography: [nation]
+shape: surveillance_series
+grain: One row is one week, one virus (or the three combined) and one demographic group (an age group, a sex or a race
+  and ethnicity group) in the United States, holding the percent of that group's emergency department visits with that
+  diagnosis.
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: Centers for Disease Control and Prevention, National Syndromic Surveillance Program. NSSP Emergency Department
+  Visits for COVID-19, Flu, RSV and Combined, by Demographic Category. https://data.cdc.gov/d/7xva-uux8 (accessed <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: U.S. Department of Health and Human Services
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 7xva-uux8
+  landing_url: https://data.cdc.gov/d/7xva-uux8
+  api_url: https://data.cdc.gov/resource/7xva-uux8.json
+codebook_url: https://data.cdc.gov/api/views/7xva-uux8.json
+caveats:
+- 'National only: this table has no state or county figures.'
+- 'A percent of a group''s own emergency department visits, not a case count or a rate per 100,000: it moves with how
+  many of that group come to the emergency department for anything else.'
+- Each group's percent has its own denominator (that group's visits), so groups are never added, and the combined percent
+  is CDC's own column (a visit counted once for any of the three), not the three added.
+- Based on coded emergency department discharge diagnoses (column description).
+- The abbreviations NH, AI/AN and NHOPI in the race and ethnicity labels are kept as CDC writes them; the data dictionary
+  doesn't spell them out.
+- Sex 'Other' and 'Invalid' are CDC's own labels; what each holds isn't stated.
+gbd:
+  location_column: geography
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+conditions:
+  dimension: virus
+  source: 'CDC''s column description of pathogen on data.cdc.gov (read 23 Dec 2026): ''COVID-19, Flu, RSV, Combined (includes
+    unduplicated patient visits for any one or more of previous)''; the influenza label is published as ''Influenza''.'
+  labels:
+  - COVID-19
+  - Influenza
+  - RSV
+  - Combined
+contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
+semantic_model: semantic/cdc_nssp_ed_demographics.yaml
+status: draft
+hosting: public

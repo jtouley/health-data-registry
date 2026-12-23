@@ -369,6 +369,13 @@ outputPorts:
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nssp_ed_demographics
+    description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nssp_ed_demographics
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables

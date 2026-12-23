@@ -1,0 +1,119 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added or averaged.
+dataset: cdc_nssp_ed_demographics
+version: 0.1.0
+dimensions:
+- name: virus
+  column: pathogen
+  type: categorical
+  non_additive: true
+  non_additive_reason: Combined counts a visit once for any of the three viruses, so it is not their sum
+  description: COVID-19, Influenza, RSV or Combined, as CDC labels it.
+- name: week_ending
+  column: week_end
+  type: time
+  grain: week
+  non_additive: true
+  non_additive_reason: a percent for one week can't be added to the next week's
+  description: The day the MMWR week ends.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: one place so far, the United States
+  description: The place the figure is for (United States).
+- name: group_kind
+  column: demographics_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: each kind of group splits the same visits again
+  description: Age Group, Race/Ethnicity or Sex.
+- name: group_value
+  column: demographics_values
+  type: categorical
+  non_additive: true
+  non_additive_reason: each percent has its own group's visits as its denominator
+  description: The age group, sex or race and ethnicity group, as CDC labels it.
+measures:
+- name: ed_visit_percent
+  column: percent_visits
+  kind: percent
+  unit: '% of the group''s emergency department visits'
+  description: Percent of one demographic group's emergency department visits with the virus's diagnosis.
+metrics:
+- name: weekly_percent_of_ed_visits_in_group
+  description: Weekly percent of one demographic group's emergency department visits with one virus's diagnosis, as published;
+    never added.
+  measure: ed_visit_percent
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval and no visit counts for these percents.
+series:
+- condition: COVID-19
+  label: COVID-19 percent of emergency department visits, by demographic group (NSSP, United States)
+  metric: weekly_percent_of_ed_visits_in_group
+  measure: percent
+  filters:
+    virus: COVID-19
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: &id001 [emergency, ED visits, ER visits, emergency department visits, emergency room visits, NSSP]
+- condition: Influenza
+  label: Influenza percent of emergency department visits, by demographic group (NSSP, United States)
+  metric: weekly_percent_of_ed_visits_in_group
+  measure: percent
+  filters:
+    virus: Influenza
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: RSV
+  label: RSV percent of emergency department visits, by demographic group (NSSP, United States)
+  metric: weekly_percent_of_ed_visits_in_group
+  measure: percent
+  filters:
+    virus: RSV
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: Combined
+  label: Combined percent of emergency department visits, by demographic group (NSSP, United States)
+  metric: weekly_percent_of_ed_visits_in_group
+  measure: percent
+  filters:
+    virus: Combined
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+condition_synonyms:
+- synonym: flu
+  labels: [Influenza]
+  kind: other_name
+  source: https://data.cdc.gov/api/views/7xva-uux8.json
+  quote: Flu
+  note: CDC's column description calls influenza Flu.
+breakdowns:
+- by: age_group
+  dimension: group_value
+  filters:
+    group_kind: Age Group
+  metrics:
+    weekly_percent_of_ed_visits_in_group: weekly_percent_of_ed_visits_in_group
+  label: '{label}, {value}'
+  source: the publisher's demographics_type 'Age Group' rows and demographics_values labels
+- by: sex
+  dimension: group_value
+  filters:
+    group_kind: Sex
+  metrics:
+    weekly_percent_of_ed_visits_in_group: weekly_percent_of_ed_visits_in_group
+  label: '{label}, {value}'
+  source: the publisher's demographics_type 'Sex' rows and demographics_values labels
+- by: race_ethnicity
+  dimension: group_value
+  filters:
+    group_kind: Race/Ethnicity
+  metrics:
+    weekly_percent_of_ed_visits_in_group: weekly_percent_of_ed_visits_in_group
+  label: '{label}, {value}'
+  source: the publisher's demographics_type 'Race/Ethnicity' rows and demographics_values labels

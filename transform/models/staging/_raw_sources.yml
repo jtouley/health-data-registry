@@ -6200,6 +6200,59 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nssp_ed_demographics
+    description: 'Raw records of NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic
+      Category as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
+      pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - demographics_type
+      - demographics_values
+      - geography
+      - pathogen
+      - percent_visits
+      - week_end
+      live_only: false
+    columns:
+    - name: demographics_type
+      data_type: varchar
+      description: 'Publisher field demographics_type, as text; read into demographics_type (Demographic category:
+        age group, sex or race and ethnicity (column description).)'
+    - name: demographics_values
+      data_type: varchar
+      description: Publisher field demographics_values, as text; read into demographics_values (Value for age, sex,
+        or race/ethnicity, as CDC labels it (column description).)
+    - name: geography
+      data_type: varchar
+      description: Publisher field geography, as text; read into geography (Jurisdiction for summary value; 'United
+        States' only so far (column description).)
+    - name: pathogen
+      data_type: varchar
+      description: Publisher field pathogen, as text; read into pathogen (COVID-19, Influenza, RSV or Combined (unduplicated
+        patient visits for any one or more of the three), from coded ED discharge diagnoses (column description).)
+    - name: percent_visits
+      data_type: varchar
+      description: Publisher field percent_visits, as text; read into percent_visits (Percent of visits with the
+        specified pathogen and demographic category, of all visits for the specified geography and demographic category
+        and week (column description).)
+    - name: week_end
+      data_type: varchar
+      description: Publisher field week_end, as text; read into week_end (MMWR week ending on day (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nssp_ed_trajectories
     description: 'Raw records of NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19,
       Influenza, RSV, Combined) as the adapter hands them on, every value as text: the publisher''s own fields,
