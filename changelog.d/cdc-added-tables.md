@@ -7,3 +7,6 @@
 - New sources, draft: `cdc_nwss_measles`, `cdc_nwss_h5` and `cdc_nwss_mpox`, CDC's wastewater sample results for
   measles, avian influenza A(H5) and mpox by sampling site. Some results come from WastewaterSCAN under
   non-commercial terms, so these are read live from CDC and never published.
+- New sources, draft: `cdc_covidnet_clinical` and `cdc_rsvnet_clinical`, the underlying conditions, likely reason for
+  admission, demographic make-up and monthly rates of COVID-19 and RSV hospitalizations in COVID-NET and RSV-NET. The
+  weekly and cumulative rates and outcome percents already in `cdc_respnet` are not loaded a second time.

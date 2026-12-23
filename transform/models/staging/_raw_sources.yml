@@ -1840,6 +1840,83 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_covidnet_clinical
+    description: 'Raw records of COVID-NET Clinical Data: Underlying Conditions and Patient Demographics of COVID-19
+      Hospitalizations as the adapter hands them on, every value as text: the publisher''s own fields, or for a
+      wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_covidnet_clinical.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - agecat_label
+      - data_type
+      - date
+      - date_type
+      - estimate
+      - estimate_type
+      - race_label
+      - rate_type
+      - season
+      - sex_label
+      - state
+      live_only: false
+    columns:
+    - name: agecat_label
+      data_type: varchar
+      description: Publisher field agecat_label, as text; read into agecat_label (Age category (column description);
+        the categories overlap and All is every age.)
+    - name: data_type
+      data_type: varchar
+      description: 'Publisher field data_type, as text; read into data_type (Rate or clinical data item (column
+        description): an underlying condition, a likely reason for admission or Demographic Information.)'
+    - name: date
+      data_type: varchar
+      description: 'Publisher field date, as text; read into date (The date, as CDC writes it: a week-ending date,
+        a month and year, or a season (column description).)'
+    - name: date_type
+      data_type: varchar
+      description: 'Publisher field date_type, as text; read into date_type (Type of date: Season, Week Ending Date
+        or Year and Month (column description).)'
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (Point estimate (column description):
+        a percent, or on monthly rate rows a rate per 100,000 (estimate_type says which).)'
+    - name: estimate_type
+      data_type: varchar
+      description: 'Publisher field estimate_type, as text; read into estimate_type (Type of estimate: rate or percent
+        (column description).)'
+    - name: race_label
+      data_type: varchar
+      description: Publisher field race_label, as text; read into race_label (Race and ethnicity, as CDC labels
+        it.)
+    - name: rate_type
+      data_type: varchar
+      description: 'Publisher field rate_type, as text; read into rate_type (Rate type (column description), on
+        monthly rate rows: Observed, Age-Adjusted or Estimated; empty on percent rows.)'
+    - name: season
+      data_type: varchar
+      description: Publisher field season, as text; read into season (Season of surveillance, such as 2025-26 (column
+        description).)
+    - name: sex_label
+      data_type: varchar
+      description: Publisher field sex_label, as text; read into sex_label (Sex, as CDC labels it.)
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (COVID-NET catchment site: only COVID-NET, all
+        sites combined, in the rows read.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_fluvaxview_coverage
     description: 'Raw records of Influenza Vaccination Coverage for All Ages (6+ Months) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -7150,6 +7227,82 @@ sources:
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
         'Week Ending Date'); the estimate is cumulative through that week.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_rsvnet_clinical
+    description: 'Raw records of RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_rsvnet_clinical.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_category
+      - data_type
+      - date
+      - date_type
+      - estimate
+      - estimate_type
+      - race
+      - rate_type
+      - season
+      - sex
+      - state
+      live_only: false
+    columns:
+    - name: age_category
+      data_type: varchar
+      description: Publisher field age_category, as text; read into age_category (Age category (column description);
+        the categories overlap and All is every age.)
+    - name: data_type
+      data_type: varchar
+      description: 'Publisher field data_type, as text; read into data_type (Rate or clinical data item (column
+        description): an underlying condition, a likely reason for admission or Demographic Information.)'
+    - name: date
+      data_type: varchar
+      description: 'Publisher field date, as text; read into date (The date, as CDC writes it: a week-ending date,
+        a month and year, or a season (column description).)'
+    - name: date_type
+      data_type: varchar
+      description: 'Publisher field date_type, as text; read into date_type (Type of date: Season, Week Ending Date
+        or Year and Month (column description).)'
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (Point estimate (column description):
+        a percent, or on monthly rate rows a rate per 100,000 (estimate_type says which).)'
+    - name: estimate_type
+      data_type: varchar
+      description: 'Publisher field estimate_type, as text; read into estimate_type (Type of estimate: rate or percent
+        (column description).)'
+    - name: race
+      data_type: varchar
+      description: Publisher field race, as text; read into race (Race and ethnicity, as CDC labels it.)
+    - name: rate_type
+      data_type: varchar
+      description: 'Publisher field rate_type, as text; read into rate_type (Rate type (column description), on
+        monthly rate rows: Observed, Age-Adjusted or Estimated; empty on percent rows.)'
+    - name: season
+      data_type: varchar
+      description: Publisher field season, as text; read into season (Season of surveillance, such as 2025-26 (column
+        description).)
+    - name: sex
+      data_type: varchar
+      description: Publisher field sex, as text; read into sex (Sex, as CDC labels it.)
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (RSV-NET catchment site: only RSV-NET, all sites
+        combined, in the rows read.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

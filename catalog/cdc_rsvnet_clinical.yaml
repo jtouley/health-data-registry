@@ -1,0 +1,58 @@
+id: cdc_rsvnet_clinical
+title: 'RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
+agency: CDC
+publisher: Centers for Disease Control and Prevention, Respiratory Virus Hospitalization Surveillance Network (RSV-NET)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years:
+  start: 2016
+  end: null
+geography: [surveillance_sites]
+shape: rate_table
+grain: One row is one season, week, month or whole season, age group, race and ethnicity, sex and one clinical item (RSV-NET
+  sites combined), holding CDC's percent.
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: 'RSV-NET, Centers for Disease Control and Prevention. RSV-NET Clinical Data: Underlying Conditions and Patient
+  Demographics of RSV Hospitalizations. https://data.cdc.gov/d/29hc-w46k (accessed <retrieved_at>).'
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: U.S. Department of Health and Human Services
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 29hc-w46k
+  landing_url: https://data.cdc.gov/d/29hc-w46k
+  api_url: https://data.cdc.gov/resource/29hc-w46k.json?$where=data_type%20not%20in%20%28%27Weekly%20Rate%27%2C%27Cumulative%20Rate%27%2C%27%E2%89%A51%20Underlying%20Condition%27%2C%27Admitted%20to%20Intensive%20Care%20Unit%27%2C%27In-Hospital%20Death%27%2C%27Invasive%20Mechanical%20Ventilation%27%29
+codebook_url: https://data.cdc.gov/api/views/29hc-w46k.json
+caveats:
+- Monthly rates per 100,000 are in this table too (query_sql reads them); they are not weekly or cumulative rates, which
+  are in cdc_respnet.
+- 'RSV-NET''s weekly and cumulative hospitalization rates and its percents admitted to intensive care, ventilated, who
+  died or with at least one underlying condition are in cdc_respnet, and are left out here: the publisher''s figures are
+  identical (checked 23 December 2026). Weekly and cumulative rates by sex or race within an age group are in neither.'
+- Percents among patients hospitalized with laboratory-confirmed RSV in RSV-NET's catchment areas, not all of the United
+  States.
+- Data are preliminary and subject to change as more data become available (dataset description).
+- 'Condition percents are not added: one patient can have several.'
+- Which patients each percent is out of (a sample or all patients, and which ages) is not stated in the table.
+gbd:
+  location_column: null
+  causes:
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+conditions:
+  dimension: null
+  source: The dataset is RSV-NET's, one virus throughout (dataset title and description).
+  labels:
+  - RSV
+contract: contracts/cdc_rsvnet_clinical.odcs.yaml
+semantic_model: semantic/cdc_rsvnet_clinical.yaml
+status: draft
+hosting: public

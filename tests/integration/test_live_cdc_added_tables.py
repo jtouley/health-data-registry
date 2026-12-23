@@ -16,10 +16,12 @@ pytestmark = pytest.mark.network
 
 # Each source and the column that orders its rows by date.
 SOURCES = {
+    "cdc_covidnet_clinical": "season",
     "cdc_nssp_ed_demographics": "week_end",
     "cdc_nwss_h5": "sample_collect_date",
     "cdc_nwss_measles": "sample_collect_date",
     "cdc_nwss_mpox": "sample_collect_date",
+    "cdc_rsvnet_clinical": "season",
 }
 
 
@@ -51,7 +53,8 @@ def test_the_grain_is_unique(dataset_id: str) -> None:
     key = sorted(
         (p for p in _live.properties(con) if p.get("primaryKey")), key=lambda p: p["primaryKeyPosition"]
     )
-    fields = ", ".join(p["name"] for p in key)
+    # A table with a column empty on some rows declares no key: every column but the figure tells its rows apart.
+    fields = ", ".join(p["name"] for p in key or _live.properties(con)[:-1])
     assert (
         _query(cat, f"SELECT {fields}, count(*) AS n", f"GROUP BY {fields} HAVING count(*) > 1 LIMIT 5") == []
     )
