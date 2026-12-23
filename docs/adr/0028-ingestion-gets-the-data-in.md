@@ -1,0 +1,31 @@
+# 0028. Ingestion gets the data in; checks come after
+
+Status: Proposed. Date: 23 Dec 2026. Builds on 0015 (ELT), 0017 (immutable raw) and 0018 (qualify, don't decide).
+
+## Context
+
+A load could be lost before anything was saved, or refused whole over one value: a heading in a new format stopped a
+crawl, a size cap stopped a file, one unreadable cell failed staging. The maintainer's decision of 23 Dec 2026:
+ingestion's job is to get the data in; the layers after it check that it is what we needed, and it is fixed fast when
+it isn't. Raw is never served and isn't downloadable.
+
+## Decision
+
+1. Raw is private everywhere. Refresh jobs hand the lake over through a private bucket, never a workflow artifact,
+   and the bucket is checked to be private before every use.
+2. Ingestion saves each response and lists it (`landing/<id>/`) before anything reads it. No parse, grain or format
+   result stops or undoes it. It stops for a refused page, an uncatalogued host, the pace, or the one configured size
+   ceiling (`control_plane/ingestion.yaml`). Live reads keep their small limits.
+3. Parsing reads saved bytes (`parse <id>`). A record that can't be read is kept with its text and a reason.
+4. Staging casts with `TRY_CAST`. A value it can't use leaves the row in with that cell empty, listed as sent in the
+   review queue; a missing or new field and a sharp drop in rows are noted on answers. No code's meaning is guessed.
+5. A copy whose required values are empty, or that lacks a field the contract reads, is kept but does not replace
+   the served copy, because the dbt release build would fail on it and hold every source.
+
+## Not yet done
+
+- Failed checks should qualify answers rather than hold a copy or a release (#243, #701). Until the release build no
+  longer skips what follows a failed test, item 5 and the existing holds stay.
+- Tags on columns, masking on read from them, and the person-level guard becoming a detector. Until then the guard
+  still refuses, and hard rule 4 is unchanged.
+- One ingest workflow whose jobs come from the catalog, with one shared checkpoint for every long crawl.
