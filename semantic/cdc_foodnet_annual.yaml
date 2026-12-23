@@ -1,4 +1,5 @@
 dataset: cdc_foodnet_annual
+# 0.4.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only as
 # published). The all-sites, all-ages figure is CDC's case-count row; the age table is read through the age_group
 # breakdown, and the site table through query_sql and the mart (a site is part of a state, never keyed to one).
@@ -14,7 +15,7 @@ dataset: cdc_foodnet_annual
 # FoodNet or active surveillance reaches these series (show everything, hard rule 2); a deaths series also opens on a
 # death word, and a hospitalized series on a hospitalization word from _question_words.yaml's measure words.
 # "hospital" and "admission" are left out of the gates for the reasons given there.
-version: 0.3.0
+version: 0.4.0
 dimensions:
   - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "different infections; one person can have more than one", description: "The pathogen, as CDC names it (genus in HTML italics in the case-count and site tables)."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year, 1996 to 2024."}
@@ -398,3 +399,9 @@ breakdowns:
     metrics: {incidence_all_sites: incidence_by_age, infections_all_sites: infections_by_age}
     label: "{label}, ages {value}"
     source: "FoodNet Fast's age table (PathogenByAge): CDC's age groups, all sites together"
+publisher_advice:
+  - limits: [years, trend]
+    conditions: ["Campylobacter (FoodNet)"]
+    since: 2024
+    quote: "the number of Campylobacter infections from 2024 onward are not comparable to previous years."
+    source: https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary

@@ -113,13 +113,6 @@ def test_each_asked_with_word_beside_the_disease_reaches_both_series(word: str) 
         assert len([s for d, s in series_for(reg, question) if d.id == DS]) == 2, question
 
 
-@pytest.mark.parametrize("question", ["vaccination", "childhood vaccination coverage", *ASKED_WITH])
-def test_a_bare_vaccination_question_gets_no_adult_coverage(question: str) -> None:
-    """Gate words alone name no vaccine (#256), so the out-of-scope childhood vaccination trial gets nothing here."""
-    reg = load_registry(ROOT)
-    assert [s.label for d, s in series_for(reg, question) if d.id == DS] == [], question
-
-
 def test_a_state_question_is_told_there_are_no_state_figures() -> None:
     reg = load_registry(ROOT)
     row = next(

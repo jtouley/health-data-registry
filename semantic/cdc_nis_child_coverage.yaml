@@ -1,6 +1,10 @@
 dataset: cdc_nis_child_coverage
 # 0.2.0: each series is one age's own figure (breakdowns, own_groups), so no other age is answered as it.
-version: 0.2.0
+# 0.3.0: covers_ages says whose figures these are; a question naming another age group in words still gets them, with a
+# note (#204).
+version: 0.3.0
+vaccination_coverage: [vaccination_coverage_by_birth_year]
+covers_ages: {groups: [childhood], said: "children 0-35 months"}
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Birth years and
 # birth cohorts overlap in one column, so the period dimension is non-additive too.
 dimensions:

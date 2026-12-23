@@ -173,6 +173,8 @@ src/health_data_registry/
                   the tool runs over the engine's rows
   worksheet.py    compare_publications(worksheet=true): the opt-in review worksheet over the reconciled pairs (#909):
                   describes changes, ranks and leave-out views for a person; concludes nothing
+  publisher_advice.py  what a publisher advises against (comparing places or years, reading a trend), declared in the
+                  semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
