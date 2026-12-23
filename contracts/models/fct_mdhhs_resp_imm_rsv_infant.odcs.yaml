@@ -6,11 +6,10 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS)
-    (mdhhs_resp_imm_rsv_infant) as the publisher sent it, each measure with a status saying whether it
-    was published.
-  usage: The table every answer about mdhhs_resp_imm_rsv_infant reads. The source is read live and never
-    stored (ADR 0009).
+  purpose: Every row of RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS) (mdhhs_resp_imm_rsv_infant)
+    as the publisher sent it, each measure with a status saying whether it was published.
+  usage: The table every answer about mdhhs_resp_imm_rsv_infant reads. The source is read live and never stored
+    (ADR 0009).
   limitations: The same limits as the source contract (contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -29,10 +28,11 @@ schema:
     description: How this mart is keyed to the conformed dimensions (ADR 0020).
     value:
       place:
-        none: The statewide trend has no place column. County names on the map are kept as labels.
+        column: place
+        keyedBy: label
       condition:
-        none: The catalog names the condition; the table has no separate condition column, or the chart
-          name carries it.
+        none: The catalog names the condition; the table has no separate condition column, or the chart name
+          carries it.
       time:
         column: week_ending
         grain: week
@@ -79,7 +79,8 @@ schema:
     physicalType: DATE
     logicalType: date
     required: false
-    description: The week date on the statewide trend. Empty on the map.
+    description: The date that ends the week, as the chart's data carry it with the point; the chart's axis
+      places earlier seasons on the current year, so the axis date is not read. Empty on the county map.
     customProperties:
     - property: role
       value: dimension
@@ -103,8 +104,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
-      "<16" stays "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -120,8 +120,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on map_coverage, exactly as the dashboard shows it. A figure shown
-      as "<16" stays "<16".
+    description: The mark the dashboard shows in place of map_coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -129,7 +128,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The dose text the map shows. A suppressed figure stays as shown.
+    description: The dose text the map shows. A marked one is stored empty, with its mark beside it.
     customProperties:
     - property: role
       value: attribute
@@ -146,7 +145,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The population text the map shows. A suppressed figure stays as shown.
+    description: The population text the map shows. A marked one is stored empty, with its mark beside it.
     customProperties:
     - property: role
       value: attribute
@@ -154,8 +153,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly
-      as shown. The pages read state no rule for it.
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED",
+      exactly as shown. The pages read state no rule for it.
     customProperties:
     - property: role
       value: attribute
@@ -204,8 +203,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published map_coverage in this row: ''published'', or why it was
-      not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published map_coverage in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute

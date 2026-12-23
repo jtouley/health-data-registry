@@ -57,22 +57,12 @@ models:
     - type: not_null
   - name: week_ending
     data_type: date
-    description: The week-ending date on the current-season chart. Empty on the earlier-seasons chart.
+    description: The date that ends the week, as the chart's data carry it with the point; the chart's axis places
+      earlier seasons on the current year, so the axis date is not read.
     meta:
       logical_type: date
       physical_type: DATE
       source_field: week_ending
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: past_week
-    data_type: date
-    description: The week date on the earlier-seasons chart, which includes the year. Empty on the current-season
-      chart.
-    meta:
-      logical_type: date
-      physical_type: DATE
-      source_field: past_week
       unit: null
       codes: []
       missing_codes: []
@@ -98,8 +88,7 @@ models:
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -130,7 +119,8 @@ models:
       missing_codes: []
   - name: doses
     data_type: bigint
-    description: Cumulative doses as the chart's data carry them.
+    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people vaccinated,
+      the doses charts as doses.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -140,8 +130,7 @@ models:
       missing_codes: []
   - name: doses_flag
     data_type: varchar
-    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of doses, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -161,8 +150,7 @@ models:
       missing_codes: []
   - name: population_flag
     data_type: varchar
-    description: A suppression marker on population, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of population, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR

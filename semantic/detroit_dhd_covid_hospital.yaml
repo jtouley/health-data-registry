@@ -9,7 +9,7 @@ measures:
 - name: beds_occupied
   column: beds_occupied
   kind: percent
-  unit: share as published
+  unit: "proportion (0 to 1) as published; the dashboard shows it as a percent"
   description: Occupancy.
 metrics:
 - name: occupancy

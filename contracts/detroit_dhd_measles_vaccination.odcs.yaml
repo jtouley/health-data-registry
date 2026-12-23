@@ -6,8 +6,7 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: MMR and series coverage by age, and coverage by year, from the Measles Dashboard Vaccinations
-    tab.
+  purpose: MMR and series coverage by age, and coverage by year, from the Measles Dashboard Vaccinations tab.
   usage: Read one labelled group or one year and series. Never add percentages. Read live; never stored.
   limitations: MMR by Zip is not read (see caveats).
   authoritativeDefinitions:
@@ -76,8 +75,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The age group or coverage series, as labelled. Empty when the yearly chart's measure
-      name is read separately.
+    description: The age group or coverage series, as labelled. Empty when the yearly chart's measure name
+      is read separately.
     customProperties:
     - property: role
       value: dimension
@@ -105,19 +104,21 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it, a fraction.
+    description: Coverage as the chart's data carry it.
     customProperties:
     - property: role
       value: measure
     - property: sourceField
       value: Measure Values
     - property: unit
-      value: fraction as published
+      value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: "Coverage as the chart's data carry it, a fraction."
-        isNot: "Not a count of measles cases: it is MMR and childhood-series coverage, and it is never added across age groups or years."
-      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
+        is: Coverage as the chart's data carry it, a fraction.
+        isNot: 'Not a count of measles cases: it is MMR and childhood-series coverage, and it is never added
+          across age groups or years.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string
@@ -139,24 +140,31 @@ schema:
     severity: error
     type: sql
     description: 'Grain: one row per chart, group label and year.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, group_label, year FROM {object} GROUP BY worksheet,
-      group_label, year HAVING COUNT(*) > 1)
+    query: SELECT COUNT(*) FROM (SELECT worksheet, group_label, year FROM {object} GROUP BY worksheet, group_label,
+      year HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_coverage_present
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty coverage column would pass every value check, so at least one
-      row must carry a figure.'
+    description: 'Fill rate: an all-empty coverage column would pass every value check, so at least one row
+      must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND coverage IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_coverage_only_where_flagged
     dimension: consistency
     severity: error
     type: sql
-    description: A coverage is empty only where the dashboard shows a suppression marker, or where this
-      chart does not carry that figure.
+    description: A coverage is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND coverage IS NULL AND coverage_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL)
     mustBe: 0
 customProperties:
 - property: licence
@@ -168,13 +176,12 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:29:01Z'
@@ -182,8 +189,7 @@ customProperties:
     raw_sha256: 095e0cabf20177c0027a7b3d818e2ded982be9077c55d04c13b7338d6f3fd480
     read: 'MMR by Age labels: 13-17 years, 19-35 months. Series by Age labels: 13-17 years (132321), 19-35
       months (4313314). MMR by Year labels: MMR (1 dose), MMR (2 doses), 4313314 (childhood) series, 132321
-      (adolescent) series; years 2019-2026. MMR by Zip was refused by the person-level guard and is not
-      catalogued.'
+      (adolescent) series; years 2019-2026. MMR by Zip was refused by the person-level guard and is not catalogued.'
 - property: openQuestions
   value:
   - The period of the age charts is not on those rows. Vax Timestamp showed a date with a year; that date

@@ -18,7 +18,7 @@ measures:
 - name: coverage
   column: coverage
   kind: percent
-  unit: as published
+  unit: "percent (0 to 100), as the dashboard shows it"
   description: Statewide coverage as the chart carries it.
 - name: doses
   column: doses

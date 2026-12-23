@@ -39,7 +39,6 @@ source:
     - view: SOverall
       worksheets:
         S Sum: e47d4691fa9028903f0d32e0357276b1d5d5f81bb9d85a2d3ea184741b3adb75
-        S Sum (2): 0974781bcc551f5046691a299c222ec4390fd6b61fc86da96376dccf599fd7e7
 codebook_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
 caveats:
 - Shares are never added across illnesses or weeks.

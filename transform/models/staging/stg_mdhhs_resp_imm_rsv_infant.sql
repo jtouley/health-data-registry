@@ -8,7 +8,7 @@ select
   "worksheet" AS "worksheet",
   "ATTR(Geography) (alias)" AS "place",
   "County (alias)" AS "county_fips",
-  CAST(CAST(NULLIF(trim("RSV mAB Past"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
+  CAST(strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
   "Season (alias)" AS "season",
   CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",

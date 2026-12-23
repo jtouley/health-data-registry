@@ -67,6 +67,21 @@ models:
           contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
           checks: A figure is empty only where the dashboard shows a suppression marker, or where this chart does
             not carry that figure.
+  - odcs_check:
+      name: mdhhs_resp_imm_state_age_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR
+          (coverage_shown IS NOT NULL AND coverage_shown_flag IS NOT NULL) OR (doses_shown IS NOT NULL AND doses_shown_flag
+          IS NOT NULL) OR (population_shown IS NOT NULL AND population_shown_flag IS NOT NULL) OR (coverage IS NOT
+          NULL AND coverage_shown_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   columns:
   - name: view
     data_type: varchar
@@ -105,13 +120,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Censor cvg)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -142,7 +156,8 @@ models:
       missing_codes: []
   - name: doses_shown
     data_type: varchar
-    description: The dose text the chart shows, as published. A suppressed figure stays as shown.
+    description: The dose text the chart shows, as published. A marked one is stored empty, with its mark beside
+      it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -163,7 +178,8 @@ models:
       missing_codes: []
   - name: population_shown
     data_type: varchar
-    description: The population text the chart shows, as published.
+    description: The population text the chart shows, as published. A marked one is stored empty, with its mark
+      beside it.
     meta:
       logical_type: string
       physical_type: VARCHAR

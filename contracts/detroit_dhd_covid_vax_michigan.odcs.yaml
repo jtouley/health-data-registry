@@ -122,7 +122,7 @@ schema:
     - property: sourceField
       value: SUM(Initiation Doses % of Population Michigan) (alias)
     - property: unit
-      value: percent as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
@@ -154,7 +154,7 @@ schema:
     - property: sourceField
       value: SUM(UpToDate % Population Michigan) (alias)
     - property: unit
-      value: percent as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
@@ -246,9 +246,51 @@ schema:
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty population column would pass every value check, so at least
-      one row must carry a figure.'
+    description: 'Fill rate: an all-empty population column would pass every value check, so at least one
+      row must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND population IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (population IS NOT NULL AND population_flag IS NOT NULL) OR
+      (initiation_doses IS NOT NULL AND initiation_doses_flag IS NOT NULL) OR (initiation_percent IS NOT NULL
+      AND initiation_percent_flag IS NOT NULL) OR (completion_doses IS NOT NULL AND completion_doses_flag
+      IS NOT NULL) OR (completion_percent IS NOT NULL AND completion_percent_flag IS NOT NULL)
+    mustBe: 0
+  - id: some_completion_doses_on_michigan_completion
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Completion'' carries at least one completion_doses.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Completion' AND completion_doses IS NOT
+      NULL
+    mustBeGreaterThan: 0
+  - id: some_completion_percent_on_michigan_completion
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Completion'' carries at least one completion_percent.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Completion' AND completion_percent IS
+      NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_initiation_doses_on_michigan_initiation_citywide
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Initiation Citywide'' carries at least one initiation_doses.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Initiation Citywide' AND initiation_doses
+      IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_initiation_percent_on_michigan_initiation_citywide
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Initiation Citywide'' carries at least one initiation_percent.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Initiation Citywide' AND initiation_percent
+      IS NOT NULL
     mustBeGreaterThan: 0
 customProperties:
 - property: licence
@@ -261,13 +303,12 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:29:26Z'

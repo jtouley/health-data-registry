@@ -47,9 +47,11 @@ source:
         Cvg BarF: 975c5ab5e2d83c13602ec5851d1896a1c59fdbd21a83b7e789643e2cae482525
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
 caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - Coverage is kept as the chart's data carry it. The page labels the axis Coverage (%).
 - Doses are counts of doses, not of people. Coverage is never added across charts.
-- The Summary maps are a separate source. Race charts on this dashboard returned no data rows.
+- The Summary maps are a separate source.
 - michigan.gov's terms forbid copying its content without the State's written permission, so this source
   is read live from MDHHS for each question, never stored or published, and the terms are shown with every
   answer.

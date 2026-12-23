@@ -41,10 +41,11 @@ source:
     views:
     - view: TrendAdminState
       worksheets:
-        COVID Trend Admin - Current: dfbc38b5c624ae9c9a4d2fcd184b7c03c8ba4ee64c425b7b5b3a2b994ea88cd2
         COVID Trend Admin - All: a58a5eab47840b028117090c0c15f32a20a08bc48b4a3d172588145630b28445
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState
 caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - Doses in a week are counts of doses, not of people.
 - The week used here includes a year.
 - michigan.gov's terms forbid copying its content without the State's written permission, so this source

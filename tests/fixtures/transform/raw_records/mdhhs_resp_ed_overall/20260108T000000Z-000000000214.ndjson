@@ -1,3 +1,2 @@
-{"view": "SOverall", "worksheet": "S Sum", "Measure Names (alias)": "COVID-19", "DAY(Week Ending)": "2026-01-03 00:00:00", "Measure Values": "0.1", "Measure Values flag": null, "Measure Values (alias)": "10.0%"}
+{"view": "SOverall", "worksheet": "S Sum", "Measure Names (alias)": "COVID-19", "DAY(Week Ending)": "2026-01-03 00:00:00", "Measure Values": "10", "Measure Values flag": null, "Measure Values (alias)": "10.0%"}
 {"view": "SOverall", "worksheet": "S Sum", "Measure Names (alias)": "Influenza", "DAY(Week Ending)": "2026-01-03 00:00:00", "Measure Values": null, "Measure Values flag": "<16", "Measure Values (alias)": "<16"}
-{"view": "SOverall", "worksheet": "S Sum (2)", "Measure Names (alias)": "RSV", "Week Ending": "2026-01-03", "Measure Values": "0.1", "Measure Values flag": null, "Measure Values (alias)": "10.0%"}

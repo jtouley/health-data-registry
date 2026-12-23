@@ -6,8 +6,7 @@
 select
   "view" AS "view",
   "worksheet" AS "worksheet",
-  CAST(CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  CAST(CAST(NULLIF(trim("FluPast"), '') AS TIMESTAMP) AS DATE) AS "past_week",
+  CAST(strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
   "ATTR(Season) (alias)" AS "season",
   CASE WHEN CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in doses that has a fraction, so it isn''t a whole count') END AS "doses",
   "SUM(Doses) flag" AS "doses_flag",

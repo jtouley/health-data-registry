@@ -7,8 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: Ryan White figures from the Detroit HIV dashboard.
-  usage: Read one chart's figure. Do not treat a gender or race fraction as a count. Read live; never
-    stored.
+  usage: Read one chart's figure. Do not treat a gender or race fraction as a count. Read live; never stored.
   limitations: No period on the rows.
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -104,8 +103,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Number of individuals, or the fraction the gender and race charts carry, as the served
-      field publishes it.
+    description: Number of individuals, or the fraction the gender and race charts carry, as the served field
+      publishes it.
     customProperties:
     - property: role
       value: measure
@@ -141,17 +140,24 @@ schema:
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty individuals column would pass every value check, so at least
-      one row must carry a figure.'
+    description: 'Fill rate: an all-empty individuals column would pass every value check, so at least one
+      row must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND individuals IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_individuals_only_where_flagged
     dimension: consistency
     severity: error
     type: sql
-    description: A individuals is empty only where the dashboard shows a suppression marker, or where
-      this chart does not carry that figure.
+    description: A individuals is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND individuals IS NULL AND individuals_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (individuals IS NOT NULL AND individuals_flag IS NOT NULL)
     mustBe: 0
 customProperties:
 - property: licence
@@ -163,13 +169,12 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23'

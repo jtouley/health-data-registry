@@ -77,16 +77,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: week_ending_date
-    data_type: date
-    description: The week-ending date on the second overall chart. Empty on the first chart.
-    meta:
-      logical_type: date
-      physical_type: DATE
-      source_field: week_ending_date
-      unit: null
-      codes: []
-      missing_codes: []
   - name: share
     data_type: double
     description: The emergency-visit figure as the chart's data carry it.
@@ -99,8 +89,7 @@ models:
       missing_codes: []
   - name: share_flag
     data_type: varchar
-    description: A suppression marker on share, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of share, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR

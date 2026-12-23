@@ -18,8 +18,8 @@ servers:
   server: mdhhstableau-public.michigan.gov
   type: api
   location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard
-  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession answer
-    (adapters/tableau.py).
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
 schema:
 - name: mdhhs_hiv_causes_of_death
   physicalName: mdhhs_hiv_causes_of_death
@@ -105,7 +105,7 @@ schema:
       value: deaths
     - property: mayBeEmpty
       value: true
-      description: Not every chart carries this figure, and a hidden figure is left empty.
+      description: Not every chart carries this figure; a marked figure is stored empty.
   - name: share
     physicalType: DOUBLE
     logicalType: number
@@ -117,10 +117,10 @@ schema:
     - property: sourceField
       value: SUM(COD Percent) (alias)
     - property: unit
-      value: fraction as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
-      description: Not every chart carries this figure, and a hidden figure is left empty.
+      description: Not every chart carries this figure; a marked figure is stored empty.
   - name: total_deaths
     physicalType: BIGINT
     logicalType: integer
@@ -135,7 +135,7 @@ schema:
       value: deaths
     - property: mayBeEmpty
       value: true
-      description: Not every chart carries this figure, and a hidden figure is left empty.
+      description: Not every chart carries this figure; a marked figure is stored empty.
   quality:
   - id: grain_unique
     dimension: uniqueness
@@ -171,8 +171,8 @@ customProperties:
 - property: redistribution
   value: false
 - property: citation
-  value: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Leading Causes of Death.
-    https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+  value: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Leading Causes of
+    Death. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
 - property: refresh
   value: annual
 - property: geographyBasis
@@ -188,13 +188,13 @@ customProperties:
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
     raw_sha256: 1450114226743bd76310f611532977ed30b10a57c31460a525ea26fce49750f1
     read: The HOME tab's preview chart; its text says 'Explore total mortality among "persons with HIV" (PWH)
-      in Michigan. Mortality rates are age-adjusted using the U.S. 2000 standard population'. Two causes a year,
-      2020 to 2024.
+      in Michigan. Mortality rates are age-adjusted using the U.S. 2000 standard population'. Two causes a
+      year, 2020 to 2024.
 - property: openQuestions
   value:
   - Are these underlying causes, contributing causes or both?
   - How does MDHHS define an HIV-related and a non-HIV-related death? The dashboard points to technical notes
     that were not read.
   - Are recent years still being revised? The page read does not say.
-  - 'Licence: michigan.gov''s policies forbid copying without the State''s written permission. A maintainer to
-    confirm that live, unstored reads with attribution are acceptable.'
+  - 'Licence: michigan.gov''s policies forbid copying without the State''s written permission. A maintainer
+    to confirm that live, unstored reads with attribution are acceptable.'

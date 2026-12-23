@@ -85,7 +85,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Initiation Doses % of Population Michigan) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: completion_doses
@@ -105,7 +105,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(UpToDate % Population Michigan) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: population_flag

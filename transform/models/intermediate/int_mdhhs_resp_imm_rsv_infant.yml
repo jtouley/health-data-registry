@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
     contract_id: mdhhs_resp_imm_rsv_infant
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -68,6 +68,44 @@ models:
           contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
           checks: A figure is empty only where the dashboard shows a suppression marker, or where this chart does
             not carry that figure.
+  - odcs_check:
+      name: mdhhs_resp_imm_rsv_infant_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR
+          (map_coverage IS NOT NULL AND map_coverage_flag IS NOT NULL) OR (doses_shown IS NOT NULL AND doses_shown_flag
+          IS NOT NULL) OR (population_shown IS NOT NULL AND population_shown_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - odcs_check:
+      name: mdhhs_resp_imm_rsv_infant_some_map_coverage_on_mab_map
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'mAb Map' AND map_coverage IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_map_coverage_on_mab_map
+          contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
+          checks: 'Fill rate: the chart ''mAb Map'' carries at least one map_coverage.'
+  - odcs_check:
+      name: mdhhs_resp_imm_rsv_infant_some_coverage_on_mab_covg_all
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'mAb Covg - All' AND coverage IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_coverage_on_mab_covg_all
+          contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
+          checks: 'Fill rate: the chart ''mAb Covg - All'' carries at least one coverage.'
   columns:
   - name: view
     data_type: varchar
@@ -111,11 +149,12 @@ models:
       missing_codes: []
   - name: week_ending
     data_type: date
-    description: The week date on the statewide trend. Empty on the map.
+    description: The date that ends the week, as the chart's data carry it with the point; the chart's axis places
+      earlier seasons on the current year, so the axis date is not read. Empty on the county map.
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: RSV mAB Past
+      source_field: ATTR(Week End Date) (alias)
       unit: null
       codes: []
       missing_codes: []
@@ -136,13 +175,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Cumulative Cvg)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -157,13 +195,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Censor cvg) (alias)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: map_coverage_flag
     data_type: varchar
-    description: A suppression marker on map_coverage, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of map_coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -173,7 +210,7 @@ models:
       missing_codes: []
   - name: doses_shown
     data_type: varchar
-    description: The dose text the map shows. A suppressed figure stays as shown.
+    description: The dose text the map shows. A marked one is stored empty, with its mark beside it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -194,7 +231,7 @@ models:
       missing_codes: []
   - name: population_shown
     data_type: varchar
-    description: The population text the map shows. A suppressed figure stays as shown.
+    description: The population text the map shows. A marked one is stored empty, with its mark beside it.
     meta:
       logical_type: string
       physical_type: VARCHAR

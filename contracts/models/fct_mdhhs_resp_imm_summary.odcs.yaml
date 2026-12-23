@@ -6,11 +6,10 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of Michigan respiratory virus immunization coverage and doses, statewide summary
-    (MDHHS) (mdhhs_resp_imm_summary) as the publisher sent it, each measure with a status saying whether
-    it was published.
-  usage: The table every answer about mdhhs_resp_imm_summary reads. The source is read live and never
-    stored (ADR 0009).
+  purpose: Every row of Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS)
+    (mdhhs_resp_imm_summary) as the publisher sent it, each measure with a status saying whether it was published.
+  usage: The table every answer about mdhhs_resp_imm_summary reads. The source is read live and never stored
+    (ADR 0009).
   limitations: The same limits as the source contract (contracts/mdhhs_resp_imm_summary.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -89,8 +88,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it. The page labels the axis Coverage (%). Empty on
-      the chart's 100 line.
+    description: Coverage as the chart's data carry it. The page labels the axis Coverage (%). Empty on the
+      chart's 100 line.
     customProperties:
     - property: role
       value: measure
@@ -98,8 +97,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
-      "<16" stays "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -107,7 +105,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Cumulative doses on the dose charts. Empty on the coverage bars.
+    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people
+      vaccinated, the doses charts as doses.
     customProperties:
     - property: role
       value: measure
@@ -115,8 +114,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of doses, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -157,8 +155,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published doses in this row: ''published'', or why it was not.
-      Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published doses in this row: ''published'', or why it was not. Every
+      row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute

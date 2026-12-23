@@ -58,7 +58,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(Initiation less than 0) (alias)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: initiation_share_flag
@@ -90,7 +90,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(Completion less than 0) (alias)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: completion_share_flag

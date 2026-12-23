@@ -7,12 +7,12 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits by age
-    band and by race and ethnicity.
+  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits by age band
+    and by race and ethnicity.
   usage: Read one diagnosis and one group. Never add shares. The weekly share of all visits is detroit_dhd_resp_ed_weekly.
     Read live; never stored.
-  limitations: 'A dashboard, not a dataset: the period is not on these charts, and the layout hash stops
-    the load if columns change.'
+  limitations: 'A dashboard, not a dataset: the period is not on these charts, and the layout hash stops the
+    load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
@@ -79,8 +79,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The age band or the race and ethnicity group the chart splits the visits into, as the
-      dashboard labels it.
+    description: The age band or the race and ethnicity group the chart splits the visits into, as the dashboard
+      labels it.
     customProperties:
     - property: role
       value: dimension
@@ -109,7 +109,7 @@ schema:
     - property: sourceField
       value: SUM(Count)
     - property: unit
-      value: fraction as published (see openQuestions)
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
   - name: share_flag
     physicalType: VARCHAR
     logicalType: string
@@ -139,8 +139,8 @@ schema:
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty share column would pass every value check, so at least one row
-      must carry a figure.'
+    description: 'Fill rate: an all-empty share column would pass every value check, so at least one row must
+      carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND share IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_share_only_where_flagged
@@ -151,24 +151,30 @@ schema:
       does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND share IS NULL AND share_flag IS NULL
     mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (share IS NOT NULL AND share_flag IS NOT NULL)
+    mustBe: 0
 customProperties:
 - property: licence
   value: no-terms-stated
 - property: redistribution
   value: false
 - property: citation
-  value: City of Detroit Health Department. Detroit emergency department visit shares by age and by race
-    and ethnicity (Respiratory Virus Dashboard, Illness). https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
+  value: City of Detroit Health Department. Detroit emergency department visit shares by age and by race and
+    ethnicity (Respiratory Virus Dashboard, Illness). https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:28:14Z'
@@ -184,16 +190,16 @@ customProperties:
     - How To
     - Logo
     read: 'Diagnoses by Age and Diagnoses by RaceEth share one layout: Demographic1, Diagnosis1, SUM(Count)
-      as fractions. Age bands: 0-1 years, 2-4 years, 5-17 years, 18-49 years, 50-64 years, 65-74 years,
-      75+ years. Race and ethnicity: Hispanic, NH Black/African American, NH White, NH Other. No suppression
-      markers. Case Timestamp shows a date with a year; it is not a column of these charts.'
+      as fractions. Age bands: 0-1 years, 2-4 years, 5-17 years, 18-49 years, 50-64 years, 65-74 years, 75+
+      years. Race and ethnicity: Hispanic, NH Black/African American, NH White, NH Other. No suppression markers.
+      Case Timestamp shows a date with a year; it is not a column of these charts.'
     not_read: Diagnoses by Week is detroit_dhd_resp_ed_weekly. Geometry is not on these charts.
 - property: openQuestions
   value:
-  - 'Unit: SUM(Count) is a fraction. Is it each diagnosis''s visits split across the group, or a share
-    of all emergency department visits? Until that is confirmed, the figure is returned as published and
-    never turned into a count.'
-  - 'Period: these charts have no week. The Illness tab''s Case Timestamp showed a date with a year on
-    2026-12-23; that date is not on these rows, so no time series is defined.'
+  - 'Unit: SUM(Count) is a fraction. Is it each diagnosis''s visits split across the group, or a share of
+    all emergency department visits? Until that is confirmed, the figure is returned as published and never
+    turned into a count.'
+  - 'Period: these charts have no week. The Illness tab''s Case Timestamp showed a date with a year on 2026-12-23;
+    that date is not on these rows, so no time series is defined.'
   - 'Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution
     are acceptable.'

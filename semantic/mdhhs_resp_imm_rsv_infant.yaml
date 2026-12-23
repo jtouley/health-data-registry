@@ -12,7 +12,7 @@ dimensions:
 - name: week_ending
   column: week_ending
   type: time
-  description: Week date on the statewide trend.
+  description: Week-ending date.
   grain: week
 - name: season
   column: season
@@ -22,12 +22,12 @@ measures:
 - name: coverage
   column: coverage
   kind: percent
-  unit: as published
+  unit: percent (0 to 100), as the dashboard shows it
   description: Statewide infant RSV antibody coverage.
 - name: map_coverage
   column: map_coverage
   kind: percent
-  unit: as published
+  unit: percent (0 to 100), as the dashboard shows it
   description: County infant RSV antibody coverage.
 metrics:
 - name: weekly_coverage

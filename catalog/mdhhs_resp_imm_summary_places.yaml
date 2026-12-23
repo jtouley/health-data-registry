@@ -45,6 +45,8 @@ source:
         Map summary_F2: 9f8bc4a8c4bb38ed949899b5bea9e37b5260fccc6baeb1ba495f63bae785a9d3
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
 caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - 'Each map row is one place: a county plain name, or Detroit.'
 - Map outlines are not read.
 - Coverage is never added across places.

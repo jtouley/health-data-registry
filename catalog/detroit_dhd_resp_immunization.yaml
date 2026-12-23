@@ -47,6 +47,8 @@ source:
         Doses by Week: 010365ee8416d5c88cce522a1c2b613f8262fca96ca0648c4dcb29cb24f3ab19
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
 caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - Coverage is the fraction the chart's data carry; the chart labels it as a percent. Coverage is cumulative
   and is never added across weeks or age groups.
 - Doses in a week are counts of doses, not of people.

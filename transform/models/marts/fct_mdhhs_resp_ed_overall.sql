@@ -7,7 +7,6 @@ select
   "worksheet" as "worksheet",
   "illness" as "illness",
   "week_ending" as "week_ending",
-  "week_ending_date" as "week_ending_date",
   "share" as "share",
   "share_flag" as "share_flag",
   "share_shown" as "share_shown",

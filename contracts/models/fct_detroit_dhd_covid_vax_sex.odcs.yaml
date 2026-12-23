@@ -6,11 +6,11 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of COVID-19 vaccination by sex (detroit_dhd_covid_vax_sex) as the publisher sent
-    it, each measure with a status saying whether it was published.
+  purpose: Every row of COVID-19 vaccination by sex (detroit_dhd_covid_vax_sex) as the publisher sent it,
+    each measure with a status saying whether it was published.
   usage: 'The table every answer about detroit_dhd_covid_vax_sex reads. The source is read live and never
-    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and
-    dbt builds it from int_detroit_dhd_covid_vax_sex only on CI''s synthetic fixtures.'
+    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt
+    builds it from int_detroit_dhd_covid_vax_sex only on CI''s synthetic fixtures.'
   limitations: The same limits as the source contract (contracts/detroit_dhd_covid_vax_sex.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -128,8 +128,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published initiation_share in this row: ''published'', or why
-      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published initiation_share in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -160,8 +160,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published completion_share in this row: ''published'', or why
-      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published completion_share in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -213,5 +213,5 @@ customProperties:
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated as a numeric rule: a share the chart shows as ''< 0.1'' is kept as that
-      marker on the flag column and left empty, never as zero.'
+    description: 'None stated as a numeric rule: a share the chart shows as ''< 0.1'' is kept as that marker
+      on the flag column and left empty, never as zero.'

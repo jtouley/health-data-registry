@@ -8,22 +8,17 @@ dimensions:
 - name: chart
   column: worksheet
   type: categorical
-  description: Which overall chart the row came from.
+  description: The chart the row came from.
 - name: week_ending
   column: week_ending
   type: time
-  description: Week-ending time on the first chart.
-  grain: week
-- name: week_ending_date
-  column: week_ending_date
-  type: time
-  description: Week-ending date on the second chart.
+  description: Week-ending date.
   grain: week
 measures:
 - name: share
   column: share
   kind: percent
-  unit: as published
+  unit: "percent (0 to 100), as the dashboard shows it"
   description: Emergency-visit figure for one illness and week.
 metrics:
 - name: weekly_share

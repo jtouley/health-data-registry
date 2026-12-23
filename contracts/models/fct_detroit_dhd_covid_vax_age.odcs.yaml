@@ -9,8 +9,8 @@ description:
   purpose: Every row of COVID-19 vaccination coverage by age (detroit_dhd_covid_vax_age) as the publisher
     sent it, each measure with a status saying whether it was published.
   usage: 'The table every answer about detroit_dhd_covid_vax_age reads. The source is read live and never
-    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and
-    dbt builds it from int_detroit_dhd_covid_vax_age only on CI''s synthetic fixtures.'
+    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt
+    builds it from int_detroit_dhd_covid_vax_age only on CI''s synthetic fixtures.'
   limitations: The same limits as the source contract (contracts/detroit_dhd_covid_vax_age.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -148,5 +148,5 @@ customProperties:
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'

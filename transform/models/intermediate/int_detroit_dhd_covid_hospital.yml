@@ -82,6 +82,19 @@ models:
           contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
           checks: A beds_occupied_covid is empty only where the dashboard shows a suppression marker, or where this
             chart does not carry that figure.
+  - odcs_check:
+      name: detroit_dhd_covid_hospital_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (beds_occupied IS NOT NULL AND beds_occupied_flag IS NOT
+          NULL) OR (beds_occupied_covid IS NOT NULL AND beds_occupied_covid_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   columns:
   - name: view
     data_type: varchar
@@ -110,7 +123,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Percent Inpatient Beds Occupied) (alias)
-      unit: share as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: beds_occupied_flag

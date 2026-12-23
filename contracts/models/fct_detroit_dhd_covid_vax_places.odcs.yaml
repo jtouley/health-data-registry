@@ -8,9 +8,9 @@ domain: infectious_disease
 description:
   purpose: Every row of COVID-19 vaccination by place on the Detroit citywide stats tab (detroit_dhd_covid_vax_places)
     as the publisher sent it, each measure with a status saying whether it was published.
-  usage: 'The table every answer about detroit_dhd_covid_vax_places reads. The source is read live and
-    never stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml,
-    and dbt builds it from int_detroit_dhd_covid_vax_places only on CI''s synthetic fixtures.'
+  usage: 'The table every answer about detroit_dhd_covid_vax_places reads. The source is read live and never
+    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt
+    builds it from int_detroit_dhd_covid_vax_places only on CI''s synthetic fixtures.'
   limitations: The same limits as the source contract (contracts/detroit_dhd_covid_vax_places.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -191,8 +191,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published initiation_doses in this row: ''published'', or why
-      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published initiation_doses in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -216,8 +216,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published population in this row: ''published'', or why it was
-      not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published population in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -241,8 +241,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published initiation_percent in this row: ''published'', or why
-      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published initiation_percent in this row: ''published'', or why it
+      was not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -266,8 +266,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published completion_doses in this row: ''published'', or why
-      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published completion_doses in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -291,8 +291,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published completion_percent in this row: ''published'', or why
-      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published completion_percent in this row: ''published'', or why it
+      was not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -316,8 +316,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published initiation_65_percent in this row: ''published'', or
-      why it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published initiation_65_percent in this row: ''published'', or why
+      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -341,8 +341,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published completion_65_percent in this row: ''published'', or
-      why it was not. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published completion_65_percent in this row: ''published'', or why
+      it was not. Every row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -387,5 +387,5 @@ customProperties:
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'

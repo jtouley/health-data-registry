@@ -49,8 +49,10 @@ source:
       - SUPRESSED
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg
 caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - The county map has 83 counties and no Detroit row.
-- A dose or population shown with a suppression marker stays as shown.
+- A marked figure is stored empty, with its mark shown.
 - Coverage is never added across weeks or counties.
 - michigan.gov's terms forbid copying its content without the State's written permission, so this source
   is read live from MDHHS for each question, never stored or published, and the terms are shown with every

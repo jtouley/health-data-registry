@@ -8,8 +8,7 @@ domain: infectious_disease
 description:
   purpose: Coverage by age, coverage by week and doses by week from the Respiratory Virus Dashboard Immunization
     tab.
-  usage: Read one vaccine and age group, or one vaccine and week. Never add coverage. Read live; never
-    stored.
+  usage: Read one vaccine and age group, or one vaccine and week. Never add coverage. Read live; never stored.
   limitations: 'A dashboard: the layout hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -117,23 +116,25 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Cumulative coverage as the chart's data carry it, a fraction. Empty on Doses by Week.
+    description: Cumulative coverage as the chart's data carry it. Empty on Doses by Week.
     customProperties:
     - property: role
       value: measure
     - property: sourceField
       value: SUM(Cumulative Cvg)
     - property: unit
-      value: fraction as published
+      value: percent (0 to 100), as the dashboard shows it
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
         it empty.
     - property: measureMeaning
       value:
-        is: "Cumulative coverage as the chart's data carry it, a fraction."
-        isNot: "Not a count of cases: it is immunization coverage, and it is never added across weeks or age groups."
-      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
+        is: Cumulative coverage as the chart's data carry it, a fraction.
+        isNot: 'Not a count of cases: it is immunization coverage, and it is never added across weeks or age
+          groups.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string
@@ -186,31 +187,31 @@ schema:
     severity: error
     type: sql
     description: 'Grain: one row per chart, vaccine, and age group or week.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, vaccine, age_group, week_ending FROM {object} GROUP
-      BY worksheet, vaccine, age_group, week_ending HAVING COUNT(*) > 1)
+    query: SELECT COUNT(*) FROM (SELECT worksheet, vaccine, age_group, week_ending FROM {object} GROUP BY
+      worksheet, vaccine, age_group, week_ending HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_coverage_present
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty coverage column would pass every value check, so at least one
-      row must carry a figure.'
+    description: 'Fill rate: an all-empty coverage column would pass every value check, so at least one row
+      must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE worksheet <> 'Doses by Week' AND coverage IS NOT NULL
     mustBeGreaterThan: 0
   - id: some_doses_present
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty doses column would pass every value check, so at least one row
-      must carry a figure.'
+    description: 'Fill rate: an all-empty doses column would pass every value check, so at least one row must
+      carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Doses by Week' AND doses IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_coverage_only_where_flagged
     dimension: consistency
     severity: error
     type: sql
-    description: A coverage is empty only where the dashboard shows a suppression marker, or where this
-      chart does not carry that figure.
+    description: A coverage is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE worksheet <> 'Doses by Week' AND coverage IS NULL AND coverage_flag
       IS NULL
     mustBe: 0
@@ -223,6 +224,14 @@ schema:
     query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Doses by Week' AND doses IS NULL AND doses_flag
       IS NULL
     mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (doses
+      IS NOT NULL AND doses_flag IS NOT NULL)
+    mustBe: 0
 customProperties:
 - property: licence
   value: no-terms-stated
@@ -233,23 +242,22 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:28:34Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization?:embed=y&:showVizHome=no
     raw_sha256: 9385003696efe604f560ae8f633f510c532275cc8ec1154de0515537c2a30ec5
-    read: 'Coverage by Age: Vaccine Type, Demographic, SUM(Cumulative Cvg). Coverage by Week and Doses
-      by Week: Vaccine Type, Week End Date (ISO date with year), SUM(Cumulative Cvg) or SUM(Doses). Age
-      groups: 0 through 4 years, 5 through 17 years, 18 through 49 years, 50 through 64 years, 50 through
-      74 years, 65 through 74 years, 75 years and older. Weekly vaccines include RSV-Infant. Vax Timestamp
-      shows a date with a year; it is not on these rows.'
+    read: 'Coverage by Age: Vaccine Type, Demographic, SUM(Cumulative Cvg). Coverage by Week and Doses by
+      Week: Vaccine Type, Week End Date (ISO date with year), SUM(Cumulative Cvg) or SUM(Doses). Age groups:
+      0 through 4 years, 5 through 17 years, 18 through 49 years, 50 through 64 years, 50 through 74 years,
+      65 through 74 years, 75 years and older. Weekly vaccines include RSV-Infant. Vax Timestamp shows a date
+      with a year; it is not on these rows.'
 - property: openQuestions
   value:
   - 'Denominator: the dashboard does not say whose population coverage is of (Detroit residents, or doses

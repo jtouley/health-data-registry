@@ -1,0 +1,81 @@
+dataset: mdhhs_resp_admissions
+version: 0.1.0
+dimensions:
+- name: week_ending
+  column: week_ending
+  type: time
+  grain: week
+  non_additive: false
+  description: Week-ending date.
+- name: chart
+  column: worksheet
+  type: categorical
+  non_additive: true
+  non_additive_reason: each chart is another illness
+  description: Which illness's chart.
+measures:
+- name: covid_admissions
+  column: covid_admissions
+  kind: count
+  unit: admissions
+  description: COVID-19 admissions.
+- name: influenza_admissions
+  column: influenza_admissions
+  kind: count
+  unit: admissions
+  description: Influenza admissions.
+- name: rsv_admissions
+  column: rsv_admissions
+  kind: count
+  unit: admissions
+  description: RSV admissions.
+metrics:
+- name: covid_weekly_admissions
+  description: COVID-19 hospital admissions.
+  measure: covid_admissions
+  aggregation: sum
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'HC mini'
+  uncertainty: none
+  uncertainty_reason: A count of admissions, with no interval.
+- name: influenza_weekly_admissions
+  description: Influenza hospital admissions.
+  measure: influenza_admissions
+  aggregation: sum
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'HF mini'
+  uncertainty: none
+  uncertainty_reason: A count of admissions, with no interval.
+- name: rsv_weekly_admissions
+  description: RSV hospital admissions.
+  measure: rsv_admissions
+  aggregation: sum
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'HR mini'
+  uncertainty: none
+  uncertainty_reason: A count of admissions, with no interval.
+series:
+- condition: COVID-19
+  label: COVID-19 hospital admissions in Michigan by week (MDHHS)
+  metric: covid_weekly_admissions
+  measure: hospitalized
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+- condition: Influenza
+  label: Influenza hospital admissions in Michigan by week (MDHHS)
+  metric: influenza_weekly_admissions
+  measure: hospitalized
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+- condition: RSV
+  label: RSV hospital admissions in Michigan by week (MDHHS)
+  metric: rsv_weekly_admissions
+  measure: hospitalized
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending

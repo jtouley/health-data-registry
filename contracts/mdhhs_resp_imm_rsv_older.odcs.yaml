@@ -7,9 +7,9 @@ status: draft
 domain: infectious_disease
 description:
   purpose: Older-adult RSV vaccine coverage statewide by week, and by county on the map.
-  usage: Read one week or one county. Never add coverage. A suppressed dose stays as shown.
-  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live;
-    never stored.'
+  usage: Read one week or one county. Never add coverage. A marked figure is stored empty.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
+    stored.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg
@@ -303,10 +303,10 @@ schema:
       provisionalFlag: null
       datasetStatus:
         status: may be revised
-        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR.'
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a
+          vaccine is given and when it is reported to MCIR.'
         source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
-    description: Every row is RSV vaccine for older adults. The trend carries a week. The map carries
-      no week.
+    description: Every row is RSV vaccine for older adults. The trend carries a week. The map carries no week.
   properties:
   - name: view
     physicalType: VARCHAR
@@ -382,18 +382,19 @@ schema:
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
     - property: unit
-      value: as published
+      value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: "Cumulative immunization coverage as the chart's data carry it."
-        isNot: "Not a count of cases: it is immunization coverage, and it is never added across weeks, places or vaccines."
-      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
+        is: Cumulative immunization coverage as the chart's data carry it.
+        isNot: 'Not a count of cases: it is immunization coverage, and it is never added across weeks, places
+          or vaccines.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
-      "<16" stays "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -420,13 +421,12 @@ schema:
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
     - property: unit
-      value: as published
+      value: percent (0 to 100), as the dashboard shows it
   - name: map_coverage_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on map_coverage, exactly as the dashboard shows it. A figure shown
-      as "<16" stays "<16".
+    description: The mark the dashboard shows in place of map_coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -442,7 +442,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The dose text the chart shows. A suppressed figure stays as shown, including "<16".
+    description: The dose text the chart shows. A marked one is stored empty, with its mark beside it.
     customProperties:
     - property: role
       value: attribute
@@ -472,7 +472,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The population text the map shows, as published.
+    description: The population text the map shows, as published. A marked one is stored empty, with its mark
+      beside it.
     customProperties:
     - property: role
       value: attribute
@@ -486,8 +487,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly
-      as shown. The pages read state no rule for it.
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED",
+      exactly as shown. The pages read state no rule for it.
     customProperties:
     - property: role
       value: attribute
@@ -534,26 +535,51 @@ schema:
     severity: error
     type: sql
     description: 'Grain: one row per worksheet, place, week_ending.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, place, week_ending FROM {object} GROUP BY worksheet,
-      place, week_ending HAVING COUNT(*) > 1)
+    query: SELECT COUNT(*) FROM (SELECT worksheet, place, week_ending FROM {object} GROUP BY worksheet, place,
+      week_ending HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_figures_present
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one
-      row must carry a figure.'
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one row
+      must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_figure_only_where_flagged
     dimension: consistency
     severity: error
     type: sql
-    description: A figure is empty only where the dashboard shows a suppression marker, or where this
-      chart does not carry that figure.
-    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL AND worksheet
-      IN ('Elder Trend - Covg')
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL AND worksheet IN
+      ('Elder Trend - Covg')
     mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (map_coverage
+      IS NOT NULL AND map_coverage_flag IS NOT NULL) OR (doses_shown IS NOT NULL AND doses_shown_flag IS NOT
+      NULL) OR (population_shown IS NOT NULL AND population_shown_flag IS NOT NULL) OR (coverage_shown IS
+      NOT NULL AND coverage_shown_flag IS NOT NULL) OR (coverage IS NOT NULL AND coverage_shown_flag IS NOT
+      NULL) OR (map_coverage IS NOT NULL AND coverage_shown_flag IS NOT NULL)
+    mustBe: 0
+  - id: some_map_coverage_on_eldermap
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''ElderMap'' carries at least one map_coverage.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'ElderMap' AND map_coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_coverage_on_elder_trend_covg
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Elder Trend - Covg'' carries at least one coverage.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Elder Trend - Covg' AND coverage IS NOT NULL
+    mustBeGreaterThan: 0
 customProperties:
 - property: licence
   value: michigan-gov-policies
@@ -564,8 +590,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
@@ -575,8 +600,8 @@ customProperties:
   value:
   - retrieved_at: '2026-12-23'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg?:embed=y&:showVizHome=no
-    read: Elder Trend - Covg is statewide Michigan by week. ElderMap has 83 counties, no Detroit, and
-      county codes. Dose and population text uses comma grouping. A suppressed dose is kept as shown.
+    read: Elder Trend - Covg is statewide Michigan by week. ElderMap has 83 counties, no Detroit, and county
+      codes. Dose and population text uses comma grouping. A marked dose is stored empty, with its mark.
 - property: openQuestions
   value:
   - The map has no Detroit row. Whether Wayne County includes Detroit is not stated.

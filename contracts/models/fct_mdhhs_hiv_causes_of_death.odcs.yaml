@@ -8,9 +8,9 @@ domain: infectious_disease
 description:
   purpose: Every row of mdhhs_hiv_causes_of_death as the publisher sent it, each measure with a status saying
     whether it was published.
-  usage: 'The table every answer about mdhhs_hiv_causes_of_death reads. The source is read live and never stored
-    (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it
-    from int_mdhhs_hiv_causes_of_death only on CI''s synthetic fixtures.'
+  usage: 'The table every answer about mdhhs_hiv_causes_of_death reads. The source is read live and never
+    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt
+    builds it from int_mdhhs_hiv_causes_of_death only on CI''s synthetic fixtures.'
   limitations: The same limits as the source contract (contracts/mdhhs_hiv_causes_of_death.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -128,8 +128,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published share in this row: ''published'', or why it was not. Every row
-      is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published share in this row: ''published'', or why it was not. Every
+      row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -172,8 +172,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
-      fetch order.
+    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated
+      in fetch order.
     customProperties:
     - property: role
       value: attribute

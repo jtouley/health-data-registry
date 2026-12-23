@@ -22,7 +22,7 @@ measures:
 - name: coverage
   column: coverage
   kind: percent
-  unit: fraction as published
+  unit: "percent (0 to 100), as the dashboard shows it"
   description: Cumulative coverage.
 - name: doses
   column: doses

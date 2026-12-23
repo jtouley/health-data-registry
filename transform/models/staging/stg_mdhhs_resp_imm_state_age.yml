@@ -60,13 +60,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Censor cvg)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -97,7 +96,8 @@ models:
       missing_codes: []
   - name: doses_shown
     data_type: varchar
-    description: The dose text the chart shows, as published. A suppressed figure stays as shown.
+    description: The dose text the chart shows, as published. A marked one is stored empty, with its mark beside
+      it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -118,7 +118,8 @@ models:
       missing_codes: []
   - name: population_shown
     data_type: varchar
-    description: The population text the chart shows, as published.
+    description: The population text the chart shows, as published. A marked one is stored empty, with its mark
+      beside it.
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -46,7 +46,7 @@ LOCAL = (
     "mdhhs_resp_imm_state_age",
     "mdhhs_resp_imm_rsv_older",
     "mdhhs_resp_imm_rsv_infant",
-    "mdhhs_resp_ed_summary",
+    "mdhhs_resp_admissions",
     "mdhhs_resp_ed_overall",
 )  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")

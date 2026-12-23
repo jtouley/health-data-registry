@@ -686,7 +686,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_coverage
     description: MDHHS statewide COVID-19 immunization coverage by week. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_covid_state_coverage
     customProperties:
       - {property: hosted, value: false}
@@ -694,7 +694,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_coverage
     description: MDHHS statewide influenza immunization coverage by week. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_flu_state_coverage
     customProperties:
       - {property: hosted, value: false}
@@ -702,7 +702,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_doses
     description: MDHHS statewide COVID-19 immunization doses by week. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_covid_state_doses
     customProperties:
       - {property: hosted, value: false}
@@ -710,7 +710,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_doses
     description: MDHHS statewide influenza immunization doses by week. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_flu_state_doses
     customProperties:
       - {property: hosted, value: false}
@@ -734,23 +734,15 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_infant
     description: MDHHS infant RSV antibody coverage, statewide and by county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_rsv_infant
-    customProperties:
-      - {property: hosted, value: false}
-      - {property: tier, value: private}
-  - name: mdhhs_resp_ed_summary
-    description: MDHHS respiratory virus dashboard summary, emergency visits, admissions and coverage. Private tier, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.0
-    contractId: mdhhs_resp_ed_summary
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
   - name: mdhhs_resp_ed_overall
     description: MDHHS emergency-visit share by week for COVID-19, influenza, RSV and combined. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_ed_overall
     customProperties:
       - {property: hosted, value: false}
@@ -774,6 +766,13 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: mdhhs_hiv_causes_of_death
+    customProperties:
+      - {property: hosted, value: false}
+  - name: mdhhs_resp_admissions
+    description: "Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS). Read live, never stored or hosted (michigan.gov terms forbid copying)."
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_admissions
     customProperties:
       - {property: hosted, value: false}
   - name: cdc_arbonet_wnv

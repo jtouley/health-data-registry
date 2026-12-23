@@ -125,7 +125,7 @@ schema:
       value: deaths
     - property: mayBeEmpty
       value: true
-      description: Not every chart carries this figure, and a hidden figure is left empty.
+      description: Not every chart carries this figure; a marked figure is stored empty.
   - name: rate
     physicalType: DOUBLE
     logicalType: number
@@ -141,7 +141,7 @@ schema:
       value: as published
     - property: mayBeEmpty
       value: true
-      description: Not every chart carries this figure, and a hidden figure is left empty.
+      description: Not every chart carries this figure; a marked figure is stored empty.
   quality:
   - id: grain_unique
     dimension: uniqueness

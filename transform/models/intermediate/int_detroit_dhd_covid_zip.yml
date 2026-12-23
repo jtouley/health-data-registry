@@ -80,6 +80,19 @@ models:
           checks: A case_rate is empty only where the dashboard shows a suppression marker, or where this chart
             does not carry that figure.
   - odcs_check:
+      name: detroit_dhd_covid_zip_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (cases IS NOT NULL AND cases_flag IS NOT NULL) OR (case_rate
+          IS NOT NULL AND case_rate_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_covid_zip.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - odcs_check:
       name: detroit_dhd_covid_zip_fill_rate_cases
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"

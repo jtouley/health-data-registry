@@ -1,17 +1,17 @@
 {
-  "dataset": "mdhhs_resp_ed_summary",
-  "snapshot_id": "20260108T000000Z-000000000213",
+  "dataset": "mdhhs_resp_admissions",
+  "snapshot_id": "20260108T000000Z-000000000127",
   "contract_version": "synthetic",
   "semantic_version": "synthetic",
   "catalog_status": "draft",
   "retrieved_at": "2026-01-08T00:00:00+00:00",
   "source_urls": [
-    "https://example.invalid/synthetic/mdhhs_resp_ed_summary.json"
+    "https://example.invalid/synthetic/mdhhs_resp_admissions.json"
   ],
   "raw_sha256": [
-    "d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5"
+    "084bb04bd7b160d4c096b3851fd15a2b439357be52b346f24ff2722b5a9084a0"
   ],
-  "row_count": 7,
+  "row_count": 3,
   "licence": "synthetic",
   "redistribution": false,
   "partial": false

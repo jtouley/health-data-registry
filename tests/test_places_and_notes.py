@@ -330,8 +330,7 @@ def test_a_figure_for_michigan_answers_for_it_and_no_other_place() -> None:
         "mdhhs_resp_imm_summary",
         "mdhhs_resp_imm_covid_state_coverage",
         "mdhhs_resp_imm_flu_state_coverage",
-        "mdhhs_resp_imm_rsv_infant",
-        "mdhhs_resp_ed_summary",
+        "mdhhs_resp_admissions",
         "mdhhs_resp_ed_overall",
     ):
         ds = reg.get(source)
@@ -339,6 +338,12 @@ def test_a_figure_for_michigan_answers_for_it_and_no_other_place() -> None:
         for s in ds.semantic.series:
             assert not tools.not_by_place(s, ["Michigan"]) and tools.not_by_place(s, ["Ohio"])
             assert tools.elsewhere(s, ["Michigan", "Ohio"]) == ["Ohio"]
+
+
+@pytest.mark.parametrize("source", ["mdhhs_resp_imm_rsv_infant", "mdhhs_resp_imm_rsv_older"])
+def test_a_source_with_county_maps_declares_the_state_and_each_county(source: str) -> None:
+    keys = {p.key for p in load_registry().get(source).contract.conformed_places}
+    assert {"US-26", "US-26163"} <= keys
 
 
 def test_detroit_asked_with_another_place_still_gets_its_figure() -> None:

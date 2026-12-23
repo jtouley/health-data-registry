@@ -8,12 +8,7 @@ dimensions:
 - name: week_ending
   column: week_ending
   type: time
-  description: Week-ending date on the current-season chart.
-  grain: week
-- name: past_week
-  column: past_week
-  type: time
-  description: Week date on the earlier-seasons chart.
+  description: Week-ending date.
   grain: week
 - name: season
   column: season

@@ -8,8 +8,8 @@ domain: infectious_disease
 description:
   purpose: Every row of Michigan respiratory virus immunization coverage by age, statewide (MDHHS) (mdhhs_resp_imm_state_age)
     as the publisher sent it, each measure with a status saying whether it was published.
-  usage: The table every answer about mdhhs_resp_imm_state_age reads. The source is read live and never
-    stored (ADR 0009).
+  usage: The table every answer about mdhhs_resp_imm_state_age reads. The source is read live and never stored
+    (ADR 0009).
   limitations: The same limits as the source contract (contracts/mdhhs_resp_imm_state_age.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
@@ -30,8 +30,8 @@ schema:
       place:
         none: The statewide age charts have no place column that changes.
       condition:
-        none: The catalog names the condition; the table has no separate condition column, or the chart
-          name carries it.
+        none: The catalog names the condition; the table has no separate condition column, or the chart name
+          carries it.
       time:
         none: The age charts carry no week.
   - property: source
@@ -77,8 +77,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
-      "<16" stays "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -103,7 +102,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The dose text the chart shows, as published. A suppressed figure stays as shown.
+    description: The dose text the chart shows, as published. A marked one is stored empty, with its mark
+      beside it.
     customProperties:
     - property: role
       value: attribute
@@ -120,7 +120,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The population text the chart shows, as published.
+    description: The population text the chart shows, as published. A marked one is stored empty, with its
+      mark beside it.
     customProperties:
     - property: role
       value: attribute
@@ -128,8 +129,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly
-      as shown. The pages read state no rule for it.
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED",
+      exactly as shown. The pages read state no rule for it.
     customProperties:
     - property: role
       value: attribute

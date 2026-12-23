@@ -6,7 +6,6 @@ select
   "view" as "view",
   "worksheet" as "worksheet",
   "week_ending" as "week_ending",
-  "past_week" as "past_week",
   "season" as "season",
   "doses" as "doses",
   "doses_flag" as "doses_flag",

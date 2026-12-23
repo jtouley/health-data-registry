@@ -13,7 +13,7 @@ measures:
 - name: initiation_share
   column: initiation_share
   kind: percent
-  unit: as published
+  unit: "percent (0 to 100), as the dashboard shows it"
   description: Initiation figure by sex.
 metrics:
 - name: by_sex

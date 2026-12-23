@@ -18,21 +18,22 @@ measures:
 - name: coverage
   column: coverage
   kind: percent
-  unit: fraction as published
+  unit: percent (0 to 100), as the dashboard shows it
   description: Coverage.
 metrics:
 - name: yearly_mmr_coverage
-  description: Coverage for one series and year.
+  description: MMR (1 dose) coverage for one year.
   measure: coverage
   aggregation: none
   exclude_total_rows: false
   filters:
   - worksheet = 'MMR by Year'
+  - group_label = 'MMR (1 dose)'
   uncertainty: none
   uncertainty_reason: The dashboard gives no interval.
 series:
 - condition: measles
-  label: MMR and series coverage in Detroit by year
+  label: MMR (1 dose) coverage in Detroit by year
   metric: yearly_mmr_coverage
   measure: percent
   place_coverage: City of Detroit (as the Detroit Health Department reports it)

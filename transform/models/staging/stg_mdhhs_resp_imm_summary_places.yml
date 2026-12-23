@@ -72,13 +72,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Cumulative Cvg) (alias)
-      unit: as published; the page labels Coverage (%)
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -88,7 +87,8 @@ models:
       missing_codes: []
   - name: doses
     data_type: bigint
-    description: Cumulative doses as the map's data carry them.
+    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people vaccinated,
+      the doses charts as doses.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -98,8 +98,7 @@ models:
       missing_codes: []
   - name: doses_flag
     data_type: varchar
-    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of doses, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -119,8 +118,7 @@ models:
       missing_codes: []
   - name: population_flag
     data_type: varchar
-    description: A suppression marker on population, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of population, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR

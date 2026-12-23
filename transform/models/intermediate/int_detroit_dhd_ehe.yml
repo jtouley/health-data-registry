@@ -68,6 +68,18 @@ models:
           checks: A individuals is empty only where the dashboard shows a suppression marker, or where this chart
             does not carry that figure.
   - odcs_check:
+      name: detroit_dhd_ehe_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (individuals IS NOT NULL AND individuals_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_ehe.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - odcs_check:
       name: detroit_dhd_ehe_fill_rate_individuals
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("individuals" IS NULL OR

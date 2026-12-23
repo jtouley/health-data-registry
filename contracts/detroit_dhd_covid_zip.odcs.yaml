@@ -19,8 +19,8 @@ servers:
   server: codtableau.detroitmi.gov
   type: api
   location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
-  description: Tableau Server guest view (ZIPCodeCaseDashboard), read in a browser; the data come from
-    the view's bootstrapSession answer (adapters/tableau.py).
+  description: Tableau Server guest view (ZIPCodeCaseDashboard), read in a browser; the data come from the
+    view's bootstrapSession answer (adapters/tableau.py).
 schema:
 - name: detroit_dhd_covid_zip
   physicalName: detroit_dhd_covid_zip
@@ -113,8 +113,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The ZIP case rate as published, including thousands separators on the display text when
-      that is the field served.
+    description: The ZIP case rate as published, including thousands separators on the display text when that
+      is the field served.
     customProperties:
     - property: role
       value: measure
@@ -151,8 +151,8 @@ schema:
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty cases column would pass every value check, so at least one row
-      must carry a figure.'
+    description: 'Fill rate: an all-empty cases column would pass every value check, so at least one row must
+      carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND cases IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_cases_only_where_flagged
@@ -167,9 +167,17 @@ schema:
     dimension: consistency
     severity: error
     type: sql
-    description: A case_rate is empty only where the dashboard shows a suppression marker, or where this
-      chart does not carry that figure.
+    description: A case_rate is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND case_rate IS NULL AND case_rate_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (cases IS NOT NULL AND cases_flag IS NOT NULL) OR (case_rate
+      IS NOT NULL AND case_rate_flag IS NOT NULL)
     mustBe: 0
 customProperties:
 - property: licence
@@ -181,25 +189,24 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:29:14Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard?:embed=y&:showVizHome=no
     raw_sha256: 5cb3c0374f4dc3156a7c1644f0870ce248851f8fa95c0699178da8dd114dae3e
-    read: 'Cases by Zip: zip_code, SUM(Zip case count All), SUM(Zip case rate All). Geometry, latitude
-      and longitude are on the worksheet and are not catalogued. Timestamp (zip) showed a weekday and
-      month and day with no year.'
+    read: 'Cases by Zip: zip_code, SUM(Zip case count All), SUM(Zip case rate All). Geometry, latitude and
+      longitude are on the worksheet and are not catalogued. Timestamp (zip) showed a weekday and month and
+      day with no year.'
 - property: openQuestions
   value:
-  - The as-of date is shown without a year. Which year is it? Until the publisher states the year, no
-    date is stored.
+  - The as-of date is shown without a year. Which year is it? Until the publisher states the year, no date
+    is stored.
   - 'What period do the ZIP counts cover: all time, or a recent window?'
   - What is the rate's denominator and multiplier?
   - 'Licence: no terms of use are stated.'

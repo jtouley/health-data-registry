@@ -76,12 +76,12 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Cumulative coverage as the chart's data carry it, a fraction. Empty on Doses by Week.
+    description: Cumulative coverage as the chart's data carry it. Empty on Doses by Week.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Cumulative Cvg)
-      unit: fraction as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag

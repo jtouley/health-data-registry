@@ -96,6 +96,20 @@ models:
           contract: contracts/detroit_dhd_measles_cases.odcs.yaml
           checks: A zip_cases is empty only where the dashboard shows a suppression marker, or where this chart
             does not carry that figure.
+  - odcs_check:
+      name: detroit_dhd_measles_cases_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (age_cases IS NOT NULL AND age_cases_flag IS NOT NULL)
+          OR (year_cases IS NOT NULL AND year_cases_flag IS NOT NULL) OR (zip_cases IS NOT NULL AND zip_cases_flag
+          IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_measles_cases.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   columns:
   - name: view
     data_type: varchar

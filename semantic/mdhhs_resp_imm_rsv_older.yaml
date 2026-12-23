@@ -18,12 +18,12 @@ measures:
 - name: coverage
   column: coverage
   kind: percent
-  unit: as published
+  unit: "percent (0 to 100), as the dashboard shows it"
   description: Statewide older-adult RSV coverage.
 - name: map_coverage
   column: map_coverage
   kind: percent
-  unit: as published
+  unit: "percent (0 to 100), as the dashboard shows it"
   description: County older-adult RSV coverage.
 metrics:
 - name: weekly_coverage

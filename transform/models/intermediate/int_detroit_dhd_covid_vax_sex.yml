@@ -83,6 +83,19 @@ models:
           contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
           checks: A completion_share is empty only where the dashboard shows a suppression marker, or where this
             chart does not carry that figure.
+  - odcs_check:
+      name: detroit_dhd_covid_vax_sex_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (initiation_share IS NOT NULL AND initiation_share_flag
+          IS NOT NULL) OR (completion_share IS NOT NULL AND completion_share_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   columns:
   - name: view
     data_type: varchar
@@ -121,7 +134,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(Initiation less than 0) (alias)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: initiation_share_flag
@@ -144,7 +157,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(Completion less than 0) (alias)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: completion_share_flag

@@ -54,6 +54,23 @@ models:
           rule: some_figure_present
           contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
           checks: 'Fill rate: at least one catalogued figure is present.'
+  - odcs_check:
+      name: detroit_dhd_covid_vax_places_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (initiation_doses IS NOT NULL AND initiation_doses_flag
+          IS NOT NULL) OR (population IS NOT NULL AND population_flag IS NOT NULL) OR (initiation_percent IS NOT
+          NULL AND initiation_percent_flag IS NOT NULL) OR (completion_doses IS NOT NULL AND completion_doses_flag
+          IS NOT NULL) OR (completion_percent IS NOT NULL AND completion_percent_flag IS NOT NULL) OR (initiation_65_percent
+          IS NOT NULL AND initiation_65_percent_flag IS NOT NULL) OR (completion_65_percent IS NOT NULL AND completion_65_percent_flag
+          IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   columns:
   - name: view
     data_type: varchar
@@ -132,7 +149,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(Initiation %) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: initiation_percent_flag
@@ -172,7 +189,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(UpToDate %) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: completion_percent_flag

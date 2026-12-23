@@ -1,0 +1,67 @@
+id: mdhhs_resp_admissions
+title: Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS)
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+years:
+  start: 2026
+  end: null
+geography:
+- state
+shape: surveillance_series
+grain: One row is one illness's chart and one week, with the hospital admissions it shows.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read live
+    and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan Seasonal Respiratory Viruses, Dashboard Summary.
+  https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: RespiratoryVirusDashboardV2
+  landing_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+  api_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: DashboardSummary
+      worksheets:
+        HC mini: f9c64dc85bdc99ae80b5eb63d1566f131bb87422091edff11d732ede2c8913ad
+        HF mini: ff63f0dc59ca3aeb5c1abe5adee926bfa25935d7dd41e8fbef5e505afafb5144
+        HR mini: 5f7e1bedefd9da73bf4ad3b425b5663b04e79ff934281db4c27193325678f01c
+codebook_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+caveats:
+- Hospital admission counts are reported to MDHHS from over 90% of hospitals in the state. Counts for select respiratory
+  illnesses are determined when a patient is admitted to a facility and tests positive for the specified illness.
+  All data are self-reported by hospitals and rely on consistent participation. They may not represent the entire
+  state population.
+- Only the latest five weeks are shown; older weeks drop off and are not kept here.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source is read
+  live from MDHHS for each question, never stored or published, and the terms are shown with every answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+contract: contracts/mdhhs_resp_admissions.odcs.yaml
+semantic_model: semantic/mdhhs_resp_admissions.yaml
+status: draft

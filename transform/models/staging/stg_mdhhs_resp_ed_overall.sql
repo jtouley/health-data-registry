@@ -8,7 +8,6 @@ select
   "worksheet" AS "worksheet",
   "Measure Names (alias)" AS "illness",
   CAST(CAST(NULLIF(trim("DAY(Week Ending)"), '') AS TIMESTAMP) AS TIMESTAMP) AS "week_ending",
-  CAST(CAST(NULLIF(trim("Week Ending"), '') AS TIMESTAMP) AS DATE) AS "week_ending_date",
   CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "share",
   "Measure Values flag" AS "share_flag",
   "Measure Values (alias)" AS "share_shown",

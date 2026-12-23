@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
     contract_id: mdhhs_resp_imm_rsv_infant
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
     primary_key: []
   columns:
@@ -63,11 +63,12 @@ models:
       missing_codes: []
   - name: week_ending
     data_type: date
-    description: The week date on the statewide trend. Empty on the map.
+    description: The date that ends the week, as the chart's data carry it with the point; the chart's axis places
+      earlier seasons on the current year, so the axis date is not read. Empty on the county map.
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: RSV mAB Past
+      source_field: ATTR(Week End Date) (alias)
       unit: null
       codes: []
       missing_codes: []
@@ -88,13 +89,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Cumulative Cvg)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -109,13 +109,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Censor cvg) (alias)
-      unit: as published
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: map_coverage_flag
     data_type: varchar
-    description: A suppression marker on map_coverage, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of map_coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -125,7 +124,7 @@ models:
       missing_codes: []
   - name: doses_shown
     data_type: varchar
-    description: The dose text the map shows. A suppressed figure stays as shown.
+    description: The dose text the map shows. A marked one is stored empty, with its mark beside it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -146,7 +145,7 @@ models:
       missing_codes: []
   - name: population_shown
     data_type: varchar
-    description: The population text the map shows. A suppressed figure stays as shown.
+    description: The population text the map shows. A marked one is stored empty, with its mark beside it.
     meta:
       logical_type: string
       physical_type: VARCHAR

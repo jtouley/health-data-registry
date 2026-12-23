@@ -68,6 +68,18 @@ models:
           checks: A coverage is empty only where the dashboard shows a suppression marker, or where this chart does
             not carry that figure.
   - odcs_check:
+      name: detroit_dhd_covid_vax_age_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - odcs_check:
       name: detroit_dhd_covid_vax_age_fill_rate_coverage
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("coverage" IS NULL OR trim(CAST("coverage"
@@ -128,7 +140,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: AGG(Coverage NEW)
-      unit: as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: coverage_flag

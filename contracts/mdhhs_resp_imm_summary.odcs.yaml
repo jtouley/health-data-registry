@@ -8,8 +8,8 @@ domain: infectious_disease
 description:
   purpose: Statewide respiratory immunization coverage and doses from the MDHHS Summary tab.
   usage: Read one vaccine's statewide coverage or doses. Never add coverage. Read live; never stored.
-  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live;
-    never stored.'
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
+    stored.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
@@ -54,10 +54,10 @@ schema:
       provisionalFlag: null
       datasetStatus:
         status: may be revised
-        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR.'
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a
+          vaccine is given and when it is reported to MCIR.'
         source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
-    description: Vaccine Type names the product on the dose charts. The coverage bars have no vaccine
-      column.
+    description: Vaccine Type names the product on the dose charts. The coverage bars have no vaccine column.
   properties:
   - name: view
     physicalType: VARCHAR
@@ -129,8 +129,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it. The page labels the axis Coverage (%). Empty on
-      the chart's 100 line.
+    description: Coverage as the chart's data carry it. The page labels the axis Coverage (%). Empty on the
+      chart's 100 line.
     customProperties:
     - property: role
       value: measure
@@ -141,18 +141,19 @@ schema:
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
     - property: unit
-      value: as published; the page labels Coverage (%)
+      value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: "Cumulative immunization coverage as the chart's data carry it."
-        isNot: "Not a count of cases: it is immunization coverage, and it is never added across weeks, places or vaccines."
-      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
+        is: Cumulative immunization coverage as the chart's data carry it.
+        isNot: 'Not a count of cases: it is immunization coverage, and it is never added across weeks, places
+          or vaccines.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
-      "<16" stays "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -168,7 +169,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Cumulative doses on the dose charts. Empty on the coverage bars.
+    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people
+      vaccinated, the doses charts as doses.
     customProperties:
     - property: role
       value: measure
@@ -184,8 +186,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of doses, exactly as shown.
     customProperties:
     - property: role
       value: attribute
@@ -210,18 +211,26 @@ schema:
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one
-      row must carry a figure.'
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one row
+      must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_figure_only_where_flagged
     dimension: consistency
     severity: error
     type: sql
-    description: A figure is empty only where the dashboard shows a suppression marker, or where this
-      chart does not carry that figure.
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL AND NOT (worksheet
       IN ('Cvg BarC', 'Cvg BarF') AND measure_name IN ('(AVG(100))', '(AVG(100)) (copy)'))
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (doses
+      IS NOT NULL AND doses_flag IS NOT NULL)
     mustBe: 0
 customProperties:
 - property: licence
@@ -234,8 +243,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
@@ -246,10 +254,10 @@ customProperties:
   - retrieved_at: '2026-12-23'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary?:embed=y&:showVizHome=no
     read: 'Summary worksheets read: dose charts with vaccine, cumulative doses, coverage and a week-ending
-      date written as month/day/year; coverage bars with a coverage mark and a 100 line. Map geometry
-      was not read.'
+      date written as month/day/year; coverage bars with a coverage mark and a 100 line. Map geometry was
+      not read.'
 - property: openQuestions
   value:
-  - 'Unit: the page labels Coverage (%). Whether the coverage figure is already a percent is not settled
-    from a codebook.'
   - The coverage bars include a chart-scale 100 line. That row is kept and is not a coverage figure.
+  - Does the cumulative count (SUM(Cumulative)) count doses or people? The Summary tab words the statewide
+    figure as people vaccinated; the doses charts are titled Doses Administered.

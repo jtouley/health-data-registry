@@ -17,12 +17,12 @@ measures:
 - name: initiation_percent
   column: initiation_percent
   kind: percent
-  unit: as published
+  unit: "proportion (0 to 1) as published; the dashboard shows it as a percent"
   description: Initiation percent, ages 5 and older.
 - name: completion_percent
   column: completion_percent
   kind: percent
-  unit: as published
+  unit: "proportion (0 to 1) as published; the dashboard shows it as a percent"
   description: Completion percent, ages 5 and older.
 metrics:
 - name: initiation

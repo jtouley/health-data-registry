@@ -6,8 +6,7 @@
 select
   "view" AS "view",
   "worksheet" AS "worksheet",
-  CAST(CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  CAST(CAST(NULLIF(trim("FluPast"), '') AS TIMESTAMP) AS DATE) AS "past_week",
+  CAST(strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
   "ATTR(Season) (alias)" AS "season",
   CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",

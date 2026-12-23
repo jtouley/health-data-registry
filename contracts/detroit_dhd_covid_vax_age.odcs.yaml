@@ -8,8 +8,7 @@ domain: infectious_disease
 description:
   purpose: Age-group coverage from the citywide stats tab.
   usage: Read one age group and administration level. Never add coverage. Read live; never stored.
-  limitations: '%all% may be a total; that is an open question, so it is kept as a labelled row and not
-    dropped.'
+  limitations: '%all% may be a total; that is an open question, so it is kept as a labelled row and not dropped.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
@@ -103,7 +102,7 @@ schema:
     - property: sourceField
       value: AGG(Coverage NEW)
     - property: unit
-      value: as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string
@@ -132,17 +131,24 @@ schema:
     dimension: completeness
     severity: error
     type: sql
-    description: 'Fill rate: an all-empty coverage column would pass every value check, so at least one
-      row must carry a figure.'
+    description: 'Fill rate: an all-empty coverage column would pass every value check, so at least one row
+      must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND coverage IS NOT NULL
     mustBeGreaterThan: 0
   - id: empty_coverage_only_where_flagged
     dimension: consistency
     severity: error
     type: sql
-    description: A coverage is empty only where the dashboard shows a suppression marker, or where this
-      chart does not carry that figure.
+    description: A coverage is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND coverage IS NULL AND coverage_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL)
     mustBe: 0
 customProperties:
 - property: licence
@@ -154,19 +160,18 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:29:26Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
-    read: Age groups and administration levels as coded. AGG(5+ Label) and AGG(<5 Label) show %null% on
-      some rows and are not catalogued.
+    read: Age groups and administration levels as coded. AGG(5+ Label) and AGG(<5 Label) show %null% on some
+      rows and are not catalogued.
 - property: openQuestions
   value:
   - Is %all% a total across administration levels?

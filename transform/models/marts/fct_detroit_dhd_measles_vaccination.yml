@@ -78,7 +78,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it, a fraction.
+    description: Coverage as the chart's data carry it.
     meta:
       logical_type: number
       physical_type: DOUBLE

@@ -168,7 +168,7 @@ schema:
     - property: sourceField
       value: AGG(Initiation %) (alias)
     - property: unit
-      value: percent as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
@@ -230,7 +230,7 @@ schema:
     - property: sourceField
       value: AGG(UpToDate %) (alias)
     - property: unit
-      value: percent as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
@@ -326,35 +326,46 @@ schema:
     severity: error
     type: sql
     description: 'Fill rate: at least one catalogued figure is present.'
-    query: SELECT COUNT(*) FROM {object} WHERE initiation_percent IS NOT NULL OR completion_percent IS
-      NOT NULL OR initiation_65_percent IS NOT NULL OR completion_65_percent IS NOT NULL
+    query: SELECT COUNT(*) FROM {object} WHERE initiation_percent IS NOT NULL OR completion_percent IS NOT
+      NULL OR initiation_65_percent IS NOT NULL OR completion_65_percent IS NOT NULL
     mustBeGreaterThan: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (initiation_doses IS NOT NULL AND initiation_doses_flag IS
+      NOT NULL) OR (population IS NOT NULL AND population_flag IS NOT NULL) OR (initiation_percent IS NOT
+      NULL AND initiation_percent_flag IS NOT NULL) OR (completion_doses IS NOT NULL AND completion_doses_flag
+      IS NOT NULL) OR (completion_percent IS NOT NULL AND completion_percent_flag IS NOT NULL) OR (initiation_65_percent
+      IS NOT NULL AND initiation_65_percent_flag IS NOT NULL) OR (completion_65_percent IS NOT NULL AND completion_65_percent_flag
+      IS NOT NULL)
+    mustBe: 0
 customProperties:
 - property: licence
   value: no-terms-stated
 - property: redistribution
   value: false
 - property: citation
-  value: City of Detroit Health Department. COVID-19 vaccination by place on the Detroit citywide stats
-    tab. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  value: City of Detroit Health Department. COVID-19 vaccination by place on the Detroit citywide stats tab.
+    https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
-    named'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
-      columns are still read so a marker that appears later is kept.'
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-23T01:29:26Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats?:embed=y&:showVizHome=no
     raw_sha256: 16b7d1d553438b6bc0d0f924280812f31d9c3d0bd1605c09086b44131064a900
-    read: 'Place labels: Detroit, Wayne, Oakland, Macomb, Washtenaw. Vax Updated Date showed a weekday
-      and month and day with no year. Michigan charts use other fields. Age chart label columns include
-      %null% and are not read.'
+    read: 'Place labels: Detroit, Wayne, Oakland, Macomb, Washtenaw. Vax Updated Date showed a weekday and
+      month and day with no year. Michigan charts use other fields. Age chart label columns include %null%
+      and are not read.'
 - property: openQuestions
   value:
   - The as-of date has no year.

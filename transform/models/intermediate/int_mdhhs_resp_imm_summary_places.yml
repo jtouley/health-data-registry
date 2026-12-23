@@ -67,6 +67,19 @@ models:
           contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
           checks: A figure is empty only where the dashboard shows a suppression marker, or where this chart does
             not carry that figure.
+  - odcs_check:
+      name: mdhhs_resp_imm_summary_places_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR
+          (doses IS NOT NULL AND doses_flag IS NOT NULL) OR (population IS NOT NULL AND population_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   columns:
   - name: view
     data_type: varchar
@@ -115,13 +128,12 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Cumulative Cvg) (alias)
-      unit: as published; the page labels Coverage (%)
+      unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -131,7 +143,8 @@ models:
       missing_codes: []
   - name: doses
     data_type: bigint
-    description: Cumulative doses as the map's data carry them.
+    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people vaccinated,
+      the doses charts as doses.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -141,8 +154,7 @@ models:
       missing_codes: []
   - name: doses_flag
     data_type: varchar
-    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16" stays
-      "<16".
+    description: The mark the dashboard shows in place of doses, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -162,8 +174,7 @@ models:
       missing_codes: []
   - name: population_flag
     data_type: varchar
-    description: A suppression marker on population, exactly as the dashboard shows it. A figure shown as "<16"
-      stays "<16".
+    description: The mark the dashboard shows in place of population, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR

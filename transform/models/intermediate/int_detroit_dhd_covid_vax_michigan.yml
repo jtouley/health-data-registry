@@ -54,6 +54,73 @@ models:
           checks: 'Fill rate: an all-empty population column would pass every value check, so at least one row must
             carry a figure.'
   - odcs_check:
+      name: detroit_dhd_covid_vax_michigan_no_figure_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (population IS NOT NULL AND population_flag IS NOT NULL)
+          OR (initiation_doses IS NOT NULL AND initiation_doses_flag IS NOT NULL) OR (initiation_percent IS NOT
+          NULL AND initiation_percent_flag IS NOT NULL) OR (completion_doses IS NOT NULL AND completion_doses_flag
+          IS NOT NULL) OR (completion_percent IS NOT NULL AND completion_percent_flag IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_figure_beside_its_mark
+          contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - odcs_check:
+      name: detroit_dhd_covid_vax_michigan_some_completion_doses_on_michigan_completion
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Completion' AND completion_doses
+          IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_completion_doses_on_michigan_completion
+          contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+          checks: 'Fill rate: the chart ''Michigan Completion'' carries at least one completion_doses.'
+  - odcs_check:
+      name: detroit_dhd_covid_vax_michigan_some_completion_percent_on_michigan_completion
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Completion' AND completion_percent
+          IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_completion_percent_on_michigan_completion
+          contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+          checks: 'Fill rate: the chart ''Michigan Completion'' carries at least one completion_percent.'
+  - odcs_check:
+      name: detroit_dhd_covid_vax_michigan_some_initiation_doses_on_michigan_initiation_citywide
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Initiation Citywide' AND initiation_doses
+          IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_initiation_doses_on_michigan_initiation_citywide
+          contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+          checks: 'Fill rate: the chart ''Michigan Initiation Citywide'' carries at least one initiation_doses.'
+  - odcs_check:
+      name: detroit_dhd_covid_vax_michigan_some_initiation_percent_on_michigan_initiation_citywide
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Initiation Citywide' AND initiation_percent
+          IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_initiation_percent_on_michigan_initiation_citywide
+          contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+          checks: 'Fill rate: the chart ''Michigan Initiation Citywide'' carries at least one initiation_percent.'
+  - odcs_check:
       name: detroit_dhd_covid_vax_michigan_fill_rate_population
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("population" IS NULL OR
@@ -124,7 +191,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Initiation Doses % of Population Michigan) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: completion_doses
@@ -144,7 +211,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(UpToDate % Population Michigan) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: population_flag

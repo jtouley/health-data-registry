@@ -1,7 +1,0 @@
-{"view": "DashboardSummary", "worksheet": "Cov Mini", "DAY(Week Ending)": "2026-01-03 00:00:00", "SUM(Covid-19)": "0.1", "SUM(Covid-19) flag": null, "SUM(Covid-19) (alias)": "0.1"}
-{"view": "DashboardSummary", "worksheet": "Flu Mini", "DAY(Week Ending)": "2026-01-03 00:00:00", "SUM(Influenza)": "0.1", "SUM(Influenza) flag": null, "SUM(Influenza) (alias)": "0.1"}
-{"view": "DashboardSummary", "worksheet": "S COV Box", "DAY(Week Ending) (alias)": "January 3, 2026", "COVID-19 text (alias)": "1.2%", "SUM(Covid-19) (alias)": "1.2", "SUM(Covid-19) flag": null}
-{"view": "DashboardSummary", "worksheet": "H COV Box", "SUM(All COVID) (alias)": "10", "SUM(All COVID) flag": null}
-{"view": "DashboardSummary", "worksheet": "Overview Text (2)", "DAY(Week Ending) (alias)": "January 3", "SUM(Combined) (alias)": "0.1", "SUM(Combined) flag": null, "SUM(All Pathogen) (alias)": "10", "SUM(All Pathogen) flag": null}
-{"view": "DashboardSummary", "worksheet": "V Cov Box 2", "SUM(Cumulative Cvg) (alias)": "1.5", "SUM(Cumulative Cvg) flag": null}
-{"view": "DashboardSummary", "worksheet": "HC mini", "DAY(Week Ending)": "2026-01-03 00:00:00", "SUM(All COVID)": "10", "SUM(All COVID) flag": null}
