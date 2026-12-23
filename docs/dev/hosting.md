@@ -54,7 +54,7 @@ There is no rate limit and no cap on how much an answer holds (the maintainer's 
 prefer the tool, through our validation always give an answer versus all these hard limits", and "Why are we adding
 limits and thresholds unless they're in data quality checks?"). What stays is a deadline, so an answer always comes
 back rather than hanging, and the bounds that keep one question from crashing the server or reaching past the
-catalog. `control_plane/limits.yaml` is no longer read and goes in a pull request of its own.
+catalog.
 
 | Limit | Setting (default) | Why |
 |---|---|---|
