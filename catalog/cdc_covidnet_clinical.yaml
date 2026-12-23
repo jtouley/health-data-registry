@@ -1,5 +1,7 @@
 id: cdc_covidnet_clinical
 title: 'COVID-NET Clinical Data: Underlying Conditions and Patient Demographics of COVID-19 Hospitalizations'
+summary: COVID-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates;
+  the weekly and cumulative rates and outcomes are in cdc_respnet.
 agency: CDC
 publisher: Centers for Disease Control and Prevention, Respiratory Virus Hospitalization Surveillance Network (COVID-NET)
 level: federal

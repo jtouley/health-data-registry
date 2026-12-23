@@ -56,6 +56,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -108,9 +110,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote marker
-      (''UNITED STATES'', ''NEW YORK STATE''), the source contract''s renamedLabels. Empty on the spacer rows. A whole-place
-      match must also read partial_place_note.'
+    description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote
+      marker (''UNITED STATES'', ''NEW YORK STATE''), the source contract''s renamedLabels. Empty on the spacer rows. A
+      whole-place match must also read partial_place_note.'
     customProperties:
     - property: role
       value: dimension
@@ -120,13 +122,13 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What kind of place the row is, from CDC''s own table, so a comparison never mixes kinds: nation (CDC''s United
-      States row, the source contract''s totalRows), state (every other printed area, which the technical notes put in the U.S.
-      total: a state or DC; the source contract''s us_total_reconciles check warns when they stop adding up to it), part of
-      a state (New York State without New York City, footnote 2 and the source contract''s partialPlaces), city (New York City,
-      which footnote 2 says reports on its own), or territory or freely associated state (the eight areas CDC''s footnote 1
-      names as outside the U.S. total). A blank spacer row keeps its row and says it has no place. Compare places of one level
-      only.'
+    description: 'What kind of place the row is, from CDC''s own table, so a comparison never mixes kinds: nation (CDC''s
+      United States row, the source contract''s totalRows), state (every other printed area, which the technical notes put
+      in the U.S. total: a state or DC; the source contract''s us_total_reconciles check warns when they stop adding up
+      to it), part of a state (New York State without New York City, footnote 2 and the source contract''s partialPlaces),
+      city (New York City, which footnote 2 says reports on its own), or territory or freely associated state (the eight
+      areas CDC''s footnote 1 names as outside the U.S. total). A blank spacer row keeps its row and says it has no place.
+      Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -208,8 +210,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'CDC''s TB incidence rate: cases that year per 100,000 population, crude, printed to one decimal. Empty only
-      on the spacer rows, never a zero.'
+    description: 'CDC''s TB incidence rate: cases that year per 100,000 population, crude, printed to one decimal. Empty
+      only on the spacer rows, never a zero.'
     customProperties:
     - property: role
       value: measure
@@ -244,8 +246,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: CDC's percentage change in the incidence rate from 2023 to 2024, computed by CDC from unrounded rates, as
-      printed. The same on both year rows of an area.
+    description: CDC's percentage change in the incidence rate from 2023 to 2024, computed by CDC from unrounded rates,
+      as printed. The same on both year rows of an area.
     customProperties:
     - property: role
       value: attribute
@@ -257,8 +259,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: CDC's population estimate for the area on July 1, 2024, the 2024 rate's denominator. Shown on the 2023 row
-      too, where it is not that year's denominator.
+    description: CDC's population estimate for the area on July 1, 2024, the 2024 rate's denominator. Shown on the 2023
+      row too, where it is not that year's denominator.
     customProperties:
     - property: role
       value: attribute

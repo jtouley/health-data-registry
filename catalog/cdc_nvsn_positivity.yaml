@@ -1,5 +1,6 @@
 id: cdc_nvsn_positivity
 title: NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory Illness, 2017 to Present
+summary: NVSN weekly percent of enrolled children with acute respiratory illness positive for each virus, by age group.
 agency: CDC
 publisher: Centers for Disease Control and Prevention, New Vaccine Surveillance Network (NVSN)
 level: federal

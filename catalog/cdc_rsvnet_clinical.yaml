@@ -1,5 +1,7 @@
 id: cdc_rsvnet_clinical
 title: 'RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
+summary: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates;
+  the weekly and cumulative rates and outcomes are in cdc_respnet.
 agency: CDC
 publisher: Centers for Disease Control and Prevention, Respiratory Virus Hospitalization Surveillance Network (RSV-NET)
 level: federal

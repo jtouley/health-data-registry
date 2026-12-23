@@ -624,7 +624,8 @@ area-level covariates that explain its rates, such as social vulnerability
 location crosswalk), so it never answers a question on its own.
 
 1. `catalog/<id>.yaml`: agency, publisher, level, years, geography, shape, grain, refresh cadence, licence and
-   terms, citation, source host and dataset, codebook URL, caveats, and the GBD cause and location crosswalk.
+   terms, citation, source host and dataset, codebook URL, caveats, the GBD cause and location crosswalk, and a
+   one-line `summary`, which the hub's data product shows (the title when unset).
 2. `contracts/<id>.odcs.yaml` (ODCS v3.2.0): every column with its type and unit, codes, missing and suppression
    codes, total rows, and quality rules that assert only what the codebook states. A fact that changes a number
    comes only from the publisher's codebook, an exact structural fact, or a maintainer's reviewed declaration;
@@ -661,6 +662,14 @@ make check-contracts
 uv run health-data-registry refresh <id> --max-rows 500
 make check
 ```
+
+What repeats those files is generated or read from them, never written again: `make contracts` writes the dataset's
+output port in `contracts/health-data-registry.odps.yaml`, and `refresh.yml` (`hosting: public`) and `fill-private.yml`
+(`private_store: records`) list their sources from the catalog. A dataset read from a host the hub's file doesn't
+describe yet needs an input port there, by hand. A topic product (`contracts/products/`) lists its output ports by
+hand, each a view; its input ports and every version are generated. A new view's contract declares its `view`, its
+own `source_id` column and, where it selects labels, its own words for that column: `make contracts` writes the
+mart's other columns into it, and keeps them current. A change they bring still needs the view's version bump.
 
 The same pull request ships the source's dbt models on every layer (the maintainer's decision of 2 Dec 2026),
 live-only sources included, whose models run in memory on each live read:

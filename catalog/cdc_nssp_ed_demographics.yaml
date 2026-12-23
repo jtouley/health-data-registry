@@ -1,5 +1,7 @@
 id: cdc_nssp_ed_demographics
 title: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
+summary: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group,
+  sex and race and ethnicity.
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Syndromic Surveillance Program (NSSP)
 level: federal

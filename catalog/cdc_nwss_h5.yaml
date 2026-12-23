@@ -1,5 +1,6 @@
 id: cdc_nwss_h5
 title: CDC Wastewater Data for Avian Influenza A (H5)
+summary: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)
 level: federal

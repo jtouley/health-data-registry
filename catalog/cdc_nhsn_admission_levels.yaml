@@ -1,5 +1,7 @@
 id: cdc_nhsn_admission_levels
 title: Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First Reported (NHSN)
+summary: NHSN weekly COVID-19, influenza and RSV admission rates and CDC's admission levels by state and nation, as first
+  reported.
 agency: CDC
 publisher: Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety
   Network (NHSN)

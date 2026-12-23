@@ -860,6 +860,9 @@ class ResearchColumns(_Strict):
 class CatalogEntry(_Strict):
     id: str
     title: str
+    # What the source holds, in one line: its port's description in the open data hub's data product
+    # (product.hub_ports). Unset, the title stands.
+    summary: str | None = None
     agency: str
     publisher: str
     level: Literal["federal", "state", "county", "city", "international"]

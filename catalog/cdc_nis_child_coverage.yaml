@@ -1,5 +1,6 @@
 id: cdc_nis_child_coverage
 title: Vaccination Coverage among Young Children (0-35 Months)
+summary: "NIS-Child vaccination coverage among children 0-35 months, by vaccine, place and birth year."
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (National Immunization Survey-Child, ChildVaxView)
 level: federal

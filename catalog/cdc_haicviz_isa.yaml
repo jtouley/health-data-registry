@@ -1,5 +1,6 @@
 id: cdc_haicviz_isa
 title: HAICViz - iSA
+summary: "HAICViz - iSA (invasive Staphylococcus aureus case and death rates, Emerging Infections Program)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Healthcare-Associated Infections Community Interface (HAIC), Invasive Staphylococcus aureus Infection Surveillance"
 level: federal

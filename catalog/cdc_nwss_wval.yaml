@@ -1,5 +1,6 @@
 id: cdc_nwss_wval
 title: CDC Wastewater Viral Activity Level for SARS-CoV-2, Influenza A and RSV
+summary: "NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)"
 level: federal

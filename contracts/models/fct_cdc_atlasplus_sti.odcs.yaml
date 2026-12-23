@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_atlasplus_sti
 name: Fact - CDC AtlasPlus chlamydia, gonorrhea and syphilis by state, race/ethnicity, sex and age group
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -75,7 +75,7 @@ schema:
       - name: transmission_category
         physicalType: VARCHAR
         logicalType: string
-        required: false
+        required: true
         description: "CDC's transmission category: 'All transmission categories' on every STI row (AtlasPlus has no STI transmission categories)."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: transmission_category}]
       - name: cases

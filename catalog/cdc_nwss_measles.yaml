@@ -1,5 +1,6 @@
 id: cdc_nwss_measles
 title: CDC Wastewater Data for Measles
+summary: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)
 level: federal

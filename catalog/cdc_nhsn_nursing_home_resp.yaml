@@ -1,5 +1,7 @@
 id: cdc_nhsn_nursing_home_resp
 title: Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN)
+summary: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents,
+  by state and nation.
 agency: CDC
 publisher: Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety
   Network (NHSN)

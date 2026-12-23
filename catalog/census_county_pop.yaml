@@ -1,5 +1,6 @@
 id: census_county_pop
 title: "County and state resident population estimates, July 1, 2020-2025 (Census Vintage 2025, CO-EST2025-ALLDATA)"
+summary: "Census Bureau county and state resident population estimates, the denominator for rates."
 agency: US Census Bureau
 publisher: US Census Bureau, Population Division (Population Estimates Program)
 level: federal
