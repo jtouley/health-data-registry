@@ -281,12 +281,14 @@ like it rose or fell.
 Some publishers say how their figures should not be used. CDC says non-neuroinvasive West Nile counts should not be
 used to compare places or years, and AHEAD discourages putting 2020 in an HIV trend. `get_rate`, `compare_rates`,
 `get_trend`, `age_adjust` and `check_signal` still give the figure, and say so in one sentence with the publisher's
-own words. The sentence comes only when it bears on the question: advice about places is said when two places are
-compared, and advice about 2020 when 2020 is in the answer. Where the publisher points to a better series, its figure
+own words. The sentence comes only when it bears on the question. A comparison gets advice about what it compares:
+places, or years. A rate for one place and year gets both, because it is usually read beside other places and years.
+Advice about 2020 comes only when 2020 is in the answer. Where the publisher points to a better series, its figure
 is shown beside the first in `get_rate`, `compare_rates` and `get_trend`.
 
 Each source's semantic model declares this once (`publisher_advice`): the uses it limits (places, years, trend), the
-series, conditions or years it covers, the quote and where it is published.
+series, conditions or years it covers, the quote and where it is published. Years read from one file are tied to that
+file, and a rule such as "incomplete until 12 months after the year ended" follows from when the copy was fetched.
 
 ## Using it with GBD
 

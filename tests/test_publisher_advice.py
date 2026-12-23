@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -25,6 +26,7 @@ from health_data_registry.publisher_advice import (
     shown_uses,
     years_out_of_trends,
 )
+from health_data_registry.query import Engine
 from health_data_registry.registry import (
     AdviceUse,
     Dataset,
@@ -38,6 +40,13 @@ from health_data_registry.registry import (
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_arbonet_wnv"
 SAID = "Use these figures with care."
+FILE, LATER_FILE = "a" * 64, "b" * 64
+
+
+def _engine(fetched: str = "2026-12-11T12:00:00+00:00", sha: str = FILE) -> Engine:
+    """An engine that knows one copy: when it was fetched and from which file."""
+    copy = SimpleNamespace(retrieved_at=fetched, raw_sha256=[sha])
+    return cast(Engine, SimpleNamespace(manifest=lambda _id: copy))
 
 
 @cache
@@ -55,7 +64,7 @@ def _notes(
     ds: Dataset, years: Sequence[int], uses: Sequence[AdviceUse], *, together: bool = False, series: int = 1
 ) -> list[str]:
     reads = [Read(ds, s, frozenset(years)) for s in ds.semantic.series[:series]]
-    return advice_notes(reads, uses, together=together)
+    return advice_notes(_engine(), reads, uses, together=together)
 
 
 def test_the_uses_an_answer_makes_of_its_figures() -> None:
@@ -124,11 +133,14 @@ def test_advice_about_one_series_names_it_beside_the_others() -> None:
 def test_only_advice_against_a_trend_takes_years_out_of_the_second_fit() -> None:
     s = _registry().get(DS).semantic.series[0]
     years = range(2018, 2024)
-    assert years_out_of_trends(_with({"limits": ["trend"], "years": [2020]}), s, years) == [2020]
+    assert years_out_of_trends(_engine(), _with({"limits": ["trend"], "years": [2020]}), s, years) == [2020]
     assert (
-        years_out_of_trends(_with({"limits": ["trend"], "years": [2020], "kind": "caution"}), s, years) == []
+        years_out_of_trends(
+            _engine(), _with({"limits": ["trend"], "years": [2020], "kind": "caution"}), s, years
+        )
+        == []
     )
-    assert years_out_of_trends(_with({"limits": ["years"], "years": [2020]}), s, years) == []
+    assert years_out_of_trends(_engine(), _with({"limits": ["years"], "years": [2020]}), s, years) == []
 
 
 @pytest.mark.parametrize(
@@ -141,6 +153,9 @@ def test_only_advice_against_a_trend_takes_years_out_of_the_second_fit() -> None
         {"years": [2020], "since": 2021},
         {"limits": ["places"], "since": 2021},
         {"kind": "leaves_out"},
+        {"raw_sha256": FILE},
+        {"years": [2020], "raw_sha256": "abc"},
+        {"since": 2021, "incomplete_for_months": 12},
     ],
 )
 def test_a_declaration_that_cannot_be_said_is_refused(bad: dict[str, Any]) -> None:
@@ -157,13 +172,48 @@ def test_a_declaration_about_nothing_in_the_source_is_refused(bad: dict[str, Any
         _check_publisher_advice(DS, ds.entry, ds.semantic)
 
 
+@pytest.mark.parametrize(
+    ("fetched", "sha", "expected"),
+    [
+        ("2026-12-11", FILE, [2025, 2026]),
+        (
+            "2027-02-01",
+            FILE,
+            [2025, 2026, 2027],
+        ),  # the same file read later still holds the same incomplete 2025
+        ("2026-12-11", LATER_FILE, [2025, 2026]),  # 12 months after 2025 ended is the end of 2026
+        ("2027-02-01", LATER_FILE, [2026, 2027]),
+        ("2028-01-01", LATER_FILE, [2027, 2028]),
+    ],
+)
+def test_years_named_from_one_file_never_outlive_it_and_a_rule_follows_the_fetch_date(
+    fetched: str, sha: str, expected: list[int]
+) -> None:
+    rule = {"limits": ["trend"], "years": [2025, 2026], "raw_sha256": FILE, "incomplete_for_months": 12}
+    ds, s = _with(rule), _registry().get(DS).semantic.series[0]
+    eng = _engine(fetched, sha)
+    assert years_out_of_trends(eng, ds, s, range(2020, int(fetched[:4]) + 1)) == expected
+    # A later file whose years are all complete gets no sentence, rather than one about every year.
+    assert not advice_notes(eng, [Read(ds, s, frozenset({2020, 2021}))], [TREND])
+
+
+def test_aheads_advice_about_recent_years_is_tied_to_the_workbook_its_notes_were_read_from() -> None:
+    for ds in (_registry().get("ahead_ehe_indicators"), _registry().get("ahead_ehe_jurisdictions")):
+        notes = ds.contract.period_statuses
+        recent = next(a for a in ds.semantic.publisher_advice if a.incomplete_for_months is not None)
+        assert notes is not None and recent.raw_sha256 == notes.raw_sha256
+        assert recent.incomplete_for_months == notes.complete_after
+
+
 def test_every_declared_sentence_is_free_of_internal_names() -> None:
     declared = [ds for ds in _registry() if ds.semantic.publisher_advice]
     assert declared
     for ds in declared:
         years = {y for a in ds.semantic.publisher_advice for y in a.years} | {2000, 2023, 2024}
         got = advice_notes(
-            [Read(ds, s, frozenset(years)) for s in ds.semantic.series] or [], [PLACES, YEARS, TREND]
+            _engine(),
+            [Read(ds, s, frozenset(years)) for s in ds.semantic.series] or [],
+            [PLACES, YEARS, TREND],
         )
         assert all(ds.id not in n and "https://" not in n and "semantic" not in n for n in got), ds.id
 

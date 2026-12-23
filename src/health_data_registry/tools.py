@@ -499,7 +499,9 @@ def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: s
     covers = series_covers_ages(ds.semantic, s)
     said = set(_without_age_words(condition, _age_group_words(registry)).split()) - ds.matching.connectors
     asks = set(registry.words.vaccination_words)
-    if covers is None or not said & asks or not said <= asks | _gate_words(s):
+    if covers is None or s.metric not in ds.semantic.vaccination_coverage:
+        return False
+    if not said & asks or not said <= asks | _gate_words(s):
         return False
     # A figure for everyone is no answer to a question about one age group, though it holds them too.
     ages, of = asked_age_groups(registry, condition), set(covers.groups)
@@ -514,7 +516,11 @@ def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition:
         return True
     if series_covers_ages(ds.semantic, s) is None:
         return False
-    stripped = _without_age_words(condition, _age_group_words(registry))
+    beside = _age_group_words(registry)
+    if ds.semantic.vaccination_coverage and s.metric not in ds.semantic.vaccination_coverage:
+        # A series about vaccination that isn't coverage ("vaccination exemption") is named without that word.
+        beside |= set(registry.words.vaccination_words)
+    stripped = _without_age_words(condition, beside)
     if not stripped or stripped == norm_label(condition):
         return False
     said = set(stripped.split())
@@ -549,11 +555,12 @@ def _hits_or_asked_with(ds: Dataset, hits: set[str], specific: set[str]) -> list
     return sorted(specific & gate)
 
 
-def _asked_age_notes(registry: Registry, ds: Dataset, question: str) -> list[str]:
-    """When a question names ages this source does not cover, a plain note; the figures are still shown."""
+def _asked_age_notes(registry: Registry, ds: Dataset, question: str, *, ruled_out: bool) -> list[str]:
+    """When a question names ages this source does not cover, a plain note; the figures are still shown. None for a
+    source ruled out for another reason."""
     asked_ages = asked_age_groups(registry, question)
     covered = _source_age_groups(ds)
-    if not asked_ages or covered is None or asked_ages & covered:
+    if ruled_out or not asked_ages or covered is None or asked_ages & covered:
         return []
     said_ages = ds.semantic.covers_ages.said if ds.semantic.covers_ages else "other ages"
     return [
@@ -3167,7 +3174,6 @@ def suggest_datasets(
         level_why, level_unknown = _level_gap(registry, ds, missing, partly_placed, low)
         why_not += [level_why] if level_why else []
         unknown += [level_unknown] if level_unknown else []
-        unknown.extend(_asked_age_notes(registry, ds, low))
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         elif years and (gap := cov.years_outside(y0, y1)):
@@ -3269,8 +3275,10 @@ def suggest_datasets(
         context = len(described & cov.label_words)
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         fit = _direct_fit(ds, named_labels, picked) if role == "direct" else "fits"
+        # The ages a source covers are declared, not unknown: they go in the reason and leave the verdict alone.
+        ages = _asked_age_notes(registry, ds, low, ruled_out=bool(why_not))
         why = _with_gate_note(
-            gate_note, "; ".join(why_not or unknown) or "; ".join([fit, *dict.fromkeys(partly)])
+            gate_note, "; ".join([*(why_not or unknown or [fit, *dict.fromkeys(partly)]), *ages])
         )
         roles[e.id] = role
         rows.append([e.id, can, why, supports,

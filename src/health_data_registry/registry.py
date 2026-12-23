@@ -13,7 +13,7 @@ import hashlib
 import logging
 import os
 import re
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
@@ -1820,6 +1820,16 @@ class DatasetStatus:
 
 
 @dataclass(frozen=True)
+class ValueStatuses:
+    """The named periods' statuses of the rows holding one value of a column (periodStatuses.byValue)."""
+
+    column: str
+    value: str
+    by_period: tuple[tuple[str, str], ...]
+    complete_after: int | None = None  # as on PeriodStatuses, for these rows
+
+
+@dataclass(frozen=True)
 class PeriodStatuses:
     """Statuses the publisher states in its notes for named periods (idDimensions.periodStatuses), tied to the
     file those notes were read from so a later release cannot inherit a stale label (#594)."""
@@ -1830,7 +1840,10 @@ class PeriodStatuses:
     by_period: tuple[tuple[str, str], ...]
     # Statuses the notes give only the rows with one value of a column (an indicator whose data stop earlier than
     # the others'): (column, value, its named periods). These are read before by_period.
-    by_value: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = ()
+    by_value: tuple[ValueStatuses, ...] = ()
+    # completeAfterMonths: how long after a year ends the publisher says its figures may be incomplete. In a later
+    # file, a part year of by_period counts as whole once that has passed; None: never without a new reading.
+    complete_after: int | None = None
 
 
 def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | None:
@@ -1910,22 +1923,44 @@ def _period_status_pairs(by: Any, where: str) -> tuple[tuple[str, str], ...]:
                 f"{where}: idDimensions.periodStatuses.byPeriod quotes each status in plain text, with no brace "
                 "or control character"
             )
+        if not re.fullmatch(r"[12]\d{3}", str(key)):
+            raise RegistryError(
+                f"{where}: idDimensions.periodStatuses.byPeriod names each period as a four-digit year, as the "
+                f"period column holds it (got {key!r}), or its status would never be read"
+            )
         pairs.append((period_key, status))
     return tuple(pairs)
 
 
-def _statuses_by_value(
-    raw: Any, where: str, names: Collection[str]
-) -> tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]:
-    """periodStatuses.byValue: the statuses given to the rows holding one value of a column, read first."""
-    out: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
+def _complete_after(raw: Mapping[str, Any], where: str) -> int | None:
+    months = raw.get("completeAfterMonths")
+    if months is not None and (isinstance(months, bool) or not isinstance(months, int) or months < 0):
+        raise RegistryError(
+            f"{where}: idDimensions.periodStatuses.completeAfterMonths is a whole number of months (got {months!r})"
+        )
+    return months
+
+
+def _statuses_by_value(raw: Any, where: str, cols: Sequence[Column]) -> tuple[ValueStatuses, ...]:
+    """periodStatuses.byValue: the statuses given to the rows holding one value of a column, read first. A value the
+    column's enum doesn't list is refused: its statuses would never be read."""
+    said = f"{where}: idDimensions.periodStatuses.byValue"
+    if raw is not None and not isinstance(raw, list):
+        raise RegistryError(f"{said} is a list, each entry with a column, one value of it and byPeriod")
+    by_name = {c.name: c for c in cols}
+    out: list[ValueStatuses] = []
     for item in raw or []:
-        column, value = str(item.get("column") or ""), str(item.get("value") or "")
-        if column not in names or not value or _UNSAFE_STATEMENT.search(value):
+        if not isinstance(item, Mapping):
             raise RegistryError(
-                f"{where}: idDimensions.periodStatuses.byValue names a column of the contract and one value of it"
+                f"{said}: each entry is a mapping of column, value and byPeriod (got {item!r})"
             )
-        out.append((column, value, _period_status_pairs(item.get("byPeriod"), where)))
+        column, value = str(item.get("column") or ""), str(item.get("value") or "")
+        if column not in by_name or not value or _UNSAFE_STATEMENT.search(value):
+            raise RegistryError(f"{said} names a column of the contract and one value of it")
+        if (enum := by_name[column].enum) and value not in enum:
+            raise RegistryError(f"{said} names {value!r}, which {column}'s enum doesn't list")
+        pairs = _period_status_pairs(item.get("byPeriod"), where)
+        out.append(ValueStatuses(column, value, pairs, _complete_after(item, where)))
     return tuple(out)
 
 
@@ -1949,13 +1984,14 @@ def _period_statuses(raw: Any, where: str, cols: Sequence[Column], period: Any) 
             f"{where}: idDimensions.periodStatuses reads the period from idDimensions.period, which must name a "
             f"column of the contract (got {period!r})"
         )
-    if "document_sha256" not in names:
+    if not {"document_sha256", "document_retrieved_at"} <= names:
         raise RegistryError(
-            f"{where}: idDimensions.periodStatuses needs the document_sha256 column, so a later file cannot "
-            "inherit a status recorded for an earlier one"
+            f"{where}: idDimensions.periodStatuses needs the document_sha256 and document_retrieved_at columns, so "
+            "a later file cannot inherit a status recorded for an earlier one"
         )
     pairs = _period_status_pairs(raw.get("byPeriod"), where)
-    return PeriodStatuses(sha, src, period_col, pairs, _statuses_by_value(raw.get("byValue"), where, names))
+    by_value = _statuses_by_value(raw.get("byValue"), where, cols)
+    return PeriodStatuses(sha, src, period_col, pairs, by_value, _complete_after(raw, where))
 
 
 def _id_dimensions(
@@ -3053,6 +3089,12 @@ class PublisherAdvice(_Strict):
         default_factory=list
     )  # only the figures of these years; none named means every year
     since: int | None = None  # figures from this year on are not to be set against earlier ones
+    # The file the years were read from, by its sha256: in any other file the years named are not said. None: the
+    # years hold in every file (2020 is 2020).
+    raw_sha256: str | None = None
+    # A rule about recent years: the publisher calls a year incomplete until this many months after it ended, so the
+    # years covered follow from when the copy was fetched, besides any named.
+    incomplete_for_months: int | None = Field(default=None, ge=0)
     beside: str | None = None  # the series of this source the publisher points to instead, shown beside these
 
     @model_validator(mode="after")
@@ -3061,7 +3103,11 @@ class PublisherAdvice(_Strict):
             raise ValueError("publisher_advice needs the publisher's words and the https page they are from")
         if len(set(self.limits)) != len(self.limits):
             raise ValueError("publisher_advice.limits names a use twice")
-        if self.years and self.since is not None:
+        if self.raw_sha256 is not None and not (self.years and _SHA256.fullmatch(self.raw_sha256)):
+            raise ValueError(
+                "publisher_advice.raw_sha256 is the 64-digit sha256 of the file its years are from"
+            )
+        if (self.years or self.incomplete_for_months is not None) and self.since is not None:
             raise ValueError("publisher_advice covers named years or the years since one, not both")
         if self.since is not None and "places" in self.limits:
             raise ValueError(
@@ -3479,6 +3525,9 @@ class SemanticModel(_Strict):
     entities: list[Entity] = Field(default_factory=list)
     # The ages every series of this model covers, where a series does not declare its own (#204).
     covers_ages: CoversAges | None = None
+    # The metrics that are vaccination coverage. A question for vaccination that names no vaccine gets the series of
+    # these and no other: an exemption percentage is about vaccination and is not coverage of it.
+    vaccination_coverage: list[str] = Field(default_factory=list)
     # What the publisher advises against, or urges care with, when its figures are compared or read as a trend.
     publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
 
@@ -4539,6 +4588,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
+    _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
@@ -4657,6 +4707,14 @@ def _check_covers_ages(dataset: str, semantic: SemanticModel, words: QuestionWor
     if unknown:
         raise RegistryError(
             f"{dataset}: covers_ages names {unknown[0]!r}, which _question_words.yaml age_groups doesn't declare"
+        )
+
+
+def _check_vaccination_coverage(dataset: str, semantic: SemanticModel) -> None:
+    """vaccination_coverage names only metrics of the model."""
+    if unknown := set(semantic.vaccination_coverage) - {m.name for m in semantic.metrics}:
+        raise RegistryError(
+            f"{dataset}: vaccination_coverage names {min(unknown)!r}, not a metric of this source"
         )
 
 

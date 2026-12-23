@@ -27,6 +27,7 @@ PERIOD_END_UNSTATED = (
 YEAR_NOT_OVER = "provisional: the year had not ended when this figure was fetched"
 PART_YEARS = (PART_YEAR, PERIOD_END_UNSTATED, YEAR_NOT_OVER)
 HASH_COLUMN = "document_sha256"
+FETCHED_COLUMN = "document_retrieved_at"
 
 
 def row_status(period_mark: object, period_status: object) -> str:
@@ -43,6 +44,17 @@ def year_not_over(status: str, year: int | None, retrieved_at: str) -> str:
     if year is None or not fetched.isdigit() or year < int(fetched) or status.lower().startswith(PART_YEARS):
         return status
     return row_status(YEAR_NOT_OVER, status)
+
+
+def _complete_from(year: int, months: int) -> str:
+    """The first day a year counts as complete, `months` after it ended (ISO date)."""
+    return f"{year + 1 + months // 12:04d}-{months % 12 + 1:02d}-01"
+
+
+def may_be_incomplete(year: int, months: int, retrieved_at: str) -> bool:
+    """Whether a copy fetched then holds a year the publisher still calls incomplete: fewer than `months` have passed
+    since the year ended. A copy with no fetch date may."""
+    return retrieved_at[:10] < _complete_from(year, months)
 
 
 def select_period_status(sel: list[str], columns: list[str], expr: str | None) -> None:
@@ -85,18 +97,39 @@ def _notes_period_status(contract: Contract) -> str | None:
         return None
     year = f"CAST({_q(notes.period_column)} AS VARCHAR)"
     hash_ok = f"lower(CAST({_q(HASH_COLUMN)} AS VARCHAR)) = {_lit(notes.raw_sha256)}"
+    fetched = f"coalesce(left(CAST({_q(FETCHED_COLUMN)} AS VARCHAR), 10), '')"
     given = [
-        (f"CAST({_q(column)} AS VARCHAR) = {_lit(value)} AND {year} = {_lit(period)}", status)
-        for column, value, pairs in notes.by_value
-        for period, status in pairs
-    ] + [(f"{year} = {_lit(period)}", status) for period, status in notes.by_period]
-    # In a later file a year these notes call a part year may still be one: nothing says it is whole.
+        (
+            f"CAST({_q(v.column)} AS VARCHAR) = {_lit(v.value)} AND {year} = {_lit(period)}",
+            period,
+            status,
+            v.complete_after,
+        )
+        for v in notes.by_value
+        for period, status in v.by_period
+    ] + [
+        (f"{year} = {_lit(period)}", period, status, notes.complete_after)
+        for period, status in notes.by_period
+    ]
+
+    def later(when: str, period: str, months: int | None) -> str:
+        # In a later file a year these notes call a part year may still be one, until the publisher's own time to
+        # complete a year has passed; with none stated, until someone reads that file's notes. A year past it says
+        # so here, so it never falls to a later entry for the same year.
+        if months is None:
+            return f"WHEN {when} THEN {_lit(PERIOD_END_UNSTATED)}"
+        whole = f"{fetched} >= {_lit(_complete_from(int(period), months))}"
+        return (
+            f"WHEN {when} THEN CASE WHEN {whole} THEN {_lit(STALE_PERIOD_NOTES)} "
+            f"ELSE {_lit(PERIOD_END_UNSTATED)} END"
+        )
+
     stale = " ".join(
-        f"WHEN {when} THEN {_lit(PERIOD_END_UNSTATED)}" for when, said in given if said.startswith(PART_YEAR)
+        later(when, period, months) for when, period, said, months in given if said.startswith(PART_YEAR)
     )
     if stale:
         stale = f"CASE {stale} ELSE {_lit(STALE_PERIOD_NOTES)} END"
-    named = " ".join(f"WHEN {when} THEN {_lit(status)}" for when, status in given)
+    named = " ".join(f"WHEN {when} THEN {_lit(status)}" for when, _, status, _ in given)
     return (
         f"CASE WHEN NOT ({hash_ok}) THEN {stale or _lit(STALE_PERIOD_NOTES)} {named} "
         f"ELSE {_lit(NO_PERIOD_STATUS)} END"

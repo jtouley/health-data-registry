@@ -11,8 +11,13 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
+from health_data_registry.period_status import may_be_incomplete
 from health_data_registry.registry import AdviceUse, Dataset, PublisherAdvice, Series
+
+if TYPE_CHECKING:
+    from health_data_registry.query import Engine
 
 PLACES: AdviceUse = "places"
 YEARS: AdviceUse = "years"
@@ -44,11 +49,23 @@ def _joined(words: Iterable[object], last: str = "and") -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {last} {items[-1]}"
 
 
-def _bears_on(a: PublisherAdvice, years: Collection[int], *, together: bool) -> bool:
+def _years_told(engine: Engine, ds: Dataset, a: PublisherAdvice, years: Collection[int]) -> list[int] | None:
+    """The years the advice names, for the copy being read: those it names (when tied to a file, only in that file),
+    and those its rule about recent years (incomplete_for_months) still covers. None: it names no years at all."""
+    if a.raw_sha256 is None and a.incomplete_for_months is None:
+        return a.years or None
+    copy = engine.manifest(ds.id)
+    named = a.years if a.raw_sha256 is None or a.raw_sha256 in copy.raw_sha256 else []
+    months = a.incomplete_for_months
+    recent = [y for y in years if months is not None and may_be_incomplete(y, months, copy.retrieved_at)]
+    return sorted({*named, *recent})
+
+
+def _bears_on(a: PublisherAdvice, told: list[int] | None, years: Collection[int], *, together: bool) -> bool:
     """Whether the advice is about figures of these years. `together`: the years are set against each other (a
     comparison, a fit), so advice about the years since one bears only on figures from both sides of it."""
-    if a.years:
-        return bool(set(a.years) & set(years))
+    if told is not None:
+        return bool(set(told) & set(years))
     if a.since is None:
         return True
     return any(y >= a.since for y in years) and (not together or any(y < a.since for y in years))
@@ -60,13 +77,13 @@ def beside_series(ds: Dataset, s: Series) -> Series | None:
     return next((c for c in ds.semantic.series if c.label in named), None)
 
 
-def years_out_of_trends(ds: Dataset, s: Series, years: Collection[int]) -> list[int]:
+def years_out_of_trends(engine: Engine, ds: Dataset, s: Series, years: Collection[int]) -> list[int]:
     """The years of these the publisher says not to put in a trend, or leaves out of its own."""
     told = {
         y
         for a in ds.semantic.publisher_advice
         if TREND in a.limits and a.kind != "caution" and a.covers(s)
-        for y in a.years
+        for y in _years_told(engine, ds, a, years) or []
     }
     return sorted(told & set(years))
 
@@ -101,7 +118,7 @@ def _pointed_to(a: PublisherAdvice, shown: Collection[str]) -> str:
 
 def _sentence(said: _Said, everything: bool, shown: Collection[str]) -> str:
     a = said.advice
-    years = f"{_joined(sorted(said.years))} " if a.years else ""
+    years = f"{_joined(sorted(said.years))} " if said.years else ""
     names = [f"'{label}'" for label in said.labels]
     if len(names) > _MAX_NAMED:
         names = [*names[:_MAX_NAMED], f"{len(names) - _MAX_NAMED} more"]
@@ -111,6 +128,7 @@ def _sentence(said: _Said, everything: bool, shown: Collection[str]) -> str:
 
 
 def advice_notes(
+    engine: Engine,
     reads: Sequence[Read],
     uses: Collection[AdviceUse],
     *,
@@ -125,13 +143,14 @@ def advice_notes(
         for a in r.ds.semantic.publisher_advice:
             if not set(uses) & set(a.limits) or not a.covers(r.series):
                 continue
-            if not _bears_on(a, r.years, together=together):
+            told = _years_told(engine, r.ds, a, r.years)
+            if not _bears_on(a, told, r.years, together=together):
                 continue
             one = said.setdefault(
                 (r.ds.entry.agency, a.model_dump_json(exclude={"series", "source"})), _Said(r.ds, a)
             )
             one.labels[r.series.label] = None
-            one.years |= set(a.years) & r.years
+            one.years |= set(told or []) & r.years
     labels = {r.series.label for r in reads}
     return [_sentence(x, len(x.labels) == len(labels), labels | set(beside)) for x in said.values()]
 

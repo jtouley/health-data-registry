@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.registry import load_registry
+from health_data_registry.registry import RegistryError, _check_vaccination_coverage, load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 TEEN = "cdc_nis_teen_coverage"
@@ -66,6 +66,46 @@ def test_a_childhood_vaccination_question_gets_childrens_coverage_and_no_other_a
     assert CHILD not in _found("teen vaccination") and TEEN in _found("teen vaccination")
     flu = [s.label for d, s in tools.series_for(load_registry(ROOT), "childhood vaccination") if d.id == FLU]
     assert flu and all("children" in label for label in flu)  # never the figure for everyone
+
+
+EXEMPTIONS = ["Kindergartners with any exemption", "Kindergartners with a non-medical exemption"]
+
+
+@pytest.mark.parametrize("asked", ["vaccination", "kindergarten vaccination"])
+def test_a_vaccination_question_gets_coverage_and_never_an_exemption_percentage(asked: str) -> None:
+    found = tools.series_for(load_registry(ROOT), asked, source_id=KINDERGARTEN)
+    assert found and {s.metric for _, s in found} == {"kindergarten_coverage"}
+
+
+@pytest.mark.parametrize(
+    "asked",
+    ["exemption", "kindergarten exemption", "vaccination exemption", "kindergarten vaccine exemption"],
+)
+def test_an_exemption_question_still_gets_the_exemptions(asked: str) -> None:
+    found = tools.series_for(load_registry(ROOT), asked, source_id=KINDERGARTEN)
+    assert [s.label for _, s in found] == EXEMPTIONS
+
+
+def test_vaccination_coverage_names_a_metric_of_the_model() -> None:
+    model = load_registry(ROOT).get(KINDERGARTEN).semantic
+    with pytest.raises(RegistryError, match="vaccination_coverage names 'nothing'"):
+        _check_vaccination_coverage(
+            KINDERGARTEN, model.model_copy(update={"vaccination_coverage": ["nothing"]})
+        )
+
+
+def test_other_ages_are_said_in_the_reason_and_never_make_the_verdict_unknown() -> None:
+    reg = load_registry(ROOT)
+    verdicts = []
+    for asked in ("kindergarten vaccination coverage", "adult vaccination coverage"):
+        out = tools.suggest_datasets(reg, asked, fmt="json")
+        assert isinstance(out, dict)
+        rows = {r["source_id"]: r for r in (dict(zip(out["columns"], x, strict=True)) for x in out["rows"])}
+        verdicts.append(rows[KINDERGARTEN]["can_answer"])
+        assert ("covers kindergartners; the question asked about" in rows[KINDERGARTEN]["why"]) is (
+            asked.startswith("adult")
+        )
+    assert verdicts[0] == verdicts[1]
 
 
 def test_a_sources_own_label_still_names_its_own_series() -> None:

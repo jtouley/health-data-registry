@@ -44,12 +44,14 @@ schema:
           periodStatuses:
             rawSha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577
             source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+            completeAfterMonths: 12  # "incomplete until at least 12 months have passed since the year ended"
             byPeriod:
               "2025": "provisional: the publisher calls 2025 data preliminary"
               "2026": "provisional: covers only through June 2026, and the publisher calls 2026 data preliminary"
             byValue:
               - column: indicator
                 value: Linkage to care
+                completeAfterMonths: 12
                 byPeriod: {"2026": "provisional: covers only through March 2026, and the publisher calls 2026 data preliminary"}
               - column: indicator
                 value: PrEP coverage

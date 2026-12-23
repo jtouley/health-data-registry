@@ -3,6 +3,7 @@ dataset: cdc_fluvaxview_coverage
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.3.0: covers_ages says whose figure each series is, for a question naming an age group in words (#204).
 version: 0.3.0
+vaccination_coverage: [flu_vaccination_coverage]
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Coverage is cumulative
 # through the month shown, so months are never added either; each other dimension says why it can't be added.
 dimensions:

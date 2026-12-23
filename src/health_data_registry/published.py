@@ -588,7 +588,7 @@ def get_rate(
         )
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
-    advice = advice_notes(run.reads, shown_uses({y for r in run.reads for y in r.years}))
+    advice = advice_notes(engine, run.reads, shown_uses({y for r in run.reads for y in r.years}))
     return _answer(
         cols,
         rows,
@@ -949,7 +949,7 @@ def compare_rates(
         ),
     ]
     uses = compared_uses([_place_key(location), _place_key(loc_b)], [year, year_b])
-    advice = advice_notes(run.reads, uses, together=True)
+    advice = advice_notes(engine, run.reads, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1016,7 +1016,7 @@ def get_trend(
                 crossed |= inside
             for mine in parts:
                 # Each fitted part lists only its own points left out, never another part's or place's.
-                got, fitted = _published_trend_rows(ds, s, place, mine, weekly, include_provisional)
+                got, fitted = _published_trend_rows(engine, ds, s, place, mine, weekly, include_provisional)
                 rows += got
                 run.shows(ds, s, _years(fitted), fitted)
                 uses += _sets_years_apart(fitted)
@@ -1070,7 +1070,7 @@ def get_trend(
     )
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
-    advice = advice_notes(run.reads, uses, together=True)
+    advice = advice_notes(engine, run.reads, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1118,6 +1118,7 @@ def _sets_years_apart(fitted: Sequence[Point]) -> list[AdviceUse]:
 
 
 def _published_trend_rows(
+    engine: Engine,
     ds: Dataset,
     s: Series,
     place: str,
@@ -1129,7 +1130,7 @@ def _published_trend_rows(
     trend, the same fit without them, beside it (hard rule 2); and the points the first one used."""
     row, use = _published_trend_row(ds, s, place, mine, weekly, include_provisional, [])
     rows = [row]
-    skip = years_out_of_trends(ds, s, _years(use))
+    skip = years_out_of_trends(engine, ds, s, _years(use))
     keep = [p for p in mine if p.when.calendar_year not in skip]
     if skip and row[4] is not None:
         other, _ = _published_trend_row(
@@ -1284,7 +1285,7 @@ def age_adjust(
         )
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
-    advice = advice_notes(run.reads, shown_uses([year]))
+    advice = advice_notes(engine, run.reads, shown_uses([year]))
     return _answer(
         cols,
         rows,
@@ -1398,7 +1399,7 @@ def check_signal(
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")
         )
-    advice = advice_notes(run.reads, [YEARS, TREND], together=True)
+    advice = advice_notes(engine, run.reads, [YEARS, TREND], together=True)
     return _answer(
         cols,
         rows,

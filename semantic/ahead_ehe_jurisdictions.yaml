@@ -95,7 +95,10 @@ series:
 publisher_advice:
   - limits: [years, trend]
     series: ["New HIV diagnoses, by EHE county (AHEAD)", "HIV diagnosis rate per 100,000, by EHE county (AHEAD)", "Estimated new HIV infections (incidence), by EHE county (AHEAD)", "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD)", "Knowledge of HIV status (%), by EHE county (AHEAD)", "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by EHE county (AHEAD)"]
+    # The years in the workbook the notes were read from; in any other, the rule itself says which.
     years: [2025, 2026]
+    raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577
+    incomplete_for_months: 12
     quote: "data should be considered incomplete until at least 12 months have passed since the year ended and should not be used to assess trends, evaluate changes over time, or compare counts with previous years."
     source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
   - limits: [trend]

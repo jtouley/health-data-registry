@@ -182,7 +182,8 @@ def test_notes_period_statuses_apply_only_when_the_file_hash_matches() -> None:
         for r in duckdb.connect()
         .execute(
             f"SELECT {sql} FROM (VALUES (2023, '{sha}'), (2025, '{sha}'), (2026, '{sha}'), "
-            f"(2026, '{'0' * 64}'), (2025, '{'0' * 64}')) r(year, document_sha256), (SELECT 'Diagnoses' AS indicator)"
+            f"(2026, '{'0' * 64}'), (2025, '{'0' * 64}')) r(year, document_sha256), "
+            "(SELECT 'Diagnoses' AS indicator, TIMESTAMP '2026-12-11' AS document_retrieved_at)"
         )
         .fetchall()
     ]
@@ -195,6 +196,49 @@ def test_notes_period_statuses_apply_only_when_the_file_hash_matches() -> None:
     assert "https://" not in "".join(got)
 
 
+@pytest.mark.parametrize(
+    ("indicator", "year", "fetched", "status"),
+    [
+        ("Diagnoses", 2026, "TIMESTAMP '2027-12-31 23:00:00'", PERIOD_END_UNSTATED),
+        ("Diagnoses", 2026, "TIMESTAMP '2028-01-01'", STALE_PERIOD_NOTES),
+        ("Diagnoses", 2026, "NULL", PERIOD_END_UNSTATED),
+        ("Linkage to care", 2026, "TIMESTAMP '2028-01-01'", STALE_PERIOD_NOTES),
+        # PrEP reporting is paused at June 2023: time alone never makes that year whole.
+        ("PrEP coverage", 2023, "TIMESTAMP '2030-01-01'", PERIOD_END_UNSTATED),
+    ],
+)
+def test_a_later_file_holds_a_whole_year_once_the_publishers_own_time_has_passed(
+    indicator: str, year: int, fetched: str, status: str
+) -> None:
+    sql = period_status_sql(_registry().get("ahead_ehe_indicators").contract)
+    rows = (
+        f" FROM (SELECT '{indicator}' AS indicator, {year} AS year, '{'0' * 64}' AS document_sha256, "
+        f"{fetched} AS document_retrieved_at)"
+    )
+    assert _cells(str(sql), rows) == [status]
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"byValue": ["Diagnoses"]}, "each entry is a mapping"),
+        ({"byValue": {"column": "indicator"}}, "byValue is a list"),
+        ({"byValue": [{"column": "indicator", "value": "PrEP Coverage", "byPeriod": {"2023": "x"}}]}, "enum"),
+        ({"byValue": [{"column": "nothing", "value": "x", "byPeriod": {"2023": "x"}}]}, "names a column"),
+        ({"byPeriod": {"2026 ": "provisional"}}, "four-digit year"),
+        ({"byPeriod": {"2026-Q1": "provisional"}}, "four-digit year"),
+        ({"completeAfterMonths": "12"}, "whole number of months"),
+    ],
+)
+def test_a_period_status_that_would_never_be_read_is_refused(change: dict[str, Any], said: str) -> None:
+    ds = _registry().get("ahead_ehe_indicators")
+    doc = copy.deepcopy(dict(ds.contract.raw))
+    _ids(doc)["periodStatuses"].update(change)
+    with pytest.raises(RegistryError, match=said) as e:
+        parse_contract(doc, expected_id=ds.id)
+    assert ds.id in str(e.value)
+
+
 def test_a_status_for_one_value_of_a_column_is_read_before_the_years_own() -> None:
     """AHEAD's PrEP coverage stops in June 2023 and linkage in March 2026, not where its diagnoses do."""
     ds = _registry().get("ahead_ehe_indicators")
@@ -205,7 +249,10 @@ def test_a_status_for_one_value_of_a_column_is_read_before_the_years_own() -> No
     got = [
         str(r[0])
         for r in duckdb.connect()
-        .execute(f"SELECT {sql} FROM (VALUES {values}) t(indicator, year, document_sha256)")
+        .execute(
+            f"SELECT {sql} FROM (VALUES {values}) t(indicator, year, document_sha256), "
+            "(SELECT TIMESTAMP '2026-12-11' AS document_retrieved_at)"
+        )
         .fetchall()
     ]
     assert got[0] == NO_PERIOD_STATUS

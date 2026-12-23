@@ -412,3 +412,21 @@ def test_a_later_workbook_does_not_inherit_the_earlier_part_year_label(tmp_path:
     )
     assert isinstance(trend, dict)
     assert all("2026" not in str(r[2]) for r in trend["rows"] if r[3])  # still never fitted as a whole year
+
+
+def test_a_second_trend_that_cannot_be_fitted_leaves_the_first_one_standing(tmp_path: Path) -> None:
+    """Every case is in 2020, the year HHS discourages: the years left are all zero, which no trend can be fitted to."""
+    counts = {2018: 0, 2019: 0, 2020: 5, 2021: 0, 2022: 0}
+    rows = [
+        _row(state, year, DX, count=n, population=8500000)
+        for year, n in counts.items()
+        for state in ("Michigan", "Puerto Rico")
+    ]
+    reg, eng, _ = _store(tmp_path, _workbook(rows))
+    trend = analysis.get_trend(
+        reg, eng, condition="HIV diagnoses", location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict) and "refused" not in trend, trend
+    assert [(r[2], r[3]) for r in trend["rows"]] == [("2018-2022", 5)]
+    (why,) = [n for n in trend["notes"] if "is not shown, because" in n]
+    assert "the same trend without 2020" in why and "every count is zero" in why

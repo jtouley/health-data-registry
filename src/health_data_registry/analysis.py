@@ -1376,6 +1376,7 @@ def _get_rate_counts(
     ]  # fmt: skip
     out_notes = [
         *advice_notes(
+            engine,
             _rate_reads(rows, _with_comparison_series(_with_counterparts(matches))),
             shown_uses({r.year for r in rows}),
         ),
@@ -1509,7 +1510,7 @@ def _compare_rates_counts(
                 held.append([f"rate per 100,000: {r.place} {r.year}{kind}", *_rate_side_cells(r)])
         first = (a_rows + b_rows)[:1]
         notes = [
-            *advice_notes(_rate_reads(a_rows + b_rows, matches), asked_uses),
+            *advice_notes(engine, _rate_reads(a_rows + b_rows, matches), asked_uses),
             f"No rate ratio or difference is worked out: {reason}. The rows above are what the loaded sources hold "
             "for each side.",
             "Next question: ask get_rate or get_series for the years and places that have both a count and a "
@@ -1550,7 +1551,9 @@ def _compare_rates_counts(
             beside_shown += [other.label] if rows else []
             side_notes += failed
     out_notes = [
-        *advice_notes(_rate_reads([a, b], qualified[:1]), asked_uses, together=True, beside=beside_shown),
+        *advice_notes(
+            engine, _rate_reads([a, b], qualified[:1]), asked_uses, together=True, beside=beside_shown
+        ),
         "Method: the rate ratio's 95% interval uses the log method on the two Poisson case counts (standard error "
         "sqrt(1/a + 1/b)), or the exact conditional (Clopper-Pearson) interval when either group has fewer than 5 "
         "cases; the rate difference's uses a normal approximation to the Poisson variances and is not given "
@@ -1725,14 +1728,21 @@ class _TrendRow:
 
 
 def _fits(
-    row: _TrendRow, pts: Sequence[Obs], denoms: Sequence[float] | None, left_out: Sequence[str]
-) -> list[list[Any]]:
+    engine: Engine,
+    row: _TrendRow,
+    pts: Sequence[Obs],
+    denoms: Sequence[float] | None,
+    left_out: Sequence[str],
+) -> tuple[list[list[Any]], list[str]]:
     """The fit through every whole year, then, where the publisher advises against putting some of those years in a
-    trend, the same fit without them, beside it (hard rule 2)."""
+    trend, the same fit without them, beside it (hard rule 2). When the years left can't be fitted the first fit
+    stands alone, and a note says why."""
     rows = [row.fit(pts, denoms, left_out)]
-    skip = years_out_of_trends(row.ds, row.series, [o.year for o in pts])
+    skip = years_out_of_trends(engine, row.ds, row.series, [o.year for o in pts])
     keep = [i for i, o in enumerate(pts) if o.year not in skip]
-    if skip and len(keep) >= 3:
+    if not skip:
+        return rows, []
+    try:
         rows.append(
             row.fit(
                 [pts[i] for i in keep],
@@ -1740,7 +1750,12 @@ def _fits(
                 [without_years(skip), *left_out],
             )
         )
-    return rows
+    except stats.StatsError as e:
+        why = "fewer than 3 years are left" if len(keep) < 3 else f"in the years left, {e}"
+        return rows, [
+            f"'{row.series.label}', {pts[0].place}: {without_years(skip)} is not shown, because {why}."
+        ]
+    return rows, []
 
 
 def _get_trend_counts(
@@ -1906,7 +1921,11 @@ def _get_trend_counts(
                         if ages_note is not None and ages_note not in notes:
                             notes.append(ages_note)
                     row = _TrendRow(ds, s, fit_text, eff if eff is not None else "", observation)
-                    table += _fits(row, pts, [float(d or 0) for d in denoms] if on_rates else None, left_out)
+                    rows, not_shown = _fits(
+                        engine, row, pts, [float(d or 0) for d in denoms] if on_rates else None, left_out
+                    )
+                    table += rows
+                    notes += not_shown
                     fitted.append(Read(ds, s, frozenset(o.year for o in pts)))
             if changes:
                 notes.append(
@@ -1979,7 +1998,7 @@ def _get_trend_counts(
                 else ""
             )
         )
-    out_notes[0:0] = advice_notes(fitted, [YEARS, TREND], together=True) + [
+    out_notes[0:0] = advice_notes(engine, fitted, [YEARS, TREND], together=True) + [
         n for ds, years in undeclared.values() for n in _undeclared_definition_notes(ds, sorted(years))
     ]
     out_notes += _restatement_notes([str(r[-1]) for r in table])
@@ -2197,7 +2216,7 @@ def _age_adjust_counts(
         if o.value is not None and o.suppressed
     ]
     out_notes = [
-        *advice_notes([Read(cds, cs, frozenset({year}))], shown_uses([year])),
+        *advice_notes(engine, [Read(cds, cs, frozenset({year}))], shown_uses([year])),
         *(
             [
                 f"{place} {year} covers only part of the year ({part}): this rate sets the cases, deaths or "
@@ -2322,7 +2341,7 @@ def _counts_by_age(
             refused="no_rows",
         )
     notes = [
-        *advice_notes(shown, shown_uses([year])),
+        *advice_notes(engine, shown, shown_uses([year])),
         f"No age-adjusted rate: '{condition}' has counts by age group, but {why.reason}, so it can't be computed "
         f"here. {why.detail + ' ' if why.detail else ''}Shown instead: each age group's count as published (the groups are never added up here), and the "
         + (
@@ -2596,7 +2615,7 @@ def _check_signal_counts(
             + ".",
         )
     out_notes = [
-        *advice_notes([Read(ds, s, frozenset(y for y, _ in weekly))], [YEARS, TREND], together=True),
+        *advice_notes(engine, [Read(ds, s, frozenset(y for y, _ in weekly))], [YEARS, TREND], together=True),
         "Method: CDC's historical limits for notifiable diseases (Stroup et al., Stat Med 1989; MMWR notifiable "
         f"disease tables): the current 4-week total over the mean of {len(hist)} historical 4-week totals (the "
         f"same, preceding and following 4 weeks in each past year the data holds, up to CDC's {HISTORY_YEARS}), "
