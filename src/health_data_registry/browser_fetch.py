@@ -294,39 +294,48 @@ def _allowed_download(
     return True
 
 
-def _keep_download(
-    downloads: list[Any],
-    *,
-    asked: str,
-    host: str,
-    allowed_hosts: frozenset[str],
-    reached: Callable[[str], bool],
-    allow: Callable[[str], bool] | None,
-    max_bytes: int,
-    documents: list[FetchResult],
-    strays: list[str],
-) -> FetchResult | None:
+@dataclass
+class _DownloadGuards:
+    """The checks a kept download meets, the same ones a page meets."""
+
+    asked: str
+    host: str
+    allowed_hosts: frozenset[str]
+    reached: Callable[[str], bool]
+    allow: Callable[[str], bool] | None
+    max_bytes: int
+    documents: list[FetchResult]
+    strays: list[str]
+
+
+def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult | None:
     """The one file this load downloaded, under the same guards as a page. None when there is no file to keep."""
-    if not downloads or any(doc.content for doc in documents):
-        _cancel_all(downloads if any(doc.content for doc in documents) else [])
+    if not downloads or any(doc.content for doc in guards.documents):
+        _cancel_all(downloads if any(doc.content for doc in guards.documents) else [])
         return None
     if len(downloads) != 1:
         _cancel_all(downloads)
         raise FetchRefused(
-            "connect_failed", f"The browser started more than one download from {host}; none was kept."
+            "connect_failed",
+            f"The browser started more than one download from {guards.host}; none was kept.",
         )
     download = downloads[0]
     if not _allowed_download(
-        download, host=host, allowed_hosts=allowed_hosts, reached=reached, allow=allow, strays=strays
+        download,
+        host=guards.host,
+        allowed_hosts=guards.allowed_hosts,
+        reached=guards.reached,
+        allow=guards.allow,
+        strays=guards.strays,
     ):
         return None
-    body = _read_download(download, max_bytes, host)
-    seen = documents[-1] if documents else None
+    body = _read_download(download, guards.max_bytes, guards.host)
+    seen = guards.documents[-1] if guards.documents else None
     status = seen.status if seen is not None else 200
     kind = (
         "application/pdf" if body.startswith(b"%PDF") else (seen.content_type if seen is not None else None)
     )
-    return _result(asked, str(download.url), status, body, kind)
+    return _result(guards.asked, str(download.url), status, body, kind)
 
 
 def _open_page(
@@ -364,17 +373,8 @@ def _finish_load(
     """Keep a started download, or wait for the data a page was opened to capture. True when a file was kept."""
     if started_download:
         _await_download(page, downloads, timeout)
-    kept = _keep_download(
-        downloads,
-        asked=asked,
-        host=host,
-        allowed_hosts=allowed_hosts,
-        reached=reached,
-        allow=allow,
-        max_bytes=max_bytes,
-        documents=documents,
-        strays=strays,
-    )
+    guards = _DownloadGuards(asked, host, allowed_hosts, reached, allow, max_bytes, documents, strays)
+    kept = _keep_download(downloads, guards)
     if kept is not None:
         documents[:] = [kept]
         return True
