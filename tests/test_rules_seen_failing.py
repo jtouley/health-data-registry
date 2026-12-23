@@ -15,7 +15,9 @@ A check that has never been seen to fail is no reassurance (#198). For each stor
 - the generated flag_unmapped_labels model, its refs swapped for one table per source holding a listed and an
   unlisted label, lists exactly the unlisted one, once per source (#237).
 
-Synthetic fixtures only (hard rule 5). SQL rules are pinned by each source's own hand-written tests.
+Synthetic fixtures only (hard rule 5). The SQL rules are custom per contract, so this file can't breach them
+generically; they are pinned by a source's own hand-written tests where those exist, and the dbt-expectations rules
+by scripts/dq_bad_fixtures.py. This file plus those tests does not cover every SQL rule.
 """
 
 from __future__ import annotations

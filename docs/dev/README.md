@@ -481,7 +481,9 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
 - **Checks**: contract versions bumped (`make contract-versions`), then in parallel every pre-commit hook (ruff,
   mypy, actionlint, generated files current and the rest) and the Claude Projects kit.
 - **dbt build**, on a runner of its own: `make transform` on the fixtures. Its two bad-fixture scenarios run side
-  by side.
+  by side. Then `scripts/dbt_corrupt_raw.py` changes one source's pinned records file and checks that its staging
+  model fails with the raw plugin's refusal, that everything built on it is skipped and that the gate names both,
+  and `scripts/live_mart_parity.py` checks that every live mart check gives dbt's verdict, as built and once broken.
 - **Tests**: `pytest -n auto` (one worker per core), in 6 shards on Python 3.13, on runners of their own
   (`tests/sharding.py`: `--shard K/N` collects and runs only the test files of the Kth of N shares, so the shards
   run each test once and none spends time collecting the others' files). Shares are whole files:
