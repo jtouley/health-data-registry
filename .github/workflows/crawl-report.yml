@@ -5,8 +5,12 @@
 #           time. Hourly, because GitHub starts scheduled runs up to a day late: a fixed time can come before the crawl.
 #   report  Thursday, a day after the weekly pulls are due: which sources were pulled on time against the target, and why each of
 #           the others was not. One open issue holds the latest report; every week's is added as a comment.
+#   read    before each report, and after each published refresh (refresh.yml starts it with job "check", which only
+#           comments on the issue): can the newest release's public sources be read, with main's code and with the
+#           release tag the online server was last deployed from (scripts/read_check.py)? The private stores are
+#           counted, never named, and only that step holds a Hugging Face token (read).
 #
-# It reads this repository's own runs and holds no Hugging Face token. It never blocks a release.
+# The report reads this repository's own runs. Nothing here blocks a release.
 # Docs: docs/dev/automation.md.
 name: Crawl retry and weekly report
 
@@ -19,8 +23,13 @@ on:
       job:
         description: "What to run now"
         type: choice
-        options: [report, retry]
+        options: [report, retry, check]
         default: report
+      release:
+        description: "The data release tag to check (blank: the newest)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -59,11 +68,88 @@ jobs:
           set -o pipefail # a failed retry fails the step, not tee's exit code
           uv run --no-sync python scripts/crawl_slo.py retry --repo "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  report:
-    name: Write the weekly crawl report
+  read:
+    name: Can every source be read?
     if: >-
       github.ref == 'refs/heads/main' &&
-      (inputs.job == 'report' || github.event.schedule == '23 13 * * 4')
+      (inputs.job == 'report' || inputs.job == 'check' || github.event.schedule == '23 13 * * 4')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read # which release tag was last deployed
+      contents: read
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Check with the code on main
+        env:
+          HDR_PRIVATE_HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python scripts/read_check.py check --server main --release "$RELEASE" --private \
+            --out "$RUNNER_TEMP/main.json"
+      # The online server runs the last release tag deployed, which can break when main hasn't.
+      - name: Find the deployed release tag
+        id: deployed
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-space.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_branch // empty')
+          case "$tag" in
+            v[0-9]*.[0-9]*.[0-9]*) echo "tag=$tag" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::No deployed release tag was found, so the online tool isn't checked."; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() && steps.deployed.outputs.tag != '' }}
+        with:
+          ref: ${{ steps.deployed.outputs.tag }}
+          path: deployed
+          persist-credentials: false
+      - name: Check with the deployed release's code
+        if: ${{ !cancelled() && steps.deployed.outputs.tag != '' }}
+        run: |
+          uv sync --locked --no-dev --project deployed
+          # The same release as above.
+          if [ -z "$RELEASE" ] && [ -f "$RUNNER_TEMP/main.json" ]; then
+            RELEASE=$(jq -r .release "$RUNNER_TEMP/main.json")
+          fi
+          deployed/.venv/bin/python scripts/read_check.py check --server online --release "$RELEASE" \
+            --out "$RUNNER_TEMP/online.json"
+      - name: Write the section
+        if: ${{ !cancelled() }}
+        run: |
+          uv run --no-sync python scripts/read_check.py report --out "$RUNNER_TEMP/read.md" \
+            "$RUNNER_TEMP/main.json" "$RUNNER_TEMP/online.json"
+          cat "$RUNNER_TEMP/read.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: read-check
+          path: ${{ runner.temp }}/read.md
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+
+  report:
+    name: Write the weekly crawl report
+    needs: read
+    # Also when the check failed: the report then says it didn't run.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.job == 'report' || inputs.job == 'check' || github.event.schedule == '23 13 * * 4')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -83,22 +169,40 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
       - name: Measure the crawls
+        if: inputs.job != 'check'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           uv run --no-sync python scripts/crawl_slo.py report --repo "$GITHUB_REPOSITORY" --out report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # a check that wrote nothing is said below
+        with:
+          name: read-check
+          path: read/
+      - name: Add whether every source can be read
+        run: |
+          if [ ! -s read/read.md ]; then
+            printf '### Can every source be read?\n\nThe check did not run. See this run.\n' > read.md
+          else
+            cp read/read.md read.md
+          fi
+          { echo; cat read.md; } >> report.md
       - name: Post it on the report's issue
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: Weekly crawl report
           LABELS: "type: data,area: refresh,priority: p2"
+          JOB: ${{ inputs.job }}
         run: |
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --author "app/github-actions" \
             --search "\"$TITLE\" in:title" --json number,title \
             --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
           if [ -n "$number" ]; then
-            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file report.md
+            # A check after a refresh is only a comment: the body stays the week's report.
+            if [ "$JOB" != "check" ]; then
+              gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file report.md
+            fi
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file report.md
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file report.md --label "$LABELS"

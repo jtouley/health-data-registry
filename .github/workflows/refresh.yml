@@ -383,6 +383,8 @@ jobs:
     environment: hub-publish
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
+    outputs:
+      tag: ${{ steps.served.outputs.tag }} # the release published by this run, if one was
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -490,12 +492,14 @@ jobs:
           uv run --no-sync health-data-registry export-public --to "hf://datasets/$hub_repo" \
             --run-date "$RUN_DATE" --tag-file "$RUNNER_TEMP/release-tag"
       - name: Record the uploaded release as served
+        id: served
         run: |
           if [ ! -s "$RUNNER_TEMP/release-tag" ]; then
             echo "Nothing was uploaded, so nothing is recorded as served."
             exit 0
           fi
           tag=$(cat "$RUNNER_TEMP/release-tag")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           uv run --no-sync health-data-registry gate --target transform/target --ops "$HDR_LAKE/ops" --confirm "$tag"
       # Runs after a hold too, so the hold is kept in the log; only when the state was restored first.
       - name: Keep the release gate's state (private ops dataset)
@@ -525,6 +529,25 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 30
+
+  # Reports, never blocks: after a release is published, check that every source in it can be read
+  # (crawl-report.yml comments on the weekly report's issue).
+  read-check:
+    name: Start the read check of the release
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.tag != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start crawl-report.yml
+    steps:
+      - name: Start it
+        continue-on-error: true # the release is out either way; Thursday's report checks again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          gh workflow run crawl-report.yml --repo "$GITHUB_REPOSITORY" --ref main -f job=check -f release="$TAG"
 
   report-failure:
     name: Open or update the failure issue

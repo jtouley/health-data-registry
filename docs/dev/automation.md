@@ -322,6 +322,15 @@ nothing is loaded.
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
 
+### Can every source be read? (`crawl-report.yml`)
+
+After a refresh publishes a release, and again before the weekly report, `scripts/read_check.py` opens that release
+and, for each public source, asks `Hub.why_unreadable` and reads a few rows through the normal read path. It does so
+twice: with the code on main, and with the release tag last deployed to the Space, and the report says which of the
+two each problem affects and what fixes it. Private stores are counted, never named. It only reports: the release
+goes out whatever it finds. To run it by hand: `gh workflow run crawl-report.yml -f job=check` (`-f release=<tag>`
+for an earlier release).
+
 ### Weekly document check (`document-watch.yml`)
 
 Re-reads the publisher documents saved in the private source-index dataset, and the pages that linked to them for
