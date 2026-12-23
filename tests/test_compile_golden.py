@@ -368,6 +368,7 @@ def test_build_snapshot_manifest_and_pointer(est: tuple[Registry, Engine, Path],
         "layouts": {},
         "method": {"type": "socrata", "digest": method},
         "contract_sha256": reg.get("toy_cases").contract_sha256,
+        "rebuilt_from": None,
     }
     assert (lake / "datasets" / "toy_cases" / "LATEST").read_text() == m.snapshot_id + "\n"
     assert sorted(p.name for p in lake.iterdir()) == [
