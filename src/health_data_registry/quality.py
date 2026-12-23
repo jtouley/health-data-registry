@@ -101,6 +101,10 @@ class Rule:
     # The column's mayBeEmpty: an all-empty column is then expected, so a value rule on it passes rather than
     # counting as not evaluated.
     may_be_empty: bool = False
+    # The rule's customProperties.wholeLoad: it states what the publisher's whole load holds (an exact count of a
+    # finished release, say). A load that differs fails it like any rule; only the dbt build of the synthetic
+    # fixtures, a few made-up rows, takes it as a warning (transform_gen.py).
+    whole_load: bool = False
 
     def bound_text(self) -> str:
         words = {
@@ -152,6 +156,19 @@ def _guard_rule_sql(query: str, columns: frozenset[str], where: str) -> None:
         ) from e
 
 
+def _whole_load(item: Mapping[str, Any], where: str) -> bool:
+    """A rule's customProperties.wholeLoad (Rule.whole_load)."""
+    props = {
+        c.get("property"): c.get("value")
+        for c in item.get("customProperties") or []
+        if isinstance(c, Mapping)
+    }
+    whole = props.get("wholeLoad", False)
+    if not isinstance(whole, bool):
+        raise QualityRuleInvalid(f"{where}: wholeLoad must be true or false")
+    return whole
+
+
 def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: frozenset[str]) -> Rule:
     rid = str(item.get("id") or "").strip()
     if not rid:
@@ -180,6 +197,7 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
             raise QualityRuleInvalid(f"{where}: {comparator} takes [low, high] with low at most high")
     elif not _number(bound):
         raise QualityRuleInvalid(f"{where}: {comparator} takes a number")
+    whole = _whole_load(item, where)
     description = str(item.get("description") or "").strip()
     if not description:
         raise QualityRuleInvalid(f"{where}: every quality rule needs a description quoting its source")
@@ -188,7 +206,10 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         if OBJECT not in object_sql(query) or not query.lstrip().upper().startswith("SELECT"):
             raise QualityRuleInvalid(f"{where}: a sql rule is one SELECT over {{object}}")
         _guard_rule_sql(query, columns, where)
-        return Rule(rid, kind, description, dimension, severity, comparator, bound, column, query=query)
+        return Rule(
+            rid, kind, description, dimension, severity, comparator, bound, column, query=query,
+            whole_load=whole,
+        )  # fmt: skip
     metric = str(item.get("metric") or "")
     if metric not in LIBRARY_METRICS:
         raise QualityRuleInvalid(
@@ -201,7 +222,19 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         valid = tuple((item.get("arguments") or {}).get("validValues") or ())
         if not valid:
             raise QualityRuleInvalid(f"{where}: invalidValues needs arguments.validValues from the codebook")
-    return Rule(rid, kind, description, dimension, severity, comparator, bound, column, metric, valid)
+    return Rule(
+        rid,
+        kind,
+        description,
+        dimension,
+        severity,
+        comparator,
+        bound,
+        column,
+        metric,
+        valid,
+        whole_load=whole,
+    )
 
 
 def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:

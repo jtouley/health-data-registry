@@ -288,6 +288,23 @@ def add_to_claude(
     ]
 
 
+def _hosted_copy(ds: Dataset) -> str:
+    """What a hosted table is a copy of: the publisher's table, or (catalog copy_of) another body's copy of it."""
+    c = ds.entry.copy_of
+    return (
+        f"Hosted copy of the publisher's table as {c.holder} holds it"
+        if c
+        else "Hosted copy of the publisher's table"
+    )
+
+
+def _copy_statement(ds: Dataset) -> list[str]:
+    """For a source read from another body's copy (ADR 0002's exception): the card says so, as every answer does,
+    since someone who downloads the files gets no server note."""
+    c = ds.entry.copy_of
+    return [f"**Read from a copy:** {c.statement(ds.entry.agency)}", ""] if c else []
+
+
 def hosted_card(
     ds: Dataset,
     manifest: Manifest,
@@ -316,9 +333,10 @@ def hosted_card(
     body = [
         f"# {e.title}",
         "",
-        f"{e.publisher}. Hosted copy of the publisher's table, release `{release}` (run {run_date}), fetched "
+        f"{e.publisher}. {_hosted_copy(ds)}, release `{release}` (run {run_date}), fetched "
         f"{manifest.retrieved_at[:10]} from [{e.source.landing_url}]({e.source.landing_url}).",
         "",
+        *_copy_statement(ds),
         "## What one row is",
         "",
         e.grain,
@@ -394,6 +412,7 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         f"{e.publisher}. This dataset is listed in release `{release}` (run {run_date}) but its data are not "
         f"hosted here: {not_hosted_reason(ds, skipped=skipped)}.",
         "",
+        *_copy_statement(ds),
         "## Where the data live",
         "",
         f"- Publisher's page: {e.source.landing_url}",

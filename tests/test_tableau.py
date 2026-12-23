@@ -174,6 +174,19 @@ def test_a_column_in_two_panes_is_read_in_both() -> None:
     assert ws.records == ({"YEAR(Year)": 2019}, {"YEAR(Year)": 2020, "SUM(Cases)": 120})
 
 
+def test_a_mark_with_no_value_reads_as_empty_not_as_an_error() -> None:
+    # A mark the map can't place: its latitude's index points at Tableau's own "%null%" text (Michigan's school map).
+    data = {"real": [44.5], "cstring": ["%null%", "", "Detroit"]}
+    sheet = {"vizDataColumns": [col("Latitude", "real", [0], [0])],
+             "paneColumnsList": [pane(([0, -1], [0, -2]))]}  # fmt: skip
+    ws = tb.read_worksheets(boot({"Map": sheet}, data))["Map"]
+    assert [r["Latitude"] for r in ws.records] == [44.5, None]
+    # Any other text in a number's place is still refused: it isn't a value the field can hold.
+    sheet["paneColumnsList"] = [pane(([0, -3], [0, -3]))]
+    with pytest.raises(tb.TableauLayoutError, match="outside the data dictionary"):
+        tb.read_worksheets(boot({"Map": sheet}, data))
+
+
 @pytest.mark.parametrize(
     ("body", "message"),
     [
@@ -249,6 +262,17 @@ def test_pages_read_the_catalogued_worksheets_with_their_layout() -> None:
     assert len(page.records) == 3 and all(
         r["view"] == "TB" and r["worksheet"] == "TByear" for r in page.records
     )
+
+
+def test_a_declared_period_is_written_on_every_row() -> None:
+    """A view with no date on any chart: the catalog's own word for its period is metadata on each row, and a
+    publisher field the contract may read; a view that declares none carries no such field."""
+    e = entry({"TByear": YEARLY_HASH}, period="All Time")
+    (page,) = pages(e, serve(boot({"TByear": YEARLY})))
+    assert {r["period"] for r in page.records} == {"All Time"}
+    assert "period" in publisher_fields(e, serve(boot({"TByear": YEARLY})))
+    (plain,) = pages(entry({"TByear": YEARLY_HASH}), serve(boot({"TByear": YEARLY})))
+    assert not any("period" in r for r in plain.records)
 
 
 def test_pages_keep_only_the_fields_asked_for_and_stop_at_max_rows() -> None:
@@ -444,3 +468,13 @@ def test_view_url_joins_a_base_with_a_trailing_slash() -> None:
 def test_suppressed_by_accepts_two_different_fields() -> None:
     v = TableauView(view="V", worksheets={"S": "a" * 64}, suppressed_by={"AGG(N)": "AGG(T)"})
     assert v.suppressed_by == {"AGG(N)": "AGG(T)"}
+
+
+@pytest.mark.parametrize(
+    "pair", [{"AGG(Case Count)": "AGG(Tooltip Cazes)"}, {"AGG(Case Cont)": "AGG(Tooltip Cases)"}]
+)
+def test_a_misspelled_suppression_field_stops_the_load(pair: dict[str, str]) -> None:
+    """It would otherwise read as "nothing suppressed" and serve the number the dashboard hides (hard rule 4)."""
+    e = entry({"Curve": CURVE_HASH}, suppressed_by=pair)
+    with pytest.raises(tb.TableauLayoutError, match="reads suppression from"):
+        list(tb.pages(e, serve(boot({"Curve": CURVE}, CURVE_DATA))))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import time
 from collections.abc import Callable
@@ -41,8 +42,11 @@ class Resp:
     request: Req = field(default_factory=lambda: Req(VIEW))
     headers: dict[str, str] = field(default_factory=lambda: {"content-type": "text/html"})
     gone: bool = False
+    evicted: bool = False  # Playwright can't read it, but a DevTools session with a larger buffer can
 
     def body(self) -> bytes:
+        if self.evicted:
+            raise RuntimeError("Protocol error (Network.getResponseBody): evicted from inspector cache")
         if self.gone:
             raise RuntimeError("Response.body: No resource with given identifier found")
         return self.content
@@ -70,6 +74,8 @@ class Script:
     late: list[Resp] = field(default_factory=list)  # responses that arrive after goto returns
     sockets: int = 0  # WebSockets the page opens
     popups: int = 0  # popup windows the page opens
+    failed: list[Req] = field(default_factory=list)  # requests that fail with no answer
+    base64_bodies: bool = False  # the DevTools session answers in base64
 
 
 class FakeSocket:
@@ -80,14 +86,52 @@ class FakeSocket:
         self.record["sockets_closed"] = self.record.get("sockets_closed", 0) + 1
 
 
+class FakeSession:
+    """A DevTools session: it hears each response, and hands a body back by its request id."""
+
+    def __init__(self, script: Script, record: dict[str, Any]) -> None:
+        self.script, self.record = script, record
+        self.handler: Callable[[Any], None] = lambda e: None
+        self.seen: dict[str, Resp] = {}
+
+    def on(self, event: str, handler: Callable[[Any], None]) -> None:
+        assert event == "Network.responseReceived"
+        self.handler = handler
+
+    def hear(self, r: Resp) -> None:
+        self.seen[f"id{len(self.seen)}"] = r
+        self.handler({"requestId": f"id{len(self.seen) - 1}", "response": {"url": r.url}})
+
+    def send(self, method: str, params: dict[str, Any]) -> Any:
+        self.record.setdefault("devtools", []).append((method, params))
+        if method == "Network.enable":
+            return {}
+        r = self.seen[params["requestId"]]
+        if r.gone:
+            raise RuntimeError("No resource with given identifier found")
+        coded = self.script.base64_bodies
+        body = base64.b64encode(r.content).decode() if coded else r.content.decode("utf-8")
+        return {"base64Encoded": coded, "body": body}
+
+
 class FakePage:
     def __init__(self, script: Script, record: dict[str, Any], context: Any) -> None:
         self.script, self.record, self.context = script, record, context
         self.handler: Callable[[Any], None] = lambda r: None
+        self.session: FakeSession | None = None
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
+        if event == "requestfailed":
+            self.failed_handler = handler
+            return
         assert event == "response"
-        self.handler = handler
+
+        def heard(r: Any) -> None:
+            if self.session is not None:
+                self.session.hear(r)
+            handler(r)
+
+        self.handler = heard
 
     def close(self) -> None:
         self.record["popups_closed"] = self.record.get("popups_closed", 0) + 1
@@ -96,6 +140,8 @@ class FakePage:
         self.record["goto"] = (url, wait_until, timeout)
         for req in self.script.requests:
             self.context.router(Route(req, self.record.setdefault("routes", [])))
+        for req in self.script.failed:
+            self.failed_handler(req)
         for _ in range(self.script.sockets):
             self.context.socket_router(FakeSocket(self.record))
         for _ in range(self.script.popups):
@@ -130,6 +176,10 @@ def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]
         def on(self, event: str, handler: Callable[[Any], None]) -> None:
             assert event == "page"
             self.page_handler = handler
+
+        def new_cdp_session(self, page: FakePage) -> FakeSession:
+            page.session = FakeSession(script, record)
+            return page.session
 
         def new_page(self) -> FakePage:
             page = FakePage(script, record, self)
@@ -313,6 +363,48 @@ def test_a_body_that_is_gone_is_kept_empty_not_fatal() -> None:
     got = run(Script(responses=[Resp(VIEW), Resp(DATA.url, content=b"x", request=DATA.request, gone=True)]),
               capture=["/bootstrapSession/"])  # fmt: skip
     assert got.captured[0].content == b""
+
+
+@pytest.mark.parametrize("coded", [False, True])
+def test_a_large_answer_the_browser_dropped_is_read_from_the_larger_buffer(coded: bool) -> None:
+    rec: dict[str, Any] = {}
+    big = Resp(DATA.url, content='7;{"é":1}'.encode(), request=DATA.request, evicted=True)
+    got = run(Script(responses=[Resp(VIEW), big], base64_bodies=coded), rec,
+              capture=["/bootstrapSession/"], max_bytes=1000)  # fmt: skip
+    assert got.captured[0].content == '7;{"é":1}'.encode()
+    enable = {"maxResourceBufferSize": 1000, "maxTotalBufferSize": 2000}
+    assert rec["devtools"] == [("Network.enable", enable), ("Network.getResponseBody", {"requestId": "id1"})]
+
+
+def test_the_larger_buffer_keeps_the_size_limit_and_is_only_for_data_answers() -> None:
+    big = Resp(DATA.url, content=b"x" * 11, request=DATA.request, evicted=True)
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW, content=b"ok"), big]), capture=["/bootstrapSession/"], max_bytes=10)
+    assert e.value.code == "too_large"
+    rec: dict[str, Any] = {}
+    run(Script(responses=[Resp(VIEW)]), rec)
+    assert "devtools" not in rec
+
+
+@pytest.mark.parametrize(("asked", "answers"), [(True, 1), (False, 0)])
+def test_a_slow_answer_gets_the_whole_timeout_once_it_is_asked_for(
+    monkeypatch: pytest.MonkeyPatch, asked: bool, answers: int
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(bf.time, "monotonic", lambda: clock[0])
+
+    class SlowPage(FakePage):
+        """The answer comes at 60 s: past capture_wait (30 s), within timeout (90 s)."""
+
+        def wait_for_timeout(self, ms: float) -> None:
+            clock[0] += 20
+            if clock[0] == 60:
+                self.handler(DATA)
+
+    monkeypatch.setitem(globals(), "FakePage", SlowPage)
+    script = Script(requests=[DATA.request] if asked else [], responses=[Resp(VIEW)])
+    got = run(script, capture=["/bootstrapSession/"], capture_wait=30.0, timeout=90.0)
+    assert len(got.captured) == answers
 
 
 def test_data_that_arrives_after_the_page_is_waited_for() -> None:
@@ -621,3 +713,51 @@ def test_proxy_env_validated_and_ipv6_brackets_kept(monkeypatch: pytest.MonkeyPa
     rec: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec)
     assert rec["launch"]["proxy"]["server"] == "http://[::1]:3128"
+
+
+@pytest.mark.parametrize(("load", "given_up_at"), [(60.0, 90.0), (100.0, 100.0)])
+def test_the_load_and_the_wait_for_data_share_one_budget(
+    monkeypatch: pytest.MonkeyPatch, load: float, given_up_at: float
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(bf.time, "monotonic", lambda: clock[0])
+
+    class SlowLoad(FakePage):
+        def goto(self, url: str, *, wait_until: str, timeout: float) -> Any:
+            clock[0] += load
+            return super().goto(url, wait_until=wait_until, timeout=timeout)
+
+        def wait_for_timeout(self, ms: float) -> None:
+            clock[0] += ms / 1000
+
+    monkeypatch.setitem(globals(), "FakePage", SlowLoad)
+    got = run(
+        Script(requests=[DATA.request], responses=[Resp(VIEW)]), capture=["/bootstrapSession/"], timeout=90.0
+    )
+    assert got.captured == () and clock[0] == pytest.approx(given_up_at)
+
+
+def test_a_data_request_that_failed_is_not_waited_on_for_the_whole_budget() -> None:
+    rec: dict[str, Any] = {}
+    start = time.monotonic()
+    script = Script(requests=[DATA.request], responses=[Resp(VIEW)], failed=[DATA.request])
+    run(script, rec, capture=["/bootstrapSession/"], capture_wait=0.3, timeout=60.0)
+    assert time.monotonic() - start < 10
+
+
+def test_a_dropped_answer_from_an_address_asked_twice_is_never_read_as_the_first() -> None:
+    first = Resp(DATA.url, content=b"first", request=DATA.request, evicted=True)
+    second = Resp(DATA.url, content=b"second", request=DATA.request)
+
+    class Early(FakeSession):
+        """Both answers are heard before the first one's body is read."""
+
+        def on(self, event: str, handler: Callable[[Any], None]) -> None:
+            super().on(event, handler)
+            self.seen["x"] = second
+            handler({"requestId": "x", "response": {"url": second.url}})
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setitem(globals(), "FakeSession", Early)
+        got = run(Script(responses=[Resp(VIEW), first]), capture=["/bootstrapSession/"])
+    assert [c.content for c in got.captured] == [b""]
