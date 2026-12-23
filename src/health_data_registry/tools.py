@@ -461,6 +461,14 @@ def _measure_words(measure: str | None) -> set[str]:
     return set(norm_label(measure or "").split()) - {"cases"}
 
 
+def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
+    """The publisher's own label the series reads, where it holds the series' disease word and more ("Zoster
+    (Shingles)" for "Shingles vaccination")."""
+    dim = ds.entry.conditions.dimension
+    pinned = s.filters.get(dim) if dim else None
+    return [pinned] if isinstance(pinned, str) and core <= set(norm_label(pinned).split()) else []
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -523,6 +531,7 @@ def _names_series(ds: Dataset, s: Series, want: str) -> bool:
         for a in ds.entry.conditions.aliases
         if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
     ]
+    aliases += _pinned_label(ds, s, core)
     return any(
         set(norm_label(text).split()) - gate - ds.matching.connectors == rest
         for text in (s.condition, *aliases)
@@ -706,6 +715,15 @@ def _closest(found: Iterable[tuple[Dataset, Series]], locations: Sequence[str]) 
     )
 
 
+def _reads_group(registry: Registry, ds: Dataset, s: Series, kind: str, text: str) -> bool:
+    """Whether series s could answer for this group: it splits by this kind, or is a group's own figure. One that is
+    only ever one group's figure (own_groups) counts only when it is the group asked."""
+    own = _own_group(ds, s, kind)
+    if own is None or not own[0].own_groups:
+        return own is not None or _split_by(ds, s, kind) is not None
+    return bool(_label_keys(registry, kind, *own) & _subgroup_keys(registry, kind, text))
+
+
 def _found_elsewhere(
     registry: Registry,
     condition: str,
@@ -714,18 +732,18 @@ def _found_elsewhere(
     *,
     measure: str | None = None,
     years: tuple[int | None, int | None] = (None, None),
-    groups: Iterable[str] = (),
+    groups: Mapping[str, Any] | None = None,
 ) -> list[tuple[str, Dataset, Series]]:
     """What the other sources here have for a question the one source it named can't answer: the same condition, in
     the measure, years and kinds of subgroup asked, closest to the place first, each with the name that reaches it."""
-    ds, kinds = registry.get(source_id), list(groups)
+    ds, asked = registry.get(source_id), dict(groups or {})
     found = [
         (n, d, s)
         for n in _names_elsewhere(registry, ds, condition)
         for d, s in series_for(registry, n, measure)
         if d.id != ds.id
         and _years_overlap(d, *years)
-        and all(_own_group(d, s, k) or _split_by(d, s, k) for k in kinds)
+        and all(_reads_group(registry, d, s, k, str(v)) for k, v in asked.items())
     ]
     return sorted(found, key=lambda x: _area_distance(x[1], x[2], locations)) if locations else found
 
@@ -1010,6 +1028,36 @@ def _served_as_other(
     )
 
 
+# An age group written into a condition ("adults 65 and older", "65+"): the lowest age asked.
+_AGE_IN_CONDITION = re.compile(
+    r"\s*(?:\b(?:in|among|for)\s+)?(?:\b(?:adults?|people|persons)\s+)?(?:\b(?:aged?|ages)\s+)?"
+    r"(?:\b(\d+)\s*(?:\+|(?:years?\s*)?(?:and|or)\s+(?:older|over|above))|(?:≥|>=)\s*(\d+))(?:\s*years?)?(?:\s+old)?",
+    re.I,
+)
+
+
+def _age_in_condition(registry: Registry, condition: str, source_id: str | None) -> tuple[str, str] | None:
+    """(the condition without its age words, the age group they ask), when the rest names series here."""
+    m = _AGE_IN_CONDITION.search(condition)
+    if m is None:
+        return None
+    bare = (condition[: m.start()] + condition[m.end() :]).strip()
+    if not bare or not series_for(registry, bare, source_id=source_id):
+        return None
+    return bare, f"{m.group(1) or m.group(2)}+"
+
+
+def _age_step(registry: Registry, condition: str, source_id: str | None, otherwise: str | None) -> str | None:
+    """The next step for an age written into the condition, else `otherwise`."""
+    if aged := _age_in_condition(registry, condition, source_id):
+        bare, ages = aged
+        return (
+            f"Ask get_series for '{bare}' with age_group '{ages}': it shows each source's figures for that group, or "
+            "names the age groups it holds instead."
+        )
+    return otherwise
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -1078,6 +1126,7 @@ def unknown_condition(
         )
     else:
         step = None
+    step = _age_step(registry, condition, source_id, step)
     return message(
         f"{who} '{condition}'"
         + (f" as {what}" if what else "")
@@ -2356,8 +2405,21 @@ def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, b
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
     said = breakdown_words(kind)
-    if any(b.by == kind for b in ds.semantic.breakdowns):
+    declared = [b for b in ds.semantic.breakdowns if b.by == kind]
+    if any(not b.own_groups for b in declared):
         return "", False
+    if declared:  # only the groups its series are each a figure for, never every group of this kind
+        groups = [
+            b.said(str(v))
+            for b in declared
+            for s in ds.semantic.series
+            if isinstance(v := s.filters.get(b.dimension), str)
+        ]
+        listed = _listed_labels(list(dict.fromkeys(groups)))
+        return (
+            f"has series by {said} for {listed} only (the table may hold other groups: describe_dataset lists them)",
+            False,
+        )
     if values := _series_split(registry, ds, kind):
         return (
             f"has a separate series for each {said} ({_listed(values[:6])}), which get_series returns side by "
@@ -3899,7 +3961,8 @@ _PERCENTS_SAID = 60  # a longer answer keeps only the source's own note on how t
 
 def percent_note(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
     """Shares of 1 said as percents, so no one has to convert them (PRESENTATION_RULES: no arithmetic of your own)."""
-    unit = ds.semantic.measure(ds.semantic.metric(s.metric).measure).unit
+    measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
+    unit = measure.unit
     said = [
         f"{r.place} {r.year} {in_percent(unit, r.value, r.lower, r.upper)}"
         for r in got
@@ -3907,7 +3970,13 @@ def percent_note(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
     ]
     if not said or len(said) > _PERCENTS_SAID:
         return []
-    return [f"{ds.id}: {s.label}, the same figures as percents: {'; '.join(said)}."]
+    # A scale nobody confirmed is never restated as fact (issue #1065).
+    how = (
+        "read as percents (the publisher hasn't confirmed this scale)"
+        if measure.scale_unconfirmed
+        else "the same figures as percents"
+    )
+    return [f"{ds.id}: {s.label}, {how}: {'; '.join(said)}."]
 
 
 def case_status_change_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
@@ -4360,6 +4429,87 @@ def _own_group(ds: Dataset, s: Series, kind: str) -> tuple[Breakdown, str] | Non
     return None
 
 
+class _OwnGroups:
+    """Series that are each one group's own figure (own_groups): per source and kind asked, the groups held, and
+    whether any of them is the group asked."""
+
+    def __init__(self) -> None:
+        self.held: dict[tuple[str, str], list[str]] = {}
+        self.read: dict[tuple[str, str], tuple[Dataset, Breakdown, str]] = {}
+        self.found: set[tuple[str, str]] = set()
+
+    def record(self, ds: Dataset, s: Series, kind: str, b: Breakdown, value: str, matched: bool) -> None:
+        if matched:
+            self.found.add((ds.id, kind))
+        if b.own_groups:
+            self.read[(ds.id, kind)] = (ds, b, s.metric)
+            groups = self.held.setdefault((ds.id, kind), [])
+            if b.said(value) not in groups:
+                groups.append(b.said(value))
+
+    def notes(self, registry: Registry, engine: Engine, asked: Mapping[str, str]) -> list[str]:
+        """For each source with series for other groups of this kind but none for the one asked: the groups its
+        series cover, and, where the table itself holds the group asked, how to read those rows."""
+        return [
+            self._note(registry, engine, source, kind, asked[kind])
+            for source, kind in self.held
+            if (source, kind) not in self.found
+        ]
+
+    def _note(self, registry: Registry, engine: Engine, source: str, kind: str, text: str) -> str:
+        said = breakdown_words(kind)
+        no_series = f"{source}: get_series has no series for {said} '{text}' here"
+        ds, b, metric = self.read[(source, kind)]
+        column = ds.semantic.dimension(b.dimension).column
+        if labels := _table_labels(registry, engine, ds, kind, b, metric, text):
+            where = " OR ".join(f"{column} = '{v}'" for v in labels)
+            return (
+                f"{no_series}, but the table holds rows labelled {_listed_labels(labels)}. What to do next: read "
+                f"them with query_sql on {source} where {where}; describe_dataset lists the other columns to fix."
+            )
+        return (
+            f"{no_series}; its series by {said} are for {_listed_labels(self.held[(source, kind)])} only. What to do "
+            f"next: Ask again with {kind} set to one of these as written, if it is close enough to the group you "
+            "mean (it is not the same group), or use describe_dataset to see every group the table holds."
+        )
+
+
+def _table_labels(
+    registry: Registry, engine: Engine, ds: Dataset, kind: str, b: Breakdown, metric: str, text: str
+) -> list[str]:
+    """The publisher's labels in the table that name the group asked; none when the table can't be read just now
+    (the note then points to describe_dataset and never says the table lacks the group)."""
+    try:
+        values = engine.distinct_values(ds.id, ds.semantic.dimension(b.dimension).column, {}, metric=metric)
+    except (QueryRefused, duckdb.Error, OSError):
+        return []
+    keys = _subgroup_keys(registry, kind, text)
+    return [str(v) for v in values if _label_keys(registry, kind, b, str(v)) & keys]
+
+
+def _other_groups_note(
+    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]]
+) -> list[str]:
+    """Once per source and kind: it publishes other groups as series of their own (own_groups says it otherwise)."""
+    if b.own_groups or (ds.id, kind, "") in unmatched:
+        return []
+    unmatched.add((ds.id, kind, ""))
+    said = breakdown_words(kind)
+    return [
+        f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by {said}, read side by side, "
+        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side, ask again "
+        f"without {kind}, with '{said}' in the question."
+    ]
+
+
+def _cant_split(ds: Dataset, s: Series, kind: str) -> str:
+    """A series with no such split. It is never said to be everyone's: many are one age's or one group's figure."""
+    return (
+        f"{ds.id}: get_series can't read {s.label} by {breakdown_words(kind)}, so it isn't shown. What to do next: "
+        f"Ask again without {kind} to see its figures; each label says whom they cover."
+    )
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -4377,6 +4527,7 @@ def with_breakdowns(
     available: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
     unmatched: set[tuple[str, str, str]] = set()
+    own_groups = _OwnGroups()
     for ds, s in matches:
         bound: list[Series] = [s]
         taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
@@ -4393,22 +4544,16 @@ def with_breakdowns(
                     # never said not to be. The asked group's own series is kept as published; another group's
                     # is left out, with a note saying how to read the groups side by side.
                     o, value = group
-                    if _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text):
+                    matched = bool(
+                        _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text)
+                    )
+                    own_groups.record(ds, s, kind, o, value, matched)
+                    if matched:
                         taken |= {o.dimension: (kind, value)}
                         continue
-                    if (ds.id, kind, "") not in unmatched:
-                        unmatched.add((ds.id, kind, ""))
-                        notes.append(
-                            f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by "
-                            f"{said}, read side by side, not through {kind}, so they aren't shown here. What to do "
-                            f"next: To see every group side by side, ask again without {kind}, with '{said}' in the "
-                            "question."
-                        )
+                    notes += _other_groups_note(ds, kind, o, unmatched)
                 else:
-                    notes.append(
-                        f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. What to do next: "
-                        f"Ask again without {kind} to see it for everyone."
-                    )
+                    notes.append(_cant_split(ds, s, kind))
                 bound = []
                 break
             clash = next(
@@ -4489,6 +4634,7 @@ def with_breakdowns(
             if key not in seen:
                 seen.add(key)
                 out.append((ds, x))
+    notes += own_groups.notes(registry, engine, asked)
     return out, notes, available
 
 
@@ -4576,6 +4722,30 @@ _OPTIONAL_ASKS = (*BREAKDOWN_KIND, "measure", "source_id", "year_start", "year_e
 _OTHER_SOURCES_TRIED = 2  # a live source can take a minute to read, so only the closest few are
 
 
+_NARROW_ROWS = "these are not for the group asked; the condition column says which people each one covers"
+
+
+def _holds_own_groups(registry: Registry, ask: Mapping[str, Any]) -> bool:
+    """Whether a source reporting the condition holds it as separate groups' own figures (own_groups), so the rows
+    without the group asked (of any kind) are not everyone's."""
+    return any(
+        b.own_groups
+        for ds, _ in series_for(registry, ask["condition"], ask["measure"], ask["source_id"])
+        for b in ds.semantic.breakdowns
+    )
+
+
+def _none_for(
+    registry: Registry, condition: str, measure: str | None, source_id: str | None, said: str
+) -> str:
+    """No rows for the group asked. A source with series of single groups may hold this one in its table with no
+    series reading it, so then it is our series that are said to be missing, never the publisher's figure."""
+    ask = {"condition": condition, "measure": measure, "source_id": source_id}
+    if _holds_own_groups(registry, ask):
+        return f"get_series has no series of '{condition}' for {said}"
+    return f"No source that reports '{condition}' publishes it for {said}"
+
+
 def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     """The question loosened one step at a time, nearest first, each with what was changed in plain words: another
     source with that figure for that place; the source asked for everyone, then for the state a city or county is in;
@@ -4587,7 +4757,7 @@ def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[
     if ask["source_id"]:
         for name, ds, _ in _found_elsewhere(
             registry, ask["condition"], ask["source_id"], places, measure=ask["measure"],
-            years=(ask["year_start"], ask["year_end"]), groups=[BREAKDOWN_KIND[k] for k in groups],
+            years=(ask["year_start"], ask["year_end"]), groups={BREAKDOWN_KIND[k]: v for k, v in groups.items()},
         ):  # fmt: skip
             others.setdefault(ds.id, (name, ds))
     closest = [
@@ -4602,7 +4772,11 @@ def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[
         if states != places:
             yield f"{of_state}, and come from {said}", {**other, "locations": states}
     if groups:
-        yield "these are for everyone, not for the group asked", {**ask, **dict.fromkeys(groups)}
+        everyone = "these are for everyone, not for the group asked"
+        yield (
+            (_NARROW_ROWS if _holds_own_groups(registry, ask) else everyone),
+            {**ask, **dict.fromkeys(groups)},
+        )
     if ask["measure"]:
         yield (
             f"these are not {ask['measure']}; the measure column says what each one is",
@@ -4657,7 +4831,7 @@ def _gap_or_held(registry: Registry, ask: Mapping[str, Any], changed: str) -> li
         return []  # the figure itself, from another source
     held = other_sources(
         registry, ask["condition"], ask["source_id"], ask["locations"], measure=ask["measure"],
-        years=(ask["year_start"], ask["year_end"]), groups=[BREAKDOWN_KIND[k] for k in BREAKDOWN_KIND if ask[k]],
+        years=(ask["year_start"], ask["year_end"]), groups={BREAKDOWN_KIND[k]: ask[k] for k in BREAKDOWN_KIND if ask[k]},
     )  # fmt: skip
     if held:
         return [
@@ -4742,7 +4916,7 @@ def get_series(
         if not matches:
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
-                f"No source that reports '{condition}' publishes it for {said}"
+                _none_for(registry, condition, measure, source_id, said)
                 + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
                 fmt,
                 refused="no_breakdown",

@@ -27,7 +27,7 @@ description:
 tags: [infectious-disease, respiratory, covid-19, influenza, rsv, hospitalization, surveillance]
 inputPorts:
   - name: fct_cdc_respnet
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_respnet
 outputPorts:
   - name: respnet_hospitalization_rates
@@ -36,7 +36,7 @@ outputPorts:
       surveillance site and group (CDC RESP-NET), each with its status; the clinical-outcome percents stay in the
       fact.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: respnet_hospitalization_rates
     customProperties:
       - {property: firstPort, value: true}

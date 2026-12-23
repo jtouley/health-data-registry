@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nssp_lab_positivity
 name: Fact - NSSP commercial laboratory test positivity
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -97,6 +97,14 @@ schema:
         required: true
         description: "Why percent_positive is or isn't there, read from the published counts and CDC's suppression rule: 'published'; '0 tests published (nothing to divide by)', where tests is published as 0 (whether that is no test or no report is an open question in the source contract); 'suppressed by CDC (fewer than 10 tests or 10 positives)', where a count is empty too, since CDC suppresses the counts and the percent together; or 'not published', where both counts are published and the percent is still empty. It qualifies the row and removes nothing."
         customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: percent_pos, filled: true}, then: published}, {when: {column: test_count, equals: 0}, then: 0 tests published (nothing to divide by)}, {when: {column: test_count, filled: false}, then: suppressed by CDC (fewer than 10 tests or 10 positives)}, {when: {column: positive_count, filled: false}, then: suppressed by CDC (fewer than 10 tests or 10 positives)}], otherwise: not published}}]
+      - name: period_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: 'How final CDC says the row is: its statement for the whole dataset, "As additional results are reported, values for prior reporting periods may change.", quoted on every row. It qualifies the row and removes nothing.'
+        customProperties:
+        - property: role
+          value: attribute
       - name: _snapshot_id
         physicalType: VARCHAR
         logicalType: string
