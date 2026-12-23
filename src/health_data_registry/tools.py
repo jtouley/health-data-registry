@@ -6574,7 +6574,7 @@ def find_prior_work(
         out = [[*k, len(v)] for k, v in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
         notes.insert(
             0,
-            "Counts of abstracts, each counted once (by its DOI, or by its abstract number and year where it has "
+            "Counts of abstracts, each counted once (by its DOI, or by its page's address where it has "
             "none), worked out here from the abstracts that matched. A year the "
             "index holds with no match counts 0; a year it doesn't hold has no row, never 0."
             + (

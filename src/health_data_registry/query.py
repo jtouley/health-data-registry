@@ -2771,7 +2771,7 @@ class Engine:
             return q.sql
         tree = sqlglot.parse_one(q.sql, read="duckdb")
         for table in list(tree.find_all(exp.Table)):
-            if (cols := stores.get(table.name)) is None:
+            if (cols := stores.get(table.name.casefold())) is None:  # DuckDB reads SHEA as shea
                 continue
             shown: exp.Expression = exp.Null()
             if cols.text_tier:

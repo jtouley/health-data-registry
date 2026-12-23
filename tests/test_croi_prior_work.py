@@ -232,7 +232,9 @@ def test_query_sql_reads_the_croi_text_as_its_contract_now_says(tmp_path: Path) 
     assert out["rows"] == [[BODY]] * 3
     assert any("Abstract text © CROI Foundation" in n for n in out["notes"])
     eng.hosted = True
-    assert _json(tools.query_sql(eng, sql, fmt="json"))["rows"] == [[None]] * 3
+    for name in (TEXT, TEXT.upper(), f'"{TEXT.title()}"'):
+        hidden = _json(tools.query_sql(eng, f"SELECT abstract_text FROM {name}", fmt="json"))
+        assert hidden["rows"] == [[None]] * 3
 
 
 # ------------------------------------------------------------------------------------------------ coverage

@@ -16,7 +16,8 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't held as
   "nothing presented": it isn't there at all, and the answer says which years were not searched.
 - **Downstream of the crawl.** Rows are read from the saved pages (listing.saved_pages), and built again from
-  them on every later run, so a parsing fix reaches stored years with no request. A page that didn't parse in full
+  them on every later run, so a parsing fix reaches stored years with no request, unless it would
+  empty or drop what a stored row holds: then the stored rows stand and the year is reported as not complete. A page that didn't parse in full
   is stored with what it printed, its unread fields empty; the run's report names those pages and counts them, and
   the contract's quality rules count them too. They qualify the rows and never hold a year back.
 - **Slices.** ``max_requests`` (access.RequestBudget) caps the requests one run sends, across every year; when it
