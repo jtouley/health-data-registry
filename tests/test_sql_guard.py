@@ -140,9 +140,10 @@ def test_a_set_operation_over_a_star_gets_a_total_order(con: duckdb.DuckDBPyConn
         "LIMIT 7 OFFSET 3"
     )
     assert q.tables == frozenset({"deaths"}) and q.limit == 7
-    columns, rows = run_guarded(con, q)
+    result = run_guarded(con, q)
+    columns, rows = result.columns, result.rows
     assert columns == ["state", "year", "cause", "deaths"]
-    every = run_guarded(con, guard("SELECT * FROM deaths", max_rows=None))[1] * 2
+    every = run_guarded(con, guard("SELECT * FROM deaths", max_rows=None)).rows * 2
     by_order = sorted(every, key=lambda r: (r[0], r[1], r[2], r[3]))
     by_order.sort(key=lambda r: r[1], reverse=True)  # stable: year DESC first, then every column ascending
     assert rows == by_order[3:10]
@@ -152,7 +153,7 @@ def test_a_set_operation_over_a_star_gets_a_total_order(con: duckdb.DuckDBPyConn
     assert positional.sql == (
         "SELECT * FROM (SELECT * FROM deaths INTERSECT SELECT * FROM deaths) ORDER BY 2, COLUMNS(*)"
     )
-    assert len(run_guarded(con, positional)[1]) == 30
+    assert len(run_guarded(con, positional).rows) == 30
     with pytest.raises(SqlRefused):  # what the set operation may read is checked as before
         guard_sql(
             "SELECT * FROM deaths UNION SELECT * FROM secrets ORDER BY 1", allowed_tables=TABLES, ordered=True
@@ -182,7 +183,7 @@ def test_a_qualified_key_sorts_by_the_table_it_names() -> None:
     tables = {"x": frozenset({"k", "n"}), "y": frozenset({"k", "n"})}
     joins = frozenset({frozenset({"x", "y"})})
     q = guard_sql(sql, allowed_tables=tables, declared_joins=joins, ordered=True)
-    assert run_guarded(con, q)[1] == [(1, 5, 1, 1)]  # sorting by x.n would give (2, 1, 2, 9)
+    assert run_guarded(con, q).rows == [(1, 5, 1, 1)]  # sorting by x.n would give (2, 1, 2, 9)
 
 
 def test_guard_regeneratesSqlWithoutComments() -> None:
