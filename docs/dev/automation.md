@@ -11,6 +11,7 @@ our own.
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -321,6 +322,20 @@ nothing is loaded.
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
 
+### Weekly document check (`document-watch.yml`)
+
+Re-reads the publisher documents saved in the private source-index dataset, and the pages that linked to them for
+new ones on the same host (`document_watch.py`). A file is stored only when its sha256 is new, under
+`documents/raw/`; each run adds `documents/log/<run>.ndjson` and `documents/changes/<run>.json` (new edition, new
+document, document gone, and the catalogued sources to pull again). Nothing earlier is replaced or removed, and the
+log is the saved progress: a run takes what has waited longest, and among equals what a catalogued source or a dated
+series depends on first. Finding a file never loads it: that still takes a catalog entry and a contract.
+
+Fixed in code: documents only (no ArcGIS, data-service or workbook address, never who.int, nothing marked
+person-level), catalogued, government and named publisher hosts only, 10 s between requests to a host, and the most
+a run may ask or take. A refusal is final for that address. The log and the run summary give counts and catalogued
+source ids only.
+
 ### Private settings
 
 By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`) and the sitemap list
@@ -337,6 +352,10 @@ catalog API's path, the pace and the caps, the floor of the person-level cut-off
 The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
 token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
 their stored Hugging Face login.
+
+The document check's `document_watch.yaml` is there too, with exactly these keys: `version` (1),
+`max_requests_per_run`, `max_run_minutes`, `recheck_days`, `refusals_to_skip_host`, `document_types`, `skip_hosts`
+and `publisher_hosts`.
 
 Each token needs read access to that dataset:
 `DISCOVERY_HF_TOKEN`, `HF_CRAWL_TOKEN` or `HF_TOKEN` (`sitemaps.yml`), and the Space's `HDR_PRIVATE_HF_TOKEN`
