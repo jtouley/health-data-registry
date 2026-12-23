@@ -1,0 +1,703 @@
+id: mdhhs_hiv_trends
+title: "New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables"
+agency: Michigan Department of Health and Human Services
+publisher: "Michigan Department of Health and Human Services (MDHHS), Bureau of HIV and STI Programs"
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- hiv
+years:
+  start: 2016
+  end: 2025
+geography:
+- state
+- county
+- city
+shape: surveillance_series
+grain: "One row is one printed figure of the report's tables: one place, one group (everyone, or one sex, race, age, transmission\
+  \ or other group), one measure (count, population, rate or percent) and one year from 2016 to 2025."
+refresh: annual
+licence:
+  # As mdhhs_sti_county: michigan.gov's policies (read 2026-12-11) forbid copies without the State's written
+  # permission; the maintainer's decision of 11 Dec 2026 (#549) keeps MDHHS's tables in a private store of their own.
+  id: michigan-gov-policies
+  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,\
+    \ by the maintainer's decision, and never published"
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: "Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. HIV Trends Report, New diagnoses\
+  \ 2016-2025, data as of July, 2026. https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2026/HIV-Diagnosis-Trends-Tables-2016-2025.pdf\
+  \ (accessed <retrieved_at>)."
+apa:
+  author: Michigan Department of Health and Human Services
+  publisher: Michigan Department of Health and Human Services
+source:
+  # michigan.gov answers only a browser (ADR 0013): the page and the PDF it links are read with one, 10 s apart. The
+  # page lists every edition; this entry reads one, by its file name, so two editions are never read as one table.
+  type: pdf_table
+  host: www.michigan.gov
+  dataset: hiv-diagnosis-trends-tables-2016-2025
+  landing_url: "https://www.michigan.gov/mdhhs/keep-mi-healthy/chronicdiseases/hivsti/data-and-statistics"
+  api_url: "https://www.michigan.gov/mdhhs/keep-mi-healthy/chronicdiseases/hivsti/data-and-statistics/hiv-and-sti-trends-in-michigan"
+  government_host: true
+  browser: true
+  min_interval_s: 10
+  scope_paths:
+  - "/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2026/HIV-Diagnosis-Trends-Tables-2016-2025\\\
+    .pdf"
+  pdf_table:
+    index_link_pattern: "/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2026/HIV-Diagnosis-Trends-Tables-2016-2025\\\
+      .pdf"
+    max_documents: 1
+    layout: long
+    table:
+      cells: lines
+      lines:
+        title: "New .+ HIV diagnoses \\d{4} - \\d{4}: (Geographic|Demographic) Stratification.*"
+        measure_header: Measure
+        column_pattern: "\\d{4}"
+        measures: count|pop|est pop|rate|(MI|DEMA|DMA|DHD|DLHD) ?%
+        first_measure: count
+        strata_heading: Count stratified by incarceration
+        strata: non-incarcerated|incarcerated|percent incarcerated
+  # label_columns says what each printed label stands for; every printed field is kept as sent.
+  extensions:
+  - name: printed_line
+    hook: parse
+    args:
+      fields:
+        edition: New diagnoses ([0-9]{4}-[0-9]{4})
+        data_as_of: Data as of ([A-Z][a-z]+, [0-9]{4})
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: Michigan
+          then: Michigan
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: (?:DEMA|DMA)[0-9]?
+          then: Detroit metro area (six counties)
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: Outstate[0-9]?
+          then: Michigan outside the Detroit metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: Detroit (?:HD|LHD) Jurisdiction[0-9]?
+          then: Detroit Health Department jurisdiction
+        - when:
+            table_title: 'New Michigan HIV diagnoses .*.*: Geographic Stratification.*'
+            section: ''
+            row_label: Prison[0-9]?
+          then: Michigan
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: (?:DEMA|DMA) Prison[0-9]?
+          then: Detroit metro area (six counties)
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: Detroit (?:HD|LHD) Prison[0-9]?
+          then: Detroit Health Department jurisdiction
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: Detroit (?:HD|LHD)[0-9]?
+          then: Detroit Health Department jurisdiction
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: "Wayne Co\\. \\(excl Detroit (?:HD|LHD)\\)"
+          then: "Wayne County outside the Detroit Health Department jurisdiction"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: "([A-Z][A-Za-z. ]+) Co\\."
+          from: row_label
+          then: "\\1 County"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: Barry-Eaton
+          then: Barry-Eaton health department
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: "Branch- ?Hillsdale- ?St\\. Joseph"
+          then: Branch-Hillsdale-St. Joseph health department
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: Central Michigan[0-9]?
+          then: Central Michigan health department
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: "Marquette(?: \\+ UP)?[0-9]?"
+          then: Marquette and the Upper Peninsula
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: The Thumb[0-9]?
+          then: The Thumb (Huron, Sanilac and Tuscola counties)
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: Van Buren- ?Cass
+          then: Van Buren-Cass health department
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Detroit- ?Warren- ?Dearborn
+          then: Detroit-Warren-Dearborn metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Grand Rapids- ?Wyoming
+          then: Grand Rapids-Wyoming metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Kalamazoo- ?Portage
+          then: Kalamazoo-Portage metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Lansing- ?E Lansing
+          then: Lansing-East Lansing metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Niles- ?Benton Harbor
+          then: Niles-Benton Harbor metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Micropolitan Area
+          then: Michigan micropolitan areas
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: Rural
+          then: Rural Michigan
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: ([A-Z][A-Za-z. ]+)[0-9]?
+          from: row_label
+          then: "\\1 metro area"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Select cities.*
+            row_label: ([A-Z][A-Za-z. ]+)[0-9]?
+          from: row_label
+          then: "\\1"
+        - when:
+            table_title: "New Michigan HIV diagnoses .*.*: Demographic Stratification.*"
+          then: Michigan
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+          then: Detroit metro area (six counties)
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+          then: Detroit Health Department jurisdiction
+        place_kind:
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: (?:DEMA|DMA)[0-9]?
+          then: metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Local Health Department.*
+            row_label: .*
+          then: health department
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Metropolitan Statistical Areas.*
+            row_label: .*
+          then: metro area
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: Select cities.*
+            row_label: .*
+          then: city
+        - when:
+            table_title: New Michigan HIV diagnoses .*
+          then: state
+        - when:
+            table_title: New (?:DEMA|DMA) HIV diagnoses .*
+          then: metro area
+        - when:
+            table_title: New Detroit (?:HD|LHD) HIV diagnoses .*
+          then: health department
+        sex:
+        - when:
+            section: Sex at birth
+            row_label: Trans-? ?gender[0-9]?
+          then: Transgender
+        - when:
+            section: Sex at birth
+            row_label: (Male|Female)
+          from: row_label
+          then: "\\1"
+        - when:
+            section: Race by sex at birth.*
+            row_label: .* males
+          then: Male
+        - when:
+            section: Race by sex at birth.*
+            row_label: .* females
+          then: Female
+        - when:
+            section: HIV transmission risk by gender.*
+            row_label: Trans-? ?gender[0-9]?
+          then: Transgender
+        - when:
+            section: HIV transmission risk by gender.*
+            row_label: Cis men
+          then: Cisgender men
+        - when:
+            section: HIV transmission risk by gender.*
+            row_label: Cis women
+          then: Cisgender women
+        - then: All
+        race:
+        - when:
+            section: Race by sex at birth.*
+            row_label: Black/AA .*
+          then: Black/AA
+        - when:
+            section: Race by sex at birth.*
+            row_label: Latin[oa] .*
+          then: Latino
+        - when:
+            section: Race by sex at birth.*
+            row_label: White .*
+          then: White
+        - when:
+            section: Race by sex at birth.*
+            row_label: Multi/ ?other .*
+          then: Multi/other
+        - then: All
+        age_group:
+        - when:
+            section: "Age \\(yrs\\) at HIV diagnosis"
+            row_label: "([0-9]{2}-[0-9]{2}|60\\+)"
+          from: row_label
+          then: "\\1"
+        - when:
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: Persons under 20 yrs old
+          then: Under 20
+        - when:
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: 20- ?39 yr old Black/AA men
+          then: 20-39, Black/AA men
+        - when:
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: All other persons 20- ?39 yrs old
+          then: 20-39, everyone else
+        - when:
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: ".*40\\+? .*"
+          then: 40+
+        - then: All
+        transmission:
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_label: Sex w men[0-9*]?
+          then: Sex with men
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: Sex w men[0-9*]?
+          then: Sex with men
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_label: PWID[0-9*]?
+          then: Injecting drugs
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: PWID[0-9*]?
+          then: Injecting drugs
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_label: Sex w men/PWID[0-9*]?
+          then: Sex with men and injecting drugs
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: Sex w men/PWID[0-9*]?
+          then: Sex with men and injecting drugs
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_label: Sex w women[0-9*]?
+          then: Sex with women
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: Sex w women[0-9*]?
+          then: Sex with women
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_label: Other risk[0-9*]?
+          then: Other risk
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: Other risk[0-9*]?
+          then: Other risk
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_label: Unknown risk[0-9*]?
+          then: Unknown risk
+        - when:
+            section: HIV transmission risk by gender.*
+            parent_label: Unknown risk[0-9*]?
+          then: Unknown risk
+        - then: All
+        population_group:
+        - when:
+            measure: 'Count stratified by incarceration: non-incarcerated'
+          then: Not incarcerated
+        - when:
+            measure: 'Count stratified by incarceration: (?:percent )?incarcerated'
+          then: Incarcerated
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+          then: Prison
+        - when:
+            section: Ethnicity and country of birth
+            row_label: Arab/Mid E descent[0-9]?
+          then: Arab or Middle Eastern descent
+        - when:
+            section: Ethnicity and country of birth
+            row_label: Foreign born[0-9]?
+          then: Foreign born
+        - when:
+            section: "Special populations Men who have sex with men \\(MSM\\).*"
+            row_label: MSM
+          then: MSM
+        - when:
+            section: "Special populations Men who have sex with men \\(MSM\\).*"
+            row_label: 20- ?39 yr old Black/AA MSM
+          then: Black/AA MSM aged 20-39
+        - when:
+            section: "Persons who inject drugs \\(PWID\\).*"
+            row_label: PWID
+          then: PWID
+        - when:
+            section: "Persons who inject drugs \\(PWID\\).*"
+            row_label: 15- ?29 yr old PWID
+          then: PWID aged 15-29
+        - then: All
+        statistic:
+        - when:
+            measure: count
+          then: count
+        - when:
+            measure: pop
+          then: population
+        - when:
+            measure: est pop
+          then: estimated population
+        - when:
+            measure: rate
+          then: rate
+        - when:
+            measure: (?:MI|DEMA|DMA|DHD|DLHD) ?%
+          then: percent
+        - when:
+            measure: 'Count stratified by incarceration: percent incarcerated'
+          then: percent
+        - when:
+            measure: 'Count stratified by incarceration: (?:non-)?incarcerated'
+          then: count
+        printed_again:
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            row_label: .*Prison[0-9]?
+          then: 'false'
+        - when:
+            table_title: "New (?:DEMA|DMA|Detroit HD|Detroit LHD) HIV diagnoses .*.*: Geographic Stratification.*"
+          then: 'true'
+        - then: 'false'
+        figure_note:
+        - when:
+            table_title: "New Michigan HIV diagnoses .*.*: Demographic Stratification.*"
+            section: Race by sex at birth.*
+            row_label: White overall
+            measure: rate
+            column_header: '2017'
+          then: "the rate is printed as zero, but the count and population printed with it are not zero"
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            column_header: '2020'
+            row_note: No ?si ?g ?nificant change
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS left 2020 out of its trend calculation: new diagnoses were lower\
+            \ than expected, likely because testing was interrupted; MDHHS printed no significant change for 2016-2025"
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            column_header: '2020'
+            row_note: (.+)
+          from: row_note
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS left 2020 out of its trend calculation: new diagnoses were lower\
+            \ than expected, likely because testing was interrupted; MDHHS's printed trend note, 2016-2025 (2020 left out):\
+            \ \\1"
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            column_header: '2020'
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS left 2020 out of its trend calculation: new diagnoses were lower\
+            \ than expected, likely because testing was interrupted"
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_note: No ?si ?g ?nificant change
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS printed no significant change for 2016-2025"
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+            row_note: (.+)
+          from: row_note
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS's printed trend note, 2016-2025 (2020 left out): \\1"
+        - when:
+            table_title: "New (?:DEMA|DMA) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: HIV transmission risk by gender.*
+            parent_label: ''
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+            column_header: '2020'
+            row_note: No ?si ?g ?nificant change
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS left 2020 out of its trend calculation: new diagnoses were lower\
+            \ than expected, likely because testing was interrupted; MDHHS printed no significant change for 2016-2025"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+            column_header: '2020'
+            row_note: (.+)
+          from: row_note
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS left 2020 out of its trend calculation: new diagnoses were lower\
+            \ than expected, likely because testing was interrupted; MDHHS's printed trend note, 2016-2025 (2020 left out):\
+            \ \\1"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+            column_header: '2020'
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS left 2020 out of its trend calculation: new diagnoses were lower\
+            \ than expected, likely because testing was interrupted"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+            row_note: No ?si ?g ?nificant change
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS printed no significant change for 2016-2025"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+            row_note: (.+)
+          from: row_note
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year; MDHHS's printed trend note, 2016-2025 (2020 left out): \\1"
+        - when:
+            table_title: '.*: Geographic Stratification.*'
+            section: ''
+            row_label: .*Prison[0-9]?
+          then: "check before use: MDHHS's figure here equals its previous edition's figure for the year before, so the\
+            \ row looks out of date by one year"
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: .*20- ?39.*
+            column_header: '2020'
+            row_note: No ?si ?g ?nificant change
+          then: "check before use: MDHHS's 20-39 rows for Black/AA men and for everyone else look swapped compared with\
+            \ its previous edition; MDHHS left 2020 out of its trend calculation: new diagnoses were lower than expected,\
+            \ likely because testing was interrupted; MDHHS printed no significant change for 2016-2025"
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: .*20- ?39.*
+            column_header: '2020'
+            row_note: (.+)
+          from: row_note
+          then: "check before use: MDHHS's 20-39 rows for Black/AA men and for everyone else look swapped compared with\
+            \ its previous edition; MDHHS left 2020 out of its trend calculation: new diagnoses were lower than expected,\
+            \ likely because testing was interrupted; MDHHS's printed trend note, 2016-2025 (2020 left out): \\1"
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: .*20- ?39.*
+            column_header: '2020'
+          then: "check before use: MDHHS's 20-39 rows for Black/AA men and for everyone else look swapped compared with\
+            \ its previous edition; MDHHS left 2020 out of its trend calculation: new diagnoses were lower than expected,\
+            \ likely because testing was interrupted"
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: .*20- ?39.*
+            row_note: No ?si ?g ?nificant change
+          then: "check before use: MDHHS's 20-39 rows for Black/AA men and for everyone else look swapped compared with\
+            \ its previous edition; MDHHS printed no significant change for 2016-2025"
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: .*20- ?39.*
+            row_note: (.+)
+          from: row_note
+          then: "check before use: MDHHS's 20-39 rows for Black/AA men and for everyone else look swapped compared with\
+            \ its previous edition; MDHHS's printed trend note, 2016-2025 (2020 left out): \\1"
+        - when:
+            table_title: "New Detroit (?:HD|LHD) HIV diagnoses .*.*: Demographic Stratification.*"
+            section: 20-39 yr old Black/AA men compared to others
+            row_label: .*20- ?39.*
+          then: "check before use: MDHHS's 20-39 rows for Black/AA men and for everyone else look swapped compared with\
+            \ its previous edition"
+        - when:
+            column_header: '2020'
+            row_note: No ?si ?g ?nificant change
+          then: "MDHHS left 2020 out of its trend calculation: new diagnoses were lower than expected, likely because testing\
+            \ was interrupted; MDHHS printed no significant change for 2016-2025"
+        - when:
+            column_header: '2020'
+            row_note: (.+)
+          from: row_note
+          then: "MDHHS left 2020 out of its trend calculation: new diagnoses were lower than expected, likely because testing\
+            \ was interrupted; MDHHS's printed trend note, 2016-2025 (2020 left out): \\1"
+        - when:
+            column_header: '2020'
+          then: "MDHHS left 2020 out of its trend calculation: new diagnoses were lower than expected, likely because testing\
+            \ was interrupted"
+        - when:
+            row_note: No ?si ?g ?nificant change
+          then: MDHHS printed no significant change for 2016-2025
+        - when:
+            row_note: (.+)
+          from: row_note
+          then: "MDHHS's printed trend note, 2016-2025 (2020 left out): \\1"
+codebook_url: "https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2026/HIV-Diagnosis-Trends-Tables-2016-2025.pdf"
+caveats:
+- "The rate is new HIV diagnoses per 100,000 people in that group and year (MDHHS's definition). It counts people diagnosed\
+  \ that year, not new infections, so it isn't HIV incidence."
+- "2020: MDHHS says new diagnoses were significantly lower than expected, likely because testing was interrupted, and left\
+  \ 2020 out of its trend calculations. Its 2020 figures are shown as printed."
+- "The Detroit Health Department jurisdiction is Detroit, Highland Park, Hamtramck, Harper Woods and the Grosse Pointes.\
+  \ The city of Detroit is a smaller area with its own figures."
+- "Detroit's sex, race, age and transmission figures are printed only for the health department jurisdiction, not for the\
+  \ city."
+- "MDHHS's Detroit Eligible Metro Area (DEMA) is Lapeer, Macomb, Monroe, Oakland, St. Clair and Wayne counties. Wayne County\
+  \ as a whole is not printed, only Wayne County outside the Detroit Health Department jurisdiction."
+- "Rates for men who have sex with men (MSM) use an estimated population: MDHHS takes 5.8% of Michigan's adult men as MSM."
+- "These figures are from the 2016-2025 edition, data as of July, 2026. Later editions revise earlier years, so figures\
+  \ from the 2015-2024 edition (source mdhhs_hiv_trends_2015_2024) are never put in one series with these."
+- "MDHHS's average annual percent change covers 2016-2025 without 2020 and is shown exactly as printed. A few have a sign\
+  \ or a percent sign that looks mistyped."
+- "Detroit metro area, transmission categories: every count and percent for all genders together equals the previous edition's\
+  \ figure for the year before, and doesn't add up from the gender rows under it. The rows look out of date by one year;\
+  \ shown as printed, with a note on each."
+- "People in prison: every count and percent equals the previous edition's figure for the year before, so these rows look\
+  \ out of date by one year too. Shown as printed, with a note on each."
+- "Detroit Health Department jurisdiction, ages 20-39: the rows for Black/AA men and for everyone else look swapped compared\
+  \ with the previous edition. Shown under MDHHS's own labels until MDHHS confirms."
+- "People of unknown race are in the totals but in no race group. Black/AA, Latino, White and Multi/other don't overlap;\
+  \ Latino people may be of any race."
+- "Transgender people are also counted in the sex-at-birth rows."
+- "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11\
+  \ Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published,\
+  \ never in a public release, and the terms are shown with every answer."
+gbd:
+  location_column: place
+  causes:
+  - condition: HIV
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV transmission: sex with men'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV transmission: injecting drugs'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV transmission: sex with men/injecting drugs'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV transmission: sex with women'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV transmission: other risk'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV transmission: unknown risk'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: men who have sex with men'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: young Black men who have sex with men'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: people who inject drugs'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: young people who inject drugs'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: Arab/Middle Eastern descent'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: foreign-born people'
+    cause: HIV/AIDS
+    pathogen: null
+  - condition: 'HIV: prisons'
+    cause: HIV/AIDS
+    pathogen: null
+conditions:
+  dimension: null
+  source: "Every table counts one condition: 'persons diagnosed with HIV while living in Michigan' (HIV Trends Report, New\
+    \ diagnoses 2016-2025, Notes & Key definitions, read 2026-12-22)."
+  labels:
+  - HIV
+  aliases: []
+hosting: private
+private_store: records
+contract: contracts/mdhhs_hiv_trends.odcs.yaml
+semantic_model: semantic/mdhhs_hiv_trends.yaml
+status: draft

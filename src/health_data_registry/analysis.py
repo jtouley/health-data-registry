@@ -2527,6 +2527,12 @@ def get_rate(
             source_id=source_id,
             year_end=year_end,
         ),
+        # Census has no population for some areas a publisher rates (a health department's jurisdiction): a place
+        # with no rate here never hides the publisher's own; the count rows then come as a note.
+        answered=lambda out: (
+            len({row[0] for row in out.rows if row[out.columns.index("rate_per_100k")] is not None})
+            >= max(1, len(set(locations)))
+        ),
     )
 
 

@@ -1,0 +1,459 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_hiv_trends
+name: "Fact - New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of mdhhs_hiv_trends as MDHHS printed it, with its place, group, year and measure, and a key to the\
+    \ conformed place and condition."
+  usage: "The table every answer about this source reads, built in memory over its private copy; dbt builds it only on CI's\
+    \ synthetic fixtures."
+  limitations: "The same limits as the source contract (contracts/mdhhs_hiv_trends.odcs.yaml)."
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_hiv_trends.odcs.yaml
+    description: "The source dataset's contract, whose descriptions and rules this fact carries"
+schema:
+- name: fct_mdhhs_hiv_trends
+  physicalName: fct_mdhhs_hiv_trends
+  physicalType: table
+  logicalType: object
+  description: "One row per row of int_mdhhs_hiv_trends: none removed, added up or filled."
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: year
+        grain: year
+    description: "How this mart is keyed to the conformed dimensions (ADR 0020)."
+  - property: source
+    value: mdhhs_hiv_trends
+  - property: candidateKey
+    value:
+    - row_number
+    - year
+    description: "One row per printed line and year; without the rows printed again, one per place, group, measure and year."
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: row_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: "The printed line's place among the report's lines of figures, from 1."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Year of diagnosis, as printed over the column.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Where the people lived at diagnosis: Michigan, the Detroit metro area (six counties), the rest of Michigan,\
+      \ a local health department's area (a county by its name), a metropolitan statistical area ('<name> metro area') or\
+      \ a city by its name alone. 'Detroit Health Department jurisdiction' and 'Detroit' (the city) are different areas."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What kind of area the place is: state (Michigan and the rest of Michigan), metro area, health department\
+      \ or city."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Sex at birth (Male, Female), MDHHS's transgender row, or in the transmission table its gender groups (Cisgender\
+      \ men, Cisgender women, Transgender); All on every other row."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: race
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "MDHHS's race group, non-overlapping: Black/AA, Latino (of any race), White, Multi/other; All on every\
+      \ other row."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Age in years at diagnosis: MDHHS's ten-year groups (00-14, 15-19, 20-29 to 60+), or its wider groups Under\
+      \ 20, '20-39, Black/AA men', '20-39, everyone else' and 40+; All on every other row. The two sets overlap."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: transmission
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: MDHHS's transmission risk category; All on every other row.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: population_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Another group MDHHS prints on its own: MSM (men who have sex with men, including those who inject drugs),\
+      \ PWID (people who inject drugs, including MSM), their younger subgroups, foreign born, Arab or Middle Eastern descent,\
+      \ prison; All on every other row."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: statistic
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What the figure is: count (persons newly diagnosed), population (census), estimated population (MSM),\
+      \ rate (new diagnoses per 100,000) or percent (of the area's new diagnoses)."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "The figure as printed, read as a number; statistic says what it is. Empty only where the cell holds something\
+      \ else (value_flag)."
+    customProperties:
+    - property: role
+      value: measure
+  - name: value_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The cell's text where it isn't a number, as printed; the report explains no such mark."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: figure_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "What MDHHS prints beside the row about its trend (average annual percent change and 95% interval, or that\
+      \ there was none), and on 2020 figures that MDHHS left the year out of that calculation. Rows that look mistaken in\
+      \ this edition (openQuestions) say so first."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: printed_again
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: "True on the rows of the Detroit metro and Detroit Health Department geographic tables, which print again\
+      \ places already in the Michigan table; answers read the Michigan table's row."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: table_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The table's title, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: section
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The heading above the block, as printed; empty on a table's first rows."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: parent_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The label the row's own is set in under, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: row_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The row's label, as printed, footnote digits included.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The line's measure, as printed (count, pop, est pop, rate, MI %)."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: row_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The text printed at the right of the row under '% change (95CI)', as printed."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: page_notes
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The footnotes of the page, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: page_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The page of the PDF.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: edition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The years the edition covers, as its cover prints them.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: data_as_of
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The month the data were drawn, as the cover prints it.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The PDF's address.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of the PDF's bytes.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: When the PDF was fetched, in UTC.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: "True on the rows for everyone in a place, which are never added to their groups or to other places."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "HIV: every row counts, or describes, new HIV diagnoses. The key to the condition dimension."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        value: HIV
+      description: The report counts one condition.
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The conformed place key (dim_place's grammar, ADR 0020): Michigan, the city of Detroit, and each county\
+      \ that is one health department's whole area; 'not keyed' for the other areas and cities."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: place
+            equals: Michigan
+          then: US-26
+        - when:
+            column: place
+            equals: Detroit
+          then: US-26163/detroit
+        - when:
+            column: place
+            equals: Allegan County
+          then: US-26005
+        - when:
+            column: place
+            equals: Berrien County
+          then: US-26021
+        - when:
+            column: place
+            equals: Calhoun County
+          then: US-26025
+        - when:
+            column: place
+            equals: Genesee County
+          then: US-26049
+        - when:
+            column: place
+            equals: Ingham County
+          then: US-26065
+        - when:
+            column: place
+            equals: Ionia County
+          then: US-26067
+        - when:
+            column: place
+            equals: Jackson County
+          then: US-26075
+        - when:
+            column: place
+            equals: Kalamazoo County
+          then: US-26077
+        - when:
+            column: place
+            equals: Kent County
+          then: US-26081
+        - when:
+            column: place
+            equals: Lapeer County
+          then: US-26087
+        - when:
+            column: place
+            equals: Lenawee County
+          then: US-26091
+        - when:
+            column: place
+            equals: Livingston County
+          then: US-26093
+        - when:
+            column: place
+            equals: Macomb County
+          then: US-26099
+        - when:
+            column: place
+            equals: Monroe County
+          then: US-26115
+        - when:
+            column: place
+            equals: Muskegon County
+          then: US-26121
+        - when:
+            column: place
+            equals: Oakland County
+          then: US-26125
+        - when:
+            column: place
+            equals: Ottawa County
+          then: US-26139
+        - when:
+            column: place
+            equals: Saginaw County
+          then: US-26145
+        - when:
+            column: place
+            equals: Shiawassee County
+          then: US-26155
+        - when:
+            column: place
+            equals: St. Clair County
+          then: US-26147
+        - when:
+            column: place
+            equals: Washtenaw County
+          then: US-26161
+        otherwise: 'not keyed: an area or city the place dimension doesn''t list'
+      description: "Michigan's state code 26 and its counties' FIPS codes (U.S. Census Bureau), and the place dimension's\
+        \ key for the city of Detroit. The Detroit Health Department jurisdiction is not the city and has no key."
+  - name: value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Whether the cell holds a figure: 'published', or the text printed in its place."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: value
+            filled: true
+          then: published
+        - when:
+            column: value_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_flag
+          - text: ''' in its place, which the report doesn''t explain'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The stored copy or read this row came from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprints of what the read fetched.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: No threshold stated (see the source contract).
+- property: openQuestions
+  value:
+  - "Every open question of contracts/mdhhs_hiv_trends.odcs.yaml applies here: this fact only names and qualifies the printed\
+    \ cells."

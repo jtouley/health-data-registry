@@ -467,16 +467,15 @@ def series_for(
 
     kind "plain" (the default, used by get_series) leaves out weekly and age-specific series, so a year is never
     built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
-    with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them.
+    with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them,
+    or one pinned to its source (_pinned).
     """
     want = norm_label(condition)
     said = set(want.split())
-    gate_words = said | _measure_words(measure)
     found: list[tuple[Dataset, Series]] = []
 
     def asked(s: Series) -> bool:
-        # A question pinned to one source by source_id has chosen what it wants: its gated series answer it too.
-        return source_id is not None or asks_for(s, gate_words, ds.matching)
+        return _gate_open(ds, s, want, _measure_words(measure), source_id)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
@@ -523,6 +522,23 @@ def series_for(
     return found
 
 
+def _gate_open(ds: Dataset, s: Series, want: str, measure_words: set[str], source_id: str | None) -> bool:
+    """Whether a question uses one of a series' asked_with words, in the condition or by the measure it asks for. One
+    pinned to a source is decided by _pinned, and beside the condition it names only its measure adds a series."""
+    if source_id is None:
+        return asks_for(s, set(want.split()) | measure_words, ds.matching)
+    return _pinned(ds, s, want) or asks_for(s, measure_words, ds.matching)
+
+
+def _pinned(ds: Dataset, s: Series, want: str) -> bool:
+    """Whether a gated series answers a question pinned to its source by source_id without using its words. The
+    question has chosen what it wants, so it does; but where the source has a series named exactly what was asked
+    ("HIV"), the ones named for a part of it ("HIV in people who inject drugs") are offered (gated_hints), not added
+    to the answer."""
+    exact = any(norm_label(x.condition) == want for x in ds.semantic.series)
+    return not exact or norm_label(s.condition) == want
+
+
 def _generic_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
     """The catalog labels a question names, read through the generic series: as asked, else with the generic
     series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B"). A dataset
@@ -547,11 +563,16 @@ def gated_out(
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
     asked again with the word. Never read here."""
-    if source_id is not None:
-        return []  # a pinned source already answers with its gated series
     want = norm_label(condition)
     said = set(want.split())
     out: list[tuple[Dataset, Series]] = []
+    if source_id is not None:  # a pinned source already answers with its other gated series
+        ds = registry.get(source_id)
+        return [
+            (ds, s)
+            for s in ds.semantic.series
+            if s.asked_with and not _pinned(ds, s, want) and _names_match(want, {s.condition, s.label})
+        ]
     for ds in registry:
         for s in ds.semantic.series:
             if (
@@ -3656,9 +3677,12 @@ def _place_of(col: Column, text: str) -> geo.Place | None:
 
 
 def _only_state(ds: Dataset) -> geo.Place | None:
-    """The one US state a source declares it covers (contract conformedDimensions), or None."""
+    """The one US state a source declares it covers, alone or with places inside it (contract conformedDimensions),
+    or None."""
     keys = {p.key for p in ds.contract.conformed_places if p.key}
-    state = geo.place(keys.pop().removeprefix("US-")) if len(keys) == 1 else None
+    whole = min(keys, key=len, default="")
+    inside = bool(whole) and all(k.startswith(whole) for k in keys)
+    state = geo.place(whole.removeprefix("US-")) if inside else None
     return state if state is not None and state.level == "state" else None
 
 

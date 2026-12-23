@@ -442,6 +442,11 @@ def _when_text(p: Point) -> str:
 
 def _count_rows_note(condition: str, out: Result) -> str:
     """The count analysis' own rows, as a note beside the publisher's figures that answer in their place."""
+    if not out.rows:
+        return (
+            f"No rate could be worked out here from the counts held for '{condition}' and Census populations; the "
+            "publisher's own figures follow."
+        )
     rows = " | ".join(
         ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
         for r in out.rows[:5]

@@ -1,0 +1,18 @@
+{
+  "dataset": "mdhhs_hiv_trends_2015_2024",
+  "snapshot_id": "20260108T000000Z-000000000602",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/mdhhs_hiv_trends_2015_2024.pdf"
+  ],
+  "raw_sha256": [
+    "6026026026026026026026026026026026026026026026026026026026026020"
+  ],
+  "row_count": 298,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}
