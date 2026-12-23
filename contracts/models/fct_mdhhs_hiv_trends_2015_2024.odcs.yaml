@@ -141,8 +141,9 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: "The figure as printed, read as a number; statistic says what it is. Empty only where the cell holds something\
-      \ else (value_flag)."
+    description: "The figure as printed, read as a number; statistic says what it is. A percent is the group's share of\
+      \ the new diagnoses in its own row's place that year, so percents of different places are shares of different totals.\
+      \ Empty only where the cell holds something else (value_flag)."
     customProperties:
     - property: role
       value: measure

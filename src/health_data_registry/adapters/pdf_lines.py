@@ -18,7 +18,8 @@ right. Nothing is drawn between the cells, so the table is read from where its w
 
 Every text is kept as printed. A digit the PDF writes apart from its number ("1" "4" for 14) is joined to it only
 when both sit in one column with no space between them. A line that doesn't fill every column, or holds a value that
-is not a number, a percent or a declared mark, is refused: a value is never moved to another column.
+is not a number, a percent or a declared mark, is refused: a value is never moved to another column. So is a page that prints values without a title or header the
+catalog declares: none of its figures is left out unsaid.
 """
 
 from __future__ import annotations
@@ -156,13 +157,29 @@ def _header(line: Sequence[Word], spec: LineSpec) -> _Header | None:
     return _Header(line[at].x0 - _TOLERANCE, tuple(cols))
 
 
-def _cells(line: Sequence[Word], head: _Header, spec: LineSpec, where: str) -> tuple[tuple[str, str], ...]:
-    """The line's values by column, or () for a line that holds none (its words are a heading's or a note's)."""
+def _cell(parts: Sequence[Word], name: str, spec: LineSpec, where: str) -> str:
+    """The one value printed under a column, its parts joined."""
+    if not parts:
+        raise PdfLayoutError(f"{where} has no value under {name}")
+    if any(b.x0 - a.x1 > _TOUCHING for a, b in zip(parts, parts[1:], strict=False)):
+        raise PdfLayoutError(f"{where} has two values under {name}")
+    text = "".join(p.text for p in parts)
+    if not _VALUE.fullmatch(text) and text not in spec.marks:
+        raise PdfLayoutError(f"{where} prints {text!r} under {name}, which is not a value")
+    return text
+
+
+def _cells(
+    line: Sequence[Word], head: _Header, spec: LineSpec, named: bool, where: str
+) -> tuple[tuple[str, str], ...]:
+    """The line's values by column, or () for a line that holds none (its words are a heading's or a note's). A line
+    that is ``named`` (a declared measure stands in its measure column) must fill every column."""
     inside = [w for w in line if w.x1 > head.values_from and w.x1 <= head.right and w.x0 >= head.left]
     ok = [w for w in inside if _VALUE.fullmatch(w.text) or w.text in spec.marks]
     if len(ok) < len(head.columns) or len(ok) != len(inside):
-        # Words of a sentence fall in the columns too; a line of values is at least half values.
-        if len(ok) * 2 >= len(head.columns):
+        # Words of a sentence fall in the columns too; a line of values starts with a measure or is at least half
+        # values.
+        if named or len(ok) * 2 >= len(head.columns):
             raise PdfLayoutError(
                 f"{where} has values that don't fill the table's {len(head.columns)} columns"
             )
@@ -171,30 +188,32 @@ def _cells(line: Sequence[Word], head: _Header, spec: LineSpec, where: str) -> t
     for w in inside:
         col = next(c for c in head.columns if w.x1 <= c.x1 + _TOLERANCE)
         by[col.text].append(w)
-    out: list[tuple[str, str]] = []
-    for name, parts in by.items():
-        if not parts:
-            raise PdfLayoutError(f"{where} has no value under {name}")
-        if any(b.x0 - a.x1 > _TOUCHING for a, b in zip(parts, parts[1:], strict=False)):
-            raise PdfLayoutError(f"{where} has two values under {name}")
-        text = "".join(p.text for p in parts)
-        if not _VALUE.fullmatch(text) and text not in spec.marks:
-            raise PdfLayoutError(f"{where} prints {text!r} under {name}, which is not a value")
-        out.append((name, text))
-    return tuple(out)
+    return tuple((name, _cell(parts, name, spec, where)) for name, parts in by.items())
 
 
 def _measure(
-    line: Sequence[Word], head: _Header, spec: LineSpec, strata: str, where: str
-) -> tuple[str, list[Word]]:
-    """The measure a line of values prints, and the words left of it (part of the block's label)."""
+    line: Sequence[Word], head: _Header, spec: LineSpec, strata: str
+) -> tuple[str, list[Word]] | None:
+    """The declared measure a line prints in the measure column, and the words left of it (part of the block's
+    label); None when it prints none."""
     before = [w for w in line if w.x1 <= head.values_from or w.x0 < head.left]
     named = [w for w in before if w.x0 >= head.left]
     if spec.measures.fullmatch(_text(named)):
         return _text(named), [w for w in before if w.x0 < head.left]
     if strata and spec.strata is not None and spec.strata.fullmatch(_text(before)):
         return f"{strata}: {_text(before)}", []
-    raise PdfLayoutError(f"{where} prints {_text(before)!r}, which is not a declared measure")
+    return None
+
+
+def _prints_values(line: Sequence[Word], spec: LineSpec) -> bool:
+    """Whether a line outside any known table prints the first measure with two or more values after it."""
+    texts = [w.text for w in line]
+    first = spec.first_measure.split()
+    for i in range(len(texts) - len(first) - 1):
+        after = texts[i + len(first) :][:2]
+        if texts[i : i + len(first)] == first and all(_VALUE.fullmatch(t) or t in spec.marks for t in after):
+            return True
+    return False
 
 
 def _give_notes(blocks: Sequence[_Block], written: Sequence[Sequence[Word]]) -> None:
@@ -245,13 +264,20 @@ class _Page:
             self.head = found
         elif self.head is not None and self.title:
             self._under(self.head, line, f"page {self.number}: the line {text[:60]!r}")
+        elif _prints_values(line, self.spec):
+            missing = "a title the catalog declares" if self.head is not None else "the table's header"
+            raise PdfLayoutError(f"page {self.number}: the line {text[:60]!r} prints values before {missing}")
 
     def _under(self, head: _Header, line: list[Word], where: str) -> None:
         """A line under a header: values, words, or a note at the right."""
         rest = [w for w in line if w.x0 <= head.right]
-        cells = _cells(rest, head, self.spec, where)
+        named = _measure(rest, head, self.spec, self.strata)
+        cells = _cells(rest, head, self.spec, named is not None, where)
         if cells:
-            self._values(head, rest, cells, where)
+            if named is None:
+                before = _text([w for w in rest if w.x1 <= head.values_from or w.x0 < head.left])
+                raise PdfLayoutError(f"{where} prints {before!r}, which is not a declared measure")
+            self._values(rest, named, cells, where)
         elif rest and not self._words(head, rest):
             self.loose.append((len(self.blocks), line))  # a sentence across the page, its end not a note
             return
@@ -270,10 +296,10 @@ class _Page:
         return False
 
     def _values(
-        self, head: _Header, rest: list[Word], cells: tuple[tuple[str, str], ...], where: str
+        self, rest: list[Word], named: tuple[str, list[Word]], cells: tuple[tuple[str, str], ...], where: str
     ) -> None:
         first = self.spec.first_measure
-        measure, left = _measure(rest, head, self.spec, self.strata, where)
+        measure, left = named
         row = _Values(rest[-1].top, rest[-1].bottom, measure, cells)
         if measure == first:
             self.blocks.append(_Block("", self.title, [row]))

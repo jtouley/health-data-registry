@@ -283,9 +283,9 @@ models:
   - odcs_check:
       name: mdhhs_hiv_trends_2015_2024_repeated_rows_agree
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT place, statistic, year FROM {object} WHERE sex = 'All' AND race
-          = 'All' AND age_group = 'All' AND transmission = 'All' AND population_group = 'All' GROUP BY ALL HAVING
-          count(DISTINCT value) > 1) AS t
+        measure_sql: SELECT COUNT(*) FROM (SELECT place, statistic, year FROM {object} WHERE statistic IN ('count',
+          'population', 'rate') AND sex = 'All' AND race = 'All' AND age_group = 'All' AND transmission = 'All'
+          AND population_group = 'All' GROUP BY ALL HAVING count(DISTINCT value) > 1) AS t
         condition: measured = 0
       config:
         severity: warn
@@ -293,7 +293,7 @@ models:
           dimension: consistency
           rule: repeated_rows_agree
           contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
-          checks: A place MDHHS prints again in its regional tables has the same figures there.
+          checks: A place MDHHS prints again in its regional tables has the same count, population and rate there.
   - odcs_check:
       name: mdhhs_hiv_trends_2015_2024_figures_not_negative
       arguments:
@@ -508,8 +508,9 @@ models:
       missing_codes: []
   - name: value
     data_type: double
-    description: The figure as printed, read as a number; statistic says what it is. Empty only where the cell holds
-      something else (value_flag).
+    description: The figure as printed, read as a number; statistic says what it is. A percent is the group's share
+      of the new diagnoses in its own row's place that year, so percents of different places are shares of different
+      totals. Empty only where the cell holds something else (value_flag).
     meta:
       logical_type: number
       physical_type: DOUBLE

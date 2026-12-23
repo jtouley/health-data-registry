@@ -79,8 +79,11 @@ class Script:
     failed: list[Req] = field(default_factory=list)  # requests that fail with no answer
     base64_bodies: bool = False  # the DevTools session answers in base64
     download: FakeDownload | None = None
+    beside: bool = False  # the page itself stays: goto returns it, and the download starts from the page
+    not_shown: bool = False  # goto raises "Download is starting", and a refused file starts no download
     # What Chromium says of the download, one step per wait: (bytes so far, the size stated or 0, state).
     progress: list[tuple[int, int, str]] = field(default_factory=lambda: [(1, 0, "completed")])
+    other_download: tuple[int, int, str] | None = None  # a step of another download, heard first
 
 
 @dataclass
@@ -127,7 +130,7 @@ class FakeSession:
         self.seen: dict[str, Resp] = {}
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
-        assert event in ("Network.responseReceived", "Page.downloadProgress")
+        assert event in ("Network.responseReceived", "Page.downloadWillBegin", "Page.downloadProgress")
         self.handlers[event] = handler
 
     def tell(self, event: str, said: dict[str, Any]) -> None:
@@ -183,6 +186,15 @@ class FakePage:
     def close(self) -> None:
         self.record["popups_closed"] = self.record.get("popups_closed", 0) + 1
 
+    def _start_download(self, download: FakeDownload | None) -> None:
+        """Chromium reports the file's response, then starts a download and goto raises."""
+        if download is not None:
+            for session in self.sessions:
+                session.tell("Page.downloadWillBegin", {"url": download.url, "guid": "file"})
+            self.download_handler(download)
+        if self.script.not_shown or (download is not None and not self.script.beside):
+            raise RuntimeError("Page.goto: Download is starting")
+
     def goto(self, url: str, *, wait_until: str, timeout: float) -> Any:
         self.record["goto"] = (url, wait_until, timeout)
         for req in self.script.requests:
@@ -197,10 +209,7 @@ class FakePage:
             raise self.script.goto_error
         for r in self.script.responses:
             self.handler(r)
-        if self.script.download is not None:
-            # Chromium reports the file's response, then starts a download and goto raises.
-            self.download_handler(self.script.download)
-            raise RuntimeError("Page.goto: Download is starting")
+        self._start_download(self.script.download)
         if self.script.returns_none:
             return None
         # As Playwright does: goto returns the page's own response, never one of its data requests.
@@ -216,11 +225,15 @@ class FakePage:
         while self.script.late:
             self.handler(self.script.late.pop(0))
         if self.script.download is not None and self.script.progress:
-            got, total, state = self.script.progress.pop(0)
+            steps = [("file", *self.script.progress.pop(0))]
+            if self.script.other_download is not None:
+                steps.insert(0, ("other", *self.script.other_download))
             for session in self.sessions:
-                session.tell(
-                    "Page.downloadProgress", {"receivedBytes": got, "totalBytes": total, "state": state}
-                )
+                for guid, got, total, state in steps:
+                    session.tell(
+                        "Page.downloadProgress",
+                        {"guid": guid, "receivedBytes": got, "totalBytes": total, "state": state},
+                    )
 
 
 def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]:
@@ -899,6 +912,71 @@ def test_a_403_page_for_a_pdf_url_is_final() -> None:
             resolve=resolver(),
         )
     assert e.value.code == "blocked" and e.value.status == 403
+
+
+def _read_file(script: Script, **kw: Any) -> bf.BrowserResult:
+    return bf.browser_fetch(
+        PDF, allowed_hosts=HOSTS, playwright=fake_playwright(script, {}), resolve=resolver(), **kw
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "final"),
+    [(401, "blocked", True), (403, "blocked", True), (429, "blocked", True), (404, "http_error", False)],
+)
+def test_a_file_the_host_refuses_keeps_its_status(status: int, code: str, final: bool) -> None:
+    """Chromium reports the answer and says a download is starting, but starts none for a refused file."""
+    with pytest.raises(FetchRefused) as e:
+        _read_file(Script(responses=[_pdf_response(status=status)], not_shown=True))
+    assert (e.value.code, e.value.status, e.value.final) == (code, status, final)
+
+
+def test_a_page_that_asks_too_often_is_not_final() -> None:
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW, status=429)]))
+    assert e.value.status == 429 and not e.value.final
+
+
+def test_a_page_that_goes_on_to_a_file_gives_the_file() -> None:
+    shown = Resp(PDF, content=b"<html>one moment</html>", request=Req(PDF))
+    download = FakeDownload(PDF, content=b"%PDF-1.4 tables")
+    got = _read_file(Script(responses=[shown, _pdf_response()], download=download, beside=True))
+    assert got.page.content == b"%PDF-1.4 tables" and not download.cancelled
+
+
+def test_a_page_with_nothing_in_it_is_never_a_success() -> None:
+    with pytest.raises(FetchRefused) as e:
+        _read_file(Script(responses=[_pdf_response()]), timeout=0.05)
+    assert e.value.code == "connect_failed"
+
+
+def test_a_file_beside_the_page_never_ends_the_wait_for_its_data() -> None:
+    data = "https://dash.example.gov/bootstrapSession/1"
+    download = FakeDownload("https://dash.example.gov/guide.pdf")
+    got = run(
+        Script(
+            requests=[Req(data, "xhr")],
+            responses=[Resp(VIEW)],
+            late=[Resp(data, content=b"rows", request=Req(data, "xhr"))],
+            download=download,
+            beside=True,
+        ),
+        capture=["/bootstrapSession/"],
+    )
+    assert [c.content for c in got.captured] == [b"rows"] and download.cancelled
+
+
+def test_another_download_never_counts_for_the_file_s_size_or_end() -> None:
+    got = _read_file(
+        Script(
+            responses=[_pdf_response()],
+            download=FakeDownload(PDF, content=b"%PDF-1.4"),
+            other_download=(900, 900, "completed"),
+            progress=[(1, 0, "inProgress"), (8, 0, "completed")],
+        ),
+        max_bytes=100,
+    )
+    assert got.page.content == b"%PDF-1.4"
 
 
 def test_a_large_page_is_waited_for_before_the_browser_closes() -> None:

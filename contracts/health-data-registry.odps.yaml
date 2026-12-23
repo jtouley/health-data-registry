@@ -550,22 +550,6 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_hiv_trends
-    description: MDHHS HIV Trends Report tables, 2016-2025 edition, new HIV diagnoses in Michigan by place and group (counts, rates and percents). Private tier, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.0
-    contractId: mdhhs_hiv_trends
-    customProperties:
-      - {property: hosted, value: false}
-      - {property: tier, value: private}
-  - name: mdhhs_hiv_trends_2015_2024
-    description: MDHHS HIV Trends Report tables, 2015-2024 edition, new HIV diagnoses in Michigan by place and group (counts, rates and percents). Private tier, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.0
-    contractId: mdhhs_hiv_trends_2015_2024
-    customProperties:
-      - {property: hosted, value: false}
-      - {property: tier, value: private}
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables

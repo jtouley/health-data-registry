@@ -152,6 +152,7 @@ series:
   - transmission risk
   - risk category
   - sex with men
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Sex with men
@@ -173,6 +174,7 @@ series:
   - transmission risk
   - risk category
   - sex with men
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV transmission: injecting drugs'
@@ -194,6 +196,7 @@ series:
   - risk category
   - injecting drugs
   - injection drug use
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Injecting drugs
@@ -216,6 +219,7 @@ series:
   - risk category
   - injecting drugs
   - injection drug use
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV transmission: sex with men/injecting drugs'
@@ -236,6 +240,7 @@ series:
   - transmission risk
   - risk category
   - sex with men and injecting drugs
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Sex with men and injecting drugs
@@ -257,6 +262,7 @@ series:
   - transmission risk
   - risk category
   - sex with men and injecting drugs
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV transmission: sex with women'
@@ -278,6 +284,7 @@ series:
   - risk category
   - sex with women
   - heterosexual
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Sex with women
@@ -300,6 +307,7 @@ series:
   - risk category
   - sex with women
   - heterosexual
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV transmission: other risk'
@@ -321,6 +329,7 @@ series:
   - risk category
   - other risk
   - perinatal
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Other risk
@@ -343,6 +352,7 @@ series:
   - risk category
   - other risk
   - perinatal
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV transmission: unknown risk'
@@ -363,6 +373,7 @@ series:
   - transmission risk
   - risk category
   - unknown risk
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Unknown risk
@@ -384,6 +395,7 @@ series:
   - transmission risk
   - risk category
   - unknown risk
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: men who have sex with men'
@@ -403,6 +415,7 @@ series:
   - msm
   - gay
   - bisexual
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: MSM
@@ -424,6 +437,7 @@ series:
   - msm
   - gay
   - bisexual
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: young Black men who have sex with men'
@@ -444,6 +458,7 @@ series:
   - black men who have sex with men
   - young black msm
   - black msm
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Black/AA MSM aged 20-39
@@ -465,6 +480,7 @@ series:
   - black men who have sex with men
   - young black msm
   - black msm
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: people who inject drugs'
@@ -483,6 +499,7 @@ series:
   - people who inject drugs
   - persons who inject drugs
   - pwid
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: PWID
@@ -503,6 +520,7 @@ series:
   - people who inject drugs
   - persons who inject drugs
   - pwid
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: young people who inject drugs'
@@ -520,6 +538,7 @@ series:
   asked_with:
   - young people who inject drugs
   - young pwid
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: PWID aged 15-29
@@ -538,6 +557,7 @@ series:
   asked_with:
   - young people who inject drugs
   - young pwid
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: Arab/Middle Eastern descent'
@@ -557,6 +577,7 @@ series:
   - arab
   - middle eastern
   - arab descent
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Arab or Middle Eastern descent
@@ -577,6 +598,7 @@ series:
   - arab
   - middle eastern
   - arab descent
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: foreign-born people'
@@ -596,6 +618,7 @@ series:
   - foreign born
   - immigrants
   - country of birth
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Foreign born
@@ -616,6 +639,7 @@ series:
   - foreign born
   - immigrants
   - country of birth
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 - condition: 'HIV: prisons'
@@ -635,6 +659,7 @@ series:
   - prison
   - incarcerated
   - people in prison
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
   count_of_group: Prison
@@ -655,6 +680,7 @@ series:
   - prison
   - incarcerated
   - people in prison
+  offered_when_pinned: true
   no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
     \ infections, so the two are not the same figure."
 breakdowns:

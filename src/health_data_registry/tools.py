@@ -469,51 +469,24 @@ def series_for(
     kind "plain" (the default, used by get_series) leaves out weekly and age-specific series, so a year is never
     built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
     with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them,
-    or one pinned to its source (_pinned).
+    or one pinned to its source (_gate_open).
     """
     want = norm_label(condition)
-    said = set(want.split())
     found: list[tuple[Dataset, Series]] = []
 
     def asked(s: Series) -> bool:
-        return _gate_open(ds, s, want, _measure_words(measure), source_id)
+        return _gate_open(ds, s, want, measure, source_id)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
-
-    def named(ds: Dataset, s: Series) -> bool:
-        if _names_match(want, {s.condition, s.label}):
-            return True
-        # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
-        # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
-        # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
-        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
-        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
-        gate = _gate_words(s)
-        rest = said - gate - ds.matching.connectors
-        if not gate or not rest:
-            return False
-        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
-        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
-        core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
-        aliases = [
-            a.alias
-            for a in ds.entry.conditions.aliases
-            if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
-        ]
-        return any(
-            set(norm_label(text).split()) - gate - ds.matching.connectors == rest
-            for text in (s.condition, *aliases)
-        )
 
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and named(ds, s)]
+        matched = [s for s in ds.semantic.series if asked(s) and _names_series(ds, s, want)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
@@ -523,21 +496,50 @@ def series_for(
     return found
 
 
-def _gate_open(ds: Dataset, s: Series, want: str, measure_words: set[str], source_id: str | None) -> bool:
+def _names_series(ds: Dataset, s: Series, want: str) -> bool:
+    """Whether the words asked (normalised) name this series."""
+    if _names_match(want, {s.condition, s.label}):
+        return True
+    # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
+    # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
+    # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
+    # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
+    # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
+    # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
+    gate = _gate_words(s)
+    rest = set(want.split()) - gate - ds.matching.connectors
+    if not gate or not rest:
+        return False
+    # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
+    # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
+    core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
+    aliases = [
+        a.alias
+        for a in ds.entry.conditions.aliases
+        if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
+    ]
+    return any(
+        set(norm_label(text).split()) - gate - ds.matching.connectors == rest
+        for text in (s.condition, *aliases)
+    )
+
+
+def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id: str | None) -> bool:
     """Whether a question uses one of a series' asked_with words, in the condition or by the measure it asks for. One
-    pinned to a source is decided by _pinned, and beside the condition it names only its measure adds a series."""
+    pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered."""
     if source_id is None:
-        return asks_for(s, set(want.split()) | measure_words, ds.matching)
-    return _pinned(ds, s, want) or asks_for(s, measure_words, ds.matching)
+        return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching)
+    return not _offered(ds, s, want, measure)
 
 
-def _pinned(ds: Dataset, s: Series, want: str) -> bool:
-    """Whether a gated series answers a question pinned to its source by source_id without using its words. The
-    question has chosen what it wants, so it does; but where the source has a series named exactly what was asked
-    ("HIV"), the ones named for a part of it ("HIV in people who inject drugs") are offered (gated_hints), not added
-    to the answer."""
-    exact = any(norm_label(x.condition) == want for x in ds.semantic.series)
-    return not exact or norm_label(s.condition) == want
+def _offered(ds: Dataset, s: Series, want: str, measure: str | None) -> bool:
+    """Whether a pinned question is only told of this series (Series.offered_when_pinned): the source has another
+    series of the measure asked, named exactly what was asked."""
+    return (
+        s.offered_when_pinned
+        and norm_label(s.condition) != want
+        and any(norm_label(x.condition) == want and measure in (None, x.measure) for x in ds.semantic.series)
+    )
 
 
 def _generic_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
@@ -559,7 +561,7 @@ def _generic_labels(registry: Registry, ds: Dataset, condition: str) -> list[str
 
 
 def gated_out(
-    registry: Registry, condition: str, source_id: str | None = None
+    registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
 ) -> list[tuple[Dataset, Series]]:
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
@@ -572,7 +574,7 @@ def gated_out(
         return [
             (ds, s)
             for s in ds.semantic.series
-            if s.asked_with and not _pinned(ds, s, want) and _names_match(want, {s.condition, s.label})
+            if _offered(ds, s, want, measure) and _names_series(ds, s, want)
         ]
     for ds in registry:
         for s in ds.semantic.series:
@@ -603,16 +605,42 @@ def table_only_sources(registry: Registry, condition: str) -> list[str]:
     ]
 
 
-def gated_hints(registry: Registry, condition: str, source_id: str | None = None) -> list[str]:
-    """One line per series left out because the question didn't use its words, with the question to ask instead."""
+def gated_hints(
+    registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
+) -> list[str]:
+    """The series left out because the question didn't use their words, each with the question to ask instead: one
+    line for each question, so a source with many series under one word doesn't crowd out its others."""
     said = set(norm_label(condition).split())
-    out = []
-    for ds, s in gated_out(registry, condition, source_id):
+    asks: dict[tuple[str, str], list[Series]] = {}
+    for ds, s in gated_out(registry, condition, source_id, measure):
         # The words to use: the condition asked plus the series' word, or, when the words asked are already its
         # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
-        base = s.condition if set(norm_label(s.asked_with[0]).split()) <= said else condition
-        out.append(f"{s.label} ({ds.id}, a {s.measure}): ask for '{base} {s.asked_with[0]}' to see it")
-    return list(dict.fromkeys(out))
+        words = set(norm_label(s.asked_with[0]).split())
+        base = s.condition if words <= said else condition
+        ask = f"{base} {s.asked_with[0]}"
+        if s.offered_when_pinned and words & said:  # a narrower group of the one asked for: its own name
+            ask = s.condition
+        asks.setdefault((ds.id, ask), []).append(s)
+    out = []
+    for (sid, ask), series in asks.items():
+        said_of = list(dict.fromkeys(f"{s.label} ({sid}, a {s.measure})" for s in series))
+        more, it = (f" and {len(said_of) - 1} more", "them") if len(said_of) > 1 else ("", "it")
+        out.append(f"{said_of[0]}{more}: ask for '{ask}' to see {it}")
+    return out
+
+
+def offered_note(hints: Sequence[str], source_id: str | None) -> list[str]:
+    """The note that names what else is served for the condition. A question for one source hears of everything that
+    source holds; one for all of them, of the first few and how many more there are."""
+    if not hints:
+        return []
+    shown = hints if source_id else hints[:6]
+    more = (
+        f" and {len(hints) - len(shown)} more (ask with one source's source_id)"
+        if hints[len(shown) :]
+        else ""
+    )
+    return ["Also served, and shown only when asked for by name: " + "; ".join(shown) + more + "."]
 
 
 def meaning_notes(
@@ -4690,7 +4718,7 @@ def get_series(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
     matches = with_linked(registry, matches, measure)
-    hints = gated_hints(registry, condition, source_id)
+    hints = gated_hints(registry, condition, source_id, measure)
     notes: list[str] = _conditions_named(condition, matches, hints)
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
@@ -4819,8 +4847,7 @@ def get_series(
         )
     if not source_id:
         notes += table_only_sources(registry, condition)
-    if hints := gated_hints(registry, condition, source_id):
-        notes.append("Also served, and shown only when asked for by name: " + "; ".join(hints[:6]) + ".")
+    notes += offered_note(gated_hints(registry, condition, source_id, measure), source_id)
     # Counted over the rows returned, never over series that matched but gave none (#112).
     if len({r[columns.index("measure")] for r in rows}) > 1:
         notes.insert(

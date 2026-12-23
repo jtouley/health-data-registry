@@ -473,6 +473,20 @@ def test_browser_file_sources_return_the_downloaded_bytes(kind: str) -> None:
     assert got.content == pdf and got.url == url
 
 
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_a_file_refused_to_the_browser_is_never_asked_again(tmp_path: Path, status: int) -> None:
+    reg = write_registry(tmp_path / "reg")
+    refusal = fetch_mod.FetchRefused("blocked", "refused", status=status, final=True)
+    browser = FakeBrowser([], refusal)
+    waits: list[float] = []
+    get = crawl.fetcher(reg, None, sleep=waits.append, robots=False, browser=browser)
+    for _ in range(2):  # the second is refused here, without a request
+        with pytest.raises(fetch_mod.FetchRefused) as e:
+            get(VIEW)
+        assert e.value.code == "blocked"
+    assert len(browser.calls) == 1 and waits == []
+
+
 def test_a_block_is_logged_and_never_retried(tmp_path: Path) -> None:
     reg = write_registry(tmp_path / "reg")
     browser = FakeBrowser([], fetch_mod.FetchRefused("blocked", "blocked by the edge", status=403))

@@ -115,6 +115,7 @@ class FetchRefused(Exception):
         status: int | None = None,
         location: str | None = None,
         retry_after: float | None = None,
+        final: bool = False,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -122,6 +123,9 @@ class FetchRefused(Exception):
         self.status = status
         self.location = location  # where a redirect pointed, when the fetch stopped at one
         self.retry_after = retry_after  # seconds the publisher asked us to wait (Retry-After on 429 or 503)
+        self.final = (
+            final  # never asked again, whatever the status (a file refused to the browser, a 429 included)
+        )
 
 
 @dataclass(frozen=True)

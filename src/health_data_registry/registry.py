@@ -2995,6 +2995,10 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # A question that names this source by source_id gets its asked_with series without their words. With this set, a
+    # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
+    # transmission: sex with men") and how to ask for it: for a source with many series, each about a part.
+    offered_when_pinned: bool = False
     # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
     # the series' crude figure, each named for what it is).
     publisher_age_adjusted: PublisherAgeAdjusted | None = None

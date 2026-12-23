@@ -8446,9 +8446,10 @@ sources:
     - name: cell_text
       data_type: varchar
       description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into value (The
-        figure as printed, read as a number; statistic says what it is. Empty only where the cell holds something
-        else (value_flag).); value_flag (The cell''s text where it isn''t a number, as printed; the report explains
-        no such mark.)'
+        figure as printed, read as a number; statistic says what it is. A percent is the group''s share of the new
+        diagnoses in its own row''s place that year, so percents of different places are shares of different totals.
+        Empty only where the cell holds something else (value_flag).); value_flag (The cell''s text where it isn''t
+        a number, as printed; the report explains no such mark.)'
     - name: column_header
       data_type: varchar
       description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
@@ -8553,9 +8554,10 @@ sources:
     - name: cell_text
       data_type: varchar
       description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into value (The
-        figure as printed, read as a number; statistic says what it is. Empty only where the cell holds something
-        else (value_flag).); value_flag (The cell''s text where it isn''t a number, as printed; the report explains
-        no such mark.)'
+        figure as printed, read as a number; statistic says what it is. A percent is the group''s share of the new
+        diagnoses in its own row''s place that year, so percents of different places are shares of different totals.
+        Empty only where the cell holds something else (value_flag).); value_flag (The cell''s text where it isn''t
+        a number, as printed; the report explains no such mark.)'
     - name: column_header
       data_type: varchar
       description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read

@@ -122,6 +122,10 @@ def test_a_strata_line_names_its_heading() -> None:
             "prints 'pop' twice",
         ),
         ([("pop", ("1", "2", "3"))], "before the table's first 'count' line"),
+        # A line that names a measure is one of values, however few of them can be read.
+        ([("count", ("1", "2", "3")), ("rate", ("NA", "NA", "NA"))], "don't fill the table's 3 columns"),
+        ([("count", ("1", "2", "3")), ("rate", ("9", "", ""))], "don't fill the table's 3 columns"),
+        ([("count", ("NA", "NA", "NA"))], "don't fill the table's 3 columns"),
     ],
 )
 def test_a_line_that_doesnt_fit_the_layout_is_refused(lines: Any, why: str) -> None:
@@ -134,9 +138,17 @@ def test_a_block_with_no_label_is_refused() -> None:
         read(report(block(80, [], THREE)))
 
 
+def test_a_page_whose_title_or_header_changed_is_refused_not_left_out() -> None:
+    page = report(block(80, [(72, 0, "Toyland")], THREE))
+    with pytest.raises(PdfLayoutError, match="page 1: .* before a title the catalog declares"):
+        read(page, title="New .+ diagnoses .*")
+    with pytest.raises(PdfLayoutError, match="page 1: .* before the table's header"):
+        read(page, measure_header="Statistic")
+
+
 def test_a_report_without_the_declared_table_is_refused() -> None:
     with pytest.raises(LayoutError, match="its layout changed"):
-        read(report(block(80, [(72, 0, "Toyland")], THREE)), title="Another title")
+        read(report(words=((72, 80, "This year the figures are drawn as charts."),)))
 
 
 @pytest.mark.parametrize(

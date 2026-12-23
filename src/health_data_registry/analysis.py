@@ -2502,7 +2502,7 @@ def get_rate(
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    return published.either(
+    out = published.either(
         fmt,
         condition,
         published.matches(registry, condition, source_id),
@@ -2527,13 +2527,10 @@ def get_rate(
             source_id=source_id,
             year_end=year_end,
         ),
-        # Census has no population for some areas a publisher rates (a health department's jurisdiction): a place
-        # with no rate here never hides the publisher's own; the count rows then come as a note.
-        answered=lambda out: (
-            len({row[0] for row in out.rows if row[out.columns.index("rate_per_100k")] is not None})
-            >= max(1, len(set(locations)))
-        ),
     )
+    if isinstance(out, Result) and "rate_per_100k" in out.columns:
+        published.add_own_rates(registry, engine, out, condition, year, year_end, locations, source_id)
+    return out
 
 
 def _count_group_dimension(

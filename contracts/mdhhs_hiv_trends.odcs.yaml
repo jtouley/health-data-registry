@@ -219,10 +219,10 @@ schema:
     dimension: consistency
     severity: warn
     type: sql
-    description: "A place MDHHS prints again in its regional tables has the same figures there."
-    query: "SELECT COUNT(*) FROM (SELECT place, statistic, year FROM {object} WHERE sex = 'All' AND race = 'All' AND age_group\
-      \ = 'All' AND transmission = 'All' AND population_group = 'All' GROUP BY ALL HAVING count(DISTINCT value) > 1) AS\
-      \ t"
+    description: "A place MDHHS prints again in its regional tables has the same count, population and rate there."
+    query: "SELECT COUNT(*) FROM (SELECT place, statistic, year FROM {object} WHERE statistic IN ('count', 'population',\
+      \ 'rate') AND sex = 'All' AND race = 'All' AND age_group = 'All' AND transmission = 'All' AND population_group = 'All'\
+      \ GROUP BY ALL HAVING count(DISTINCT value) > 1) AS t"
     mustBe: 0
   properties:
   - name: row_number
@@ -382,8 +382,9 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: "The figure as printed, read as a number; statistic says what it is. Empty only where the cell holds something\
-      \ else (value_flag)."
+    description: "The figure as printed, read as a number; statistic says what it is. A percent is the group's share of\
+      \ the new diagnoses in its own row's place that year, so percents of different places are shares of different totals.\
+      \ Empty only where the cell holds something else (value_flag)."
     customProperties:
     - property: role
       value: measure

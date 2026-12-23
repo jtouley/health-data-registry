@@ -7,7 +7,8 @@
 
 ### Changed
 
-- When you name a source and one of its series is exactly the condition you asked for, `get_series` returns that
-  series and names the source's others, instead of returning them all.
-- `get_rate` gives the publisher's own rate when no rate can be worked out from Census populations, as for a health
-  department's area that Census doesn't count.
+- When `get_rate` can't work out a rate for a place you asked about, such as a health department's area that Census
+  doesn't count, it now names the publisher's own rate for it in a note. The rows and columns stay as they were.
+- `get_series` groups the figures it offers by the words to ask with, so a source with many of them names every kind.
+- MDHHS's HIV source answers a question about "HIV" with everyone's figures and names its transmission, risk and other
+  group figures, instead of returning them all.

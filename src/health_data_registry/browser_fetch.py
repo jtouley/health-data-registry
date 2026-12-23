@@ -29,7 +29,8 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   follow the page within the same load, so the pace is between page loads, not between every request.
 - A file the host starts as a download (a PDF Chromium will not show as a page) is kept under the same rules:
   the download's address is checked against the allowlist, public addresses and ``allow``; it is stopped once
-  more than ``max_bytes`` have arrived, or when it isn't whole within ``timeout``; a 401/403/429 or an edge challenge page is still a final block; workbooks stay refused.
+  more than ``max_bytes`` have arrived, or when it isn't whole within ``timeout``; a 401/403/429 or an edge challenge
+  page is a final block, never asked again (``FetchRefused.final``); workbooks stay refused.
   Nothing about the download is retried another way. A page the host serves in place of the file comes back as
   that page's bytes, for the caller to read.
 - What comes back is the same ``FetchResult``: the raw bytes of the page or of the downloaded file, or of the
@@ -44,6 +45,7 @@ import functools
 import hashlib
 import ipaddress
 import logging
+import mimetypes
 import os
 import re
 import time
@@ -252,11 +254,14 @@ def _goto_failed(error: Exception, host: str, downloads: Sequence[Any]) -> bool:
     raise FetchRefused("connect_failed", f"The browser could not load the page from {host}.") from error
 
 
-def _await_download(page: Any, downloads: list[Any], timeout: float) -> None:
-    """The download event can arrive just after goto reports that a download started."""
+def _await_download(
+    page: Any, downloads: list[Any], documents: Sequence[FetchResult], timeout: float
+) -> None:
+    """The download event can arrive just after goto reports that a download started. None follows a file the host
+    refused: its answer ends the wait."""
     start = time.monotonic()
     limit = min(timeout, 5.0)
-    while not downloads and time.monotonic() - start < limit:
+    while not downloads and all(d.status < 400 for d in documents) and time.monotonic() - start < limit:
         page.wait_for_timeout(50)
 
 
@@ -266,26 +271,38 @@ class _DownloadProgress:
 
     def __init__(self, context: Any, page: Any) -> None:
         self._page = page
-        self._bytes = 0
-        self._ended = False
+        self._ids: dict[str, str] = {}  # each download's address -> the id its steps carry
+        self._bytes: dict[str, int] = {}
+        self._ended: set[str] = set()
         session = context.new_cdp_session(page)
+        session.on("Page.downloadWillBegin", self._begin)
         session.on("Page.downloadProgress", self._step)
         session.send("Page.enable")
 
+    def _begin(self, event: Any) -> None:
+        self._ids[str(event["url"])] = str(event["guid"])
+
     def _step(self, event: Any) -> None:
-        self._bytes = max(self._bytes, int(event["receivedBytes"]), int(event["totalBytes"]))
-        self._ended = event["state"] != "inProgress"
+        guid = str(event["guid"])
+        size = max(int(event["receivedBytes"]), int(event["totalBytes"]))
+        self._bytes[guid] = max(self._bytes.get(guid, 0), size)
+        if event["state"] != "inProgress":
+            self._ended.add(guid)
 
     def wait(self, download: Any, max_bytes: int, timeout: float, host: str) -> None:
-        """Until the download ends, for at most ``timeout`` seconds and ``max_bytes`` (the size the publisher states
-        counts as soon as it is known)."""
+        """Until this download ends, for at most ``timeout`` seconds and ``max_bytes`` (the size the publisher states
+        counts as soon as it is known). Another download's steps never count for it."""
         start = time.monotonic()
-        while self._bytes <= max_bytes and not self._ended:
+
+        def mine() -> str:
+            return self._ids.get(str(download.url), "")
+
+        while self._bytes.get(mine(), 0) <= max_bytes and mine() not in self._ended:
             if time.monotonic() - start >= timeout:
                 download.cancel()
                 raise FetchRefused("timeout", f"{host} took too long to send the file.")
             self._page.wait_for_timeout(50)
-        if self._bytes > max_bytes:
+        if self._bytes.get(mine(), 0) > max_bytes:
             download.cancel()
             raise FetchRefused(
                 "too_large", f"A response from {host} is larger than the limit; it was not kept."
@@ -367,9 +384,11 @@ class _DownloadGuards:
 
 
 def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult | None:
-    """The one file this load downloaded, under the same guards as a page. None when there is no file to keep."""
-    if not downloads or any(doc.content for doc in guards.documents):
-        _cancel_all(downloads if any(doc.content for doc in guards.documents) else [])
+    """The one file this load downloaded, under the same guards as a page. None when there is no file to keep: none
+    was started, or the page shown is the answer and the file came beside it. A page that then went to the file has
+    the file's own, unreadable response as its last document, and the file is the answer."""
+    if not downloads or (guards.documents and guards.documents[-1].content):
+        _cancel_all(downloads)
         return None
     if len(downloads) != 1:
         _cancel_all(downloads)
@@ -409,6 +428,30 @@ def _open_page(
         return None, _goto_failed(e, host, downloads)
 
 
+def _names_a_file(url: str) -> bool:
+    """Whether an address names a file (report.pdf), not a page."""
+    kind = mimetypes.guess_type(urlsplit(url).path)[0]
+    return kind is not None and kind not in ("text/html", "application/xhtml+xml")
+
+
+def _check_answer(documents: Sequence[FetchResult], host: str, *, file: bool) -> None:
+    """Refuse what the host answered with, unless it is the page or the file. The answers are read before anything
+    is made of a missing page: Chromium starts no download for a file the host refuses, so its status is all there
+    is. A refusal of a ``file`` is never asked again."""
+    refused = [d.status for d in documents if is_blocked(d.status, d.content)]
+    if refused:
+        raise FetchRefused(
+            "blocked",
+            f"{host} refused this program's request (its firewall or edge network blocked it), so nothing was "
+            "fetched. This is recorded and not worked around.",
+            status=refused[-1],
+            final=file,
+        )
+    if documents and documents[-1].status != 200:
+        status = documents[-1].status
+        raise FetchRefused("http_error", f"The publisher answered with status {status}.", status=status)
+
+
 def _finish_load(
     page: Any,
     *,
@@ -433,8 +476,9 @@ def _finish_load(
     progress: _DownloadProgress,
 ) -> bool:
     """Keep a started download, or wait for the data a page was opened to capture. True when a file was kept."""
-    if started_download:
-        _await_download(page, downloads, timeout)
+    went_to_file = started_download or bool(documents and not documents[-1].content)
+    if went_to_file:
+        _await_download(page, downloads, documents, timeout)
     guards = _DownloadGuards(
         asked, host, allowed_hosts, reached, allow, max_bytes, documents, strays, progress, timeout
     )
@@ -442,7 +486,7 @@ def _finish_load(
     if kept is not None:
         documents[:] = [kept]
         return True
-    if not downloads:
+    if not started_download:
         _wait_for_data(page, capture, sent, failed, (captured, oversized), capture_wait, until)
     return False
 
@@ -621,7 +665,8 @@ def browser_fetch(
                 until=until,
                 progress=progress,
             )
-            _await_page_body(page, response, documents, oversized, until - time.monotonic())
+            if not kept_file:
+                _await_page_body(page, response, documents, oversized, until - time.monotonic())
         finally:
             browser.close()
     if strays:
@@ -634,20 +679,13 @@ def browser_fetch(
         )
     if oversized:
         raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
+    asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
+    _check_answer(documents, host, file=started_download or kept_file or asked_for_file)
     if (response is None and not kept_file) or not documents:  # nothing reached the page
         raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
-    main = documents[-1]  # after any redirect, the page that was shown
-    if is_blocked(main.status, main.content) or any(is_blocked(d.status, d.content) for d in documents):
-        raise FetchRefused(
-            "blocked",
-            f"{host} refused this program's request (its firewall or edge network blocked it), so nothing was "
-            "fetched. This is recorded and not worked around.",
-            status=main.status,
-        )
-    if main.status != 200:
-        raise FetchRefused(
-            "http_error", f"The publisher answered with status {main.status}.", status=main.status
-        )
+    main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
+    if not main.content and not captured:  # never an empty page as a success
+        raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
     if aborted:
         logger.info("browser fetch: %d requests to other hosts were not made (host=%s)", len(aborted), host)
     if refused_by_policy:

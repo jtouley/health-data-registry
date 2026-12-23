@@ -171,8 +171,9 @@ models:
     - type: not_null
   - name: value
     data_type: double
-    description: The figure as printed, read as a number; statistic says what it is. Empty only where the cell holds
-      something else (value_flag).
+    description: The figure as printed, read as a number; statistic says what it is. A percent is the group's share
+      of the new diagnoses in its own row's place that year, so percents of different places are shares of different
+      totals. Empty only where the cell holds something else (value_flag).
     meta:
       logical_type: number
       physical_type: DOUBLE
