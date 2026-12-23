@@ -149,12 +149,14 @@ def address_key(url: str) -> str:
 
 
 def _csv(path: Path) -> list[dict[str, str]]:
-    csv.field_size_limit(10_000_000)
+    before = csv.field_size_limit(10_000_000)  # a list cell can be long; the limit is the whole process's
     try:
         with path.open(encoding="utf-8-sig", newline="") as fh:
             return [{k: (v or "") for k, v in r.items() if k} for r in csv.DictReader(fh)]
     except (csv.Error, UnicodeError):
         raise WatchError("a saved list can't be read, so what is person-level isn't known") from None
+    finally:
+        csv.field_size_limit(before)
 
 
 def _person_level(index: Index, row: Mapping[str, str], address: str) -> bool:
