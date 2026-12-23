@@ -5,5 +5,9 @@
 - Michigan county syphilis, gonorrhea and chlamydia figures answer on the online server again, instead of
   saying the question needed too much memory.
 - Michigan STI questions answer much faster on the online server.
-- On the online server, abstract text that may not be shared stays withheld however the query spells the
-  table's name.
+- Paging through a long answer on the online server keeps working after the server restarts.
+
+### Changed
+
+- Conference abstract search now gives each abstract's text with its authors, journal, licence and link, online
+  as well as on your own computer. Cite what you use and put it in your own words.

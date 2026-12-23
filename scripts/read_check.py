@@ -62,11 +62,7 @@ def _fix(code: str, hub: Any, ds: Dataset) -> str:
 
 
 def read_rows(registry: Registry, hub: Any, ds: Dataset, work: Path) -> None:
-    """A few rows of one source, as a question would read them. A source whose text is only ever quoted isn't read
-    whole, so its file is fetched and checked instead."""
-    if ds.contract.excerpt_only:
-        hub.snapshot(ds)
-        return
+    """A few rows of one source, as a question would read them."""
     engine = Engine(
         registry=registry, lake=work / "no-local-lake", hub=hub, cache=work, fetch_at_run_time=False
     )

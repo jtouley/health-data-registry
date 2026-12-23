@@ -33,11 +33,12 @@ whatever their data was like.
    registry doesn't have. An id that names no source stops the server from starting, with a message naming
    it, so a typing slip never leaves on a source someone believes is off. The start-up log names what is off. `refresh`,
    `validate` and publishing ignore the setting.
-5. **Terms still hold.** Restricted data is never published or mirrored (hard rule 10). A store whose contract allows
-   only short excerpts (CROI's abstract text) is not quoted by the hosted server at all: anyone can reach that
-   server, so an excerpt there would be public. It still returns each abstract's title, authors and link.
-   Abstract text whose licence allows only a private copy (`abstract_tier` is not `public`) comes back empty from
-   `query_sql` there, for the same reason.
+5. **Terms still hold, and abstract text is served.** Restricted data is never published or mirrored (hard rule
+   10), and the abstract stores stay out of the hub release. Abstract search and `query_sql` give the abstract text
+   held, with its citation, on the hosted server as locally, whatever `abstract_tier` says (amended by the
+   maintainer on 23 Dec 2026: the abstracts are on public websites, researchers cite and paraphrase them, and a
+   follow-up question about a study needs its methods and results). CROI's text, held in a store of its own, is served
+   the same way.
 
 ## Consequences
 

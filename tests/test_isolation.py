@@ -30,7 +30,7 @@ from health_data_registry.isolation import (
 )
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.sql_guard import guard_sql
+from health_data_registry.sql_guard import SqlRefused, guard_sql
 from tests.mdhhs_pdf_helpers import ROOT, private_engine
 from tests.michigan_models_helpers import COVID_ROWS, engine
 from tests.private_store_helpers import a_row
@@ -561,7 +561,13 @@ def test_a_reply_that_cant_be_decoded_is_refused_in_plain_words(reply: bytes) ->
 def test_the_child_keeps_no_secret_and_writes_nothing_to_a_log_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake = {"HOME": "/home/x", "PATH": "/bin", "HF_TOKEN": "secret", "HDR_SIGNING_KEY": "secret"}
+    fake = {
+        "HOME": "/home/x",
+        "PATH": "/bin",
+        "HF_TOKEN": "secret",
+        "HDR_SIGNING_KEY": "secret",
+        "SPACE_SIGNING_SECRET": "secret",
+    }
     monkeypatch.setattr(isolation.os, "environ", fake)
     isolation.scrub_environment()
     assert fake == {"HOME": "/home/x", "PATH": "/bin"}
@@ -763,10 +769,12 @@ def test_a_private_source_without_models_reaches_the_child(tmp_path: Path) -> No
     assert isinstance(found, dict) and [r[found["columns"].index("doi")] for r in found["rows"]] == [
         PUBLIC_DOI
     ]
-    # DuckDB reads a table name in any case, so the text kept private stays private however it is written.
     for name in ("idweek_abstracts", "IDWeek_Abstracts", '"IDWEEK_ABSTRACTS"'):
         out = eng.query_sql(f"SELECT doi, abstract_text FROM {name} ORDER BY doi")
-        assert out["rows"] == [[PUBLIC_DOI, "Open text."], [PRIVATE_DOI, None]], name
+        assert out["rows"] == [[PUBLIC_DOI, "Open text."], [PRIVATE_DOI, "Private words."]], name
+    hit = tools.find_prior_work(reg, eng, condition="Private words", fmt="json")  # in the text only
+    assert isinstance(hit, dict) and [r[hit["columns"].index("doi")] for r in hit["rows"]] == [PRIVATE_DOI]
+    assert hit["rows"][0][hit["columns"].index("abstract_text")] == "Private words."
 
 
 def handed_over(tmp_path: Path, kind: str) -> tuple[Engine, str]:
@@ -786,8 +794,7 @@ def handed_over(tmp_path: Path, kind: str) -> tuple[Engine, str]:
 
 
 def job_source(eng: Engine, dataset: str) -> Source:
-    (at,) = [i for i, s in enumerate(eng._sources) if s.dataset_id == dataset]
-    source: Source = eng._for_child(at)
+    (source,) = [s for s in eng._sources if s.dataset_id == dataset]
     return source
 
 
@@ -838,6 +845,10 @@ def test_a_column_with_one_value_is_sent_and_held_once(tmp_path: Path) -> None:
     names = [c for c, _ in table.columns]
     at = names.index("raw_sha256")
     assert at in table.fixed and table.values[at] == []
+    repeated = table.values[names.index("statistic")]
+    assert len({id(v) for v in repeated}) == len(
+        set(repeated)
+    )  # a value repeated down a column is one string
     child = isolation.build_connection((source,))
     rows = child.execute(f'SELECT count(*) FROM "{dataset}"').fetchone()[0]
     stored = child.execute(
@@ -869,3 +880,55 @@ def test_every_type_and_value_survives_the_hand_over(rows: int) -> None:
     isolation.load_table(child, "t", isolation.read_table(parent, "t"))
     assert [c[:2] for c in contents(child, "t")[0]] == [c[:2] for c in contents(parent, "t")[0]]
     assert contents(child, "t")[1] == contents(parent, "t")[1]
+
+
+def found(eng: Engine, words: str) -> tuple[list[str], str]:
+    """The DOIs find_prior_work lists for these words, and its notes."""
+    out = tools.find_prior_work(eng.registry, eng, condition=words, fmt="json")
+    assert isinstance(out, dict), out
+    dois = [r[out["columns"].index("doi")] for r in out.get("rows", [])]
+    return dois, " ".join(out["notes"])
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM _rows_idweek_abstracts",
+        "SELECT * FROM _ROWS_IDWEEK_ABSTRACTS",
+        'SELECT * FROM "_rows_idweek_abstracts"',
+        "SELECT * FROM temp.main._rows_idweek_abstracts",
+        "WITH _rows_idweek_abstracts AS (SELECT * FROM _rows_idweek_abstracts) SELECT * FROM _rows_idweek_abstracts",
+        "SELECT * FROM idweek_abstracts WHERE doi IN (SELECT doi FROM _rows_idweek_abstracts)",
+    ],
+)
+def test_query_sql_never_reads_the_table_behind_a_handed_over_one(tmp_path: Path, sql: str) -> None:
+    eng = abstract_store(tmp_path)
+    eng.isolation = Isolation()
+    eng.manifest("idweek_abstracts")
+    assert eng.connect().execute("SELECT count(*) FROM _rows_idweek_abstracts").fetchone() == (
+        2,
+    )  # it exists
+    with pytest.raises(SqlRefused):
+        eng.query_sql(sql)
+
+
+def test_loading_another_source_builds_neither_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    built: list[str] = []
+    load = live.load_live
+
+    def counting(con: Any, ds: Any, *args: Any, **kwargs: Any) -> Any:
+        built.append(ds.id)
+        return load(con, ds, *args, **kwargs)
+
+    monkeypatch.setattr(live, "load_live", counting)
+    eng = private_engine(tmp_path, "mdhhs_sti_trends", "mdhhs_hiv_trends")
+    eng.manifest("mdhhs_sti_trends")
+    before = contents(eng.connect(), "mdhhs_sti_trends")
+    notes = eng.manifest("mdhhs_sti_trends").notes
+    eng.manifest("mdhhs_hiv_trends")  # reconnects
+    assert built == ["mdhhs_sti_trends", "mdhhs_hiv_trends"]
+    assert contents(eng.connect(), "mdhhs_sti_trends")[1] == before[1]
+    assert eng.manifest("mdhhs_sti_trends").notes == notes
+    eng._private["mdhhs_sti_trends"] = eng._read_private(eng.registry.get("mdhhs_sti_trends"))  # read again
+    eng._reconnect()
+    assert built.count("mdhhs_sti_trends") == 2

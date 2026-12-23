@@ -211,7 +211,8 @@ def _relations(con: duckdb.DuckDBPyConnection) -> set[str]:
         "SELECT table_name FROM duckdb_tables() WHERE NOT internal "
         "UNION SELECT view_name FROM duckdb_views() WHERE NOT internal"
     ).fetchall()
-    return {r[0] for r in rows}
+    # `_rows_<id>` is the storage behind a held table's view (isolation.load_table), never a relation a query names.
+    return {r[0] for r in rows if not r[0].startswith("_rows_")}
 
 
 @pytest.mark.parametrize("dataset_id", LIVE)

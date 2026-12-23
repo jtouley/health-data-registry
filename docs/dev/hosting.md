@@ -162,9 +162,9 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
-  (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
-  `HDR_SIGNING_KEY`, else a random per-process key (pins then stop working after a restart, and the clinician is
-  told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
+  (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is derived from the Space secret
+  `HDR_SIGNING_KEY`, else Hugging Face's own `SPACE_SIGNING_SECRET`, else a random per-process key (pins then stop
+  working after a restart, and the clinician is told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
   server at another hub commit; a pin may name only a `release-<date>` tag, never a bare commit. A later page
   whose rows differ from page 1's in number or keys is refused, never mixed; a call that runs out of time is
   refused whole, never answered with the sources it managed to read. The hosted server resolves the newest release once per process,
@@ -313,11 +313,12 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    in git and a build without them stops. `deploy-space.yml` fills in both from the release it deploys and
    uploads `space/`. To deploy newer code, cut a release; never point them at a branch.
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
-4. Settings, Variables and secrets. The deploy makes the secret `HDR_SIGNING_KEY` itself when the Space has none,
-   so pins survive a restart or a wake from sleep: nothing to set. It never changes one that is there. To rotate it,
-   delete the secret and run the deploy again (pins signed with the old key stop working). If the deploy log warns
-   that it couldn't list or add the secret, give the token write access to the Space and deploy again (without the
-   secret, `serve --http` on any address but loopback logs a warning at start that it is unset). Set by hand:
+4. Settings, Variables and secrets. Nothing to set for signing: a Space has
+   [`SPACE_SIGNING_SECRET`](https://huggingface.co/docs/hub/spaces-overview), unique to it and the same across
+   restarts, rebuilds and replicas, so pins survive them. To use your own key instead, or rotate it, set the secret
+   `HDR_SIGNING_KEY` (32 or more random characters, for example
+   `python -c "import secrets; print(secrets.token_hex(32))"`). With neither, `serve --http` on any address but
+   loopback logs a warning at start. Set by hand:
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
    (read-only) for the private stores and the
    [private settings](automation.md#private-settings); `HDR_SOURCES_OFF` to switch sources off. Never put a token or

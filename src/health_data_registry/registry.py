@@ -1205,23 +1205,11 @@ def _label_links(value: Any, where: str) -> tuple[LabelLink, ...]:
 
 @dataclass(frozen=True)
 class Excerpt:
-    """The longest excerpt of a text column any tool may show (Column.excerpt): ``max_chars`` characters, and never
-    more than ``max_share`` of the whole text, whichever is shorter, so a short text is never shown whole."""
+    """A text column's declared excerpt limit (customProperties.excerpt). No tool cuts text to it since the
+    maintainer's decision of 23 Dec 2026 (ADR 0027); it is still parsed, so a contract that declares it loads."""
 
     max_chars: int
     max_share: float
-
-    def cut(self, text: str) -> str:
-        """The opening of ``text``, its lines joined, cut at a word within both limits, with an ellipsis; empty when
-        no whole word fits. Never the whole text."""
-        body = " ".join(line.strip() for line in text.splitlines() if line.strip())
-        limit = min(self.max_chars, int(len(body) * self.max_share))
-        if limit <= 0 or limit >= len(body):
-            return ""
-        head = body[: limit + 1]
-        cut = head.rsplit(" ", 1)[0] if " " in head else ""
-        cut = cut.rstrip(" ,;:")
-        return f"{cut} \u2026" if cut else ""
 
 
 @dataclass(frozen=True)
@@ -1330,10 +1318,7 @@ class Column:
     # within): the heading a row is printed under is the nearest row at or before it, in that order and within
     # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
     printed_under: tuple[str, str, tuple[str, ...]] | None = None
-    # customProperties.excerpt on a text column whose terms allow only a short quotation (CROI's abstract text, ©
-    # CROI Foundation): {maxChars, maxShare}, the longest excerpt any tool shows, in characters and as a share of
-    # the whole text, whichever is shorter. Such a column is served as an excerpt with its link and never whole:
-    # no tool returns it, query_sql never reads its table, and find_prior_work cuts each excerpt to these limits.
+    # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
@@ -2192,7 +2177,7 @@ class Contract:
 
     @property
     def excerpt_only(self) -> list[Column]:
-        """The text columns served only as a short excerpt (Column.excerpt): their table is never read whole."""
+        """The text columns that declare an excerpt limit (Column.excerpt)."""
         return [c for c in self.columns if c.excerpt is not None]
 
 

@@ -18,11 +18,8 @@
 # A failed verify or deploy on a release tag opens, or comments on, the one open "Space deploy failed" issue
 # (report-failure, the only job with issues: write).
 #
-# Before the upload, the Space gets the secret HDR_SIGNING_KEY if it has none (scripts/space_signing_key.py): the
-# value is made there and goes only to Hugging Face, an existing one is never changed, and a refusal is a warning.
-#
 # Secrets: HF_TOKEN (HF_SPACE_TOKEN, if set, overrides it with a token limited to the Space), set only on the
-# signing-key step and the upload step. Variable: HDR_HF_OWNER owns the Space (default jtouley).
+# upload step. Variable: HDR_HF_OWNER owns the Space (default jtouley).
 name: Deploy Space
 
 on:
@@ -114,13 +111,6 @@ jobs:
             echo "::error::space/Dockerfile has no empty HDR_TAG and HDR_COMMIT to fill in. Nothing deployed."
             exit 1
           fi
-      - name: Give the Space a signing key if it has none
-        if: steps.gate.outputs.go == 'true'
-        env:
-          HF_TOKEN: ${{ secrets.HF_SPACE_TOKEN || secrets.HF_TOKEN }}
-        run: |
-          space_repo=$(uv run --no-sync python -m health_data_registry.naming space)
-          uv run --no-sync python scripts/space_signing_key.py "$space_repo"
       - name: Upload space/ as one commit
         if: steps.gate.outputs.go == 'true'
         env:

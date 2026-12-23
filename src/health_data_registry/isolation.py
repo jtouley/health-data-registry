@@ -198,9 +198,15 @@ def read_table(con: Any, name: str) -> Table:
         if n and (held == 0 or (held == n and low == high and "\0" not in low)):
             fixed[i] = low
     read = [i for i in range(len(columns)) if i not in fixed]
-    rows = con.execute(" ".join(("SELECT", ", ".join(texts[i] for i in read), "FROM", _q(name)))).fetchall()
-    held_by_row = {i: [r[at] for r in rows] for at, i in enumerate(read)}
-    return Table(columns, tuple(held_by_row.get(i, []) for i in range(len(columns))), fixed)
+    cursor = con.execute(" ".join(("SELECT", ", ".join(texts[i] for i in read), "FROM", _q(name))))
+    kept: list[list[str | None]] = [[] for _ in read]
+    seen: list[dict[str | None, str | None]] = [{} for _ in read]
+    # A value a column repeats is held (and pickled) as one string; fetched in chunks, so no second whole copy.
+    while chunk := cursor.fetchmany(INSERT_ROWS):
+        for at, (column, one) in enumerate(zip(kept, seen, strict=True)):
+            column.extend(one.setdefault(r[at], r[at]) for r in chunk)
+    by_position = dict(zip(read, kept, strict=True))
+    return Table(columns, tuple(by_position.get(i, []) for i in range(len(columns))), fixed)
 
 
 def load_table(con: Any, name: str, table: Table) -> None:
