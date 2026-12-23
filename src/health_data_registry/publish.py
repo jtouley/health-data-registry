@@ -1192,9 +1192,6 @@ LEAK_WINDOW = 64
 # for tens of thousands of abstracts; every word-start window of a staged file is looked up, so an excerpt is caught
 # once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words.
 ANCHOR_WORDS = 4
-# The column every private abstract store keeps its text in (doi_harvest, private_listing). Only it is searched:
-# the stores' other columns (titles, licence links, journal names, DOIs, dates) are metadata public cards may print.
-PRIVATE_TEXT_COLUMN = "abstract_text"
 PARQUET_BATCH = 10_000  # staged Parquet rows read at a time, so a large public file is never held whole
 
 
@@ -1245,15 +1242,18 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 def private_text(registry: Registry, lake: Path) -> PrivateText:
-    """The private text held on this machine: each private-tier store's PRIVATE_TEXT_COLUMN, in its local area and
-    its hub cache, read as files. Nothing is downloaded. The raw publisher responses beside a store are not read:
-    they also hold public metadata, and a store's text is what its rows keep."""
+    """The private text held on this machine: each private-tier store's text column (its catalog entry's
+    research_columns.text, #1066), in its local area and its hub cache, read as files. Nothing is downloaded. Only
+    that column is searched: a store's other columns (titles, licence links, journal names, DOIs, dates) are
+    metadata public cards may print. The raw publisher responses beside a store are not read: they also hold
+    public metadata, and a store's text is what its rows keep."""
     from health_data_registry import private
 
     held = PrivateText()
     for ds in registry:
-        if ds.entry.tier != "private" or PRIVATE_TEXT_COLUMN not in ds.contract.column_names:
+        if ds.entry.tier != "private" or ds.entry.research_columns is None:
             continue
+        text_column = ds.entry.research_columns.text
         try:
             rows = private.held_rows(lake, ds)
         except (OSError, ValueError) as e:
@@ -1264,7 +1264,7 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
             )
             continue
         for row in rows:
-            for text in _strings(row.get(PRIVATE_TEXT_COLUMN)):
+            for text in _strings(row.get(text_column)):
                 norm = _normalise(text)
                 if len(norm) < MIN_LEAK_CHARS:
                     continue

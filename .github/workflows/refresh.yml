@@ -2,10 +2,13 @@
 #
 #   plan     lists the sources whose catalog entry says `hosting: public` (which needs a licence that allows
 #            redistribution); every other source is private or read live and is never fetched here
-#   fetch    one job per source (matrix, fail-fast off): fresh fetch into an empty lake, uploaded as an
-#            artifact; nothing is restored from the Actions cache, so every run starts from the publishers
-#   raw      optional: the raw publisher bytes, fetch logs and parsed raw records with their load metadata go
-#            to a maintainer-only PRIVATE dataset (vars.HDR_RAW_DATASET), never to the public release
+#   fetch    one job per source (matrix, fail-fast off): fresh fetch into an empty lake, checked against its
+#            contract and uploaded as an artifact; nothing is restored from the Actions cache
+#   last-good  for each public source with no new pull (its fetch failed, or the run asked for other sources), its
+#            last good pull from a refresh of main that was published (scripts/last_good.py), dated as it was pulled;
+#            one made under an earlier contract is pulled again
+#   raw      the raw publisher bytes, fetch logs and parsed raw records with their load metadata go to the private
+#            dataset <owner>/health-data-registry-ops-raw-archive, never to the public release
 #   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the owner-decision export,
 #            the contracts, the commit, uv.lock, dbt vars and engine versions), then dbt builds staging,
 #            intermediate and the review queues from exactly the pinned loads and runs every contract rule as a
@@ -18,13 +21,13 @@
 #   verify   the run's commit is on main and passed CI (verify-main-ci.yml, shared with the release and the Space
 #            deploy), so the publish never runs code CI never passed; a refused commit skips the publish and
 #            report-failure opens an issue. Re-run it once CI on main is green.
-#   publish  runs only when every fetch job and verify passed: it checks each planned source has a snapshot, merges the
-#            per-source lakes, re-checks every contract, runs the release gate on the transform job's run record
+#   publish  runs once every public source has a pull, new or kept, and verify passed: it merges the per-source
+#            lakes, runs the release gate on the transform job's run record
 #            and pin (it holds unless the pin matches this job's own checkout, lake and installed engines, and on a
 #            pass writes the build manifest, builds/<build id>/build.json), then `export-public` publishes, with
 #            that build manifest, a new immutable release-<run date> tag to the hub, and the gate
-#            records that exact tag as served. A release is never partial: if any source fails, nothing is
-#            published or tagged and report-failure opens an issue instead. Skipped with a notice when no
+#            records that exact tag as served. A release always holds every public source;
+#            report-failure opens an issue for any that failed, and crawl-report.yml retries it. Fails when no
 #            Hugging Face token is set (then nothing is recorded as served); runs only on main. Mutation tests
 #            never block it (hard rule 13). The gate's state (SERVING, builds.jsonl, serving_log.jsonl) is restored from
 #            and kept in the private ops dataset <owner>/health-data-registry-ops-release-gate (naming.py),
@@ -47,7 +50,7 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "Refresh only this source id (blank: every public source). A single source never publishes."
+        description: "Pull only these source ids and publish, all in one run: id, id (blank: every public source)"
         required: false
         default: ""
         type: string
@@ -55,7 +58,8 @@ on:
 permissions:
   contents: read
 
-# One refresh at a time; a run never cancels another mid-fetch.
+# One refresh at a time; a run never cancels another mid-fetch. GitHub keeps one waiting run and drops an older
+# waiting one, so name every source you want in one run.
 concurrency:
   group: refresh
   cancel-in-progress: false
@@ -66,13 +70,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      sources: ${{ steps.list.outputs.sources }}
+      sources: ${{ steps.list.outputs.sources }} # the ones to pull now
+      public: ${{ steps.list.outputs.public }} # every source the release must hold
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -83,20 +89,19 @@ jobs:
           ONLY: ${{ inputs.source }}
         run: |
           uv run --no-sync python - <<'PY'
-          import json, os, re, sys
+          import json, os, sys
           from health_data_registry.registry import load_registry
 
           reg = load_registry()
           public = sorted(ds.id for ds in reg if ds.entry.hosting == "public")
-          only = os.environ.get("ONLY", "").strip()
-          if only:
-              if not re.fullmatch(r"[a-z][a-z0-9_]{1,62}", only) or only not in public:
-                  print(f"::error::{only!r} is not a public source; choose one of {', '.join(public)}")
-                  sys.exit(1)
-              public = [only]
-          print("sources:", ", ".join(public))
+          asked = sorted({s.strip() for s in os.environ.get("ONLY", "").split(",") if s.strip()})
+          if unknown := [s for s in asked if s not in public]:
+              print(f"::error::Not public sources: {unknown!r}; choose from {', '.join(public)}")
+              sys.exit(1)
+          print("sources:", ", ".join(asked or public))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              fh.write(f"sources={json.dumps(public)}\n")
+              fh.write(f"sources={json.dumps(asked or public)}\n")
+              fh.write(f"public={json.dumps(public)}\n")
           PY
 
   fetch:
@@ -121,6 +126,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           # Nothing from another run's cache reaches a published release.
           enable-cache: false
@@ -128,84 +134,150 @@ jobs:
         run: uv sync --locked --no-dev
       - name: Fetch the source into a fresh lake
         run: uv run --no-sync health-data-registry fetch "$SOURCE"
+      # Checked here, per source, so a publisher that changed its table costs only its own pull.
+      - name: The publisher still serves every contract field
+        run: uv run --no-sync health-data-registry check-contracts --source "$SOURCE"
+      # A blocked or failed load (`fetch` exits 1) is kept too, for the raw archive and a maintainer to inspect. Its
+      # artifact has a name of its own, so nothing takes it for a pull: only a good load is ever `lake-<source>`.
       - name: Keep this source's lake for the publish job
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lake-${{ matrix.source }}
+          name: ${{ job.status == 'success' && 'lake' || 'blocked' }}-${{ matrix.source }}
           path: lake/
           if-no-files-found: error
           include-hidden-files: false
-          retention-days: 7
+          overwrite: true # a rerun of this job replaces its own pull
+          retention-days: 90 # a later run falls back on it (last-good)
 
-  raw:
-    name: Archive raw bytes (private, optional)
+  last-good:
+    name: Reuse the last good pulls
     needs: [plan, fetch]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    # After the fetches, whether or not each passed: a source with no new pull is held at its last good one.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120 # the time a fetch gets, for a kept pull that has to be pulled again
+    permissions:
+      actions: read # list and download earlier refreshes' artifacts
+      contents: read
     steps:
-      - name: Is a private raw archive configured?
-        id: gate
-        env:
-          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
-          RAW_DATASET: ${{ vars.HDR_RAW_DATASET }}
-        run: |
-          if [ -z "$RAW_DATASET" ]; then
-            echo "::notice::Raw bytes not archived: set the repository variable HDR_RAW_DATASET to a PRIVATE dataset named <owner>/health-data-registry-ops-raw-archive (docs/dev/naming.md)."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          elif [ "$HAS_TOKEN" != "true" ]; then
-            echo "::notice::Raw bytes not archived: no HF_TOKEN secret (or HF_CRAWL_TOKEN override)."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gate.outputs.go == 'true'
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.gate.outputs.go == 'true'
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        if: steps.gate.outputs.go == 'true'
+        run: uv sync --locked --no-dev
+      - name: Collect each missing source's last good pull
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUBLIC: ${{ needs.plan.outputs.public }}
+        run: |
+          mkdir -p kept
+          uv run --no-sync python scripts/last_good.py find --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
+            --sources "$PUBLIC" > kept.txt
+          while read -r source artifact pulled; do
+            echo "::warning::$source has no newer pull in this run; the release uses its pull of $pulled."
+            GH_TOKEN="$GITHUB_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > pull.zip
+            # Two pulls can share a raw file, which is named by its own sha256, so overwriting it changes nothing.
+            unzip -qo pull.zip -d kept < /dev/null
+            rm pull.zip
+          done < kept.txt
+          # A pull made under an earlier contract can't be published. It is pulled again under the current one, so a
+          # contract change never holds a run that asked for another source.
+          names=$(cut -d ' ' -f 1 kept.txt | jq -Rnc '[inputs]')
+          uv run --no-sync python scripts/last_good.py stale --lake kept --sources "$names" > stale.txt
+          while read -r source; do
+            echo "::warning::$source's kept pull doesn't fit its current contract, so it is pulled again."
+            rm -rf "kept/datasets/$source"
+            export HDR_LAKE="$PWD/again"
+            if ! uv run --no-sync health-data-registry fetch "$source" < /dev/null \
+              || ! uv run --no-sync health-data-registry check-contracts --source "$source" < /dev/null; then
+              echo "::error::$source's contract changed and it can't be pulled now, so nothing is published. Run this workflow again when its publisher answers."
+              exit 1
+            fi
+          done < stale.txt
+          mkdir -p kept/kept && mv kept.txt "kept/kept/$GITHUB_RUN_ID.txt" # so the artifact is never empty
+      - name: Hand on what was pulled again, as a pull of this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lake-pulled-again
+          path: again/
+          if-no-files-found: ignore
+          include-hidden-files: false
+          overwrite: true
+          retention-days: 7
+      - name: Hand them to the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kept-pulls
+          path: kept/
+          if-no-files-found: error
+          overwrite: true # a rerun may have pulled a source this held
+          retention-days: 7
+
+  raw:
+    name: Archive raw bytes (private)
+    # raw holds an HF token and runs repository code, so it waits for verify; if main hasn't passed CI yet,
+    # re-running verify and raw within 90 days recovers the load from the fetch artifact. last-good may pull a
+    # source again, and its loads are archived too.
+    needs: [plan, fetch, last-good, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Can the private raw archive be written?
+        env:
+          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Raw bytes not archived: no HF_TOKEN secret (or HF_CRAWL_TOKEN override)."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.gate.outputs.go == 'true'
         with:
-          pattern: lake-*
+          pattern: "{lake,blocked}-*"
           path: lake/
           merge-multiple: true
       - name: Upload raw bytes and fetch logs to the private dataset
-        if: steps.gate.outputs.go == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
-          RAW_DATASET: ${{ vars.HDR_RAW_DATASET }}
         run: |
-          # Only the governed name is accepted (naming.py, docs/dev/naming.md). The owner is HDR_PRIVATE_HF_OWNER
-          # (default jtouley), never the variable's own owner, so HDR_RAW_DATASET can't point at another account.
-          want=$(uv run --no-sync python -m health_data_registry.naming ops raw-archive) \
+          # The governed name (naming.py, docs/dev/naming.md), under HDR_PRIVATE_HF_OWNER (default jtouley).
+          RAW_DATASET=$(uv run --no-sync python -m health_data_registry.naming ops raw-archive) \
             || { echo "::error::HDR_PRIVATE_HF_OWNER is not a Hugging Face user or organisation name"; exit 1; }
-          if [ "$RAW_DATASET" != "$want" ]; then
-            echo "::error::HDR_RAW_DATASET must be $want (docs/dev/naming.md)"
-            exit 1
-          fi
           # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
           uv run --no-sync python -m health_data_registry.naming assert-private "$RAW_DATASET"
           # raw/<sha256> is content-addressed, so a file already archived is the same bytes.
           # raw_records/<id>/<snapshot id>.ndjson and .meta.json: the parsed loads and their fetch metadata, which
-          # otherwise last only as long as the 7-day lake artifacts.
+          # otherwise last only as long as the 90-day lake artifacts.
+          # fetch_log/ is named by day: the run id keeps a second run that day from replacing the first one's log.
+          find lake/fetch_log -name 'run_date=*.jsonl' -exec sh -c \
+            'for f; do mv "$f" "${f%.jsonl}.run=${GITHUB_RUN_ID}.jsonl"; done' sh {} +
           uv run --no-sync hf upload "$RAW_DATASET" lake . --repo-type dataset --private \
             --include "raw/*" --include "fetch_log/*" --include "raw_records/*" --exclude "*.tmp" \
             --commit-message "Raw bytes, fetch logs and raw records, run ${GITHUB_RUN_ID}"
 
   transform:
     name: Transform build (no secrets)
-    needs: [plan, fetch]
-    if: ${{ success() && github.ref == 'refs/heads/main' && !inputs.source }}
+    needs: [plan, last-good]
+    # last-good passes only when every public source has a pull, new or kept.
+    if: ${{ !cancelled() && needs.last-good.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -214,6 +286,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -223,6 +296,10 @@ jobs:
           pattern: lake-*
           path: lake/
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kept-pulls
+          path: lake/
       # The dbt packages the generated tests use, at the exact versions in transform/package-lock.yml
       # (metaplane/dbt_expectations 0.10.10, godatadriven/dbt_date 0.21.0). The job fails if `dbt deps` would
       # change the lock (re-resolved versions) or the installed files are not the reviewed ones (a moved tag), so
@@ -245,7 +322,8 @@ jobs:
           [[ "$build_id" =~ ^build-[0-9a-f]{64}$ ]] || { echo "::error::pin-build printed no build id"; exit 1; }
           echo "DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$build_id" >> "$GITHUB_ENV"
       # dbt's own exit status is not used: the gate in the publish job reads its run record, and a missing or
-      # empty record holds the release.
+      # empty record holds the release. When dbt stops before it writes its database, the digest step below fails
+      # this job instead, so the publish job and the gate don't run; the run record is still kept below.
       - name: dbt build (models, tests and unit tests)
         env:
           HDR_LAKE: ${{ github.workspace }}/lake
@@ -256,20 +334,32 @@ jobs:
           dbt_status=0
           uv run --no-sync --directory transform dbt build --profiles-dir . --project-dir . || dbt_status=$?
           echo "dbt build exited ${dbt_status}; the release gate decides from its run record."
+      # A content digest of every table the build wrote (equal for equal data), naming the build and dbt run it
+      # describes: the gate checks those and that every table dbt built is in it, then records it in build.json,
+      # which is never rewritten, so one build id can't name two different sets of tables (#538). A failure here
+      # fails this job, so nothing is published (the publish job needs it).
+      - name: Digest the build's tables
+        env:
+          HDR_TRANSFORM_DB: ${{ runner.temp }}/transform.duckdb
+        run: uv run --no-sync health-data-registry digest-build --out transform/target/build-outputs.json
       - name: Keep dbt's run record for the release gate
+        # Kept even when the digest step failed, so the run record that explains it survives.
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: transform-run
           path: |
             transform/target/build-pin.json
+            transform/target/build-outputs.json
             transform/target/run_results.json
             transform/target/manifest.json
           if-no-files-found: warn
+          overwrite: true
           retention-days: 30
 
   verify:
     name: Commit on main that passed CI
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.source }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the commit with main
@@ -280,10 +370,12 @@ jobs:
 
   publish:
     name: Check and publish the release
-    needs: [plan, fetch, transform, verify]
-    # Only a full refresh on main publishes, and only when every fetch passed (success() is explicit so the
-    # rule can't be lost by a later edit); a single-source run never does.
-    if: ${{ success() && github.ref == 'refs/heads/main' && !inputs.source }}
+    needs: [plan, last-good, transform, verify]
+    # Only on main, and only a build that has every public source. A fetch that failed doesn't stop it: that source
+    # is held at its last good pull. Each result is named, because a failed fetch would make success() false here.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.last-good.result == 'success' &&
+      needs.transform.result == 'success' && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The environment's deployment rule allows only main, and its secrets are readable only here, so a workflow
@@ -297,6 +389,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -306,7 +399,11 @@ jobs:
           pattern: lake-*
           path: lake/
           merge-multiple: true
-      # Data only (three JSON files the gate parses); no code from the transform job runs here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kept-pulls
+          path: lake/
+      # Data only (four JSON files the gate parses); no code from the transform job runs here.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true # a missing run record is judged by the gate, which holds the release
         with:
@@ -316,9 +413,9 @@ jobs:
       # another.
       - name: Fix the run date
         run: echo "RUN_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
-      - name: Every planned source has a snapshot
+      - name: Every public source has a snapshot
         env:
-          SOURCES: ${{ needs.plan.outputs.sources }}
+          SOURCES: ${{ needs.plan.outputs.public }}
         run: |
           missing=$(jq -r '.[]' <<<"$SOURCES" | while read -r id; do
             [ -s "lake/datasets/$id/LATEST" ] || echo "$id"
@@ -329,11 +426,6 @@ jobs:
           fi
       - name: Cross-check the catalog, contracts and semantic models
         run: uv run --no-sync health-data-registry validate
-      # Exactly the sources the plan job listed (catalog `hosting: public`), from the same declaration: the
-      # live-only sources are never fetched here, and the Tableau ones need the browser extra, which this
-      # job (holding the publish token) does not install. The weekly drift check covers every source.
-      - name: Publishers still serve every contract field
-        run: uv run --no-sync health-data-registry check-contracts --hosting public
       # The pre-publish checks include the data: every snapshot has rows, and each data file has exactly the
       # rows its snapshot's manifest records. Any problem stops the run before anything is uploaded.
       - name: Stage the release locally (pre-publish and row-count checks, no upload)
@@ -349,9 +441,8 @@ jobs:
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
         run: |
           if [ -z "$HF_TOKEN" ]; then
-            echo "::notice::Release gate state not kept: no HF_TOKEN secret (or HF_CRAWL_TOKEN override). Nothing will be published or recorded as served."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::No HF_TOKEN secret (or HF_CRAWL_TOKEN override), so the release gate's state can't be read. Nothing is published."
+            exit 1
           fi
           ops_repo=$(uv run --no-sync python -m health_data_registry.naming ops release-gate) \
             || { echo "::error::HDR_PRIVATE_HF_OWNER is not a Hugging Face user or organisation name"; exit 1; }
@@ -374,6 +465,9 @@ jobs:
       # the build id is a hash of the transform job's pin (snapshots and raw hashes, contracts, $GITHUB_SHA,
       # uv.lock, engines, dbt vars), which must match this job's own checkout, lake and installed engines, so a
       # rerun on the same inputs gives the same id; the run record must name that id and be a plain `dbt build`.
+      # The pin's raw files are re-hashed when the gate makes its own pin, and a digest of the build's tables
+      # (build-outputs.json) that is missing, of another build or dbt run, or lacks a table dbt built holds the
+      # build; a pass records that digest in build.json.
       # On a pass the gate writes $HDR_LAKE/builds/<build id>/build.json and points builds/LATEST at it;
       # export-public puts that file in the release. A hold writes no build manifest. --run-date ties the pass to
       # this run's release tag.
@@ -390,8 +484,8 @@ jobs:
         run: |
           hub_repo=$(uv run --no-sync python -m health_data_registry.naming public)
           if [ -z "$HF_TOKEN" ]; then
-            echo "::notice::Not published: add the HF_TOKEN secret with write access to $hub_repo. The release was staged and checked; nothing is recorded as served."
-            exit 0
+            echo "::error::Not published: add the HF_TOKEN secret with write access to $hub_repo. The release was staged and checked; nothing is recorded as served."
+            exit 1
           fi
           uv run --no-sync health-data-registry export-public --to "hf://datasets/$hub_repo" \
             --run-date "$RUN_DATE" --tag-file "$RUNNER_TEMP/release-tag"
@@ -429,11 +523,12 @@ jobs:
           name: publish-checklist
           path: build/release-preview/publish-checklist.md
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   report-failure:
     name: Open or update the failure issue
-    needs: [plan, fetch, raw, transform, verify, publish]
+    needs: [plan, fetch, raw, last-good, transform, verify, publish]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -445,16 +540,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Weekly refresh failed"
+          LABELS: "type: data,area: refresh,priority: p1"
         run: |
-          body="The weekly refresh, contract check or publish failed: $RUN_URL
+          body="Part of the weekly refresh failed: $RUN_URL
 
-          A source may have changed shape, moved, or be down. Check the run log, then update the
-          adapter or contract in a pull request. No release is published or tagged until every source passes."
+          A source that couldn't be pulled is kept in the release at its last good pull, and is tried again later the
+          same day (crawl-report.yml). If it keeps failing, it may have changed shape or moved: check the run log,
+          then update the adapter or contract in a pull request."
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search "\"$TITLE\" in:title" --json number,title \
             --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
           if [ -n "$number" ]; then
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Failed again: $RUN_URL"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label "$LABELS"
           fi

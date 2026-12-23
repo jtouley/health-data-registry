@@ -1,3 +1,4 @@
-# Every path is owned by the single maintainer; branch protection requires a code-owner review.
+# Every path is owned by the single maintainer, so GitHub asks them to review every pull request. Main's ruleset does not
+# require that review (require_code_owner_review is off): "CI result" is the one required check.
 # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 * @jtouley

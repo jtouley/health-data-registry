@@ -31,7 +31,7 @@ from health_data_registry import quality, staging
 from health_data_registry import transform_gen as tg
 from health_data_registry.quality import Rule
 from health_data_registry.registry import Dataset, Registry, load_registry
-from tests.test_raw_layer import FIXTURES, REPO, STORED
+from tests.raw_layer_helpers import FIXTURES, REPO, STORED
 
 INVALID_TEXT = "a value no contract lists"
 

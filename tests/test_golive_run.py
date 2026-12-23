@@ -546,6 +546,19 @@ def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> N
     assert h.next_seq(log) == 2
 
 
+def test_the_harness_logs_whether_a_real_call_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Through a real server, so the MCP client's own field names are read (is_error, once isError)."""
+    from eval import mcp_harness as h
+
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
+    calls = tmp_path / "calls.json"
+    answered = {"tool": "search_datasets", "args": {"topic": "legionella"}}
+    calls.write_text(json.dumps([answered, {"tool": "no_such_tool", "args": {}}]))
+    log = tmp_path / "log.jsonl"
+    assert h.main(["--server-dir", str(REPO), "--log", str(log), "batch", str(calls)]) == 0
+    assert [json.loads(x)["is_error"] for x in log.read_text().splitlines()] == [False, True]
+
+
 def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: Registry, lake: Path) -> None:
     from health_data_registry import context_pack
 

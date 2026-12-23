@@ -36,6 +36,7 @@ from health_data_registry.staging import (
 )
 from health_data_registry.store import build_snapshot, keep_raw_records, latest_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
+from tests.mmwr_helpers import mmwr_weeks
 
 REPO = Path(__file__).resolve().parents[1]
 MODELS = REPO / "transform" / "models"
@@ -148,14 +149,6 @@ def test_transform_has_no_seeds_no_data_and_every_input_has_an_odcs_contract() -
     assert sources and models
 
 
-def _mmwr(first: int, last: int) -> list[tuple[int, int, date, date]]:
-    text = (MODELS / "reference" / "mmwr_calendar.sql").read_text()
-    text = text.replace("{{ var('mmwr_first_year') }}", str(first)).replace(
-        "{{ var('mmwr_last_year') }}", str(last)
-    )
-    return duckdb.connect().execute(text + " ORDER BY 1, 2").fetchall()
-
-
 @pytest.mark.parametrize(
     ("year", "start", "weeks"),
     # CDC's rule (MMWR Weeks, business rules): week 1 holds 1 January when it falls Sunday to Wednesday, else it
@@ -168,7 +161,7 @@ def _mmwr(first: int, last: int) -> list[tuple[int, int, date, date]]:
      (2023, date(2023, 1, 1), 52), (2025, date(2024, 12, 29), 53), (2026, date(2026, 1, 4), 52)],
 )  # fmt: skip
 def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int) -> None:
-    rows = _mmwr(year, year)
+    rows = mmwr_weeks(year, year)
     assert len(rows) == weeks
     assert rows[0] == (year, 1, start, start + timedelta(days=6))
     assert rows[-1][1] == weeks
@@ -180,7 +173,7 @@ def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int
 
 
 def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
-    rows = _mmwr(1997, 2030)
+    rows = mmwr_weeks(1997, 2030)
     assert all(b[2] == a[3] + timedelta(days=1) for a, b in zip(rows, rows[1:], strict=False))
     assert {r[0] for r in rows} == set(range(1997, 2031))
     project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())

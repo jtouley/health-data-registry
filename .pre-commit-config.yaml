@@ -38,8 +38,11 @@ repos:
     hooks:
       # Workflow lint, with shellcheck on every `run:` block (catches SC2015 and friends before CI does). Both
       # tools come from the locked dev environment: actionlint-py and shellcheck-py are pinned by version and
-      # sha256 in uv.lock, so nothing is downloaded outside the lockfile. `uv run` puts the environment's
-      # shellcheck on PATH, wherever uv keeps it (a worktree, Windows, UV_PROJECT_ENVIRONMENT).
+      # sha256 in uv.lock. One thing is not: actionlint-py is an sdist, and uv builds it with its build
+      # requirements (setuptools, wheel, requests, semver), which are resolved at build time, not locked. The
+      # actionlint binary that build downloads is pinned by sha256 in the sdist's own checksums.cfg (#364).
+      # `uv run` puts the environment's shellcheck on PATH, wherever uv keeps it (a worktree, Windows,
+      # UV_PROJECT_ENVIRONMENT).
       - id: actionlint
         name: actionlint (uv run, pinned in uv.lock)
         entry: uv run --frozen actionlint
@@ -132,4 +135,61 @@ repos:
         language: system
         stages: [pre-commit]
         files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions|setup)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
+        require_serial: true
+      # Sprawl (scripts/check_sprawl.py, make sprawl): a test module importing another test module, one fixture name
+      # defined in two files, and dead code (vulture, [tool.vulture] in pyproject.toml) fail when new; what was there
+      # when the check came in is listed in .sprawl-baseline.json, which only shrinks (a fixed entry still listed
+      # fails too, and so does any change to the check's settings until --accept-new records it). About ten
+      # seconds, nearly all of it vulture, which reads the whole repo: an unused function is found where it is
+      # defined, but it became unused wherever its last caller was deleted, so any Python commit can create one.
+      # Dead fixtures need pytest's collection, so they run in CI's Tests job.
+      - id: sprawl
+        name: no new test-to-test imports, duplicate fixtures or dead code (scripts/check_sprawl.py)
+        entry: uv run --frozen python scripts/check_sprawl.py --only test-imports,fixture-dupes,dead-code
+        language: system
+        stages: [pre-commit]
+        files: ^(src|scripts|eval|tools|tests)/.*\.py$|^(\.sprawl-baseline\.json|pyproject\.toml|\.jscpd\.json)$
+        pass_filenames: false
+      # Copy-paste (jscpd, settings in .jscpd.json): a clone not in .jscpd-baseline.json fails. The baseline is
+      # rewritten only on purpose (make sprawl-update), so a pull request that adds one shows it in its diff. About a
+      # second. jscpd is an npm package, so it is pinned by sha512 in tools/jscpd/package-lock.json and installed
+      # with npm ci (scripts/jscpd.py), never fetched by version alone.
+      - id: jscpd
+        name: no new copy-pasted blocks (jscpd against .jscpd-baseline.json)
+        entry: uv run --frozen python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+        language: system
+        stages: [pre-commit]
+        files: ^(src|scripts|eval|tools|tests)/.*\.py$|^\.jscpd(-baseline)?\.json$|^tools/jscpd/package(-lock)?\.json$
+        pass_filenames: false
+      # The jscpd baseline only shrinks too: a clone it lists that the tree no longer has fails, so the fix drops it
+      # (make sprawl-update) in the same change and the copy cannot quietly come back. About a second.
+      - id: jscpd-baseline
+        name: no fixed clone still listed in .jscpd-baseline.json (scripts/check_jscpd_baseline.py)
+        entry: uv run --frozen python scripts/check_jscpd_baseline.py
+        language: system
+        stages: [pre-commit]
+        files: ^(src|scripts|eval|tools|tests)/.*\.py$|^\.jscpd(-baseline)?\.json$|^tools/jscpd/package(-lock)?\.json$
+        pass_filenames: false
+
+  # Cognitive complexity gate ([tool.complexipy] in pyproject.toml): complexipy --diff fails any new or worsened
+  # function, compared with the merge base of HEAD and the base branch, that scores over the limit. It matches
+  # functions by path and name, so a moved file or a renamed function counts as new. The base branch is
+  # origin/$GITHUB_BASE_REF, else origin/main; COMPLEXITY_BASE names another (a branch or a commit), and the hook still
+  # takes the merge base with it. A COMPLEXITY_BASE with no merge base fails, as does a pull request's run with none;
+  # any other run with none (a push to main, the nightly run, a checkout with no origin) compares with HEAD.
+  - repo: local
+    hooks:
+      - id: complexipy
+        name: cognitive complexity (no new or worsened function over 15)
+        entry: >-
+          bash -c 'if [ -n "${COMPLEXITY_BASE+set}" ]; then
+          base="$(git merge-base HEAD "$COMPLEXITY_BASE" 2>/dev/null)" || { echo "complexipy: COMPLEXITY_BASE=\"$COMPLEXITY_BASE\" has no merge base with HEAD (not a ref here, not fetched, or a shallow checkout?)"; exit 1; };
+          else ref="origin/${GITHUB_BASE_REF:-main}"; base="$(git merge-base HEAD "$ref" 2>/dev/null)";
+          if [ -z "$base" ]; then
+          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then echo "complexipy: no merge base with $ref (a shallow checkout?); run git fetch origin ${GITHUB_BASE_REF:-main}, or set COMPLEXITY_BASE"; exit 1; fi;
+          base=HEAD; fi; fi;
+          exec uv run --frozen complexipy --diff "$base" --force-exclude --failed "$@"' --
+        language: system
+        types: [python]
+        stages: [pre-commit]
         require_serial: true

@@ -30,7 +30,8 @@ from health_data_registry.store import (
     write_ndjson,
 )
 from tests.conftest import RECORDS, raw_fetch
-from tests.test_publish import LISTED_TERMS, RUN, make_lake, write_hub_registry
+from tests.hub_helpers import engine
+from tests.publish_helpers import LISTED_TERMS, RUN, make_lake, write_hub_registry
 
 
 @pytest.fixture
@@ -45,11 +46,6 @@ def released(tmp_path: Path, reg: Registry) -> Path:
     out = tmp_path / "hub-release"
     export_public(reg, lake, str(out), run_date=RUN)
     return out
-
-
-def engine(reg: Registry, tmp_path: Path, hub_dir: Path | None, **kw: Any) -> Engine:
-    h = Hub(url=str(hub_dir), cache=tmp_path / "cache") if hub_dir else None
-    return Engine(registry=reg, lake=tmp_path / "no-lake", hub=h, cache=tmp_path / "cache", **kw)
 
 
 def test_engine_reads_a_hub_release(tmp_path: Path, reg: Registry, released: Path) -> None:
@@ -104,7 +100,8 @@ def test_hub_read_stays_hardened(tmp_path: Path, reg: Registry, released: Path) 
 def test_query_sql_downloads_on_first_use(tmp_path: Path, reg: Registry, released: Path) -> None:
     eng = engine(reg, tmp_path, released)
     out = eng.query_sql("SELECT count(*) AS n FROM toy_cases")
-    assert out["rows"] == [[len(RECORDS)]] and out["source"]["data_from"] == "hub"
+    # Beside the count, the same count without the toy's one total row (#298).
+    assert out["rows"] == [[len(RECORDS), len(RECORDS) - 1]] and out["source"]["data_from"] == "hub"
 
 
 def test_hash_mismatch_is_refused(tmp_path: Path, reg: Registry, released: Path) -> None:
@@ -616,7 +613,7 @@ def test_restricted_source_is_live_only_and_never_written(
     assert out["method"].startswith(attribution)
     assert out["source"]["data_from"] == "publisher" and out["source"]["snapshot_id"].startswith("live-")
     sql = eng.query_sql("SELECT count(*) AS n FROM toy_listed")
-    assert sql["rows"] == [[len(RECORDS)]] and sql["caveats"][0] == attribution
+    assert sql["rows"] == [[len(RECORDS), len(RECORDS) - 1]] and sql["caveats"][0] == attribution
     assert len(urls) == 1  # one in-memory read serves the question's several lookups
     # Nothing derived from the restricted source is ever written: no lake, cache, Parquet or DuckDB file.
     assert _files(tmp_path) == before
@@ -757,7 +754,7 @@ def test_cache_never_evicts_a_file_a_view_reads(tmp_path: Path, reg: Registry, r
     eng.hub.fetch("toy_listed/README.md")
     assert file.is_file()
     eng._reconnect()
-    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[len(RECORDS)]]
+    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[len(RECORDS), len(RECORDS) - 1]]
 
 
 def test_a_cached_file_removed_elsewhere_is_downloaded_again(
@@ -768,7 +765,7 @@ def test_a_cached_file_removed_elsewhere_is_downloaded_again(
     eng._hub_files["toy_cases"][0].unlink()
     eng._reconnect()
     assert "toy_cases" not in eng._hub_files
-    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[len(RECORDS)]]
+    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[len(RECORDS), len(RECORDS) - 1]]
 
 
 @pytest.mark.parametrize("value", ["5GB", "0", "-1", "0.4", "nan", "inf", "abc"])

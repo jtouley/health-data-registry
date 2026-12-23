@@ -25,7 +25,7 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.sql_guard import guard_sql
 from health_data_registry.store import build_snapshot, latest_snapshot, write_ndjson
 from tests.conftest import raw_fetch, write_registry
-from tests.test_publish import write_hub_registry
+from tests.publish_helpers import write_hub_registry
 
 STATES = [p.name for p in geo.PLACES if p.level == "state"]
 RUN, RUN2 = "2026-11-24", "2026-11-25"

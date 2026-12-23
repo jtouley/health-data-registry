@@ -101,8 +101,8 @@ def test_the_hosted_server_over_http_answers_as_the_core_does(tmp_path: Path) ->
     from health_data_registry.hub import Hub
     from health_data_registry.publish import export_public
     from health_data_registry.registry import load_registry
-    from tests.test_hosted import Running, cfg
-    from tests.test_publish import RUN, make_lake, write_hub_registry
+    from tests.hosted_helpers import Running, cfg
+    from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     release = tmp_path / "hub-release"

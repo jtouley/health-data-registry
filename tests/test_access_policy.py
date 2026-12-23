@@ -17,7 +17,7 @@ from health_data_registry import fetch as fetch_mod
 from health_data_registry.browser_fetch import BrowserResult
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import FetchLog, read_fetch_log
-from tests.test_robots import Clock, answer, fake
+from tests.robots_helpers import Clock, answer, fake
 
 GOV = "dash.example.gov"
 OTHER = "data.example.org"
@@ -167,7 +167,7 @@ def test_robots_server_error_is_asked_again(monkeypatch: pytest.MonkeyPatch) -> 
 def write_registry(
     root: Path, *, portal: str = "tableau", browser: bool = True, government: bool = True
 ) -> Registry:
-    from tests.test_hub import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     write_hub_registry(root)
     tableau = (
@@ -412,10 +412,11 @@ def test_browser_and_portal_are_decided_per_dataset(tmp_path: Path, monkeypatch:
 
 def test_tableau_view_without_data_is_refused(tmp_path: Path) -> None:
     reg = write_registry(tmp_path / "reg")
-    get = crawl.fetcher(reg, None, sleep=lambda s: None, robots=False, browser=FakeBrowser([]))
+    browser = FakeBrowser([])
+    get = crawl.fetcher(reg, None, sleep=lambda s: None, robots=False, browser=browser)
     with pytest.raises(fetch_mod.FetchRefused) as e:
         get(VIEW)
-    assert e.value.code == "no_data"
+    assert e.value.code == "no_data" and len(browser.calls) == 2  # opened once more, then refused
 
 
 def test_a_browser_host_that_is_not_tableau_returns_the_page(tmp_path: Path) -> None:
@@ -466,9 +467,17 @@ def test_a_browser_429_is_backed_off_never_blocked_at_once(tmp_path: Path) -> No
     assert first == ("error", 429, "blocked") and rest and set(rest) == {("ok", 200, None)}
 
 
-def test_a_slow_browser_host_is_retried_at_the_pace(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        fetch_mod.FetchRefused("timeout", "slow"),
+        fetch_mod.FetchRefused("http_error", "status 502", status=502),
+        fetch_mod.FetchRefused("http_error", "status 504", status=504),
+    ],
+)
+def test_a_slow_browser_host_is_retried_at_the_pace(tmp_path: Path, refusal: fetch_mod.FetchRefused) -> None:
     reg = write_registry(tmp_path / "reg")
-    browser = FakeBrowser([], fetch_mod.FetchRefused("timeout", "slow"))
+    browser = FakeBrowser([], refusal)
     sleeps: list[float] = []
     get = crawl.fetcher(reg, None, sleep=sleeps.append, robots=False, browser=browser)
     with pytest.raises(fetch_mod.FetchRefused):

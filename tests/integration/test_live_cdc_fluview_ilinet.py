@@ -106,14 +106,14 @@ def test_the_mmwr_calendar_has_the_weeks_ilinet_publishes(answers: Pages) -> Non
     complete year, so a rule change that shifts a week fails against the publisher's table, not only the rule."""
     from datetime import date
 
-    from tests.test_transform_gen import _mmwr
+    from tests.mmwr_helpers import mmwr_weeks
 
     national = [r for _sha, rows in answers for r in rows if r["REGION TYPE"] == "National"]
     last: dict[int, int] = {}
     for r in national:
         last[int(r["YEAR"])] = max(last.get(int(r["YEAR"]), 0), int(r["WEEK"]))
     complete = [y for y in sorted(last) if y < date.today().year]
-    calendar = Counter(year for year, *_ in _mmwr(complete[0], complete[-1]))
+    calendar = Counter(year for year, *_ in mmwr_weeks(complete[0], complete[-1]))
     assert {y: last[y] for y in complete} == {y: calendar[y] for y in complete}
 
 

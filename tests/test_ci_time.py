@@ -162,7 +162,7 @@ def test_a_regression_opens_one_issue_and_passes(ct: ModuleType, tmp_path: Path)
     assert "https://run/100" in summary
     [(method, path, body)] = api.sent
     assert (method, path) == ("POST", "/repos/o/r/issues")
-    assert body["title"] == ct.ISSUE_TITLE and body["labels"] == ["type: ci"]
+    assert body["title"] == ct.ISSUE_TITLE and body["labels"] == ["type: ci", "area: ci", "priority: p3"]
     assert "Tests (Python 3.12): 400 s of work against a median of 208 s" in body["body"]
 
 
@@ -182,11 +182,14 @@ def test_an_open_issue_gets_one_comment_per_judged_run(ct: ModuleType, tmp_path:
 
 
 def test_only_history_judges_a_job_not_its_time_on_the_clock(ct: ModuleType, tmp_path: Path) -> None:
-    # There is no fixed budget: a slow setup (516 s on the clock) with ordinary work time flags nothing.
+    # There is no fixed budget: a slow setup (516 s on the clock) with ordinary work time leaves the job's own row
+    # alone. The run row does flag it, since the run itself took longer (#1054).
     api = _api(215)
     api.jobs[100] = [_job("Tests (Python 3.12)", 215, setup=300), _job("Checks", 85)]
     _, summary = _run(ct, api, tmp_path, dry=True)
-    assert "Nothing flagged." in summary and "budget" not in summary
+    assert "| Tests (Python 3.12) | 215 s |" in summary and "**regression**" in summary
+    assert "Tests (Python 3.12): " not in summary and "budget" not in summary
+    assert f"{ct.RUN_ROW}: 516 s on the clock" in summary
     assert api.sent == []  # --dry-run files nothing
 
 
@@ -222,7 +225,7 @@ def _workflow(name: str) -> dict[str, Any]:
 def test_no_ci_run_measures_time() -> None:
     """Time never decides a CI run: no job or step of ci.yml measures or uploads it, and CI result reads no API."""
     jobs = _workflow("ci.yml")["jobs"]
-    assert set(jobs) == {"changes", "checks", "dbt", "test", "result"}
+    assert set(jobs) == {"changes", "checks", "dbt", "test", "result", "report-red-main"}
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "ci_time.py" not in text and "--durations" not in text
     assert "permissions" not in jobs["result"]
@@ -262,3 +265,49 @@ def test_overhead_matches_only_the_setup_steps_ci_yml_has(ct: ModuleType) -> Non
                 )
     assert not ct.OVERHEAD.fullmatch("Install dependencies and run dbt")
     assert not ct.OVERHEAD.fullmatch("Post results")
+
+
+def test_the_run_span_is_judged_like_a_job(ct: ModuleType) -> None:
+    """A regression in how jobs are chained (#1054): each job's work is unchanged, but the run took longer."""
+    a, b = _job("Checks", 60), _job("Tests", 60)
+    assert ct.run_span([a, b]) == 101  # both start at 0; each ends after 40 s of setup, 60 of work and 1 more
+    b_late = {
+        **b,
+        "started_at": _at(101),
+        "completed_at": _at(202),
+    }  # waits for a, as a new needs: would make it
+    assert ct.run_span([a, b_late]) == 202
+    assert ct.run_span([a, _job("Tests", 60, conclusion="failure")]) is None
+    # ci.yml's red-main report is skipped on every green run: it did no work, so it neither voids nor stretches the span.
+    skipped = {**_job("Report a red main", 0, conclusion="skipped"), "completed_at": _at(900)}
+    assert ct.run_span([a, b, skipped]) == 101
+    assert ct.run_span([skipped]) is None
+    assert ct.run_span([]) is None
+    assert ct.timings([a, b_late])[ct.RUN_ROW] == 202
+    base = {ct.RUN_ROW: [101.0] * 10, "Checks": [60.0] * 10, "Tests": [60.0] * 10}
+    verdicts, flags = ct.findings([a, b_late], base)
+    assert verdicts[ct.RUN_ROW]["flagged"] and not verdicts["Tests"]["flagged"]
+    assert len(flags) == 1 and flags[0].startswith(ct.RUN_ROW)
+
+
+def test_a_red_main_opens_one_issue_and_gates_nothing() -> None:
+    """#998: a failed push or nightly run on main opens, or comments on, the one "main is red" issue. The report is
+    not a check: CI result doesn't wait for it, no other job changes, and only it may write issues."""
+    jobs = _workflow("ci.yml")["jobs"]
+    report = jobs["report-red-main"]
+    assert report["needs"] == "result"
+    assert report["if"] == (
+        "${{ failure() && github.ref == 'refs/heads/main' && "
+        "(github.event_name == 'push' || github.event_name == 'schedule') }}"
+    )
+    assert report["permissions"] == {"issues": "write"}
+    assert _workflow("ci.yml")["permissions"] == {"contents": "read"}
+    assert {j for j, job in jobs.items() if "issues" in job.get("permissions", {})} == {"report-red-main"}
+    assert jobs["result"]["needs"] == ["changes", "checks", "dbt", "test"]
+    assert all("report-red-main" not in str(job.get("needs", "")) for job in jobs.values())
+    # Only the jobs that always ran before have an if: (none but CI result's always()).
+    assert {j for j, job in jobs.items() if "if" in job} == {"result", "report-red-main"}
+    (step,) = report["steps"]
+    assert step["env"]["TITLE"] == "main is red" and "${{" not in step["run"]
+    assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
+    assert "map(select(.title == " in step["run"]  # the exact title, not a search hit

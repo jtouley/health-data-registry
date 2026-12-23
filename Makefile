@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -66,6 +66,20 @@ contract-versions: ## Check that every contract changed since BASE carries the v
 	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
 	$(UV) run python -m health_data_registry.contract_check --base "$$base"
 
+sprawl: ## No new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste (against .sprawl-baseline.json and .jscpd-baseline.json)
+	$(UV) run python scripts/check_sprawl.py --ci
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/check_jscpd_baseline.py
+
+sprawl-update: ## After fixing findings: drop them from both baselines (never adds an entry; fails if jscpd finds a new clone)
+	$(UV) run python scripts/check_sprawl.py --update
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline --silent
+
+sprawl-accept-new: ## Add today's new findings to both baselines and record changed settings (prints NEW DEBT ACCEPTED for each; say why in the PR)
+	$(UV) run python scripts/check_sprawl.py --accept-new
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
+
 check: lint typecheck test ## The quick local loop (not all of CI): lint, typecheck, test; `make mutate` is optional
 
 precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
@@ -94,6 +108,7 @@ transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; sk
 	HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/build-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID="$$build_id" \
 		HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir . --vars '{live_only_models: true, private_tier: true}'
+	HDR_TRANSFORM_DB=target/ci.duckdb $(UV) run health-data-registry digest-build --out transform/target/build-outputs.json
 	$(UV) run python -m health_data_registry.transform_gen --check-compiled transform/target
 	$(UV) run python scripts/dq_bad_fixtures.py
 	$(UV) run python scripts/live_mart_parity.py
