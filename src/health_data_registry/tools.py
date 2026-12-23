@@ -3022,6 +3022,7 @@ def suggest_datasets(
     if unread:  # judged as the places that can be read; each name set aside gets a part of its own (#904)
         unplaced = [w for w in unplaced if w not in {u.word for u in unread}]
     low = _as_vaccination(registry, rest).lower()
+    implied = coverage.words(low) - coverage.words(rest)  # words read into the question never rank a source
     levels = {lvl for w, lvl in _GEO_WORDS.items() if re.search(rf"\b{w}\b", low)} | {
         _level(k) for _, k in named
     }
@@ -3282,8 +3283,8 @@ def suggest_datasets(
         )
         roles[e.id] = role
         rows.append([e.id, can, why, supports,
-                     (len(unknown), -len(hits), -context, -years_held,
-                      sum(u.startswith(UNDECLARED_PLACES) for u in unknown)),
+                     (len(unknown), -len(set(hits) - implied), -context, -years_held,
+                      sum(u.startswith(UNDECLARED_PLACES) for u in unknown), bool(ages)),
                      *provenance_fields(ds, engine).values()])  # fmt: skip
 
     _covariates_beside_disease(registry, rows)
@@ -3335,8 +3336,9 @@ def suggest_datasets(
     def order(r: list[Any]) -> tuple[Any, ...]:
         # A source unknown only because it declares no places yet ranks with the sources that fit, by the words it
         # matches, and keeps its verdict (#290; #798 declares their places). Then fewest other unknowns, most
-        # condition words matched, most of the question's other words its labels hold.
-        unknowns, hits, context, years_held, undeclared = r[4]
+        # condition words matched, then the sources of the ages asked (or that declare none) before those of other ages
+        # only, then most of the question's other words its labels hold.
+        unknowns, hits, context, years_held, undeclared, other_ages = r[4]
         only_places = r[1] == "unknown" and unknowns == undeclared
         # Among sources that match as well, for a question that names a place, one that declares it ranks before one
         # whose places are undeclared; a question that names none asks nothing of their places.
@@ -3344,6 +3346,7 @@ def suggest_datasets(
             0 if only_places else rank[r[1]],
             unknowns - undeclared,
             hits,
+            other_ages,
             context,
             years_held,
             rank[r[1]] if named else 0,

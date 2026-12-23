@@ -108,6 +108,28 @@ def test_other_ages_are_said_in_the_reason_and_never_make_the_verdict_unknown() 
     assert verdicts[0] == verdicts[1]
 
 
+@pytest.mark.parametrize(
+    ("asked", "first"),
+    [
+        (
+            "What share of kindergartners got MMR in each state in 2019, and how many had exemptions?",
+            KINDERGARTEN,
+        ),
+        ("How many toddlers got MMR in 2019?", CHILD),
+        ("toddler MMR vaccination coverage in Ohio", CHILD),
+        ("teen HPV vaccination in Michigan", TEEN),
+        ("adult Tdap vaccination coverage", ADULT),
+    ],
+)
+def test_among_sources_that_match_as_well_the_one_of_the_ages_asked_comes_first(
+    asked: str, first: str
+) -> None:
+    """The word "vaccination" read into "kindergartners got MMR" is no match of the question's own words."""
+    out = tools.suggest_datasets(load_registry(ROOT), asked, fmt="json")
+    assert isinstance(out, dict)
+    assert out["rows"][0][out["columns"].index("source_id")] == first
+
+
 def test_a_sources_own_label_still_names_its_own_series() -> None:
     """ "Kindergarten MMR coverage" names an age and a vaccine, and already asks for coverage: nothing is added."""
     found = tools.series_for(load_registry(ROOT), "Kindergarten MMR coverage", source_id=KINDERGARTEN)
