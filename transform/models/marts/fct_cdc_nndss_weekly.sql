@@ -16,6 +16,7 @@ select
   "calendar.week_start" as "period_start",
   "calendar.week_end" as "period_end",
   "label" as "condition",
+  case when trim(cast("condition" as varchar)) in ('COVID-19-associated pediatric mortality', 'Influenza-associated pediatric mortality') then 'deaths' else 'cases' end as "counts_what",
   "m1" as "week_cases",
   "m1_flag" as "week_cases_flag",
   "m1_flag_meaning" as "week_cases_flag_meaning",

@@ -17,6 +17,7 @@ select
   "period_start" as "period_start",
   "period_end" as "period_end",
   "condition" as "condition",
+  "counts_what" as "counts_what",
   "week_cases" as "week_cases",
   "week_cases_flag" as "week_cases_flag",
   "week_cases_flag_meaning" as "week_cases_flag_meaning",
