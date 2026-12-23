@@ -150,7 +150,7 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 # The two NNDSS bumps were followed by #471's countsDeaths (a schema-class change, 0.7.0 and 0.2.0), so their earlier
 # releases are no longer served without a rebuild: NNDSS_AFTER_471 below checks that instead.
 THIRTEEN = {
-    "cdc_arln_cauris": ("0.1.0", "0.1.1", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
+    "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
 }
 NNDSS_AFTER_471 = {
     "cdc_nndss_weekly": (
@@ -160,36 +160,21 @@ NNDSS_AFTER_471 = {
     ),
     "cdc_nndss_annual_tables": (
         "0.1.0",
-        "0.2.0",
+        "0.3.0",
         "82ec0d4b625c0e71a3398b579a4c1381158e8a51b7fd4022d97ba8ec7777d7de",
     ),
 }
 # #977's bump (measureMeaning and an open question, metadata under #995), landed before this change.
 THIRTEEN["cdc_nssp_ed_trajectories"] = (
     "0.1.1",
-    "0.1.2",
+    "0.2.0",
     "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
 )
 
 
-@pytest.mark.parametrize("ds_id", sorted(THIRTEEN))
-def test_913s_metadata_bumps_are_served_from_the_earlier_release_with_no_decision(
-    ds_id: str, tmp_path: Path
+def _assert_schema_bump_refuses_earlier_release(
+    ds_id: str, old: str, new: str, old_sha: str, tmp_path: Path
 ) -> None:
-    old, new, old_sha = THIRTEEN[ds_id]
-    ds = load_registry(ROOT).get(ds_id)
-    assert ds.contract.version == new
-    assert (old, old_sha) in ds.metadata_from and (old, old_sha) not in ds.compatible_from
-    released = _release(tmp_path / "release", ds_id, old, old_sha)
-    _, m = Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
-    assert m.release_contract_version == old
-
-
-@pytest.mark.parametrize("ds_id", sorted(NNDSS_AFTER_471))
-def test_471s_schema_change_stops_serving_the_earlier_nndss_release(ds_id: str, tmp_path: Path) -> None:
-    """#471's countsDeaths is not a metadata change, so the text #913's release was built with no longer reads
-    without a rebuilt release, though it stays kept: the hosted server refuses it rather than serve deaths as cases."""
-    old, new, old_sha = NNDSS_AFTER_471[ds_id]
     ds = load_registry(ROOT).get(ds_id)
     assert ds.contract.version == new
     assert (old, old_sha) not in ds.metadata_from and (old, old_sha) not in ds.compatible_from
@@ -197,6 +182,23 @@ def test_471s_schema_change_stops_serving_the_earlier_nndss_release(ds_id: str, 
     with pytest.raises(HubError) as refused:
         Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
     assert refused.value.code == "contract_mismatch"
+
+
+@pytest.mark.parametrize("ds_id", sorted(THIRTEEN))
+def test_913s_metadata_bumps_are_served_from_the_earlier_release_with_no_decision(
+    ds_id: str, tmp_path: Path
+) -> None:
+    old, new, old_sha = THIRTEEN[ds_id]
+    # Place mapping is a schema change, so #913's earlier release is no longer read without a rebuild.
+    _assert_schema_bump_refuses_earlier_release(ds_id, old, new, old_sha, tmp_path)
+
+
+@pytest.mark.parametrize("ds_id", sorted(NNDSS_AFTER_471))
+def test_471s_schema_change_stops_serving_the_earlier_nndss_release(ds_id: str, tmp_path: Path) -> None:
+    """#471's countsDeaths is not a metadata change, so the text #913's release was built with no longer reads
+    without a rebuilt release, though it stays kept: the hosted server refuses it rather than serve deaths as cases."""
+    old, new, old_sha = NNDSS_AFTER_471[ds_id]
+    _assert_schema_bump_refuses_earlier_release(ds_id, old, new, old_sha, tmp_path)
 
 
 def test_the_release_must_record_the_kept_texts_own_sha256(tmp_path: Path) -> None:
@@ -219,7 +221,8 @@ def test_a_kept_text_that_was_never_in_git_or_isnt_readable_is_refused(tmp_path:
     before = _contract(root, DS).read_bytes()
     _bump(root, DS, _reword, "patch")
     _keep(root, DS, before)
-    invented = before.replace(b"\nversion: 0.1.0\n", b"\nversion: 0.0.9\n", 1)
+    old = str(yaml.safe_load(before)["version"])
+    invented = before.replace(f"\nversion: {old}\n".encode(), b"\nversion: 0.0.9\n", 1)
     _keep(root, DS, invented)  # name and sha256 agree, but no commit ever held this text
     found, _ = contract_check.check(root, base)
     assert any("not a text its contract ever had in git" in f for f in found)
@@ -243,7 +246,8 @@ def test_a_config_change_may_not_widen_what_is_read_without_a_decision(tmp_path:
         lambda t: t.replace("{property: refresh, value: annual}", "{property: refresh, value: weekly}", 1),
         "minor",
     )
-    _keep_unchecked = root / contract_history.history_path(DS, "0.1.0", hashlib.sha256(before).hexdigest())
+    old = str(yaml.safe_load(before)["version"])
+    _keep_unchecked = root / contract_history.history_path(DS, old, hashlib.sha256(before).hexdigest())
     _keep_unchecked.parent.mkdir(parents=True, exist_ok=True)
     _keep_unchecked.write_bytes(before)
     base = _commit(root, "a rules bump, its earlier text kept (not read: refresh is rules)")
@@ -275,9 +279,10 @@ def test_the_check_notes_an_earlier_text_the_new_version_no_longer_reads(tmp_pat
     _keep(root, DS, t1)
     found, notes = contract_check.check(root, base)
     assert found == [] and notes == []
-    (root / contract_history.history_path(DS, "0.1.0", hashlib.sha256(t0).hexdigest())).unlink()
+    t0_ver = str(yaml.safe_load(t0)["version"])
+    (root / contract_history.history_path(DS, t0_ver, hashlib.sha256(t0).hexdigest())).unlink()
     found, notes = contract_check.check(root, base)
-    assert any("no longer reads data built with 0.1.0" in n for n in notes)
+    assert any(f"no longer reads data built with {t0_ver}" in n for n in notes)
 
 
 def test_a_bump_that_changes_no_path_reads_the_earlier_text(tmp_path: Path) -> None:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_measles_county
 name: Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,10 @@ schema:
         value: none
         description: "The Case By Cty Map worksheet has no total row (83 rows, one per county, on 2026-11-24). The dashboard's separate Cases Table worksheet has a '%all%' total row; it is not read."
       - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Michigan county names without a FIPS code. A county key is not guessed from the name.", column: county}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: null

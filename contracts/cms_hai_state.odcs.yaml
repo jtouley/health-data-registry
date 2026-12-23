@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_state
 name: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,10 @@ schema:
         value: none
         description: "No row totals others: each row is one state's own figure, and CMS's national figures are a separate file (cms_hai_national). A SIR's limit rows are its interval, not parts of it."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+        description: "The state, DC or territory by postal code."
       - property: idDimensions
         value:
           condition: measure_name

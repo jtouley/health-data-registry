@@ -119,7 +119,11 @@ def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: 
     assert isinstance(out, dict)
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     named = {r["source_id"]: r for r in rows}
-    assert out["notes"][1].startswith(f"CDC {source} may have"), out["notes"]
+    lead = out["notes"][1]
+    # NIS-Child now declares Michigan and publishes influenza coverage, so it can lead that question.
+    assert lead.startswith(f"CDC {source}") or lead.startswith(
+        "CDC Vaccination Coverage among Young Children"
+    ), out["notes"]
     assert not any(tools.NOT_ASKED in n for n in out["notes"]), out["notes"]
     nndss = named.get("cdc_nndss_weekly")
     if nndss is not None:

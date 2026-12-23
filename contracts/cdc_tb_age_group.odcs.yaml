@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_age_group
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age Group: United States, 1993-2024"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,12 @@ schema:
         value: "age_group = 'Total cases'"
         description: "The 'Total cases' column is the year's total, all ages (CDC's column heading). Structural fact checked on the page 2026-12-12: in every year 1993 to 2024 the six age groups and 'Unknown or missing' add up exactly to it (2024: 266 + 257 + 1,145 + 3,502 + 2,671 + 2,502 + 45 = 10,388); age_groups_reconcile checks it again on each load. The age groups are its parts, never a total."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: USA, level: nation}
+        description: "National TB figures for the United States."
       - property: idDimensions
         value:
           condition: null

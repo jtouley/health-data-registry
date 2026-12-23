@@ -12,7 +12,14 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
+from health_data_registry.registry import (
+    Hosting,
+    Registry,
+    RegistryError,
+    load_registry,
+    load_yaml,
+    sources_without_place,
+)
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -121,6 +128,26 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
     return 0
 
 
+def _missing_place_or_apa(registry: Registry) -> int:
+    missing_place = sources_without_place(registry)
+    if missing_place:
+        print(
+            f"FAIL {', '.join(missing_place)}: the source contract does not say how its place labels reach "
+            "dim_place (conformedDimensions.place)",
+            file=sys.stderr,
+        )
+        return 1
+    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
+    if missing_apa:
+        print(
+            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
+            "(and apa.publisher where it isn't the author)",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def validate(registry: Registry, lake: Path) -> int:
     """Every entry loaded and cross-checked (load_registry did that); then each local snapshot's condition labels
     against the catalog's list. A label the catalog doesn't list fails: add it from the publisher's codebook."""
@@ -137,13 +164,7 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
-    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
-    if missing_apa:
-        print(
-            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
-            "(and apa.publisher where it isn't the author)",
-            file=sys.stderr,
-        )
+    if _missing_place_or_apa(registry):
         return 1
     try:
         models = model_contracts(registry.root)

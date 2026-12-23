@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hiv_historic
 name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,15 @@ schema:
         value: none
         description: "No row is marked as a total here. CDC's all-groups categories ('Ages 13 years and older', 'All races/ethnicities', 'All gender identities', 'All transmission categories') sit beside their groups in their own columns, and the plain series read exactly those rows, so they are left to the dimensions' non-additive rules (as nchs_covid_deaths_age_state does for All Sexes and All Ages). Whether the groups add up to them is not stated, and CDC says they may not (unknown race not shown; suppressed cells); nothing is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: label
+            column: geography
+            places:
+              US: {key: USA, level: nation}
+          time: {year: year}
+        description: "Every row is the United States, labelled US."
       - property: idDimensions
         value:
           condition: null

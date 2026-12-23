@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nors_outbreaks
 name: National Outbreak Reporting System (NORS)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,15 @@ schema:
         value: none
         description: "No total, all-state or all-pathogen row: every row is one outbreak (Socrata rowLabel 'Outbreak'). 'Multistate' is an outbreak with exposure in more than one state, not a total of states (column description of state). 66,713 rows on 2026-12-02."
       - {property: tableShape, value: record_level}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: state
+            places:
+              Multistate: {parent: USA, level: catchment, note: "exposure in more than one state"}
+          time: {year: year}
+        description: "The state of exposure by full name. Multistate is not one state."
       - property: idDimensions
         value:
           condition: etiology

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_index
 name: CROI conference abstracts (metadata index)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: research_landscape
 description:
@@ -49,6 +49,10 @@ schema:
     value: none
   - property: tableShape
     value: registry
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "Geography tags on an abstract are not a place column dim_place can key.", column: geography_tags}
+    description: "How a row's place reaches dim_place."
   properties:
   - name: abstract_number
     physicalType: VARCHAR

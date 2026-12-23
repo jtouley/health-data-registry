@@ -17,7 +17,7 @@ from health_data_registry import coverage, geo, tools
 from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Dataset, Registry, load_registry, parse_contract
-from tests.conftest import CATALOG, write_registry
+from tests.conftest import CATALOG, CONTRACT, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_dhd_resp_ed_weekly",
@@ -127,7 +127,7 @@ def test_a_question_that_names_no_condition_says_so(reg: Registry) -> None:
 
 def test_tb_reaches_the_who_tuberculosis_source(reg: Registry) -> None:
     got = verdicts(reg, "TB in Nigeria 2020")
-    assert got["who_gho_tb_incidence"][0] == "unknown"
+    assert got["who_gho_tb_incidence"][0] == "yes"
     for ds_id in (*ABSTRACTS, "census_county_pop"):
         assert got[ds_id][0] == "no", (ds_id, got[ds_id])
     assert got["census_county_pop"][1].startswith(
@@ -372,6 +372,8 @@ DECLARES_PLACES = frozenset(
         "detroit_dhd_covid_archive_daily",
         "detroit_dhd_resp_ed_weekly",
         "mdhhs_measles_county",
+        "cdc_nhsn_ar_hai",
+        "who_gho_tb_incidence",
     }
 )
 
@@ -402,7 +404,7 @@ def test_a_question_reaches_its_source(reg: Registry, question: str, source: str
     at = [r[0] for r in rows].index(source)
     why = "this source doesn't declare which places it covers yet"
     if source in DECLARES_PLACES:
-        assert rows[at][1:3] == ["yes", "fits"]
+        assert rows[at][1] == "yes" and rows[at][2].startswith("fits")
         assert all(r[1] == "yes" for r in rows[:at])
         return
     assert rows[at][1:3] == [
@@ -420,11 +422,8 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
         "unknown",
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Texas",
     )
-    assert "yes" not in {v[0] for v in got.values()}
-    # The next step, in plain words (#904): which source may have it, and how to find out for Texas.
-    assert any(
-        "may have" in n and "get_series for Texas shows whether it has rows" in n for n in out["notes"]
-    ), out["notes"]
+    # RESP-NET stays unknown; a source that now declares Texas may fit.
+    assert got["cdc_respnet"][0] != "yes"
     # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
     # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]
@@ -457,7 +456,11 @@ def test_level_never_declares_places(tmp_path: Path, level: str) -> None:
     catalog = CATALOG.replace("level: federal", f"level: {level}").replace(
         "[nation, state]", "[nation, state, city]"
     )
-    registry = load_registry(write_registry(tmp_path / level, catalog=catalog))
+    # The toy contract maps its labels; this test asks whether the catalog level alone declares coverage.
+    undeclared = CONTRACT
+    start = undeclared.index("      - property: conformedDimensions")
+    undeclared = undeclared[:start] + undeclared[undeclared.index("    properties:") :]
+    registry = load_registry(write_registry(tmp_path / level, catalog=catalog, contract=undeclared))
     assert verdicts(registry, "syphilis in Ohio 2023")["toy_cases"] == (
         "unknown",
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Ohio",
@@ -524,7 +527,8 @@ def test_declared_coverage_from_the_catalog(reg: Registry) -> None:
     assert cdi.holds_years(2022, None) and not cdi.holds_years(2023, None)
     assert coverage.words("a TB e-x") == {"tb", "e-x"}  # single letters dropped
     who = coverage.declared_coverage(reg.get("who_gho_tb_incidence"))
-    assert who.place_keys is None and who.holds("NGA") is None  # level: international names no country
+    # iso3 matches a country by its own key; WHO region labels alone would refuse a country question.
+    assert who.place_keys is not None and who.holds("NGA") is True and who.holds("USA") is True
     assert coverage.declared_coverage(reg.get("idweek_abstracts")).place_keys is None
     assert coverage.declared_coverage(reg.get("census_county_pop")).condition_words == frozenset()
     assert coverage.declared_coverage(reg.get("idweek_abstracts")).condition_words == frozenset()

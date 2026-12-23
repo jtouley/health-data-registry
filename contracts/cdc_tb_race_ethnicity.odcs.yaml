@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_race_ethnicity
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,12 @@ schema:
         value: "race_ethnicity = 'Total cases'"
         description: "The 'Total cases' column is the year's total (CDC's column heading). Structural fact checked on the page 2026-12-12: in every year 1993 to 2024, Hispanic or Latino, the non-Hispanic groups and 'Unknown or missing' add up exactly to it, the groups printed '--' counting as none (2024: 3,882 + 113 + 2,998 + 2,063 + 251 + 812 + 141 + 86 + 42 = 10,388); groups_reconcile checks it again on each load. The groups are its parts, never a total."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: USA, level: nation}
+        description: "National TB figures for the United States."
       - property: idDimensions
         value:
           condition: null

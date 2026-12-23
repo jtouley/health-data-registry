@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -144,7 +144,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -284,7 +284,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
       load: snapshot
       load_key: []
@@ -351,7 +351,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
       load: snapshot
       load_key: []
@@ -426,7 +426,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
       load: snapshot
       load_key: []
@@ -489,7 +489,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_abcs_meningococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -555,7 +555,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -620,7 +620,7 @@ sources:
       value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
       (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_adult_vax_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -714,7 +714,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arbonet_eee.odcs.yaml
       load: snapshot
       load_key: []
@@ -786,7 +786,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arbonet_jcv.odcs.yaml
       load: snapshot
       load_key: []
@@ -857,7 +857,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arbonet_lac.odcs.yaml
       load: snapshot
       load_key: []
@@ -928,7 +928,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arbonet_pow.odcs.yaml
       load: snapshot
       load_key: []
@@ -999,7 +999,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arbonet_sle.odcs.yaml
       load: snapshot
       load_key: []
@@ -1070,7 +1070,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arbonet_wnv.odcs.yaml
       load: snapshot
       load_key: []
@@ -1140,7 +1140,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_arln_cauris.odcs.yaml
       load: snapshot
       load_key: []
@@ -1233,7 +1233,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
       load: snapshot
       load_key: []
@@ -1371,7 +1371,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_beam_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -1485,7 +1485,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_covid_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -1598,7 +1598,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -1693,7 +1693,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -1793,7 +1793,7 @@ sources:
       as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
       reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
       load: snapshot
       load_key: []
@@ -1966,7 +1966,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_foodnet_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -2091,7 +2091,7 @@ sources:
       for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_haicviz_candidemia.odcs.yaml
       load: snapshot
       load_key: []
@@ -2150,7 +2150,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_haicviz_cdi.odcs.yaml
       load: snapshot
       load_key: []
@@ -2205,7 +2205,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_haicviz_isa.odcs.yaml
       load: snapshot
       load_key: []
@@ -2256,7 +2256,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_haicviz_mugsi.odcs.yaml
       load: snapshot
       load_key: []
@@ -2310,7 +2310,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -2382,7 +2382,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -2519,7 +2519,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_lyme_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -2579,7 +2579,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
       load: snapshot
       load_key: []
@@ -2639,7 +2639,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_lyme_county_2008_2021.odcs.yaml
       load: snapshot
       load_key: []
@@ -2698,7 +2698,7 @@ sources:
       them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
       load: snapshot
       load_key: []
@@ -2794,7 +2794,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -2920,7 +2920,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nhsn_hrd.odcs.yaml
       load: snapshot
       load_key: []
@@ -5201,7 +5201,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nis_child_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -5297,7 +5297,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nis_teen_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -5386,7 +5386,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_nndss_annual_tables.odcs.yaml
       load: snapshot
       load_key: []
@@ -5589,7 +5589,7 @@ sources:
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
       the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nors_outbreaks.odcs.yaml
       load: snapshot
       load_key: []
@@ -5727,7 +5727,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -5769,7 +5769,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -5932,7 +5932,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -6003,7 +6003,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_nwss_wval.odcs.yaml
       load: snapshot
       load_key: []
@@ -6112,7 +6112,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
@@ -6201,7 +6201,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -6307,7 +6307,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
@@ -6421,7 +6421,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_sti_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -6509,7 +6509,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_sti_state_rates.odcs.yaml
       load: snapshot
       load_key: []
@@ -6595,7 +6595,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_svi_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -6727,7 +6727,7 @@ sources:
       publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST pointer
       names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_tb_age_group.odcs.yaml
       load: snapshot
       load_key: []
@@ -6946,7 +6946,7 @@ sources:
       as the publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
       load: snapshot
       load_key: []
@@ -7264,7 +7264,7 @@ sources:
       2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it
       out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_tb_reporting_areas.odcs.yaml
       load: snapshot
       load_key: []
@@ -7666,7 +7666,7 @@ sources:
       text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
       staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/census_state_pop_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -7751,7 +7751,7 @@ sources:
       wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cms_hai_national.odcs.yaml
       load: snapshot
       load_key: []
@@ -7824,7 +7824,7 @@ sources:
       table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cms_hai_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -8087,7 +8087,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -8510,7 +8510,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -8630,7 +8630,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -8754,7 +8754,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/nchs_resp_deaths_pct.odcs.yaml
       load: snapshot
       load_key: []
@@ -8916,7 +8916,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -9012,7 +9012,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -9111,7 +9111,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9334,7 +9334,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/croi_abstracts_index.odcs.yaml
       load: snapshot
       load_key: []
@@ -9456,7 +9456,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/croi_abstracts_text.odcs.yaml
       load: snapshot
       load_key: []
@@ -9520,7 +9520,7 @@ sources:
       model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
       complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9743,7 +9743,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9966,7 +9966,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []

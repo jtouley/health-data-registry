@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_beam_report
 name: BEAM Dashboard - Report Data
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,11 @@ schema:
         value: none
         description: "No total row: every row is one month, one state code, one source type, one site, one pathogen and one serotype or species (265,980 rows on 2026-12-02, no repeated key). The three rows with state 'US' are single isolates, not national totals (the catalog caveat says so on every answer). The 'New multistate outbreaks - US' column is a national count carried on some rows (see that column), not a total row."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+          time: {year: year}
+        description: "The state by postal code."
       - property: idDimensions
         value:
           condition: pathogen

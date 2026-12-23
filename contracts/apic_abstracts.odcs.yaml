@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: apic_abstracts
 name: APIC Annual Conference abstracts (AJIC supplement)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: research_landscape
 description:
@@ -51,6 +51,10 @@ schema:
     value: none
   - property: tableShape
     value: registry
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "Geography tags on an abstract are not a place column dim_place can key.", column: geography_tags}
+    description: "How a row's place reaches dim_place."
   properties:
   - name: doi
     physicalType: VARCHAR

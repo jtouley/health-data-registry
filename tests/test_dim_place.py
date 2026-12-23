@@ -87,3 +87,20 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
     empty_keys = {k for (k,) in empty.execute("select place_key from dim_place").fetchall()}
     assert geo.fixed_keys() <= empty_keys
     assert "US-26163" in empty_keys
+
+
+def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:
+    from health_data_registry.registry import load_registry, sources_without_place
+
+    assert sources_without_place(load_registry(REPO)) == []
+
+
+def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
+    from health_data_registry.registry import load_registry
+
+    sql = tg.unmapped_places_sql(load_registry(REPO))
+    assert "flag_unmapped_places" in sql
+    assert "as src\nleft join" in sql
+    assert "cdc_fluview_ilinet" in sql
+    assert "never dropped or guessed" in sql
+    assert "having count(distinct place_key) = 1" in sql

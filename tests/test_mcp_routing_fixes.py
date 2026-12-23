@@ -303,12 +303,12 @@ def test_no_source_fits_a_modelled_measure(reg: Registry, question: str) -> None
     ("question", "only"),
     [
         ("Lyme disease cases by county in Michigan", set()),
-        ("Which dataset gives the weekly flu hospitalisation rate in the US this season?", set()),
+        ("Which dataset gives the weekly flu hospitalisation rate in the US this season?", {"cdc_nhsn_hrd"}),
         ("MPX cases in Nigeria in 2024", set()),
         ("HSV-2 in women aged 20-49 by race", {NHANES}),
         ("C. auris cases in Michigan in 2024", {"cdc_nndss_weekly"}),
         ("C. diff rates nationally", {"cdc_haicviz_cdi"}),
-        ("HPV vaccination coverage among teens in Utah", set()),
+        ("HPV vaccination coverage among teens in Utah", {"cdc_nis_teen_coverage"}),
     ],
 )
 def test_suggest_fits_only_sources_that_declare_the_condition(
@@ -604,12 +604,10 @@ def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series
 ) -> None:
     # NCHS has one series per age band (pinned to its "Age Group" rows). Since nchs_resp_deaths_pct 0.5.0 an age
     # breakdown declares them too, so get_series' age_group picks one band, and the source is no longer said to
-    # hold a split get_series can't pick; it stays "unknown" only for its undeclared place coverage.
+    # hold a split get_series can't pick. The contract fixes every row to the United States.
     can, why = _why(reg, "share of deaths involving influenza in the US by age group")["nchs_resp_deaths_pct"]
-    assert can == "unknown"
-    assert why == (
-        "this source doesn't declare which places it covers yet, so it isn't known whether it covers United States"
-    )
+    assert can == "yes"
+    assert why.startswith("fits")
 
 
 def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:

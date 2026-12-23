@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_tb_incidence
 name: Incidence of tuberculosis (per 100 000 population per year)
-version: 0.1.2
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,20 @@ schema:
         value: "spatial_dim_type IN ('REGION', 'WORLDBANKINCOMEGROUP', 'GLOBAL')"
         description: "Aggregate places; SpatialDimType values observed for 2024 on 2026-11-24: COUNTRY 196, REGION 6, WORLDBANKINCOMEGROUP 4, GLOBAL 1."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: iso3
+            column: spatial_dim
+            places:
+              AFR: {key: WHO-AFR, level: who_region}
+              AMR: {key: WHO-AMR, level: who_region}
+              SEAR: {key: WHO-SEAR, level: who_region}
+              EUR: {key: WHO-EUR, level: who_region}
+              EMR: {key: WHO-EMR, level: who_region}
+              WPR: {key: WHO-WPR, level: who_region}
+          time: {year: time_dim}
+        description: "A country by ISO 3166-1 alpha-3. A WHO region code maps to WHO-<region>. Income groups and GLOBAL are queued."
       - property: idDimensions
         value:
           condition: indicator_code

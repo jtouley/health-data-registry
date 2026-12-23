@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -35,6 +35,16 @@ schema:
         value: "reporting_area IN ('U.S. Residents, excluding U.S. Territories', 'New England', 'Middle Atlantic', 'East North Central', 'West North Central', 'South Atlantic', 'East South Central', 'West South Central', 'Mountain', 'Pacific', 'U.S. Territories', 'Total')"
         description: "Rows that sum other rows, from the printed structure of Table 2 (title: 'by region and reporting area'): the nine census-region rows each head their states, U.S. Territories heads the territories, U.S. Residents, excluding U.S. Territories sums the regions, and Total sums US residents, US territories and Non-U.S. Residents. Non-U.S. Residents is its own bucket, not a total (footnote *). Structural check on the 2023 Tables 2a-2u read 2026-12-02: the reader's reconciliation found every region and U.S. Territories row equal to the sum of the rows under it wherever none of them is a code (failed_checks), and every U.S. Residents row the sum of the nine regions and every Total row US residents + US territories + non-US residents wherever none is a code (87 checks, none failed; e.g. Table 2p, Salmonellosis: 60,934 + 503 + 6 = 61,443)."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: reporting_area
+            places:
+              'U.S. Residents, excluding U.S. Territories': {key: USA, level: nation}
+              'New York City': {key: US-36/nyc, level: city}
+          time: {year: table_year}
+        description: "A reporting area by printed name. Census regions, Total, territories totals and New York excluding New York City are queued."
       - property: idDimensions
         value:
           condition: condition

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,14 @@ schema:
         value: "state IN ('Overall', 'COVID-NET', 'FluSurv-NET', 'RSV-NET')"
         description: "Rows for all sites of a network combined. Values observed in the live data 2026-11-24. Age 'Overall'/'All', race 'All' and sex 'All' are also margins but every site-level row carries them, so they are not listed here; rates are never summed in any case."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: state
+            places:
+              Overall: {parent: USA, level: catchment, note: "all RESP-NET surveillance sites combined: the network's catchment, not every state"}
+        description: "A RESP-NET site named by state is that state's catchment, not necessarily the whole state."
       - property: idDimensions
         value:
           condition: surveillance_network

@@ -35,6 +35,7 @@ to a flag. Four models' rows come from the registry itself, and their SQL is gen
     reference/coverage_declarations.sql     every contract's coverage block, one row per declared place and interval
     intermediate/int_observed_places.sql    the places and years each stored source's rows name (coverage.observed)
     flag/flag_unmapped_labels.sql           labels missing from each source's catalog list
+    flag/flag_unmapped_places.sql           place labels that do not reach dim_place
 
 Any other model's SQL is hand-written beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
@@ -1899,6 +1900,7 @@ def dq_test_severities(ds: Dataset) -> dict[str, str]:
 
 
 UNMAPPED_LABELS = MODELS_DIR / "flag" / "flag_unmapped_labels.sql"
+UNMAPPED_PLACES = MODELS_DIR / "flag" / "flag_unmapped_places.sql"
 
 
 def unmapped_labels_sql(registry: Registry) -> str:
@@ -1929,6 +1931,99 @@ def unmapped_labels_sql(registry: Registry) -> str:
         "    || 'are not routed. Add it, or declare it a rename, after checking the publisher.' as reason\n"
         "from unlisted\n"
     )
+
+
+def unmapped_places_sql(registry: Registry) -> str:
+    """Place labels a stored source publishes that dim_place does not key: queued, never dropped or guessed."""
+    parts = [p for ds in stored(registry) if (p := _unmapped_place_part(ds))]
+    body = "\nunion all\n".join(parts) or (
+        "select cast(null as varchar) as dataset, cast(null as varchar) as label, "
+        "cast(0 as bigint) as row_count where false"
+    )
+    return (
+        f"-- {HEADER.format(src='contracts/ (schema customProperties.conformedDimensions)')}\n"
+        "-- Review queue (contracts/models/flag_unmapped_places.odcs.yaml): a published place label that does not\n"
+        "-- reach dim_place. The source row stays; nothing is guessed into a key.\n"
+        f"with unmatched as (\n{body}\n)\n\n"
+        "select dataset, label, row_count,\n"
+        "    'This place label does not reach dim_place, so it is queued for review and never dropped or guessed.' "
+        "as reason\n"
+        "from unmatched\n"
+    )
+
+
+def _unmapped_sql(ds: Any, label: str, src: str, extra: str) -> str:
+    return (
+        f"select {_lit(ds.id)} as dataset, cast({label} as varchar) as label, count(*) as row_count\n"
+        f"from {src}\n{extra}"
+    )
+
+
+def _unmapped_none(ds: Any, cd: Any, src: str) -> str | None:
+    if not cd.column:
+        return None
+    col = f"src.{_q(cd.column)}"
+    return _unmapped_sql(ds, col, src, f"where {col} is not null\ngroup by {col}")
+
+
+def _unmapped_fips(ds: Any, cd: Any, src: str) -> str:
+    key, _join, where = _fips_place_sql(cd)
+    label = (
+        f"src.{_q(cd.county_column)}"
+        if cd.county_column and not cd.state_column
+        else f"src.{_q(cd.state_column or cd.county_column or '')}"
+    )
+    extra = (
+        f"left join {{{{ ref('dim_place') }}}} as p on p.place_key = {key}\n"
+        f"where {where} and p.place_key is null\n"
+        f"group by {label}"
+    )
+    return _unmapped_sql(ds, label, src, extra)
+
+
+def _unmapped_iso3(ds: Any, cd: Any, src: str) -> str:
+    col = f"src.{_q(cd.column or '')}"
+    named = {c.label: c.key for c in cd.places if c.label and c.key}
+    mapped = " ".join(f"when {_lit(lab)} then {_lit(key)}" for lab, key in sorted(named.items()))
+    expr = f"case {col} {mapped} else {col} end" if mapped else col
+    extra = (
+        f"left join {{{{ ref('dim_place') }}}} as p on p.place_key = {expr} or p.iso_alpha3 = {col}\n"
+        f"where {col} is not null and p.place_key is null\n"
+        f"group by {col}"
+    )
+    return _unmapped_sql(ds, col, src, extra)
+
+
+def _unmapped_label(ds: Any, cd: Any, src: str) -> str:
+    col = f"src.{_q(cd.column)}"
+    listed = ", ".join(_lit(label_key(c.label)) for c in cd.places if c.label) or "null"
+    extra = f"where {col} is not null and {_key_sql_src(cd.column)} not in ({listed})\ngroup by {col}"
+    return _unmapped_sql(ds, col, src, extra)
+
+
+def _unmapped_state_name(ds: Any, cd: Any, src: str) -> str:
+    col = f"src.{_q(cd.column)}"
+    join = _name_lookup_join(ds, cd, how="left join")
+    extra = f"{join}\nwhere {col} is not null and k.place_key is null\ngroup by {col}"
+    return _unmapped_sql(ds, col, src, extra)
+
+
+def _unmapped_place_part(ds: Any) -> str | None:
+    cd = ds.contract.conformed
+    if cd is None or cd.match == "fixed":
+        return None
+    src = f"{{{{ ref('int_{ds.id}') }}}} as src"
+    if cd.match == "none":
+        return _unmapped_none(ds, cd, src)
+    if cd.match == "fips":
+        return _unmapped_fips(ds, cd, src)
+    if cd.match == "iso3":
+        return _unmapped_iso3(ds, cd, src)
+    if cd.match == "label" and cd.column:
+        return _unmapped_label(ds, cd, src)
+    if cd.match == "state_name" and cd.column:
+        return _unmapped_state_name(ds, cd, src)
+    return None
 
 
 CENSUS = "census_county_pop"
@@ -2199,33 +2294,14 @@ def observed_places_sql(registry: Registry) -> str:
         cd = ds.contract.conformed
         if cd is None or cd.year_column is None or cd.match not in ("state_name", "fips"):
             continue
+        # Coverage reconciliation (#223) is only for sources that declare which places they cover.
+        if ds.contract.coverage is None or not ds.contract.coverage.places:
+            continue
         year = _q(cd.year_column)
         if cd.match == "fips":
-            state = f"src.{_q(cd.state_column or '')}"
-            county = f"src.{_q(cd.county_column)}" if cd.county_column else None
-            tail = f" || CASE WHEN {county} = '000' THEN '' ELSE {county} END" if county else ""
-            key, join, where = f"'US-' || {state}{tail}", "", f"{state} IS NOT NULL"
+            key, join, where = _fips_place_sql(cd)
         else:
-            levels = ", ".join(_lit(x) for x in ds.entry.geography)
-            # The contract's own labels, then dim_place's label aliases at a level the source reports: one list of
-            # names for each place, shared with geo (#290).
-            named = {
-                label_key(c.label): c.key for c in cd.places if c.label is not None and c.key is not None
-            }
-            for alias, key in sorted(geo.label_aliases().items()):
-                if geo.level_of(key) in ds.entry.geography:
-                    named.setdefault(label_key(alias), key)
-            labels = "".join(f"\n        union select {_lit(k)}, {_lit(v)}" for k, v in named.items())
-            join = "\n".join(
-                [
-                    "",
-                    "join (",
-                    f"        select {label_key_sql('place_name')} as label_key, place_key",
-                    "        from {{ ref('dim_place') }}",
-                    f"        where place_level in ({levels}){labels}",
-                    f"    ) as k on {_key_sql_src(cd.column or '')} = k.label_key",
-                ]
-            )
+            join = "\n" + _name_lookup_join(ds, cd, how="join")
             key, where = "k.place_key", f"src.{_q(cd.column or '')} IS NOT NULL"
         parts.append(
             "\n".join(
@@ -2247,8 +2323,59 @@ def observed_places_sql(registry: Registry) -> str:
         "-- A place label matches dim_place by name (label_key: case, edge spaces and dots ignored) at the levels the\n"
         "-- source reports, or by its contract's conformedDimensions label; FIPS sources build the key (county 000 is\n"
         "-- the Census file's state row). dim_place's label aliases (readIn: labels) are matched too. A label that names\n"
-        "-- no place in dim_place is left out.\n"
+        "-- no place in dim_place, or names more than one, is left out of this observed list; flag_unmapped_places queues it for review.\n"
+        "-- Only sources whose coverage block declares places are listed: the coverage reconciliation reads this model.\n"
         f"{body}\n"
+    )
+
+
+def _fips_place_sql(cd: Any) -> tuple[str, str, str]:
+    """place_key expression, join and WHERE for a FIPS match: state, state+county, or a 5-digit county code."""
+    if cd.state_column and cd.county_column:
+        state = f"src.{_q(cd.state_column)}"
+        county = f"src.{_q(cd.county_column)}"
+        tail = f" || CASE WHEN {county} = '000' THEN '' ELSE {county} END"
+        return f"'US-' || {state}{tail}", "", f"{state} IS NOT NULL"
+    if cd.county_column:
+        county = f"src.{_q(cd.county_column)}"
+        return f"'US-' || {county}", "", f"regexp_full_match(cast({county} as varchar), '[0-9]{{5}}')"
+    state = f"src.{_q(cd.state_column or '')}"
+    return f"'US-' || {state}", "", f"{state} IS NOT NULL"
+
+
+def _name_lookup_join(ds: Any, cd: Any, *, how: str) -> str:
+    """Join a label column to dim_place by name, postal abbreviation, declared labels and label aliases."""
+    levels = ", ".join(_lit(x) for x in ds.entry.geography)
+    declared = {label_key(c.label): c.key for c in cd.places if c.label is not None and c.key is not None}
+    named = dict(declared)
+    for alias, key in sorted(geo.label_aliases().items()):
+        if geo.level_of(key) in ds.entry.geography:
+            named.setdefault(label_key(alias), key)
+    labels = "".join(f"\n            union select {_lit(k)}, {_lit(v)}" for k, v in named.items())
+    skip = ", ".join(_lit(k) for k in sorted(declared)) or "null"
+    name_key = label_key_sql("place_name")
+    postal_key = label_key_sql("postal")
+    postal = (
+        "\n            union select " + postal_key + " as label_key, place_key"  # noqa: S608
+        "\n            from {{ ref('dim_place') }}"
+        "\n            where postal is not null and place_level in (" + levels + ")"
+        "\n            and " + postal_key + " not in (" + skip + ")"
+    )
+    # A contract label wins. A name that still fits two places is not keyed: the queue keeps it.
+    return "\n".join(
+        [
+            f"{how} (",
+            "        select label_key, min(place_key) as place_key",
+            "        from (",
+            f"            select {name_key} as label_key, place_key",
+            "            from {{ ref('dim_place') }}",
+            f"            where place_level in ({levels})",
+            f"            and {name_key} not in ({skip}){postal}{labels}",
+            "        ) as named",
+            "        group by label_key",
+            "        having count(distinct place_key) = 1",
+            f"    ) as k on {_key_sql_src(cd.column or '')} = k.label_key",
+        ]
     )
 
 
@@ -3570,6 +3697,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(period_models(ds))
         out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    out[UNMAPPED_PLACES] = unmapped_places_sql(registry)
     built = {c.id for _, c in model_contracts(registry.root)}
     for path, dim_sql in (
         (DIM_CONDITION, dim_condition_sql),

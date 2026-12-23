@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arln_cauris
 name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,15 @@ schema:
         value: "state_abbreviation = 'US'"
         description: "The United States row (region 'National', geography 69). For every drug and year its isolates tested equal the sum of the state and DC rows plus the row with no state (geography 354): checked with SoQL on 2026-12-05 (for example Fluconazole 2024: 7,755 + 24 = 7,779), an exact structural fact."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: state_abbreviation
+            places:
+              US: {key: USA, level: nation}
+          time: {year: year}
+        description: "A state or DC by postal code; US is the United States row. AR Lab Network region names are queued."
       - property: idDimensions
         value:
           condition: null

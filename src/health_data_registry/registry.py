@@ -1417,8 +1417,9 @@ _CONFORMED_LEVELS = ("nation", "state", "county", "city", "country", "who_region
 class ConformedDimensions:
     """The schema's conformedDimensions: how a row's place (and year) is read as conformed keys."""
 
-    # state_name: a label matched by name; label: a label read only through the contract's own places map; fips:
-    # built from FIPS; iso3; fixed: one place; none
+    # state_name: a label matched by name or postal abbreviation; label: a label read only through the
+    # contract's own places map; fips: built from FIPS (state, county, or a 5-digit county code);
+    # iso3; fixed: one place; none
     match: str
     places: tuple[ConformedPlace, ...] = ()
     column: str | None = None  # the place label column (state_name, label, iso3, none)
@@ -1504,6 +1505,52 @@ def _conformed_entry(value: Any, where: str, label: str | None) -> ConformedPlac
     return ConformedPlace(key, label, parent, level)
 
 
+_PLACE_NEEDS = {
+    "state_name": "column",
+    "label": "column",
+    "iso3": "column",
+    "fixed": "fixed",
+    "none": "unresolved",
+}
+
+
+def _place_block(raw_place: Any, at: str) -> tuple[Mapping[str, Any], str]:
+    place = _only(
+        raw_place, ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved"), at
+    )
+    match = str(place.get("match") or "")
+    if match not in PLACE_MATCHES:
+        raise RegistryError(f"{at}: match must be one of {', '.join(PLACE_MATCHES)}")
+    if match == "fips":
+        if place.get("stateColumn") is None and place.get("countyColumn") is None:
+            raise RegistryError(f"{at}: match fips needs stateColumn or countyColumn")
+    elif place.get(_PLACE_NEEDS[match]) is None:
+        raise RegistryError(f"{at}: match {match} needs {_PLACE_NEEDS[match]}")
+    if match == "label" and place.get("places") is None:
+        raise RegistryError(f"{at}: match label needs places")
+    return place, match
+
+
+def _conformed_place_entries(place: Mapping[str, Any], at: str) -> list[ConformedPlace]:
+    entries: list[ConformedPlace] = []
+    if place.get("fixed") is not None:
+        entries.append(_conformed_entry(place["fixed"], f"{at}.fixed", None))
+    labels = place.get("places")
+    if labels is None:
+        return entries
+    if not isinstance(labels, Mapping):
+        raise RegistryError(f"{at}.places must map each publisher label to {{key: ...}} or {{parent: ...}}")
+    entries += [_conformed_entry(v, f"{at}.places[{k!r}]", str(k)) for k, v in labels.items()]
+    return entries
+
+
+def _conformed_year(dims: Mapping[str, Any], where: str) -> Any:
+    time = dims.get("time")
+    if time is not None and not isinstance(time, Mapping):
+        raise RegistryError(f"{where}: conformedDimensions.time must be a mapping")
+    return (time or {}).get("year") or (time or {}).get("mmwrYear")
+
+
 def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) -> ConformedDimensions:
     """The schema's conformedDimensions, checked strictly (#247): an unknown key, a match it doesn't know, a place
     label written as a list, a key dim_place doesn't have (unpadded, lower case, misspelled) or a column the contract
@@ -1513,38 +1560,8 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
     if raw_place is None:
         return ConformedDimensions(match="none")
     at = f"{where}: conformedDimensions.place"
-    place = _only(
-        raw_place, ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved"), at
-    )
-    match = str(place.get("match") or "")
-    if match not in PLACE_MATCHES:
-        raise RegistryError(f"{at}: match must be one of {', '.join(PLACE_MATCHES)}")
-    needs = {
-        "state_name": "column",
-        "label": "column",
-        "iso3": "column",
-        "fips": "stateColumn",
-        "fixed": "fixed",
-        "none": "unresolved",
-    }
-    if place.get(needs[match]) is None:
-        raise RegistryError(f"{at}: match {match} needs {needs[match]}")
-    if match == "label" and place.get("places") is None:
-        raise RegistryError(f"{at}: match label needs places")
-    entries: list[ConformedPlace] = []
-    if place.get("fixed") is not None:
-        entries.append(_conformed_entry(place["fixed"], f"{at}.fixed", None))
-    labels = place.get("places")
-    if labels is not None:
-        if not isinstance(labels, Mapping):
-            raise RegistryError(
-                f"{at}.places must map each publisher label to {{key: ...}} or {{parent: ...}}"
-            )
-        entries += [_conformed_entry(v, f"{at}.places[{k!r}]", str(k)) for k, v in labels.items()]
-    time = dims.get("time")
-    if time is not None and not isinstance(time, Mapping):
-        raise RegistryError(f"{where}: conformedDimensions.time must be a mapping")
-    year = (time or {}).get("year") or (time or {}).get("mmwrYear")
+    place, match = _place_block(raw_place, at)
+    year = _conformed_year(dims, where)
     named = {
         "column": place.get("column"),
         "stateColumn": place.get("stateColumn"),
@@ -1556,12 +1573,25 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
             raise RegistryError(f"{where}: conformedDimensions {name} {col!r} is not a contract column")
     return ConformedDimensions(
         match=match,
-        places=tuple(entries),
+        places=tuple(_conformed_place_entries(place, at)),
         column=None if place.get("column") is None else str(place["column"]),
         state_column=None if place.get("stateColumn") is None else str(place["stateColumn"]),
         county_column=None if place.get("countyColumn") is None else str(place["countyColumn"]),
         year_column=None if year is None else str(year),
     )
+
+
+def sources_without_place(registry: Iterable[Dataset]) -> list[str]:
+    """Source ids whose contract does not say how its place labels reach dim_place."""
+    missing: list[str] = []
+    for ds in registry:
+        props = (ds.contract.raw.get("schema") or [{}])[0].get("customProperties") or []
+        if not any(
+            cp.get("property") == "conformedDimensions" and (cp.get("value") or {}).get("place")
+            for cp in props
+        ):
+            missing.append(ds.id)
+    return missing
 
 
 _PLACE_FIELDS = ("placeKey", "part", "counties", "validFrom", "validTo", "basisUrl", "basisQuote",

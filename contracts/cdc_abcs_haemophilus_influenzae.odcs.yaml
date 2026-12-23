@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_haemophilus_influenzae
 name: Active Bacterial Core surveillance (ABCs) Haemophilus influenzae
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,10 @@ schema:
         value: "(topic IN ('Case rates', 'Death rates') AND viewby = 'Overall') OR viewby2 IN ('Overall', 'Total cases')"
         description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 1,337 rows, 2026-12-11): viewby 'Overall' in Case rates and Death rates (all ages, races and sexes), viewby2 'Overall' inside the Age, Race and Sex views, and 'Total cases' beside 'Number of deaths' and 'Number of survivals'. The Serotypes topic's view 'Overall' is not a total: it holds Hib, Non-b and Non-typeable, groups beside the serotypes a through f, so it is not listed. Whether the parts add up to these rows is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: bacteria

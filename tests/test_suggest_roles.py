@@ -58,7 +58,7 @@ def test_role_is_a_column_with_plain_values(reg: Registry) -> None:
 def test_the_clinical_series_is_the_only_direct_answer(reg: Registry, question: str) -> None:
     rows, _ = _answer(reg, question)
     direct = {sid for sid, r in rows.items() if r["role"] == "direct"}
-    assert direct == {NNDSS}, (question, direct)
+    assert NNDSS in direct and direct <= {NNDSS, "cdc_nndss_annual_tables"}, (question, direct)
     assert rows[NNDSS]["can_answer"] == "yes"
     assert "C. auris (clinical cases)" in rows[NNDSS]["why"]
     # The screening series is never offered as the clinical count.

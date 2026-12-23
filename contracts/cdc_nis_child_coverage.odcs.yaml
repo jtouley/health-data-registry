@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nis_child_coverage
 name: Vaccination Coverage among Young Children (0-35 Months)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,14 @@ schema:
         value: none
         description: "Nothing in this table is ever added up: every metric reads one published estimate (aggregation none), so no row is excluded as a total. The United States and HHS-region rows sit beside the states they include, and the four-year cohorts' 'Overall' row beside their groups."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: geography
+            places:
+              'United States': {key: USA, level: nation}
+        description: "The place the estimate is for. United States is the nation; HHS regions and local areas without a key are queued."
       - property: idDimensions
         value:
           condition: vaccine

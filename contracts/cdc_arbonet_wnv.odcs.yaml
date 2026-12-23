@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_wnv
 name: "ArboNET West Nile virus human disease cases by state of residence and year, 1999-2025"
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -29,6 +29,10 @@ schema:
         value: "year LIKE '%-%'"
         description: "CDC's cumulative rows, whose year is the period '1999-2025': for every type of case and state the cumulative count equals the sum of that state's yearly rows (checked on the whole file on 2026-12-11), an exact structural fact of this file. The 'All disease cases' rows also include the neuroinvasive rows of the same state and year (the page: 'All disease cases' includes all reported neuroinvasive and non-neuroinvasive disease cases); they are a different type of case, not a total row, and are never added to the neuroinvasive rows."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+        description: "The state of residence by postal code."
       - property: idDimensions
         value:
           condition: null

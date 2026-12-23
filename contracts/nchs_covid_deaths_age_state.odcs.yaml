@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_covid_deaths_age_state
 name: Provisional COVID-19 Deaths by Sex and Age (discontinued 27 September 2023)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -60,6 +60,10 @@ schema:
       rate reads, so they are left to the sex and age dimensions'' non-additive rules rather than marked here.'
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, column: state}
+    description: "The jurisdiction of occurrence by the name NCHS writes, including United States and New York City."
   - property: idDimensions
     value:
       condition: null

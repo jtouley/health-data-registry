@@ -6,3 +6,5 @@
   WHO region, filled from those Census and WHO lists when they are loaded.
 - Census Gazetteer files are not loaded as a separate list: ANSI already carries the codes dim_place uses to
   key places, and the national Gazetteer leaves out the Island Areas.
+- Every source contract says how its place labels reach `dim_place`. A label with no match is queued for review
+  and is never dropped or guessed.

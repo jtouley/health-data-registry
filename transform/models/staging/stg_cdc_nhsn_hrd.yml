@@ -22,7 +22,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_hrd.odcs.yaml
     contract_id: cdc_nhsn_hrd
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - week_end
