@@ -1,5 +1,6 @@
 id: ahead_ehe_jurisdictions
 title: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions (America's HIV Epidemic Analysis Dashboard, Jurisdiction totals)"
+summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
 agency: HHS
 publisher: "U.S. Department of Health and Human Services, Office of Infectious Disease and HIV/AIDS Policy (America's HIV Epidemic Analysis Dashboard, AHEAD), from CDC's National HIV Surveillance System and CDC's PrEP estimates"
 level: federal

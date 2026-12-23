@@ -1,5 +1,6 @@
 id: cdc_respnet
 title: RESP-NET Rates and Clinical Data
+summary: "RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Respiratory Virus Hospitalization Surveillance Network (RESP-NET: COVID-NET, FluSurv-NET, RSV-NET)"
 level: federal

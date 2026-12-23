@@ -168,14 +168,11 @@ def validate(registry: Registry, lake: Path) -> int:
     print(f"ok   dim_gbd_scope: {len(scopes.rows)} declared scopes")
     # Topic data products (contracts/products/): each port against the model contracts.
     from health_data_registry.product import load_products, product_problems
-    from health_data_registry.transform_gen import mart_view, view_mart
+    from health_data_registry.transform_gen import mart_view, ports_of, view_mart
 
     try:
         products = load_products(registry.root)
-        bad = product_problems(
-            products,
-            {c.id: (c.version, (mart_view(c) or {}).get("model")) for _p, c in models},
-        )
+        bad = product_problems(products, ports_of(models))
     except ValueError as e:
         bad = [str(e)]
     # Each view against its mart, as `make contracts` checks it: labels, columns, source_id, conformed dimensions.

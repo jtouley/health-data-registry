@@ -2,17 +2,23 @@
 
 Each output port is one catalogued source; its contractId and version name the ODCS contract it serves. The
 server shows the product and port with every source, and `export-public` writes them into each release manifest.
+
+`make contracts` writes every port that repeats another file (product_files): the hub's output ports from the
+catalog and contracts, and each topic product's input ports and output versions from its views' contracts.
 """
 
 from __future__ import annotations
 
+import re
+import textwrap
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from health_data_registry.registry import load_yaml
+from health_data_registry.registry import Registry, load_yaml
 
 PRODUCT_FILE = Path("contracts") / "health-data-registry.odps.yaml"
 
@@ -184,3 +190,66 @@ def product_problems(products: dict[str, Product], models: dict[str, tuple[str, 
     for orphan in sorted(c for c, (_v, viewed) in models.items() if viewed is not None and c not in owner):
         problems.append(f"{orphan}: a data product view that no product lists as an output port")
     return problems
+
+
+# The ports `make contracts` writes sit between these two lines; the rest of an ODPS file is written by hand.
+PORTS_START = (
+    "# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)"
+)
+PORTS_END = "# END generated ports"
+# An output port's version, written from the contract the line after it names.
+_PORT_VERSION = re.compile(r"(?m)^( +version: )\S+(\n +contractId: (\S+))$")
+
+
+def _block(key: str, ports: list[dict[str, Any]]) -> str:
+    body = yaml.safe_dump(ports, sort_keys=False, allow_unicode=True, width=10_000)
+    return f"{key}:\n" + textwrap.indent(body, "  ")
+
+
+def _with_ports(text: str, block: str) -> str:
+    """The file with its generated ports replaced by `block`; unchanged when it marks no place for them."""
+    head, start, rest = text.partition(PORTS_START + "\n")
+    _, end, tail = rest.partition(PORTS_END + "\n")
+    return head + start + block + end + tail if end else text
+
+
+def hub_ports(registry: Registry) -> list[dict[str, Any]]:
+    """The hub product's output ports: one per source the hub hosts or lists, which is every one without a private
+    store (publish.public_sources). A listed source's port gives its catalog tier too."""
+    return [
+        {
+            "name": ds.id,
+            "description": ds.entry.summary or ds.entry.title,
+            "type": "tables",
+            "version": ds.contract.version,
+            "contractId": ds.contract.id,
+            "customProperties": [{"property": "hosted", "value": ds.entry.hosted}]
+            + ([] if ds.entry.hosted else [{"property": "tier", "value": ds.entry.tier}]),
+        }
+        for ds in registry
+        if ds.entry.tier != "private"
+    ]
+
+
+def product_files(registry: Registry, models: Mapping[str, tuple[str, str | None]]) -> dict[Path, str]:
+    """Every ODPS file with its generated ports, given each model contract's (version, the mart it views or None).
+
+    A topic product lists its output ports by hand (which views answer its question, each in its own words). Their
+    versions, and the input ports (the marts those views read, in the order they are first read), are written here.
+    """
+    root, out = registry.root, {}
+    if (root / PRODUCT_FILE).is_file():
+        text = (root / PRODUCT_FILE).read_text(encoding="utf-8")
+        ports = _block("outputPorts", hub_ports(registry))
+        out[PRODUCT_FILE] = _with_ports(text, ports)
+    for product in load_products(root).values():
+        path = PRODUCTS_DIR / f"{product.id}.odps.yaml"
+        text = _PORT_VERSION.sub(
+            lambda m: f"{m[1]}{models[m[3]][0]}{m[2]}" if m[3] in models else m[0],
+            (root / path).read_text(encoding="utf-8"),
+        )
+        views = [models.get(p.contract_id, ("", None))[1] for p in product.outputs]
+        read = dict.fromkeys(mart for mart in views if mart in models)
+        inputs = [{"name": m, "version": models[m][0], "contractId": m} for m in read if m is not None]
+        out[path] = _with_ports(text, _block("inputPorts", inputs))
+    return out

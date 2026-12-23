@@ -1,5 +1,6 @@
 id: cdc_adult_vax_coverage
 title: Vaccination Coverage among Adults (18+ Years)
+summary: "AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (AdultVaxView), from the Behavioral Risk Factor Surveillance System (BRFSS)"
 level: federal
