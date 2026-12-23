@@ -4,7 +4,7 @@ entities:
 - name: croi_abstract
   type: primary
   columns: [page_url]
-  description: One CROI abstract, by the address of its page (the contract's key). croi_abstracts_text points at it, and find_prior_work reads each abstract's excerpt through it.
+  description: One CROI abstract, by the address of its page (the contract's key). croi_abstracts_text points at it, and find_prior_work reads each abstract's text through it.
 dimensions:
 - name: abstract_number
   column: abstract_number

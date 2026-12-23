@@ -10637,9 +10637,9 @@ sources:
     - name: body
       data_type: varchar
       description: Publisher field body, as text; read into abstract_text (The abstract body as shown on its page
-        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; private
-        store only. Shown only as an excerpt of at most 280 characters and half the text, whichever is shorter,
-        beside the abstract's link.)
+        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; kept
+        in its private store, never in a public release. Given in full with its citation and link (the maintainer's
+        decision of 23 Dec 2026).)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at

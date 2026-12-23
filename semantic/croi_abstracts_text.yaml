@@ -4,7 +4,7 @@ entities:
 - name: croi_abstract
   type: foreign
   columns: [page_url]
-  description: The abstract in croi_abstracts_index this text is of (the same page). find_prior_work reads a short excerpt through it, never the whole text.
+  description: The abstract in croi_abstracts_index this text is of (the same page). find_prior_work reads the abstract's text through it.
 dimensions:
 - name: abstract_number
   column: abstract_number

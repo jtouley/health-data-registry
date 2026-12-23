@@ -251,7 +251,7 @@ customProperties:
 - property: licence
   value: croi-metadata-index
 - property: licenceNote
-  value: metadata index; abstract text © CROI Foundation, personal non-commercial use, linked not hosted
+  value: metadata index; abstract text © CROI Foundation, kept in its own private store
 - property: redistribution
   value: false
 - property: tier

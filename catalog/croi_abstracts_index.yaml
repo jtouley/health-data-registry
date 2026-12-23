@@ -87,7 +87,7 @@ source:
           poster_url: {selector: "a[title]", where: {title: "Download Poster"}, kind: href, href_prefix: "https://www.croiconference.org/"}
 codebook_url: https://www.croiconference.org/search-abstracts/
 caveats:
-  - "Metadata index; abstract text © CROI Foundation, personal non-commercial use, linked not hosted. Read each abstract and poster on CROI's site through its link."
+  - "Metadata index; abstract text © CROI Foundation, kept in its own private store. Each abstract and poster is also on CROI's site through its link."
   - "Kept in this source's private store only, until the maintainer confirms the metadata may be redistributed; never in a public release."
   - "Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent."
   - "An abstract is not a peer-reviewed paper; many are never published in full."

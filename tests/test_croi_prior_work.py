@@ -68,7 +68,20 @@ def _text_row(n: str, year: int, body: str) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
-    return load_registry()
+    """The registry with an excerpt limit on CROI's text, which its contract no longer declares (the maintainer's
+    decision of 23 Dec 2026): the limit still holds for any text column that does declare one."""
+    registry = load_registry()
+    ds = registry.datasets[TEXT]
+    columns = [replace(c, excerpt=Excerpt(max_chars=280, max_share=0.5)) if c.name == "abstract_text" else c
+               for c in ds.contract.columns]  # fmt: skip
+    registry.datasets[TEXT] = replace(ds, contract=replace(ds.contract, columns=columns))
+    return registry
+
+
+def test_croi_text_is_declared_to_be_given_in_full() -> None:
+    ds = load_registry().get(TEXT)
+    assert not ds.contract.excerpt_only
+    assert ds.entry.private_store and ds.entry.hosting == "private" and not ds.entry.licence.redistribution
 
 
 def _lake(reg: Registry, lake: Path, *, text: bool = True) -> Engine:

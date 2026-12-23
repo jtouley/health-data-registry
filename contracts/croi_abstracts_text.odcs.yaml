@@ -9,9 +9,10 @@ description:
   purpose: The text of each CROI abstract, kept only in its own private store, apart from the metadata index
     (croi_abstracts_index), so the index can be shared one day without the text.
   usage: Built by the same crawl as croi_abstracts_index (`health-data-registry crawl-listing croi_abstracts_index`).
-    find_prior_work shows a short excerpt of it (abstract_text's excerpt limits) beside each CROI abstract's link,
-    always with 'Abstract text © CROI Foundation', and never the whole text; no other tool reads it, and query_sql
-    never reads this table.
+    Abstract search gives its full text with the citation and the link to CROI's page, always with 'Abstract text ©
+    CROI Foundation' (the maintainer's decision of 23 Dec 2026), because CROI shows it on its public website and a fellow
+    needs the whole abstract to paraphrase, cite and test what it found. The store stays private on Hugging Face
+    and is never in a public release.
   limitations: Text as shown on the page, one paragraph a line; figures and tables are not kept.
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -71,19 +72,13 @@ schema:
     logicalType: string
     required: false
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph a
-      line, no word changed. © CROI Foundation; private store only. Shown only as an excerpt of at most 280
-      characters and half the text, whichever is shorter, beside the abstract's link.
+      line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in full
+      with its citation and link (the maintainer's decision of 23 Dec 2026).
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: body
-    - property: excerpt
-      description: The longest excerpt any tool shows (registry.Excerpt), so CROI's text is quoted briefly with its
-        link and read in full only on CROI's site.
-      value:
-        maxChars: 280
-        maxShare: 0.5
   - name: page_url
     physicalType: VARCHAR
     logicalType: string
@@ -158,5 +153,6 @@ customProperties:
   - 'Terms: the CROI terms quoted in the spec (''copy, or print ... for personal, noncommercial use only ...'';
     copyright CROI Foundation) were read during research, not re-read here; terms_url points at the home page until
     the maintainer records the exact terms page.'
-  - The excerpt limits on abstract_text (280 characters, and at most half the text) are a draft reading of CROI's
-    personal, non-commercial terms, for the maintainer to confirm.
+  - The CROI terms quoted above say CROI's material may not be reproduced without prior written consent. Giving
+    the full text with its citation and link is the maintainer's decision of 23 Dec 2026; whether to ask CROI
+    Foundation for that consent is open.

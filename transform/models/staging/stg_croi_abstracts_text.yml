@@ -54,8 +54,8 @@ models:
   - name: abstract_text
     data_type: varchar
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph
-      a line, no word changed. © CROI Foundation; private store only. Shown only as an excerpt of at most 280 characters
-      and half the text, whichever is shorter, beside the abstract's link.
+      a line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in
+      full with its citation and link (the maintainer's decision of 23 Dec 2026).
     meta:
       logical_type: string
       physical_type: VARCHAR
