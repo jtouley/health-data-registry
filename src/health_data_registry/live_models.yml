@@ -2773,20 +2773,22 @@ derived:
     - days_with_number
     - days_without_number
     - days_listed
+    - flags
     - latest_read_date
     never_added_across:
     - measure
-    note: A day the dashboard shows as '<16' has no number and is never counted as 0, so a week with any such day has a total that is at least this figure; a day with no row is not known, so days_listed below 7 means the week may be short. Deaths are almost all '<16' by day.
+    note: Only the daily bars the dashboard labels 'Confirmed' are added; bars under any other case status are not in the total. A day the dashboard shows as '<16' has no number and is never counted as 0, so a week with any such day has a total that is at least this figure; a day with no row is not known, so days_listed below 7 means the week may be short. Deaths are almost all '<16' by day.
     sql: |
       -- Weekly totals of the daily Detroit COVID-19 cases and deaths, keyed to MMWR week. A day with no number ('<16')
       -- is counted in days_without_number and never added as 0; a week none of whose days has a number has no total.
-      -- The daily bars only: the cases chart's 7-day average rows carry no case status and are never added.
+      -- Only the daily bars labelled Confirmed: bars under another case status are not added, and the cases chart's 7-day
+      -- average rows carry no case status.
       with daily as (
-          select 'cases' as measure, "disease_date" as day, "cases" as n, "read_date" as read_date
+          select 'cases' as measure, "disease_date" as day, "cases" as n, "cases_flag" as flag, "read_date" as read_date
           from "detroit_dhd_covid_archive_daily"
           where "case_status" = 'Confirmed'
           union all
-          select 'deaths' as measure, "death_date" as day, "deaths" as n, "read_date" as read_date
+          select 'deaths' as measure, "death_date" as day, "deaths" as n, "deaths_flag" as flag, "read_date" as read_date
           from "detroit_dhd_covid_deaths_daily"
           where "case_status" = 'Confirmed'
       )
@@ -2801,6 +2803,7 @@ derived:
           count(daily.n) as days_with_number,
           count(*) - count(daily.n) as days_without_number,
           count(*) as days_listed,
+          string_agg(distinct daily.flag, ', ' order by daily.flag) as flags,
           max(daily.read_date) as latest_read_date
       from daily
       inner join (
@@ -2878,21 +2881,29 @@ derived:
     - total_cases
     - previous_total_cases
     - change_in_total_cases
+    - total_cases_flag
+    - previous_total_cases_flag
     - outbreak_cases
     - change_in_outbreak_cases
+    - outbreak_cases_flag
+    - previous_outbreak_cases_flag
     - change_meaning
     never_added_across:
     - read_date
-    note: Reads that found the dashboard unchanged are not repeated, so consecutive rows can be more than a day apart, and a missed day widens the gap. A total that falls is a revision by MDHHS, or the dashboard starting a new season.
+    note: Reads that found the dashboard unchanged are not repeated, so consecutive rows can be more than a day apart, and a missed day widens the gap. When a total falls between two read dates, MDHHS does not say why. The flag columns hold the dashboard's own suppression marks on each of the two reads.
     sql: |
       -- Each stored read of MDHHS's county measles totals beside the read before it. The change is between two read
-      -- dates, never cases by date of onset; a falling total is shown as it is, and said to be a revision.
+      -- dates, never cases by date of onset; a falling total is shown as it is, with no cause given: MDHHS states none.
       with reads as (
           select
               "county",
               "read_date",
               "total_cases",
               "outbreak_cases",
+              "total_cases_flag",
+              "outbreak_cases_flag",
+              lag("total_cases_flag") over per_county as previous_total_cases_flag,
+              lag("outbreak_cases_flag") over per_county as previous_outbreak_cases_flag,
               lag("read_date") over per_county as previous_read_date,
               lag("total_cases") over per_county as previous_total_cases,
               lag("outbreak_cases") over per_county as previous_outbreak_cases
@@ -2907,13 +2918,17 @@ derived:
           "total_cases",
           previous_total_cases,
           cast("total_cases" - previous_total_cases as bigint) as change_in_total_cases,
+          "total_cases_flag",
+          previous_total_cases_flag,
           "outbreak_cases",
           cast("outbreak_cases" - previous_outbreak_cases as bigint) as change_in_outbreak_cases,
+          "outbreak_cases_flag",
+          previous_outbreak_cases_flag,
           case
-              when previous_read_date is null then 'the first stored read: no earlier total to compare'
+              when previous_read_date is null then 'no earlier read to compare'
               when "total_cases" is null or previous_total_cases is null then 'a total has no number, so no change is worked out'
               when "total_cases" < previous_total_cases
-                  then 'the total fell between the two read dates: a revision by MDHHS, or a new season'
+                  then 'the total fell between the two read dates; MDHHS does not say why'
               when "total_cases" > previous_total_cases
                   then 'the total rose between the two read dates; not cases by date of onset'
               else 'the total is the same on both read dates'

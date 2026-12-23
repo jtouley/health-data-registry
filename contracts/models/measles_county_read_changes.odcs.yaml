@@ -6,12 +6,13 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Each stored read of MDHHS's county measles totals beside the read before it, so a rise or a revision between
+  purpose: Each stored read of MDHHS's county measles totals beside the read before it, so a rise or a fall between
     two read dates can be seen.
   usage: Read one county's rows in read_date order. The change is between two read dates, never cases by date of onset.
     michigan.gov's terms forbid copying; private, never published.
   limitations: Reads that found the dashboard unchanged are not repeated, so consecutive rows can be more than a day apart,
-    and a missed day widens the gap. A total that falls is a revision by MDHHS, or the dashboard starting a new season.
+    and a missed day widens the gap. When a total falls between two read dates, MDHHS does
+    not say why. The flag columns hold the dashboard's own suppression marks on each of the two reads.
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_mdhhs_measles_county.odcs.yaml
@@ -101,6 +102,22 @@ schema:
     customProperties:
     - property: role
       value: measure
+  - name: total_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's suppression mark on total_cases on read_date, as shown; empty when it showed none.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: previous_total_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's suppression mark on previous_total_cases, on previous_read_date.
+    customProperties:
+    - property: role
+      value: attribute
   - name: outbreak_cases
     physicalType: BIGINT
     logicalType: integer
@@ -117,6 +134,22 @@ schema:
     customProperties:
     - property: role
       value: measure
+  - name: outbreak_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's suppression mark on outbreak_cases on read_date, as shown; empty when it showed none.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: previous_outbreak_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's suppression mark on the outbreak-associated count on previous_read_date.
+    customProperties:
+    - property: role
+      value: attribute
   - name: change_meaning
     physicalType: VARCHAR
     logicalType: string

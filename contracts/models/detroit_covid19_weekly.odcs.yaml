@@ -10,7 +10,8 @@ description:
     by MMWR week, computed from the stored daily rows.
   usage: 'Read one measure (cases or deaths) and week, always with days_without_number: the total is the sum of the days
     that have a number. Detroit Health Department states no terms of reuse; private, never published.'
-  limitations: A day the dashboard shows as '<16' has no number and is never counted as 0, so a week with any such day has
+  limitations: Only the daily bars the dashboard labels 'Confirmed' are added; bars under any other case status are not in
+    the total. A day the dashboard shows as '<16' has no number and is never counted as 0, so a week with any such day has
     a total that is at least this figure; a day with no row is not known, so days_listed below 7 means the week may be short.
     Deaths are almost all '<16' by day.
   authoritativeDefinitions:
@@ -129,6 +130,14 @@ schema:
     required: true
     description: Days of the week that have a row at all; fewer than 7 means some days are missing from the dashboard or
       outside its period.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: flags
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's suppression marks on the week's days, each once, as shown; empty when no day has one.
     customProperties:
     - property: role
       value: attribute

@@ -47,8 +47,8 @@ caveats:
   - "A county is the county MDHHS assigns the case to; the dashboard does not say whether that is residence."
   - "Outbreak-associated cases are a subset of all reported cases in the county, never added to them."
   - "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 23 Dec 2026, knowing this, to keep a private copy used only to answer questions here: never published, and the terms are shown with every answer."
-  - "Answers read the private copy of the dashboard, read once a day and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. When the copy can't be read, the dashboard is read live for that answer only, without the history."
-  - "Each county total is the running total as MDHHS showed it on the read date. The change between two dates is the change between two reads, not cases by date of onset; a total that falls is a revision by MDHHS, or the dashboard starting a new season."
+  - "Answers read the private copy of the dashboard, each read dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. The dashboard is not read on a schedule for now and never live for an answer: with no stored read, its figures aren't available here."
+  - "Each county total is the running total as MDHHS showed it on the read date. The change between two dates is the change between two reads, not cases by date of onset; when a total falls between two read dates, MDHHS does not say why."
   - "The dashboard's exposure-site lists (sites with street addresses) are never read; only county counts are."
   - "Out-Wayne County reports exclude the City of Detroit, which has its own health department."
 gbd:
@@ -57,7 +57,7 @@ gbd:
     - {condition: measles, cause: Measles, pathogen: null}
 # The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
 # dated reads: each read that found something different is kept and never rewritten (history.py). Read
-# once a day by .github/workflows/fill-private.yml; dashboard answers are never stored raw.
+# once a day, when not blocked (history.blocked), by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
 hosting: private
 private_store: records
 history:

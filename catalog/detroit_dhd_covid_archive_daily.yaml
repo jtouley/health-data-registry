@@ -50,14 +50,14 @@ caveats:
   - "35 days between 2020-03-01 and 2026-05-23 have no row at all (2 in 2023, 8 in 2025 and 25 in 2026; read 2026-12-22), apart from the suppressed days. The dashboard doesn't say why, so such a day is not known, never zero, and a total over it may be short."
   - "Cases are placed on the dashboard's 'disease date'; how that date is chosen (onset, test or report) is not stated in the data."
   - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
-  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. When the copy can't be read, the dashboard is read live for that answer only, without the history."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
 gbd:
   location_column: null
   causes:
     - {condition: covid19, cause: "COVID-19", pathogen: null}
 # The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
 # dated reads: each read that found something different is kept and never rewritten (history.py). Read
-# once a week by .github/workflows/fill-private.yml; dashboard answers are never stored raw.
+# once a week by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
 hosting: private
 private_store: records
 history:

@@ -10,21 +10,22 @@ unit_tests:
   - input: ref('fct_detroit_dhd_covid_archive_daily')
     format: sql
     rows: |
-      select cast('2021-01-04' as date) as "disease_date", 'Confirmed' as "case_status", cast(20 as bigint) as "cases", cast('2026-01-08' as date) as "read_date"
-      union all select cast('2021-01-05' as date), 'Confirmed', cast(null as bigint), cast('2026-01-10' as date)
-      union all select cast('2021-01-05' as date), cast(null as varchar), cast(999 as bigint), cast('2026-01-10' as date)
+      select cast('2021-01-04' as date) as "disease_date", 'Confirmed' as "case_status", cast(20 as bigint) as "cases", cast(null as varchar) as "cases_flag", cast('2026-01-08' as date) as "read_date"
+      union all select cast('2021-01-05' as date), 'Confirmed', cast(null as bigint), '<16', cast('2026-01-10' as date)
+      union all select cast('2021-01-05' as date), 'Probable', cast(7 as bigint), cast(null as varchar), cast('2026-01-10' as date)
+      union all select cast('2021-01-05' as date), cast(null as varchar), cast(999 as bigint), cast(null as varchar), cast('2026-01-10' as date)
   - input: ref('fct_detroit_dhd_covid_deaths_daily')
     format: sql
     rows: |
-      select cast('2021-01-04' as date) as "death_date", 'Confirmed' as "case_status", cast(null as bigint) as "deaths", cast('2026-01-08' as date) as "read_date"
+      select cast('2021-01-04' as date) as "death_date", 'Confirmed' as "case_status", cast(null as bigint) as "deaths", '<16' as "deaths_flag", cast('2026-01-08' as date) as "read_date"
   - input: ref('mmwr_calendar')
     rows:
     - {mmwr_year: 2021, mmwr_week: 1, week_start: 2021-01-03, week_end: 2021-01-09}
   expect:
     rows:
-    - {measure: cases, mmwr_week: 1, total: 20, days_with_number: 1, days_without_number: 1, days_listed: 2, latest_read_date: 2026-01-10}
-    - {measure: deaths, mmwr_week: 1, total: null, days_with_number: 0, days_without_number: 1, days_listed: 1, latest_read_date: 2026-01-08}
-- name: measles_county_read_changes_says_a_fall_is_a_revision
+    - {measure: cases, mmwr_week: 1, total: 20, days_with_number: 1, days_without_number: 1, days_listed: 2, flags: '<16', latest_read_date: 2026-01-10}
+    - {measure: deaths, mmwr_week: 1, total: null, days_with_number: 0, days_without_number: 1, days_listed: 1, flags: '<16', latest_read_date: 2026-01-08}
+- name: measles_county_read_changes_gives_no_cause_for_a_fall
   model: measles_county_read_changes
   config:
     enabled: "{{ var('live_only_models', false) }}"
@@ -32,9 +33,9 @@ unit_tests:
   - input: ref('fct_mdhhs_measles_county')
     format: sql
     rows: |
-      select 'A' as "county", cast('2026-01-08' as date) as "read_date", cast(5 as bigint) as "total_cases", cast(2 as bigint) as "outbreak_cases"
-      union all select 'A', cast('2026-01-11' as date), cast(4 as bigint), cast(2 as bigint)
+      select 'A' as "county", cast('2026-01-08' as date) as "read_date", cast(5 as bigint) as "total_cases", cast(2 as bigint) as "outbreak_cases", cast(null as varchar) as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag"
+      union all select 'A', cast('2026-01-11' as date), cast(4 as bigint), cast(2 as bigint), cast(null as varchar), cast(null as varchar)
   expect:
     rows:
-    - {county: A, read_date: 2026-01-08, previous_read_date: null, change_in_total_cases: null, change_meaning: "the first stored read: no earlier total to compare"}
-    - {county: A, read_date: 2026-01-11, previous_read_date: 2026-01-08, change_in_total_cases: -1, change_meaning: "the total fell between the two read dates: a revision by MDHHS, or a new season"}
+    - {county: A, read_date: 2026-01-08, previous_read_date: null, change_in_total_cases: null, change_meaning: "no earlier read to compare"}
+    - {county: A, read_date: 2026-01-11, previous_read_date: 2026-01-08, change_in_total_cases: -1, change_meaning: "the total fell between the two read dates; MDHHS does not say why"}

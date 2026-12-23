@@ -145,6 +145,22 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: flags
+    data_type: varchar
+    description: The dashboard's suppression marks on the week's days, each once, as shown; empty when no day has
+      one.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: flags
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: detroit_covid19_weekly_flags_filled
+        config:
+          severity: warn
   - name: latest_read_date
     data_type: date
     description: The newest stored read any of the week’s days comes from.

@@ -50,7 +50,7 @@ caveats:
   - "The place is the chart's legend label ('Detroit Case Rate', 'Michigan Case Rate'); Michigan includes Detroit."
   - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit)."
   - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
-  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. When the copy can't be read, the dashboard is read live for that answer only, without the history."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
 gbd:
   location_column: null
   causes:
@@ -61,7 +61,7 @@ gbd:
     - {condition: SyphilisCyear, cause: Syphilis, pathogen: null}
 # The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
 # dated reads: each read that found something different is kept and never rewritten (history.py). Read
-# once a week by .github/workflows/fill-private.yml; dashboard answers are never stored raw.
+# once a week by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
 hosting: private
 private_store: records
 history:
