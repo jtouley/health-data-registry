@@ -400,6 +400,20 @@ def test_a_check_that_writes_to_the_lake_or_the_checkout_fails(lc: ModuleType, t
     assert "lake: raw/x" in report.failed[lc.WRITES_ID] and "added stray.csv" in report.failed[lc.WRITES_ID]
 
 
+def test_hypothesis_keeps_its_files_out_of_the_checkout(lc: ModuleType, tmp_path: Path) -> None:
+    # #693: a module that runs a Hypothesis test wrote .hypothesis/ into the checkout, which failed the writes check.
+    check = (
+        "import pytest\nfrom hypothesis import given, strategies as st\npytestmark = pytest.mark.network\n\n"
+        "@given(st.integers())\n"
+        "def test_property(n):\n"
+        "    assert n == n\n"
+    )
+    repo = _repo(lc, tmp_path, {"test_property.py": check})
+    report = lc.run_checks(repo, "checks")
+    assert report.failed == {}, report.failed
+    assert not (repo / ".hypothesis").exists()
+
+
 def test_the_writes_check_sees_ignored_files_and_rewrites_of_files_already_there(
     lc: ModuleType, tmp_path: Path
 ) -> None:

@@ -55,6 +55,12 @@ class Recording(Isolation):
 
     procs: list[Any]
     ends: list[tuple[int | None, bool]]
+    started: list[Any]
+
+    def _start(self, job: Job) -> tuple[Any, Any, Any]:
+        reader, writer, proc = super()._start(job)
+        self.__dict__.setdefault("started", []).append(proc)
+        return reader, writer, proc
 
     def _reap(self, proc: Any, target: Any = None) -> tuple[int | None, bool]:
         self.__dict__.setdefault("procs", []).append(proc)
@@ -375,7 +381,14 @@ def test_a_timed_out_worker_cant_change_shared_state_after_the_next_request(
     eng = Engine(registry=registry, lake=lake, isolation=iso)
     with call_deadline(0.3), pytest.raises(DeadlineExceeded):
         eng._run(HUGE)
-    assert iso.ends[0][0] == -9  # gone (killed and reaped) before the next request starts
+    # Gone (killed and reaped) before the next request starts. Under heavy CPU load the deadline can run out
+    # before a child is even started (#309); then there is no child to leave behind, so every child that was
+    # started, if any, must have been reaped and killed, and none may be left unreaped.
+    started, ends = iso.__dict__.get("started", []), iso.__dict__.get("ends", [])
+    assert len(ends) == len(started), (started, ends)
+    assert iso.__dict__.get("procs", []) == started
+    assert all(code == -9 for code, _ in ends), ends
+    assert not iso._unreaped
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis", "year": 2023})
     assert out["rows"] == [[710, 0]]
     assert hashlib.sha256(db.read_bytes()).hexdigest() == before

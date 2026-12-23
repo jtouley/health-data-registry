@@ -902,13 +902,12 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
 
     root, base = _repo(tmp_path)
     path = root / research_tags.CONFIG_PATH
-    if not path.exists():  # the registry copy may leave control_plane/ out
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((REPO / research_tags.CONFIG_PATH).read_text())
-        base = _commit(root, "the tag rules config")
-    text, old = path.read_text(), "syphilis: ['syphilis']"
-    assert old in text  # the edit below must happen, or the first check would test nothing
-    path.write_text(text.replace(old, "syphilis: ['syphilis', 'treponema']"))
+    # Its own copy, never the repository's (#935), so a config-only PR that changes the real file still passes this
+    # test, as the limits and discovery tests do.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("version: 1\nconditions:\n  syphilis: ['syphilis']\n")
+    base = _commit(root, "a private tag rules config")
+    path.write_text("version: 1\nconditions:\n  syphilis: ['syphilis', 'treponema']\n")
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert not any("tag rules" in f for f in found)  # alone: fine

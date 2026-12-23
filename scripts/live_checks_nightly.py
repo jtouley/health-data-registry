@@ -175,7 +175,14 @@ class Report:
 def attempt(root: Path, lake: Path, tmp: Path, name: str, selection: list[str]) -> Attempt:
     """One child pytest over `selection` (paths or test ids), with the `network` marker only."""
     results = tmp / f"{name}.json"
-    env = {**os.environ, "HDR_LAKE": str(lake), "PYTHONDONTWRITEBYTECODE": "1"}
+    # Hypothesis keeps its example database and constants cache in .hypothesis/ in the working directory, even when
+    # only the network checks run (it is imported with the test modules), so the child keeps it in tmp (#693).
+    env = {
+        **os.environ,
+        "HDR_LAKE": str(lake),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "HYPOTHESIS_STORAGE_DIRECTORY": str(tmp / "hypothesis"),
+    }
     args = [
         "-m",
         MARKER,
