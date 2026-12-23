@@ -2,10 +2,12 @@ dataset: detroit_dhd_covid_archive_daily
 # 0.1.1 (ADR 0018, issue #226): a period with a day shown as '<16' gives the sum of the days that have a number,
 # with suppressed_rows, instead of no total.
 # 0.2.0: each series says its one figure is Detroit's (place_is), so a question about Detroit reads it.
-version: 0.2.0
+# 0.3.0: a weekly series adds the days into MMWR weeks, for a question that says weekly.
+version: 0.3.0
 dimensions:
   - {name: case_status, column: case_status, type: categorical, non_additive: true, non_additive_reason: "the daily bars sit beside the 7-day average line of the same days", description: "The case status label on the daily bars ('Confirmed'); empty on the 7-day average line."}
   - {name: disease_date, column: disease_date, type: time, non_additive: false, description: "The day the dashboard places the cases on (its disease date)."}
+  - {name: week_ending, column: disease_date, type: time, grain: week, bucket: mmwr_week, non_additive: false, description: "The Saturday ending the MMWR week (Sunday to Saturday) that holds the day."}
 measures:
   - {name: cases, column: cases, kind: count, unit: "cases", description: "COVID-19 cases in Detroit on the day; empty where the dashboard shows '<16'."}
 metrics:
@@ -24,3 +26,11 @@ series:
     place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
     place_is: Detroit
     time_dimension: disease_date
+  - condition: covid19
+    label: "Weekly COVID-19 cases in Detroit, by week ending Saturday (Detroit Health Department, archived dashboard)"
+    metric: daily_covid19_cases
+    measure: cases
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: week_ending
+    asked_with: ["weekly", "week", "weeks", "MMWR"]

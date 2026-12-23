@@ -1,0 +1,178 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_hiv_mortality_demographics
+name: Fact - Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of mdhhs_hiv_mortality_demographics as the publisher sent it, each measure with a status
+    saying whether it was published.
+  usage: 'The table every answer about mdhhs_hiv_mortality_demographics reads. The source is read live and never
+    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds
+    it from int_mdhhs_hiv_mortality_demographics only on CI''s synthetic fixtures.'
+  limitations: The same limits as the source contract (contracts/mdhhs_hiv_mortality_demographics.odcs.yaml).
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
+    description: The source dataset's contract
+schema:
+- name: fct_mdhhs_hiv_mortality_demographics
+  physicalName: fct_mdhhs_hiv_mortality_demographics
+  physicalType: table
+  logicalType: object
+  description: 'One row per row the publisher sent for mdhhs_hiv_mortality_demographics: every row of int_mdhhs_hiv_mortality_demographics,
+    none removed, added up or filled.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        none: Every row is Michigan as a whole, with no place column.
+      condition:
+        none: The condition is named by the chart and the semantic model, with no condition column.
+      time:
+        column: year
+        grain: year
+  - property: source
+    value: mdhhs_hiv_mortality_demographics
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: rate_table
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard view the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The year the chart's tooltip names.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: category
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: All-cause, HIV-related or non-HIV-related deaths.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: variable
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The demographic variable shown.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: group_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The group of that variable.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths in the category and group.
+    customProperties:
+    - property: role
+      value: measure
+  - name: rate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The rate the chart plots for the group. The page says mortality rates are age-adjusted to the
+      U.S. 2000 standard population; per how many people is not stated.
+    customProperties:
+    - property: role
+      value: measure
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: the contract declares no total rows.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published deaths in this row: ''published'', or why it was not. Every
+      row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: deaths
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: rate_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published rate in this row: ''published'', or why it was not. Every row
+      is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: rate
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
+      fetch order.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the preview charts hide no figure.'

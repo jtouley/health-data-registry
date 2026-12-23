@@ -151,9 +151,10 @@ class IsolationRefused(Exception):
 
 @dataclass(frozen=True)
 class Source:
-    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet) or a live table."""
+    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet), a live table, or a view
+    over tables set up before it (view: a mart over stored reads, its SQL in `path`)."""
 
-    kind: str  # "attach" | "parquet" | "live"
+    kind: str  # "attach" | "parquet" | "live" | "view"
     dataset_id: str
     path: str | None = None
     ds: Dataset | None = None  # live only: the contract that normalises the records
@@ -209,6 +210,8 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
             lit = s.path.replace("'", "''")
             con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
             parquet.append(s.path)
+        elif s.kind == "view" and s.path is not None:
+            con.execute(f"CREATE TEMP VIEW {_q(s.dataset_id)} AS {s.path}")
         elif s.kind == "live" and s.ds is not None:
             load_live(con, s.ds, list(s.records or []), provenance=s.provenance)
         else:

@@ -12,6 +12,8 @@ select
   CASE WHEN CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in outbreak_cases that has a fraction, so it isn''t a whole count') END AS "outbreak_cases",
   "SUM(c_Total Cases Reported) flag" AS "total_cases_flag",
   "SUM(c_Outbreak Cases) flag" AS "outbreak_cases_flag",
+  CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+  CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_measles_county') }}

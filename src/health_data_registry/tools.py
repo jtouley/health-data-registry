@@ -33,6 +33,7 @@ from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import row_status
+from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -700,8 +701,9 @@ def _names_series(ds: Dataset, s: Series, want: str) -> bool:
 
 def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id: str | None) -> bool:
     """Whether a question uses one of a series' asked_with words, in the condition or by the measure it asks for. One
-    pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered."""
-    if source_id is None:
+    pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered
+    and a series that reads the source's days by week, which never sits beside the days unasked."""
+    if source_id is None or ds.semantic.dimension(s.time_dimension).bucket:
         return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching)
     return not _offered(ds, s, want, measure)
 
@@ -2845,11 +2847,16 @@ def _label_series(ds: Dataset, label: str) -> list[Series]:
 
 
 def _count_series(ds: Dataset, labels: Sequence[str]) -> list[Series]:
-    """A direct answer's series for the labels asked that count people (cases, deaths, hospitalized patients), as
-    the rate tools decide it (analysis._is_count)."""
-    from health_data_registry.analysis import _is_count  # analysis imports this module
+    """A direct answer's series for the labels asked that count people (cases, deaths, hospitalized patients) by
+    year, as the rate tools decide it (analysis._is_count, analysis._why_not_by_year)."""
+    from health_data_registry.analysis import _is_count, _why_not_by_year  # analysis imports this module
 
-    return [s for x in labels for s in _label_series(ds, x) if _is_count(ds, s)]
+    return [
+        s
+        for x in labels
+        for s in _label_series(ds, x)
+        if _is_count(ds, s) and _why_not_by_year(ds, s) is None
+    ]
 
 
 def _divided_by(
@@ -4496,7 +4503,8 @@ def _dataset_notes(
     # A live read's first note (WHO's terms and attribution) is already in the method.
     notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
-    notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
+    said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
+    notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]
     notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
     notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
     if m.partial:
@@ -5911,6 +5919,8 @@ def get_provenance(
         "Each content hash identifies the exact bytes fetched; the same hash means the same data. Hashes, snapshot "
         "ids and contract versions are kept for the record and the registry's provenance log, not for a reply.",
     ]
+    if state := engine.store_notes.get(ds.id):
+        notes.append(state)
     prov = engine.provenance(source_id)
     notes.append(
         f"Data from: {prov['data_from']}. Contract {prov['contract_id']} version {prov['contract_version']}"

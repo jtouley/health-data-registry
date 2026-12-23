@@ -1,6 +1,6 @@
 id: mdhhs_measles_county
 title: Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-summary: "MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Listed, not hosted (michigan.gov's terms forbid copying)."
+summary: "MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private copy, never published (michigan.gov's terms forbid copying)."
 agency: Michigan Department of Health and Human Services
 publisher: Michigan Department of Health and Human Services (MDHHS)
 level: state
@@ -10,16 +10,17 @@ id_areas: [vaccine_preventable]
 years: {start: 2026, end: null}
 geography: [county, state]
 shape: frequency_table
-grain: "One row is one Michigan county, with the measles cases MDHHS reports for it on the dashboard's Case Map and how many of them are outbreak-associated."
+grain: "One row is one Michigan county on one read date, with the measles cases MDHHS reports for it on the dashboard's Case Map and how many of them are outbreak-associated."
 refresh: irregular
 licence:
   # michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11), which govern the State's
   # web content, this dashboard host included: "All content on Michigan.gov is the property of the State or its
   # content suppliers ... You may not modify, copy, distribute, display, reproduce, publish ... unless the law
   # otherwise provides or the State gives you prior written permission." Earlier this entry said no terms were
-  # stated (#549). Copying is forbidden, so nothing is mirrored: read live, never stored or published (ADR 0009).
+  # stated (#549). Copying is forbidden. The maintainer decided on 23 Dec 2026, knowing this, to keep dated reads in
+  # this source's own private store (private_store below): never in the public lake, a release or git.
   id: michigan-gov-policies
-  name: "michigan.gov's terms, which forbid copying without the State's written permission, so it is read live and never stored"
+  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, by the maintainer's decision, and never published"
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: "Michigan Department of Health and Human Services. Measles Tracking Dashboard, Case Map. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap (accessed <retrieved_at>)."
@@ -45,13 +46,27 @@ caveats:
   - "Counts are the dashboard's running total for the current measles season as MDHHS shows it; the dashboard does not state the period in its data (see the contract's open questions)."
   - "A county is the county MDHHS assigns the case to; the dashboard does not say whether that is residence."
   - "Outbreak-associated cases are a subset of all reported cases in the county, never added to them."
-  - "michigan.gov's terms forbid copying its content without the State's written permission, so this source is read live from MDHHS for each question, never stored or published, and the terms are shown with every answer."
+  - "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 23 Dec 2026, knowing this, to keep a private copy used only to answer questions here: never published, and the terms are shown with every answer."
+  - "Answers read the private copy of the dashboard, each read dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. The dashboard is not read on a schedule for now and never live for an answer: with no stored read, its figures aren't available here."
+  - "Each county total is the running total as MDHHS showed it on the read date. The change between two dates is the change between two reads, not cases by date of onset; when a total falls between two read dates, MDHHS does not say why."
   - "The dashboard's exposure-site lists (sites with street addresses) are never read; only county counts are."
   - "Out-Wayne County reports exclude the City of Detroit, which has its own health department."
 gbd:
   location_column: null
   causes:
     - {condition: measles, cause: Measles, pathogen: null}
+# The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
+# dated reads: each read that found something different is kept and never rewritten (history.py). Read
+# once a day, when not blocked (history.blocked), by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
+hosting: private
+private_store: records
+history:
+  read_every_days: 1
+  key: ["view", "worksheet", "County (alias)"]
+  keep: every_read
+  blocked: >-
+    MDHHS's county measles map has sent no data since at least 11 Dec 2026, and no newer address has been found
+    (michigan.gov refuses automated requests), so it isn't read on a schedule; a run by hand tries it
 contract: contracts/mdhhs_measles_county.odcs.yaml
 semantic_model: semantic/mdhhs_measles_county.yaml
 status: draft

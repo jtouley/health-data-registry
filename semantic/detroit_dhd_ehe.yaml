@@ -1,0 +1,31 @@
+dataset: detroit_dhd_ehe
+version: 0.1.0
+dimensions:
+- name: cascade_step
+  column: cascade_step
+  type: categorical
+  description: Cascade step.
+- name: group_label
+  column: group_label
+  type: categorical
+  description: Gender or race.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Chart.
+measures:
+- name: individuals
+  column: individuals
+  kind: estimate
+  unit: as published
+  description: The chart's figure.
+metrics:
+- name: figure
+  description: The published figure.
+  measure: individuals
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: No interval.
+series: []

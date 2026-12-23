@@ -91,7 +91,7 @@ inputPorts:
     tags: [detroit, tableau]
     customProperties:
       - property: description
-        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser) read live per request only; never mirrored or stored.
+        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (no terms of reuse stated).
       - property: license
         value: no-terms-stated
     authoritativeDefinitions:
@@ -124,7 +124,7 @@ inputPorts:
     tags: [michigan, tableau]
     customProperties:
       - property: description
-        value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
+        value: MDHHS public dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (michigan.gov's terms forbid copying without written permission).
       - property: license
         value: michigan-gov-policies
     authoritativeDefinitions:
@@ -687,51 +687,121 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
-  - name: detroit_dhd_covid_archive_daily
-    description: Detroit Health Department COVID-19 Archived Dashboard, daily cases by disease date, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_covid_archive_daily
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_covid_deaths_daily
-    description: Detroit Health Department COVID-19 Archived Dashboard, daily deaths by date of death, 2020-2026. Listed, not hosted (no terms of reuse stated).
+  - name: detroit_dhd_covid_hospital
+    description: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
     version: 0.1.0
-    contractId: detroit_dhd_covid_deaths_daily
+    contractId: detroit_dhd_covid_hospital
     customProperties:
     - property: hosted
       value: false
     - property: tier
       value: live
-  - name: detroit_dhd_covid_demographics
-    description: Detroit Health Department COVID-19 Archived Dashboard, all-time cases and deaths by age, sex, race and ethnicity, 2020-2026. Listed, not hosted (no terms of reuse stated).
+  - name: detroit_dhd_covid_vax_age
+    description: COVID-19 vaccination coverage by age group (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
     version: 0.1.0
-    contractId: detroit_dhd_covid_demographics
+    contractId: detroit_dhd_covid_vax_age
     customProperties:
     - property: hosted
       value: false
     - property: tier
       value: live
-  - name: detroit_dhd_epi_annual
-    description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Listed, not hosted (no terms of reuse stated).
+  - name: detroit_dhd_covid_vax_michigan
+    description: COVID-19 vaccination initiation and completion for Michigan, as the Detroit citywide stats tab shows them. Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.3.0
-    contractId: detroit_dhd_epi_annual
+    version: 0.1.0
+    contractId: detroit_dhd_covid_vax_michigan
     customProperties:
     - property: hosted
       value: false
     - property: tier
       value: live
-  - name: detroit_dhd_resp_ed_weekly
-    description: Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Listed, not hosted (no terms of reuse stated).
+  - name: detroit_dhd_covid_vax_places
+    description: COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_resp_ed_weekly
+    version: 0.1.0
+    contractId: detroit_dhd_covid_vax_places
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_covid_vax_sex
+    description: COVID-19 vaccination initiation and completion by sex (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_covid_vax_sex
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_covid_zip
+    description: COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_covid_zip
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_ehe
+    description: Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_ehe
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_measles_cases
+    description: Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_measles_cases
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_measles_vaccination
+    description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_measles_vaccination
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_resp_ed_demographics
+    description: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_resp_ed_demographics
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_resp_immunization
+    description: Detroit respiratory virus immunization coverage and doses (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_resp_immunization
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: detroit_dhd_ryan_white
+    description: Ryan White Part A clients, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_ryan_white
     customProperties:
     - property: hosted
       value: false
@@ -745,11 +815,141 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
-  - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Listed, not hosted (michigan.gov's terms forbid copying).
+  - name: mdhhs_hiv_causes_of_death
+    description: Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.4.0
-    contractId: mdhhs_measles_county
+    version: 0.1.0
+    contractId: mdhhs_hiv_causes_of_death
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_hiv_deaths_by_year
+    description: Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_hiv_deaths_by_year
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_hiv_mortality_demographics
+    description: Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_hiv_mortality_demographics
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_admissions
+    description: Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_admissions
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_ed_overall
+    description: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.1
+    contractId: mdhhs_resp_ed_overall
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_covid_state_coverage
+    description: Michigan COVID-19 immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.2
+    contractId: mdhhs_resp_imm_covid_state_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_covid_state_doses
+    description: Michigan COVID-19 immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.1
+    contractId: mdhhs_resp_imm_covid_state_doses
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_flu_state_coverage
+    description: Michigan Influenza immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.2
+    contractId: mdhhs_resp_imm_flu_state_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_flu_state_doses
+    description: Michigan Influenza immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.1
+    contractId: mdhhs_resp_imm_flu_state_doses
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_rsv_infant
+    description: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.2
+    contractId: mdhhs_resp_imm_rsv_infant
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_rsv_older
+    description: RSV vaccine coverage for older adults in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.1
+    contractId: mdhhs_resp_imm_rsv_older
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_state_age
+    description: Michigan respiratory virus immunization coverage by age, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.1
+    contractId: mdhhs_resp_imm_state_age
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_summary
+    description: Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_summary
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: mdhhs_resp_imm_summary_places
+    description: Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_summary_places
     customProperties:
     - property: hosted
       value: false

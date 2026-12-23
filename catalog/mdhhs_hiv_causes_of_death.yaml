@@ -1,0 +1,58 @@
+id: mdhhs_hiv_causes_of_death
+title: Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard)
+summary: "Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying)."
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- hiv
+years:
+  start: 2020
+  end: null
+geography:
+- state
+shape: frequency_table
+grain: One row is one cause of death and one year.
+refresh: annual
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read live
+    and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Leading Causes of Death.
+  https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: HIVMortalityDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: HOME
+      worksheets:
+        Leading causes of death (preview): e41628ba4612ccb475d6ec66cf83999fa0b90d8938c4f42890aa27e078a72a03
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+caveats:
+- Figures are deaths among persons with HIV (PWH) in Michigan, not only deaths caused by HIV.
+- Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are not read.
+- Only the causes the front-page chart shows are here, not every cause of death.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source is read
+  live from MDHHS for each question, never stored or published, and the terms are shown with every answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: HIV
+    cause: HIV/AIDS
+    pathogen: null
+contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
+semantic_model: semantic/mdhhs_hiv_causes_of_death.yaml
+status: draft
