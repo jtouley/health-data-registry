@@ -20,6 +20,7 @@ select
   "rate_type" as "rate_type",
   "estimate" as "estimate",
   "value_status" as "value_status",
+  "period_status" as "period_status",
   "snapshot_id" as "snapshot_id",
   "raw_sha256" as "raw_sha256"
 from {{ ref('fct_cdc_respnet') }}

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_covid_deaths_week_state
 name: Provisional COVID-19 Death Counts by Week Ending Date and State
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -41,6 +41,10 @@ schema:
           organismResistance: null
           period: [period_group, start_date, end_date]
           provisionalFlag: null
+          datasetStatus:
+            status: provisional
+            statement: "The provisional counts for COVID-19 deaths are based on a current flow of mortality data in the National Vital Statistics System."
+            source: "https://www.cdc.gov/nchs/nvss/vsrr/covid19/index.htm"
         description: "One column per cause, so there is no condition column; each cause column's description gives its ICD-10 codes. These are deaths on death certificates, not cases, so there is no case definition or case status. The period is the kind of period (group) with its first and last date. NCHS marks no row as provisional: its page says data from 2020 onward are provisional (contract openQuestions)."
     quality:
       - id: rows_raw_to_staging

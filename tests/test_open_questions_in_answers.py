@@ -16,9 +16,12 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import published, tools
+from health_data_registry import analysis, published, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry, unconfirmed_notes
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import raw_fetch
+from tests.source_cdc_haicviz_mugsi_helpers import _row as mugsi_row
 
 ROOT = Path(__file__).resolve().parents[1]
 TOY_QUESTION = "Is 'N' a true zero or not notifiable?"  # tests/conftest.py's toy contract
@@ -155,3 +158,45 @@ def test_validate_refuses_an_affected_condition_no_series_answers(tmp_path: Path
     )
     with pytest.raises(RegistryError, match="affects names 'Mumps'"):
         load_registry(write_registry(tmp_path / "reg", contract=bad))
+
+
+@pytest.mark.parametrize(
+    ("source", "condition", "words"),
+    [
+        ("cdc_haicviz_mugsi", "CRE", "don't report it as a rise in CRE"),
+        ("cdc_lyme_county_1992_2007", "Lyme disease", "one row with no usable county"),
+        ("cdc_lyme_county_1992_2007", "Lyme disease", "how cases were counted"),
+    ],
+)
+def test_the_open_question_that_changes_a_number_is_quoted(source: str, condition: str, words: str) -> None:
+    ds = load_registry(Path(__file__).resolve().parents[1]).get(source)
+    assert any(words in n for n in unconfirmed_notes(ds, [condition]))
+
+
+def test_a_trend_with_two_points_gives_the_reason_the_question_and_a_next_step(tmp_path: Path) -> None:
+    reg = load_registry(Path(__file__).resolve().parents[1])
+    cells = [
+        ("2015", "CRE", "Case Rates", "2.96"),
+        ("2016", "CRE", "Case Rates", "7.92"),
+        ("2016", "CRAB", "Case Rates", "1.1"),
+        ("2016", "CRE", "Death Rates", "0.4"),
+        ("2016", "CRAB", "Death Rates", "0.3"),
+    ]
+    rows = [mugsi_row(y, o, t, "All cases", "All cases", v) for y, o, t, v in cells]
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, rows)
+    build_snapshot(
+        lake,
+        reg.get("cdc_haicviz_mugsi"),
+        [raw_fetch("https://data.cdc.gov/resource/v4tm-h8pe.json", rows)],
+        [f],
+    )
+    out = analysis.get_trend(
+        reg, Engine(registry=reg, lake=lake), condition="CRE", location="United States",
+        year_start=2015, year_end=2016, source_id="cdc_haicviz_mugsi", fmt="json",
+    )  # fmt: skip
+    i = out["columns"].index("change_is")
+    assert "at least three points. What to do next:" in " ".join(str(r[i]) for r in out["rows"])
+    assert any("don't report it as a rise in CRE" in n for n in out["notes"])

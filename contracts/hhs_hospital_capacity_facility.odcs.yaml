@@ -3,7 +3,7 @@ kind: DataContract
 id: hhs_hospital_capacity_facility
 name: COVID-19 Reported Patient Impact and Hospital Capacity by Facility (HHS), Michigan hospitals, read from Carnegie Mellon
   University's copy
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -72,6 +72,10 @@ schema:
       organismResistance: null
       period: week_start
       provisionalFlag: null
+      datasetStatus:
+        status: provisional
+        statement: "This data is preliminary and subject to change as more data become available."
+        source: "https://catalog.data.gov/dataset/covid-19-reported-patient-impact-and-hospital-capacity-by-facility"
     description: COVID-19 and influenza have their own columns, so there is no condition column. HHS calls the data preliminary
       and gives no mark per row.
   quality:

@@ -3,7 +3,9 @@ dataset: cdc_covid_adult_coverage
 # percent names COVID-19 but is not a measure of the disease, so every series answers only a question that asks
 # about vaccination (asked_with).
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
+# or names the groups held, and never calls a narrower group's figure everyone's.
+version: 0.3.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "The vaccine: COVID."}
   - {name: place, column: geographic_name, type: categorical, non_additive: true, non_additive_reason: "the nation, HHS regions, states and parts of states overlap", description: "National, an HHS region, a state, or a part of a state."}
@@ -49,3 +51,9 @@ series:
     location_dimension: place
     time_dimension: week_ending
     asked_with: ["vaccination", "vaccinated", "vaccine", "coverage", "up to date", "immunization", "uptake"]
+# Each series reads one age group's own published rows: never re-read as another group.
+breakdowns:
+  - by: age_group
+    dimension: group
+    own_groups: true
+    source: "the contract's demographic_name column"

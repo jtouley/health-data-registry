@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_rsv_adult_coverage.odcs.yaml
     contract_id: fct_cdc_rsv_adult_coverage
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - age_group
@@ -168,9 +168,9 @@ models:
   - name: estimate
     data_type: double
     description: 'Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination
-      and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 is about 41%) although CDC''s
-      column is labelled %, never rescaled (open question ''Scale'' in the source contract). Empty where CDC suppressed
-      it, never zero.'
+      and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 would be about 41%, not confirmed
+      by CDC) although CDC''s column is labelled %, never rescaled (open question ''Scale'' in the source contract).
+      Empty where CDC suppressed it, never zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

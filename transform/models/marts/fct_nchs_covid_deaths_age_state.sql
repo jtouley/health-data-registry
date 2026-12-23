@@ -28,6 +28,7 @@ select
   case when "total_deaths" is not null then 'published' when "footnote" is not null then 'suppressed by NCHS (a count from 1 to 9), never a zero' else 'not published: empty with no suppression note' end as "all_cause_deaths_status",
   "footnote" as "suppression_note",
   "data_as_of" as "data_as_of",
+  "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_nchs_covid_deaths_age_state') }}
