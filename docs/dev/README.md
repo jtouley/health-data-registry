@@ -433,15 +433,17 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   changed test file. Without stats (`make mutate` locally), mutmut's stats run covers the test files that reach
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
-  `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 8 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
-  for `registry.py`; a shard's job limit is 90 minutes). When a run would need more shards than the 256 jobs one
-  matrix can run, the planner grows the shard size in steps, every module's in proportion, until they fit, up to
-  `MAX_SHARD_TARGET` (about 15 minutes of mutants a shard), which keeps the slowest shard inside the job limit;
-  past it the plan is partial: whole modules while they
-  fit, those changed since the base first and then by name. `--list` still succeeds and names every module it left
-  out, and "Mutation result" ends red, so the base does not move past them. A local run has no such limit. No one
-  raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
+  `<module>#<k>of<n>@<split>~<size>`: the changed functions, split by function, and a big function by the last digit of
+  its mutant numbers. The planner works out the shard size from the work and `control_plane/mutation.toml` (hard rule
+  16): the smallest size, at or above `min_shard_minutes`, whose shards fit `jobs_per_run`, and never so large that
+  a shard could pass `shard_minutes`, the shard job's own time limit, at the measured `mutants_per_minute` (slower
+  modules get smaller shards, `slow_modules`). Only when the work doesn't fit even at the largest size is the plan
+  partial: whole modules while they fit. `--list` still succeeds and names every module it left out, the plan job
+  warns, and "Mutation result" ends red, so the base does not move. The next run takes what was left out first, so
+  successive runs rotate through the modules. A partial run covers only the modules it planned: no run covers the
+  whole range, scores are never added up across runs, and a module too big to fit a run by itself is never mutated
+  (the report names it). A local run has no job limit. The throughput figures are from 25 Nov 2026 and are refreshed
+  by hand, when a shard job's duration disagrees with them, in a pull request that changes only that file. The split comes from the module's source and the changed functions alone, read with the
   same Python 3.13 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`
@@ -559,7 +561,7 @@ change is skipped. A red run never moves the base: the next run covers its range
 
 - **Plan** lists the shards (`scripts/mutate_changed.py --list`). **Mutation stats** collects mutmut's stats over
   every test once, on this commit, and every shard starts from them. **Mutation tests (shard)** runs one shard,
-  at most 6 at once, each with a 60-minute limit. **Mutation result** applies the 70% floor to the total and fails
+  at most 6 at once, each with the `shard_minutes` limit. **Mutation result** applies the 70% floor to the total and fails
   closed, as above.
 - **Survivors** open or update one issue per originating pull request or commit (label `mutation-survivors`,
   title "Mutation survivors from #N"): the newest commit since the base that changed a line of the survivor's
@@ -568,8 +570,10 @@ change is skipped. A red run never moves the base: the next run covers its range
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
 - **Know what a run covers before starting it.** With no schedule, the range since the last green run keeps
   growing between runs, and a red run never moves the base, so a run after a long gap or a red run can mean
-  hundreds of shards (at most 6 at once, up to 90 minutes each). The base can't move forward: that would skip
-  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green.
+  hundreds of shards (at most 6 at once, up to `shard_minutes` each). The base can't move forward: that would skip
+  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green. That
+  isn't possible while the plan is partial, which ends red whatever the survivors: it takes more capacity (a second
+  matrix, or a longer `shard_minutes`).
   Follow-up #856 weighs a maintainer-chosen later base, marked partial.
 - **Mutation gates nothing** (hard rule 13; the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule."). No pull
   request, merge, data refresh, hub publish, v-tag release or Space deploy waits for a mutation run or a survivor
