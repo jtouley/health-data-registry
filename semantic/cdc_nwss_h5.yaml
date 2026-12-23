@@ -87,3 +87,8 @@ condition_synonyms:
   source: https://data.cdc.gov/api/views/mtpu-urpp.json
   quote: Avian Influenza A (H5)
   note: The dataset's title names Avian Influenza A (H5); this source measures it in wastewater, not cases.
+publisher_advice:
+- limits:
+  - places
+  source: https://data.cdc.gov/api/views/mtpu-urpp.json
+  quote: It is not advised that wastewater concentrations be compared across sampling locations.

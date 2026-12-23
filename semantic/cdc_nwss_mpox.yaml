@@ -112,3 +112,8 @@ condition_synonyms:
   source: https://data.cdc.gov/api/views/xpxn-rzgz.json
   quote: Mpox
   note: The dataset's title names Mpox; this source measures it in wastewater, not cases.
+publisher_advice:
+- limits:
+  - places
+  source: https://data.cdc.gov/api/views/xpxn-rzgz.json
+  quote: It is not advised that wastewater concentrations be compared across sampling locations.
