@@ -29,6 +29,7 @@ description:
     their marts are hand-written and not keyed to the conformed dimensions, and a view reads only a generated mart.
     Every contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, healthcare-associated-infections, antimicrobial-resistance, c-difficile, candida-auris]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nhsn_ar_hai
     version: 0.1.0
@@ -42,6 +43,7 @@ inputPorts:
   - name: fct_cdc_nndss_weekly
     version: 0.3.0
     contractId: fct_cdc_nndss_weekly
+# END generated ports
 outputPorts:
   - name: nhsn_percent_resistant
     description: >-

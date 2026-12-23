@@ -60,6 +60,7 @@ from `naming.py`; it is created by the maintainer before its first run, except `
 | `jtouley/health-data-registry-ops-raw-archive` | Raw publisher bytes, fetch logs and raw records with their load metadata; created only when the raw archive is turned on |
 | `jtouley/health-data-registry-ops-release-gate` | The release gate's `SERVING`, `builds.jsonl` and `serving_log.jsonl`; created private by `refresh.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-sitemaps` | Weekly sitemap copies, latest page lists and diffs; created by `sitemaps.yml` on its first run |
+| `jtouley/health-data-registry-ops-source-index` | Dataset discovery runs, the maintainer's Michigan source list, and the weekly dashboard scan |
 | `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID), one per conference: `idweek`, `shea`, `apic`, `icid`. Created private on 17 Dec 2026, each holding only a dataset card until `crawl-doi.yml` uploads |
 
 The three CROI datasets were created private on 24 Nov 2026, each holding only a dataset card.

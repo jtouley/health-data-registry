@@ -25,10 +25,12 @@ description:
     figures are read live and the live read does not run product views yet. Every contract is a draft until the
     maintainer reviews it.
 tags: [infectious-disease, respiratory, covid-19, influenza, rsv, hospitalization, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_respnet
     version: 0.2.0
     contractId: fct_cdc_respnet
+# END generated ports
 outputPorts:
   - name: respnet_hospitalization_rates
     description: >-

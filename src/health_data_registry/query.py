@@ -21,6 +21,9 @@ from sqlglot import exp
 
 from health_data_registry import deadline
 from health_data_registry.period_status import (
+    PART_YEAR,
+    PART_YEARS,
+    PERIOD_END_UNSTATED,
     period_status_sql,
     select_period_status,
     summed_period_status_sql,
@@ -1051,13 +1054,7 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 # through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
-# The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
-# stated: every analysis treats either as a period still in progress, as it does a running total.
-PART_YEAR = "provisional: covers only through"
-PERIOD_END_UNSTATED = (
-    "provisional: the last day this figure covers is not stated, so it may not be the whole year"
-)
-PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED)
+PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, *PART_YEARS)
 PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
 

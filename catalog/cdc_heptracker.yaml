@@ -1,5 +1,6 @@
 id: cdc_heptracker
 title: HepTracker Dashboard
+summary: "HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Division of Viral Hepatitis (HepTracker)"
 level: federal

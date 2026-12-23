@@ -1,5 +1,6 @@
 id: who_gho_hiv_incidence
 title: New HIV infections (per 1000 uninfected population)
+summary: "WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms)."
 agency: WHO
 publisher: World Health Organization, Global Health Observatory
 level: international

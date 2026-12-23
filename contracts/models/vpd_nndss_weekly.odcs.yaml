@@ -107,6 +107,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -123,9 +125,10 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York City, a territory,
-      US territories combined, or non-US residents. A case is counted in the reporting jurisdiction that sends it to CDC, by country of usual residence (the geographyBasis of the source contract). Upper case through
-      2024 and title case from 2025, so match places on place_key.'
+    description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York City, a
+      territory, US territories combined, or non-US residents. A case is counted in the reporting jurisdiction that sends
+      it to CDC, by country of usual residence (the geographyBasis of the source contract). Upper case through 2024 and
+      title case from 2025, so match places on place_key.'
     customProperties:
     - property: role
       value: dimension
@@ -136,8 +139,8 @@ schema:
     logicalType: string
     required: true
     description: 'The reporting area in upper case without dots, with the Northern Mariana Islands under one name in every
-      year: the same place keeps the same key across CDC''s changes of spelling. Use it to match a place; a whole-place match
-      must also read partial_place_note.'
+      year: the same place keeps the same key across CDC''s changes of spelling. Use it to match a place; a whole-place
+      match must also read partial_place_note.'
     customProperties:
     - property: role
       value: dimension
@@ -173,13 +176,13 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes kinds: nation
-      (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check), census division (CDC''s
-      other summary rows), state (a jurisdiction printed under a census division: a state or DC), part of a state (New York
-      without New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction printed
-      under US TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL: US residents,
-      territories and non-US residents). A row printed under no heading, or under a summary row rather than a census division,
-      keeps its row and says so here. Compare places of one level only.'
+    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes kinds:
+      nation (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check), census division
+      (CDC''s other summary rows), state (a jurisdiction printed under a census division: a state or DC), part of a state
+      (New York without New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction
+      printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL:
+      US residents, territories and non-US residents). A row printed under no heading, or under a summary row rather than
+      a census division, keeps its row and says so here. Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -276,14 +279,14 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The vaccine-preventable disease exactly as CDC labels it in the NNDSS weekly tables, one of 25 labels: Haemophilus
-      influenzae invasive disease (all ages and all serotypes, and under 5 years by serotype), invasive pneumococcal disease
-      (all ages and under 5 years, each confirmed and probable), measles (imported and indigenous), meningococcal disease
-      (all serogroups and by serogroup), mumps, pertussis, paralytic poliomyelitis, nonparalytic poliovirus infection, rubella,
-      congenital rubella syndrome, tetanus, varicella disease and varicella morbidity. Each label is its own series, never
-      added to another: a label for all ages or all serogroups holds the labels beside it, and confirmed and probable are
-      separate counts. Labels that name no case status do not say which statuses they include (read them as reported cases,
-      status unspecified).'
+    description: 'The vaccine-preventable disease exactly as CDC labels it in the NNDSS weekly tables, one of 25 labels:
+      Haemophilus influenzae invasive disease (all ages and all serotypes, and under 5 years by serotype), invasive pneumococcal
+      disease (all ages and under 5 years, each confirmed and probable), measles (imported and indigenous), meningococcal
+      disease (all serogroups and by serogroup), mumps, pertussis, paralytic poliomyelitis, nonparalytic poliovirus infection,
+      rubella, congenital rubella syndrome, tetanus, varicella disease and varicella morbidity. Each label is its own series,
+      never added to another: a label for all ages or all serogroups holds the labels beside it, and confirmed and probable
+      are separate counts. Labels that name no case status do not say which statuses they include (read them as reported
+      cases, status unspecified).'
     customProperties:
     - property: role
       value: dimension
@@ -293,7 +296,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "What the row's counts count: 'deaths' where the condition is COVID-19-associated pediatric mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else 'cases'. It names what is counted; it changes no number."
+    description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric mortality
+      or influenza-associated pediatric mortality (deaths of children under 18, not cases), else ''cases''. It names what
+      is counted; it changes no number.'
     customProperties:
     - property: role
       value: attribute
@@ -303,8 +308,10 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published. Empty
-      where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
+    description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published.
+      Empty where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases.
+      Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of
+      children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -317,8 +324,8 @@ schema:
     logicalType: string
     required: false
     description: 'CDC''s flag on the week''s count, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
-      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated. Through
-      2024 ''-'' also sits beside a number, so a flag explains only an empty count.'
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated.
+      Through 2024 ''-'' also sits beside a number, so a flag explains only an empty count.'
     customProperties:
     - property: role
       value: attribute
@@ -332,8 +339,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: What CDC's flag on the week's count means, in the words of CDC's dataset notes; empty where there is no flag
-      or the code is not in the notes.
+    description: What CDC's flag on the week's count means, in the words of CDC's dataset notes; empty where there is no
+      flag or the code is not in the notes.
     customProperties:
     - property: role
       value: attribute
@@ -359,10 +366,10 @@ schema:
     logicalType: string
     required: true
     description: 'Whether the week''s count was published: ''published''; ''not reported (the publisher''s '' and the flag,
-      ''), never a zero'' (what the flag means is in week_cases_flag_meaning), for the code the source contract declares as
-      not reported (its noCasesCode: ''-'', no reported cases, by the maintainer''s declaration of 25 Nov 2026); ''not published:
-      '' and what CDC''s flag means; ''not published: the publisher''s cell is empty, with no flag''; or ''not published:
-      the publisher wrote'' a code its contract does not list. It qualifies the row and removes nothing.'
+      ''), never a zero'' (what the flag means is in week_cases_flag_meaning), for the code the source contract declares
+      as not reported (its noCasesCode: ''-'', no reported cases, by the maintainer''s declaration of 25 Nov 2026); ''not
+      published: '' and what CDC''s flag means; ''not published: the publisher''s cell is empty, with no flag''; or ''not
+      published: the publisher wrote'' a code its contract does not list. It qualifies the row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
@@ -372,9 +379,10 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only weeks when
-      it was reportable there (CDC''s footnote), as published. A maximum: never add it up. Empty where CDC wrote a flag instead,
-      never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
+    description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only weeks
+      when it was reportable there (CDC''s footnote), as published. A maximum: never add it up. Empty where CDC wrote a
+      flag instead, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality,
+      this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -399,8 +407,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: What CDC's flag on the 52-week maximum means, in the words of CDC's dataset notes; empty where there is no
-      flag or the code is not in the notes.
+    description: What CDC's flag on the 52-week maximum means, in the words of CDC's dataset notes; empty where there is
+      no flag or the code is not in the notes.
     customProperties:
     - property: role
       value: attribute
@@ -413,8 +421,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the 52-week maximum was published, in the same words as week_cases_status. The source contract declares
-      no not-reported code for this column, so its ''-'' reads by its meaning (''not published: no reported cases'').'
+    description: 'Whether the 52-week maximum was published, in the same words as week_cases_status. The source contract
+      declares no not-reported code for this column, so its ''-'' reads by its meaning (''not published: no reported cases'').'
     customProperties:
     - property: role
       value: attribute
@@ -426,7 +434,8 @@ schema:
     required: false
     description: 'Cases of the condition reported in the area so far this MMWR year, up to and including this week, as published.
       Cumulative: take the latest week of the year, never add weeks. Can be incomplete where the condition was reportable
-      for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
+      for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a zero. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -451,8 +460,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: What CDC's flag on the year-to-date count means, in the words of CDC's dataset notes; empty where there is
-      no flag or the code is not in the notes.
+    description: What CDC's flag on the year-to-date count means, in the words of CDC's dataset notes; empty where there
+      is no flag or the code is not in the notes.
     customProperties:
     - property: role
       value: attribute
@@ -489,9 +498,10 @@ schema:
     logicalType: integer
     required: false
     description: Cases of the condition in the area in the previous MMWR year up to the same week, as printed in this week's
-      table. CDC does not say it counts the same as that year's own year-to-date, and for some conditions the two differ widely
-      (Candida auris, clinical), so it is shown beside ytd_cases, never in its place. Empty where CDC wrote a flag instead,
-      never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.
+      table. CDC does not say it counts the same as that year's own year-to-date, and for some conditions the two differ
+      widely (Candida auris, clinical), so it is shown beside ytd_cases, never in its place. Empty where CDC wrote a flag
+      instead, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality,
+      this counts deaths of children under 18, not cases.
     customProperties:
     - property: role
       value: measure
@@ -542,8 +552,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the previous year''s year-to-date count was published, in the same words as week_cases_status: the
-      source contract declares ''-'' as not reported for this column too, so it reads ''not reported'' and is never a zero.'
+    description: 'Whether the previous year''s year-to-date count was published, in the same words as week_cases_status:
+      the source contract declares ''-'' as not reported for this column too, so it reads ''not reported'' and is never
+      a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -553,8 +564,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: CDC's own row-order key (year, week and the area's place in the printed table), kept only to show rows in
-      CDC's order.
+    description: CDC's own row-order key (year, week and the area's place in the printed table), kept only to show rows
+      in CDC's order.
     customProperties:
     - property: role
       value: attribute

@@ -35,7 +35,9 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   that page's bytes, for the caller to read.
 - What comes back is the same ``FetchResult``: the raw bytes of the page or of the downloaded file, or of the
   responses named in ``capture`` (e.g. Tableau's ``/bootstrapSession/``), each with its sha256 and
-  ``retrieved_at``, for the same hash-addressed raw store.
+  ``retrieved_at``, for the same hash-addressed raw store. With ``rendered`` the page's bytes are instead the
+  document as it stands after its scripts ran (for finding links a script adds); the answer is checked for a block
+  first, and the rendered document for a challenge page.
 """
 
 from __future__ import annotations
@@ -225,6 +227,31 @@ def _await_page_body(
         if any(doc.final_url == response.url for doc in documents):
             return
         page.wait_for_timeout(50)
+
+
+def _document(page: Any, host: str, rendered: bool) -> bytes | None:
+    if not rendered:
+        return None
+    try:
+        return str(page.content()).encode("utf-8")
+    except Exception as e:  # Playwright raises its own error types while a page is moving
+        raise FetchRefused("connect_failed", f"The browser could not read the page from {host}.") from e
+
+
+def _rendered(main: FetchResult, dom: bytes | None, max_bytes: int, host: str) -> FetchResult:
+    """``main`` with the rendered document as its bytes, under the same size cap and challenge check."""
+    if dom is None:
+        return main
+    if len(dom) > max_bytes:
+        raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
+    if is_blocked(main.status, dom):
+        raise FetchRefused(
+            "blocked",
+            f"{host} showed this program a challenge page, so nothing was fetched. This is recorded and not "
+            "worked around.",
+            status=main.status,
+        )
+    return _result(main.url, main.final_url, main.status, dom, main.content_type)
 
 
 def _proxy_server() -> str | None:
@@ -501,6 +528,7 @@ def browser_fetch(
     *,
     allowed_hosts: frozenset[str],
     capture: Sequence[str] = (),
+    rendered: bool = False,
     timeout: float = 90.0,
     max_bytes: int = 50_000_000,
     capture_wait: float = CAPTURE_WAIT_S,
@@ -514,6 +542,7 @@ def browser_fetch(
         url: the catalogued page.
         allowed_hosts: hosts the page and its requests may reach; everything else is aborted.
         capture: substrings of response paths whose bodies are kept (e.g. "/bootstrapSession/").
+        rendered: return the document after its scripts ran, not the bytes the host sent for it.
         timeout: the budget, in seconds, for loading the page and waiting for its data, both together; a file the
             page starts as a download gets as long again.
         max_bytes: cap on each kept body.
@@ -557,6 +586,7 @@ def browser_fetch(
     failed: list[str] = []  # those that failed with no answer
     downloads: list[Any] = []
     kept_file = False
+    dom: bytes | None = None
 
     def on_download(
         download: Any,
@@ -667,6 +697,7 @@ def browser_fetch(
             )
             if not kept_file:
                 _await_page_body(page, response, documents, oversized, until - time.monotonic())
+                dom = _document(page, host, rendered)
         finally:
             browser.close()
     if strays:
@@ -686,6 +717,7 @@ def browser_fetch(
     main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
     if not main.content and not captured:  # never an empty page as a success
         raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
+    main = _rendered(main, dom, max_bytes, host)
     if aborted:
         logger.info("browser fetch: %d requests to other hosts were not made (host=%s)", len(aborted), host)
     if refused_by_policy:

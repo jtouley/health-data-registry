@@ -62,6 +62,8 @@ schema:
   - property: tableShape
     value: rate_table
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -109,8 +111,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The week-ending date for weekly rows, or the season for season rows, as CDC wrote it. Text, because it holds
-      both; whether to split it into a date is an open question in the source contract.
+    description: The week-ending date for weekly rows, or the season for season rows, as CDC wrote it. Text, because it
+      holds both; whether to split it into a date is an open question in the source contract.
     customProperties:
     - property: role
       value: dimension
@@ -120,10 +122,10 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What one row''s period is, read from the publisher''s period kind (the source contract''s date_type): ''week''
-      for a week-ending date, ''season'' for a whole season, or ''as published (see period_kind)'' for any other kind the
-      contract does not describe. The week''s dates aren''t joined to the MMWR calendar here: the period is text that mixes
-      dates and seasons (an open question in the source contract).'
+    description: 'What one row''s period is, read from the publisher''s period kind (the source contract''s date_type):
+      ''week'' for a week-ending date, ''season'' for a whole season, or ''as published (see period_kind)'' for any other
+      kind the contract does not describe. The week''s dates aren''t joined to the MMWR calendar here: the period is text
+      that mixes dates and seasons (an open question in the source contract).'
     customProperties:
     - property: role
       value: dimension
@@ -133,8 +135,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The RESP-NET site, named by its state, or Overall or a network's name for all sites together. A site is its
-      catchment counties, not necessarily the whole state.
+    description: The RESP-NET site, named by its state, or Overall or a network's name for all sites together. A site is
+      its catchment counties, not necessarily the whole state.
     customProperties:
     - property: role
       value: dimension
@@ -166,9 +168,9 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: True on rows for all sites of a network together (site Overall, COVID-NET, FluSurv-NET or RSV-NET; the source
-      contract's totalRows). Never added to the site rows. Age 'Overall' or 'All', race 'All' and sex 'All' are margins too,
-      but every site carries them, so they are not marked here; rates are never added in any case.
+    description: True on rows for all sites of a network together (site Overall, COVID-NET, FluSurv-NET or RSV-NET; the
+      source contract's totalRows). Never added to the site rows. Age 'Overall' or 'All', race 'All' and sex 'All' are margins
+      too, but every site carries them, so they are not marked here; rates are never added in any case.
     customProperties:
     - property: role
       value: attribute
@@ -182,8 +184,8 @@ schema:
       row and on FluSurv-NET''s clinical-outcome rows, and All on COVID-NET''s and RSV-NET''s clinical-outcome rows (CDC''s
       table, read 2 Dec 2026). The groups overlap and are never added: CDC publishes wider groups beside the narrower ones
       inside them (0-4 yr beside 0-<1 yr and 1-4 yr; 65+ yr beside 65-74 yr, 75+ yr, 75-84 yr and 85+ yr; Adults and Pediatrics
-      beside every adult and child group). Labels differ between rate rows (such as ''65+ yr'') and clinical rows (such as
-      ''≥65 years'').'
+      beside every adult and child group). Labels differ between rate rows (such as ''65+ yr'') and clinical rows (such
+      as ''≥65 years'').'
     customProperties:
     - property: role
       value: dimension
@@ -193,8 +195,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The race and ethnicity group, or All, as CDC wrote it. Labels differ between rate rows (such as 'Black, NH')
-      and clinical rows (such as 'Non-Hispanic Black').
+    description: The race and ethnicity group, or All, as CDC wrote it. Labels differ between rate rows (such as 'Black,
+      NH') and clinical rows (such as 'Non-Hispanic Black').
     customProperties:
     - property: role
       value: dimension
@@ -215,8 +217,8 @@ schema:
     logicalType: string
     required: true
     description: 'What the estimate measures: the weekly or cumulative rate of hospitalization, or the percent of hospitalized
-      patients admitted to intensive care, given invasive mechanical ventilation, dying in hospital, or having at least one
-      underlying condition.'
+      patients admitted to intensive care, given invasive mechanical ventilation, dying in hospital, or having at least
+      one underlying condition.'
     customProperties:
     - property: role
       value: dimension
@@ -237,8 +239,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'For rates, how the rate was made: observed (crude), age-adjusted, or estimated; empty on percent rows. Which
-      standard population the age-adjusted rates use is not stated, so never compare them with an age-standardised GBD rate.'
+    description: 'For rates, how the rate was made: observed (crude), age-adjusted, or estimated; empty on percent rows.
+      Which standard population the age-adjusted rates use is not stated, so never compare them with an age-standardised
+      GBD rate.'
     customProperties:
     - property: role
       value: dimension
@@ -277,7 +280,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and subject to change as more data become available.", quoted on every row. It qualifies the row and removes nothing.'
+    description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and subject
+      to change as more data become available.", quoted on every row. It qualifies the row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
