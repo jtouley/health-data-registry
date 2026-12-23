@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - place_key
@@ -109,6 +109,37 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: counts_what
+    data_type: varchar
+    description: 'What the row''s counts count: ''deaths'' where the condition is influenza-associated pediatric
+      mortality (deaths of children under 18) or varicella mortality (deaths at any age), else ''cases''. It names
+      what is counted; it changes no number.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: condition_key
+            oneOf:
+            - Influenza-​associated pediatric mortality
+            - Varicella mortality
+          then: deaths
+        otherwise: cases
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nndss_annual_tables_counts_what_declared
+        arguments:
+          values:
+          - '''deaths'''
+          - '''cases'''
+          quote: false
   - name: table_year
     data_type: bigint
     description: The year the annual table counts, as printed in its title. Whether it is the MMWR year, as in the
@@ -139,7 +170,9 @@ models:
   - name: finalized_cases
     data_type: bigint
     description: Annual reported cases as printed in CDC's finalized annual table, digit grouping removed. Empty
-      where CDC printed a legend code instead; an empty count is never a zero.
+      where CDC printed a legend code instead; an empty count is never a zero. Under influenza-associated pediatric
+      mortality (deaths of children under 18) and varicella mortality (deaths at any age), this counts deaths, not
+      cases.
     meta:
       logical_type: integer
       physical_type: BIGINT

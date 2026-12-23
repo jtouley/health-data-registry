@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.7.0
+    contract_version: 0.7.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -328,7 +328,9 @@ models:
     data_type: bigint
     description: 'Cases reported for this condition and area in this MMWR week (publisher column ''Current week'').
       Empty only where the flag column m1_flag holds a code; a count flagged ''-'' (no reported cases) means not
-      reported (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0.'
+      reported (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -361,7 +363,9 @@ models:
   - name: m2
     data_type: bigint
     description: 'Highest weekly count in the previous 52 weeks for this condition and area, counting only weeks
-      when the condition was reportable there (publisher footnote). A maximum: never add it up.'
+      when the condition was reportable there (publisher footnote). A maximum: never add it up. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -393,7 +397,8 @@ models:
       take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part
       of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged ''-''
       (no reported cases) means not reported (maintainer''s declaration, see noCasesCode): it has no number and
-      is never counted as 0.'
+      is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality,
+      this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -425,7 +430,9 @@ models:
       The codebook doesn''t say whether it counts the same thing as that year''s own year-to-date (m3); for some
       conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty
       only where the flag column m4_flag holds a code; a count flagged ''-'' (no reported cases) means not reported
-      (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0.'
+      (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT

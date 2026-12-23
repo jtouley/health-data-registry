@@ -9,6 +9,7 @@ select
   "place_level" as "place_level",
   "condition_key" as "condition_key",
   "condition" as "condition",
+  "counts_what" as "counts_what",
   "mmwr_year" as "mmwr_year",
   "period_grain" as "period_grain",
   "period_start" as "period_start",

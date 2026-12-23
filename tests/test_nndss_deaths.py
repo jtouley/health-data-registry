@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from health_data_registry import registry, tools
 
@@ -124,3 +125,57 @@ def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> Non
     )
     with pytest.raises(registry.RegistryError, match="countsDeaths names 'Not a label'"):
         registry.load_registry(root)
+
+
+@pytest.mark.parametrize(
+    ("mart", "source_id", "column"),
+    [
+        ("fct_cdc_nndss_weekly", "cdc_nndss_weekly", "condition"),
+        ("fct_cdc_nndss_annual", "cdc_nndss_weekly", "condition"),
+        ("fct_cdc_nndss_annual_tables", "cdc_nndss_annual_tables", "condition_key"),
+    ],
+)
+def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
+    nndss_reg: registry.Registry, mart: str, source_id: str, column: str
+) -> None:
+    """Each NNDSS mart's counts_what reads deaths for exactly the labels its source contract's countsDeaths names,
+    so the marts and every view of them say deaths where the read path does (#1019)."""
+    doc = yaml.safe_load((ROOT / "contracts" / "models" / f"{mart}.odcs.yaml").read_text(encoding="utf-8"))
+    prop = next(p for p in doc["schema"][0]["properties"] if p["name"] == "counts_what")
+    derived = next(c for c in prop["customProperties"] if c["property"] == "derivedBy")["value"]
+    assert derived["otherwise"] == "cases"
+    [case] = derived["cases"]
+    assert case["then"] == "deaths" and case["when"]["column"] == column
+    declared = {label for s, label in DEATHS if s == source_id}
+    assert set(case["when"]["oneOf"]) == declared
+    assert all(nndss_reg.get(source_id).counts_deaths(label) for label in declared)
+    sql = (ROOT / "transform" / "models" / "marts" / f"{mart}.sql").read_text(encoding="utf-8")
+    assert '"counts_what"' in sql
+
+
+@pytest.mark.parametrize(
+    ("contract", "source_id", "columns"),
+    [
+        ("cdc_nndss_weekly", "cdc_nndss_weekly", ("m1", "m2", "m3", "m4")),
+        ("cdc_nndss_annual_tables", "cdc_nndss_annual_tables", ("cases",)),
+        *(
+            (f"models/{m}", "cdc_nndss_weekly", ("week_cases", "ytd_cases", "prior_year_ytd_cases"))
+            for m in ("fct_cdc_nndss_weekly", "nndss_weekly_cases")
+        ),
+        *(
+            (f"models/{m}", "cdc_nndss_weekly", ("ytd_cases", "restated_cases"))
+            for m in ("fct_cdc_nndss_annual", "nndss_annual_cases")
+        ),
+        ("models/fct_cdc_nndss_annual_tables", "cdc_nndss_annual_tables", ("finalized_cases",)),
+    ],
+)
+def test_the_count_columns_name_the_conditions_whose_counts_are_deaths(
+    nndss_reg: registry.Registry, contract: str, source_id: str, columns: tuple[str, ...]
+) -> None:
+    """A reader of one count column, never of counts_what, is still told which conditions' counts are deaths."""
+    ds = nndss_reg.get(source_id)
+    declared = [x.replace("\u200b", "").casefold() for x in ds.condition_labels if ds.counts_deaths(x)]
+    doc = yaml.safe_load((ROOT / "contracts" / f"{contract}.odcs.yaml").read_text(encoding="utf-8"))
+    said = {p["name"]: p["description"].casefold() for p in doc["schema"][0]["properties"]}
+    for column in columns:
+        assert declared and all(label in said[column] for label in declared), column

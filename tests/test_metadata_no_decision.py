@@ -155,12 +155,12 @@ THIRTEEN = {
 NNDSS_AFTER_471 = {
     "cdc_nndss_weekly": (
         "0.6.0",
-        "0.7.0",
+        "0.7.1",
         "d4573e59a2b60c9b067abdb3c0c44810913a97e898a1449c47cc82f73320b5d2",
     ),
     "cdc_nndss_annual_tables": (
         "0.1.0",
-        "0.2.0",
+        "0.2.1",
         "82ec0d4b625c0e71a3398b579a4c1381158e8a51b7fd4022d97ba8ec7777d7de",
     ),
 }
@@ -169,6 +169,18 @@ THIRTEEN["cdc_nssp_ed_trajectories"] = (
     "0.1.1",
     "0.1.2",
     "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
+)
+# #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too: a release built with
+# #471's text is still read.
+THIRTEEN["cdc_nndss_weekly"] = (
+    "0.7.0",
+    "0.7.1",
+    "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
+)
+THIRTEEN["cdc_nndss_annual_tables"] = (
+    "0.2.0",
+    "0.2.1",
+    "2792dfee45f952f5c6be721b55d10a1e92d0e91ff4b9f29ace6f25321836feba",
 )
 
 
