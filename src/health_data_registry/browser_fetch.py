@@ -234,7 +234,7 @@ def _document(page: Any, host: str, rendered: bool) -> bytes | None:
         return None
     try:
         return str(page.content()).encode("utf-8")
-    except Exception as e:  # noqa: BLE001 - Playwright raises its own error types while a page is moving
+    except Exception as e:  # Playwright raises its own error types while a page is moving
         raise FetchRefused("connect_failed", f"The browser could not read the page from {host}.") from e
 
 
