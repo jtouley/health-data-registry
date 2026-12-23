@@ -1883,7 +1883,11 @@ def _is_total_exclusion(conjunct: exp.Expr, target_sql: str, null_col: str | Non
     return False
 
 
-def _excludes_total_rows(condition: exp.Expr | None, total_rows: str) -> bool:
+def _excludes_total_rows(
+    condition: exp.Expr | None, total_rows: str, alias: str, owners: Mapping[str, str]
+) -> bool:
+    """Whether a condition leaves out the total rows of the table read as `alias`. In a self-join, a condition on
+    the other copy says nothing about this one."""
     if condition is None:
         return False
     pred = sqlglot.parse_one(total_rows, dialect=_DIALECT)
@@ -1896,7 +1900,11 @@ def _excludes_total_rows(condition: exp.Expr | None, total_rows: str) -> bool:
         if isinstance(cur, exp.And):
             parts += [cur.left, cur.right]
             continue
-        if _is_total_exclusion(cur, target_sql, null_col):
+        here = all(
+            (c.table or owners.get(c.name.casefold(), alias)).casefold() == alias
+            for c in cur.find_all(exp.Column)
+        )
+        if here and _is_total_exclusion(cur, target_sql, null_col):
             return True
     return False
 
@@ -2034,7 +2042,7 @@ def _qualify_one_aggregate(
     shown = _shown(n)
     area_held = any(bool({("", c), (a, c)} & held) for c in rule.areas)
     excluded = where_excludes_totals or (
-        bool(rule.total_rows) and _excludes_total_rows(own_cond, rule.total_rows or "")
+        bool(rule.total_rows) and _excludes_total_rows(own_cond, rule.total_rows or "", a, owners)
     )
     touches_source = bool(inside) or single_source or isinstance(n, (exp.Count, *_WINDOW_ONLY))
     if rule.total_rows and touches_source and not area_held and not excluded:
@@ -2101,7 +2109,9 @@ def _qualify_aggregates(
             if c.name.casefold() in rule.measures
             and (c.table.casefold() == a or (not c.table and owners.get(c.name.casefold()) == a))
         }
-        where_excludes = bool(rule.total_rows) and _excludes_total_rows(where_cond, rule.total_rows or "")
+        where_excludes = bool(rule.total_rows) and _excludes_total_rows(
+            where_cond, rule.total_rows or "", a, owners
+        )
         acc = _AggQualifications([], [], [], [], {}, set(), {}, set())
         for n in aggregates:
             _qualify_one_aggregate(

@@ -290,6 +290,29 @@ def test_count_star_over_join_warns_about_total_rows() -> None:
     assert any("total rows" in note for note in q.notes), q.notes
 
 
+@pytest.mark.parametrize(
+    "figure", ["max(b.m1) AS top", "count(*) AS c", "max(b.m1) FILTER (WHERE a.location2 IS NULL) AS top"]
+)
+def test_leaving_out_one_copys_total_rows_does_not_clear_the_others(figure: str) -> None:
+    where = "" if "FILTER" in figure else " WHERE a.location2 IS NULL"
+    q = guard_sql(
+        f"SELECT {figure} FROM n a JOIN n b ON a.week = b.week{where}",
+        allowed_tables=TABLES,
+        sum_rules={"n": RULE},
+    )
+    assert any("total rows" in note for note in q.notes), q.notes
+
+
+def test_leaving_out_each_copys_total_rows_clears_the_note() -> None:
+    q = guard_sql(
+        "SELECT max(b.m1) AS top FROM n a JOIN n b ON a.week = b.week "
+        "WHERE a.location2 IS NULL AND b.location2 IS NULL",
+        allowed_tables=TABLES,
+        sum_rules={"n": RULE},
+    )
+    assert not any("total rows" in note for note in q.notes), q.notes
+
+
 def test_avg_weekly_note_does_not_call_ytd_the_same_figure() -> None:
     q = guard("SELECT avg(m1) AS a FROM n WHERE states = 'Ohio'")
     run(q)
