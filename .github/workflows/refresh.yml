@@ -611,7 +611,7 @@ jobs:
 
   report-failure:
     name: Open or update the failure issue
-    needs: [plan, fetch, raw, last-good, transform, verify, publish]
+    needs: [plan, fetch, raw, notes, last-good, transform, verify, publish]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

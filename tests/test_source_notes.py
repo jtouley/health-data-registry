@@ -39,9 +39,14 @@ WHO = "https://cdn.who.int/notes.pdf"
 
 
 def source(id_: str, codebook: str, *defined: str) -> Any:
-    entry = SimpleNamespace(
-        codebook_url=codebook, source=SimpleNamespace(dashboard_export=None, browser=False)
+    settings = SimpleNamespace(
+        dashboard_export=None,
+        browser=False,
+        host="health.toyland.gov",
+        government_host=True,
+        min_interval_s=None,
     )
+    entry = SimpleNamespace(codebook_url=codebook, source=settings)
     definitions = [{"type": "businessDefinition", "url": u} for u in defined]
     definitions.append({"type": "canonicalUrl", "url": "https://health.toyland.gov/dataset"})
     return SimpleNamespace(
@@ -54,10 +59,10 @@ def source(id_: str, codebook: str, *defined: str) -> Any:
 SOURCES = {s.id: s for s in (source("toy_a", SHARED, PDF), source("toy_b", SHARED, WHO))}
 
 
-def run(tmp_path: Path, pages: dict[str, bytes], history: list[dict[str, Any]]) -> tuple[Any, list[str]]:
-    asked: list[str] = []
-
+def reader_for(asked: list[str], pages: dict[str, bytes]) -> Any:
     def reader(url: str, **_: Any) -> editions.Read:
+        if "who.int" in url:
+            return editions.Read("skipped", reason="a host that is never fetched")
         asked.append(url)
         if url not in pages:
             return editions.Read("failed", http=500, reason="http_error")
@@ -65,9 +70,17 @@ def run(tmp_path: Path, pages: dict[str, bytes], history: list[dict[str, Any]]) 
         digest = hashlib.sha256(body).hexdigest()
         return editions.Read("ok", FetchResult(url, url, 200, body, None, digest, NOW), http=200)
 
+    return reader
+
+
+def run(tmp_path: Path, pages: dict[str, bytes], history: list[dict[str, Any]]) -> tuple[Any, list[str]]:
+    asked: list[str] = []
+
     store = editions.Editions(tmp_path, "run", (r["sha256"] for r in history if "sha256" in r))
     registry: Any = SimpleNamespace(get=SOURCES.__getitem__)
-    result = source_notes.save(registry, sorted(SOURCES), history, store, now=NOW, net=editions.Net(reader))
+    result = source_notes.save(
+        registry, sorted(SOURCES), history, store, now=NOW, net=editions.Net(reader_for(asked, pages))
+    )
     return result, asked
 
 
@@ -137,3 +150,27 @@ def test_the_weekly_report_gives_what_the_refresh_said_of_the_notes() -> None:
 
     lines = crawl_slo.notes_lines(get, NOW, NOW)
     assert lines == ["- `2 read, 1 not read.`", "- [run](https://x/run)"]
+
+
+def test_a_failed_notes_job_is_said_in_the_report() -> None:
+    run_ = {
+        "id": 7,
+        "status": "completed",
+        "created_at": "2031-03-04T06:20:00+00:00",
+        "html_url": "https://x/run",
+    }
+    job = {"id": 9, "name": crawl_slo.NOTES_JOB, "conclusion": "failure", "steps": []}
+
+    def get(path: str) -> Any:
+        if path.startswith("actions/workflows/"):
+            return {"workflow_runs": [run_]}
+        if path.startswith("actions/runs/"):
+            return {"total_count": 1, "jobs": [job]}
+        return [{"title": "Publisher notes", "annotation_level": "notice", "message": "2 read."}]
+
+    assert "The notes job failed" in crawl_slo.notes_lines(get, NOW, NOW)[0]
+
+
+def test_the_notes_job_never_requests_who() -> None:
+    robots = editions.access_policy(frozenset(), [], budget_s=1)
+    assert editions.read(WHO, hosts=frozenset({"cdn.who.int"}), robots=robots).status == "skipped"

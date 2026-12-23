@@ -17,16 +17,20 @@ import json
 import logging
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlsplit
 
 from health_data_registry.access import atomic_write
 from health_data_registry.browser_fetch import browser_fetch, is_blocked
-from health_data_registry.crawl import MIN_INTERVAL_S, Robots
-from health_data_registry.fetch import FetchRefused, FetchResult, fetch
+from health_data_registry.crawl import MIN_INTERVAL_S, ROBOTS_TIMEOUT_S, Robots
+from health_data_registry.fetch import MAX_REDIRECTS, FetchRefused, FetchResult, fetch
+from health_data_registry.registry import is_government_host
+
+if TYPE_CHECKING:
+    from health_data_registry.registry import Dataset
 
 log = logging.getLogger(__name__)
 
@@ -93,24 +97,65 @@ def host_of(url: str) -> str:
         return ""
 
 
+Gate = Callable[[str], str | None]  # why an address must not be requested, or None
+
+
+class _Robots(Robots):
+    """The access policy, with a redirected robots.txt followed one checked hop at a time: only to another
+    robots.txt that the run may request."""
+
+    gate: Gate | None = None
+
+    def _may_follow(self, url: str) -> bool:
+        return url.endswith("/robots.txt") and not (self.gate and self.gate(url))
+
+    def _fetch_robots(self, host: str) -> tuple[int, bytes, float | None] | None:
+        url = f"https://{host}/robots.txt"
+        for _ in range(MAX_REDIRECTS + 1):
+            try:
+                r = fetch(url, allowed_hosts=self.hosts, timeout=ROBOTS_TIMEOUT_S, max_redirects=0)
+            except FetchRefused as e:
+                if e.code != "too_many_redirects" or not e.location:
+                    return None if e.status is None else (e.status, b"", e.retry_after)
+                if not self._may_follow(e.location):
+                    return None
+                url = e.location
+                self.sleep(self.min_interval)
+                continue
+            return r.status, r.content, None
+        return None
+
+
 def access_policy(
     hosts: frozenset[str],
-    government: frozenset[str],
+    datasets: Iterable[Dataset],
     *,
     budget_s: float,
+    gate: Gate | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> Robots:
-    """The repo's access policy with every host paced."""
-    return Robots(
+    """The repo's access policy with every host paced. A catalogued source's host is a government host only when its
+    entry says so, and keeps its ``min_interval_s``; any other host is judged by the reviewed government list."""
+    declared: dict[str, bool] = {}
+    intervals: dict[str, float] = {}
+    for d in datasets:
+        s = d.entry.source
+        declared[s.host] = declared.get(s.host, False) or s.government_host
+        if s.min_interval_s is not None:
+            intervals[s.host] = max(intervals.get(s.host, 0.0), s.min_interval_s)
+    policy = _Robots(
         hosts,
-        government_hosts=government,
+        government_hosts=frozenset(h for h in hosts if declared.get(h, is_government_host(h))),
         paced_hosts=hosts,
         min_interval_s=MIN_INTERVAL_S,
+        source_intervals=intervals,
         budget_s=budget_s,
         sleep=sleep,
         clock=clock,
     )
+    policy.gate = gate
+    return policy
 
 
 @dataclass(frozen=True)
@@ -124,13 +169,54 @@ class Net:
 
 @dataclass(frozen=True)
 class Read:
-    """What one request came to. ``status``: ok (bytes came back), unchanged (the publisher said so), refused,
-    gone or failed."""
+    """What one address came to. ``status``: ok (bytes came back), unchanged (the publisher said so), refused (by
+    the publisher), robots (not asked, or not asked further, because of robots.txt), skipped (nothing was
+    requested), gone or failed."""
 
     status: str
     result: FetchResult | None = None
     http: int | None = None
     reason: str = ""
+    overridden: bool = False  # a government host's robots.txt disallow was overridden
+
+
+@dataclass(frozen=True)
+class _Ask:
+    """How one address is asked for."""
+
+    hosts: frozenset[str]
+    robots: Robots
+    browser: bool
+    gate: Gate | None
+    headers: Mapping[str, str]
+    fetcher: Callable[..., FetchResult]
+    browser_fetcher: Callable[..., Any]
+
+    def why_not(self, url: str) -> str | None:
+        host = host_of(url)
+        if under(host, NEVER_HOSTS):
+            return "a host that is never fetched"
+        if why := self.gate(url) if self.gate else None:
+            return why
+        if host not in self.hosts:
+            return "a host this run does not read"
+        return "its host refused earlier in this run" if host in self.robots.blocked else None
+
+    def send(self, url: str, *, first: bool) -> FetchResult:
+        """One request. The plain fetcher follows no redirect itself; the browser reaches its page's host only."""
+        if self.browser:
+
+            def allow(u: str) -> bool:
+                return not (self.gate and self.gate(u)) and self.robots.allowed(u)
+
+            got: FetchResult = self.browser_fetcher(
+                url, allowed_hosts=self.hosts, max_bytes=MAX_BYTES, allow=allow, only_host=True
+            ).page
+            return got
+        headers = dict(self.headers) if first else {}
+        return self.fetcher(
+            url, allowed_hosts=self.hosts, max_bytes=MAX_BYTES, headers=headers, max_redirects=0
+        )
 
 
 def read(
@@ -139,32 +225,56 @@ def read(
     hosts: frozenset[str],
     robots: Robots,
     browser: bool = False,
+    gate: Gate | None = None,
     etag: str | None = None,
     last_modified: str | None = None,
     fetcher: Callable[..., FetchResult] = fetch,
     browser_fetcher: Callable[..., Any] = browser_fetch,
 ) -> Read:
-    """One paced request for ``url``."""
-    host = host_of(url)
-    if under(host, NEVER_HOSTS):
-        return Read("refused", reason="a host that is never fetched")
+    """Read one address. Every request made for it, each redirect hop included, first passes the never-read hosts,
+    ``gate``, the run's hosts, its host blocks, robots.txt and the pace."""
     headers = {k: v for k, v in (("If-None-Match", etag), ("If-Modified-Since", last_modified)) if v}
+    ask = _Ask(hosts, robots, browser, gate, headers, fetcher, browser_fetcher)
+    target, overridden = url, False
+    for hop in range(MAX_REDIRECTS + 1):
+        if why := ask.why_not(target):
+            if hop == 0:
+                return Read("skipped", reason=why)
+            return Read("failed", reason=f"redirected to an address that is not read: {why}")
+        got, location = _hop(ask, target, first=hop == 0)
+        overridden = overridden or got.overridden
+        if location is None:
+            if got.result is not None and ask.why_not(got.result.final_url):
+                return Read(
+                    "failed", reason="redirected to an address that is not read", overridden=overridden
+                )
+            return replace(got, overridden=overridden)
+        target = location
+    return Read("failed", reason="too many redirects", overridden=overridden)
+
+
+def _hop(ask: _Ask, url: str, *, first: bool) -> tuple[Read, str | None]:
+    """One paced request: what it came to, or where it redirects to."""
+    host = host_of(url)
     try:
-        robots.wait_turn(url)
-        if browser:
-            result = browser_fetcher(url, allowed_hosts=hosts, max_bytes=MAX_BYTES, allow=robots.allowed).page
-        else:
-            result = fetcher(url, allowed_hosts=hosts, max_bytes=MAX_BYTES, headers=headers)
+        overridden = ask.robots.wait_turn(url)
     except FetchRefused as e:
-        return _refusal(e, host, robots)
+        kind = "robots" if e.code in ("robots_disallowed", "blocked") else "skipped"
+        return Read(kind, reason="robots.txt asks automated tools not to read it, or couldn't be had"), None
+    try:
+        result = ask.send(url, first=first)
+    except FetchRefused as e:
+        if e.code == "too_many_redirects" and e.location:
+            return Read("failed", overridden=overridden), e.location
+        return replace(_refusal(e, host, ask.robots), overridden=overridden), None
     except Exception as e:
         # Anything else a fetcher raises (a browser that won't start) is this address's failure, not the run's.
         log.debug("a page could not be read", exc_info=True)
-        return Read("failed", reason=type(e).__name__)
+        return Read("failed", reason=type(e).__name__, overridden=overridden), None
     if is_blocked(result.status, result.content):
-        robots.block(host, result.status)
-        return Read("refused", http=result.status, reason="the publisher served a challenge page")
-    return Read("ok", result, http=result.status)
+        ask.robots.block(host, result.status)
+        return Read("refused", http=result.status, reason="the publisher served a challenge page"), None
+    return Read("ok", result, http=result.status, overridden=overridden), None
 
 
 def _refusal(e: FetchRefused, host: str, robots: Robots) -> Read:
@@ -174,8 +284,6 @@ def _refusal(e: FetchRefused, host: str, robots: Robots) -> Read:
     if e.status in REFUSAL_STATUSES or e.code == "blocked":
         robots.block(host, e.status)
         return Read("refused", http=e.status, reason=f"the publisher refused ({e.status or e.code})")
-    if e.code == "robots_disallowed":
-        return Read("refused", reason="robots.txt asks automated tools not to read it")
     if e.status in GONE_STATUSES:
         return Read("gone", http=e.status)
     return Read("failed", http=e.status, reason=e.code)
@@ -193,6 +301,8 @@ def row(url: str, got: Read, *, now: datetime, **extra: Any) -> Row:
         out["http"] = got.http
     if got.reason:
         out["reason"] = got.reason
+    if got.overridden:
+        out["robots_overridden"] = True
     if r is not None:
         out |= {"sha256": r.sha256, "bytes": len(r.content), "content_type": r.content_type}
         named = (("etag", r.etag), ("last_modified", r.last_modified), ("final_url", r.final_url))

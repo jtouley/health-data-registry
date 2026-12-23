@@ -33,8 +33,8 @@ from typing import Any, Final
 from health_data_registry import editions, private_settings
 from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.crawl import Robots
-from health_data_registry.editions import NEVER_HOSTS, Row, host_of, under
-from health_data_registry.registry import Dataset, Registry, is_government_host, load_registry
+from health_data_registry.editions import Row, host_of
+from health_data_registry.registry import Dataset, Registry, load_registry
 
 TITLE: Final = "Publisher notes"  # the annotations' title, which crawl_slo.py looks for
 # The longest a run may take: far more than every declared page needs at the pace.
@@ -94,6 +94,7 @@ class Result:
         default_factory=dict
     )  # why -> the sources it left without a fresh copy
     changed: set[str] = field(default_factory=set)
+    changed_data: set[str] = field(default_factory=set)  # ...where a file that also holds data changed
     failed: int = 0
 
 
@@ -111,11 +112,8 @@ def _read_one(
     browser: bool,
     reader: Callable[..., editions.Read],
 ) -> editions.Read:
-    host = host_of(url)
     if not url.startswith("https://"):
         return editions.Read("failed", reason="not an https address")
-    if under(host, NEVER_HOSTS):
-        return editions.Read("refused", reason="a host this job never reads")
     got = reader(
         url, hosts=hosts, robots=robots, browser=browser,
         etag=before.get("etag"), last_modified=before.get("last_modified"),
@@ -125,14 +123,17 @@ def _read_one(
     return got
 
 
-def _record(got: editions.Read, ids: list[str], before: Row, store: editions.Editions, out: Result) -> Row:
-    """Keep a new edition and count the answer; returns what the log row adds to it."""
+def _record(
+    url: str, got: editions.Read, ids: list[str], before: Row, store: editions.Editions, out: Result
+) -> Row:
+    """Keep a new edition and count the answer; returns what the log row adds to it. A workbook or table that
+    changed is noted apart: it holds data as well as notes."""
     extra: Row = {"sources": ids}
     if got.result is not None:
         store.keep(got.result)
         extra["wording"] = wording(got.result.content, got.result.content_type)
         if before and before.get("wording") != extra["wording"]:
-            out.changed |= set(ids)
+            (out.changed_data if _kind(url) in ("xlsx", "xls", "csv") else out.changed).update(ids)
         out.read += 1
     elif got.status == "unchanged":
         extra |= {k: before[k] for k in ("sha256", "wording", "etag", "last_modified") if k in before}
@@ -157,8 +158,7 @@ def save(
     datasets = [registry.get(i) for i in sources]
     wanted = declared(datasets)
     hosts = frozenset(host_of(u) for u in wanted if u.startswith("https://")) - {""}
-    government = frozenset(h for h in hosts if is_government_host(h))
-    robots = editions.access_policy(hosts, government, budget_s=BUDGET_S, sleep=net.sleep, clock=net.clock)
+    robots = editions.access_policy(hosts, datasets, budget_s=BUDGET_S, sleep=net.sleep, clock=net.clock)
     browser_hosts = {d.entry.source.host for d in datasets if d.entry.source.browser}
     last_good = {r["url"]: r for r in history if r.get("sha256")}
     out = Result(declared=len(wanted))
@@ -168,9 +168,15 @@ def save(
             url, before, hosts=hosts, robots=robots, browser=host_of(url) in browser_hosts,
             reader=net.reader or editions.read,
         )  # fmt: skip
-        extra = _record(got, ids, before, store, out)
+        extra = _record(url, got, ids, before, store, out)
         store.log(editions.row(url, got, now=now) | extra)
-    store.changes({"changed_sources": sorted(out.changed)})
+    store.changes(
+        {
+            "changed_sources": sorted(out.changed),
+            "changed_data_files": sorted(out.changed_data),
+            "robots_overrides": list(robots.robots_overrides),
+        }
+    )
     return out
 
 
@@ -188,6 +194,11 @@ def messages(result: Result, sources: Sequence[str]) -> list[str]:
         lines.append(
             "Notes changed, so re-read the wording the contracts quote from them: "
             f"{', '.join(sorted(result.changed))}."
+        )
+    if result.changed_data:
+        lines.append(
+            "A file that holds both data and notes changed (often only its data), so check its notes: "
+            f"{', '.join(sorted(result.changed_data))}."
         )
     return lines
 

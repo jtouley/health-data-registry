@@ -8,7 +8,8 @@
 #   read    before each report, and after each published refresh (refresh.yml starts it with job "check", which only
 #           comments on the issue): can the newest release's public sources be read, with main's code and with the
 #           release tag the online server was last deployed from (scripts/read_check.py)? The private stores are
-#           counted, never named, and only that step holds a Hugging Face token (read).
+#           counted, never named. Only that step holds a Hugging Face token: the crawl token (or HF_TOKEN), which
+#           can also write, because no read-only secret exists; the step only reads.
 #
 # The report reads this repository's own runs. Nothing here blocks a release.
 # Docs: docs/dev/automation.md.
@@ -80,6 +81,7 @@ jobs:
       contents: read
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1" # a progress bar names the file it moves
       HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
       RELEASE: ${{ inputs.release }}
     steps:

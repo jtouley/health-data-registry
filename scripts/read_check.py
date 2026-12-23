@@ -84,9 +84,12 @@ def check_source(
     try:
         refusal = hub.why_unreadable(ds)
         if refusal is not None:
+            print(f"{ds.id}: refused ({refusal.code})")
             return _fix(refusal.code, hub, ds)
         read(registry, hub, ds, work)
     except Exception as e:
+        # The source id, the error's type and its code only: a message could quote more than this public log may.
+        print(f"{ds.id}: {type(e).__name__} {getattr(e, 'code', '')}".rstrip())
         log.debug("%s could not be read", ds.id, exc_info=True)
         return _fix(str(getattr(e, "code", "")), hub, ds)
     return None
@@ -99,7 +102,8 @@ def private_stores(registry: Registry, work: Path, read: Callable[..., Any]) -> 
     for ds in stores:
         try:
             readable += read(work / "private-lake", ds) is not None
-        except Exception:
+        except Exception as e:
+            print(f"a private store: {type(e).__name__} {getattr(e, 'code', '')}".rstrip())
             log.debug("a private store could not be read", exc_info=True)
     return {"total": len(stores), "readable": readable}
 

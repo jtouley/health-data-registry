@@ -8,6 +8,7 @@ import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -38,7 +39,13 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def index_at(folder: Path, *rows: dict[str, str]) -> Path:
+MARKS = "address,page that links to it,person-level (yes / no)\n"
+
+
+def index_at(folder: Path, *rows: dict[str, str], marked: str = "") -> Path:
+    found = folder / "sources" / "2031-01-02" / "found.csv"
+    found.parent.mkdir(parents=True)
+    found.write_text(MARKS + (f"{marked},,yes\n" if marked else ""))
     path = folder / "sources" / "2031-01-01" / "links.csv"
     path.parent.mkdir(parents=True)
     with path.open("w", newline="") as fh:
@@ -82,6 +89,13 @@ def run(folder: Path, out: Path, answers: dict[str, bytes | int], now: datetime 
 
     settings = watcher.parse_settings(SETTINGS)
     return watcher.watch(planned, settings, store, now=now, net=editions.Net(reader, sleep, lambda: clock[0]))
+
+
+def _policy(hosts: frozenset[str], gate: Any = None, sleep: Callable[[float], None] = lambda _: None) -> Any:
+    robots = editions.access_policy(hosts, [], budget_s=10, gate=gate, sleep=sleep)
+    for host in hosts:
+        robots.rules[host] = _allow_all()
+    return robots
 
 
 def _allow_all() -> Any:
@@ -164,12 +178,92 @@ def test_a_named_publisher_host_is_read(tmp_path: Path) -> None:
     assert len(plan_of(index_at(tmp_path, saved("https://county.toyland.org/a.pdf"))).items) == 1
 
 
-def test_person_level_addresses_are_left_out(tmp_path: Path) -> None:
+LINELIST = f"https://{HOST}/files/line%20list.csv"
+
+
+def test_a_person_level_address_in_the_saved_lists_is_never_requested(tmp_path: Path) -> None:
+    planned = plan_of(index_at(tmp_path, saved(LINELIST), saved(PDF), marked=LINELIST))
+    assert [i.url for i in planned.items] == [PDF] and planned.left_out == {"marked person-level": 1}
+
+
+def test_a_person_level_link_on_a_saved_page_is_never_requested(tmp_path: Path) -> None:
+    spelled = f"HTTP://{HOST.upper()}/files/LineList.csv"
+    folder = index_at(tmp_path / "index", saved(PDF, seen_in=PAGE), marked=spelled)
+    html = b'<a href="/files/linelist.csv">data</a><a href="https://[bad">broken</a>'
+    out = run(folder, tmp_path / "out", {PDF: b"%PDF first", PAGE: html})  # asking for it would be a KeyError
+    assert out.changes == [] and "new link" not in out.counts
+    assert "linelist" not in next((tmp_path / "out" / "log").iterdir()).read_text().lower()
+
+
+def test_a_redirect_to_a_person_level_address_is_never_followed(tmp_path: Path) -> None:
+    linelist = f"https://{HOST}/files/linelist.pdf"
+    planned = plan_of(index_at(tmp_path, saved(PDF), marked=linelist))
+    asked: list[str] = []
+
+    def fetch(url: str, **kw: Any) -> FetchResult:
+        asked.append(url)
+        assert kw["max_redirects"] == 0
+        raise FetchRefused("too_many_redirects", "moved", status=302, location=linelist)
+
+    robots = _policy(planned.hosts, planned.rules.gate)
+    got = editions.read(PDF, hosts=planned.hosts, robots=robots, gate=planned.rules.gate, fetcher=fetch)
+    assert asked == [PDF] and got.status == "failed" and "person-level" in got.reason
+
+
+def test_a_host_holding_a_person_level_address_is_never_opened_in_the_browser(tmp_path: Path) -> None:
+    row = {**saved(PDF), "content_type": "application/pdf (browser)"}
+    assert plan_of(index_at(tmp_path, row, marked=LINELIST)).items == ()
+
+
+def test_each_redirect_hop_is_checked_and_paced(tmp_path: Path) -> None:
+    other = "https://other.toyland.gov/a.pdf"
+    blocked = "https://blocked.toyland.gov/a.pdf"
+    planned = plan_of(index_at(tmp_path, saved(PDF), saved(other)))
+    moves = {PDF: other, other: blocked}
+    waited: list[float] = []
+
+    def fetch(url: str, **_: Any) -> FetchResult:
+        raise FetchRefused("too_many_redirects", "moved", status=301, location=moves[url])
+
+    robots = _policy(planned.hosts, planned.rules.gate, sleep=waited.append)
+    robots.last["other.toyland.gov"] = robots.clock()
+    got = editions.read(PDF, hosts=planned.hosts, robots=robots, gate=planned.rules.gate, fetcher=fetch)
+    assert got.status == "failed" and "blocked host" in got.reason and waited
+
+
+def test_robots_skips_are_not_refusals_and_block_no_host(tmp_path: Path) -> None:
+    rows = [
+        {**saved(f"https://{HOST}/{n}.pdf"), "status": "robots", "http": "", "sha256": ""} for n in range(3)
+    ]
+    assert len(plan_of(index_at(tmp_path, *rows)).items) == 3
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "address,page that links to it,person level\nhttps://health.toyland.gov/a.pdf,,no\n",
+        MARKS + "https://health.toyland.gov/a.pdf,,Y?\n",
+        MARKS + "the line list,,yes\n",
+    ],
+)
+def test_a_person_level_mark_that_cant_be_read_stops_the_run(tmp_path: Path, text: str) -> None:
     folder = index_at(tmp_path, saved(PDF))
-    found = folder / "sources" / "2031-01-02" / "found.csv"
-    found.parent.mkdir()
-    found.write_text(f"address,page that links to it,person-level (yes / no)\n{PDF},,yes\n")
-    assert plan_of(folder).left_out == {"marked person-level": 1}
+    (folder / "sources" / "2031-01-02" / "found.csv").write_text(text)
+    with pytest.raises(watcher.WatchError):
+        watcher.load_index(folder)
+
+
+def test_a_malformed_saved_address_does_not_stop_the_run(tmp_path: Path) -> None:
+    assert [i.url for i in plan_of(index_at(tmp_path, saved("https://[bad/a.pdf"), saved(PDF))).items] == [
+        PDF
+    ]
+
+
+def test_the_catalogs_government_flag_and_pace_apply() -> None:
+    declared = SimpleNamespace(host=HOST, government_host=False, min_interval_s=120.0)
+    ds: Any = SimpleNamespace(entry=SimpleNamespace(source=declared))
+    robots = editions.access_policy(frozenset({HOST, "county.toyland.gov"}), [ds], budget_s=10)
+    assert robots.government == {"county.toyland.gov"} and robots.pace_for(HOST) == 120.0
 
 
 def test_a_host_that_refused_three_times_and_never_answered_since_is_left_alone(tmp_path: Path) -> None:
@@ -201,6 +295,7 @@ def test_what_waited_longest_goes_first_then_what_a_source_depends_on() -> None:
         ("refusals_to_skip_host: 3", "refusals_to_skip_host: 9"),
         ("[pdf, xlsx]", "[pdf, twbx]"),
         ("version: 1", "version: 1\npace_s: 1"),
+        ("[blocked.toyland.gov]", "['https://blocked.toyland.gov/']"),
     ],
 )
 def test_settings_cannot_loosen_the_limits(change: tuple[str, str]) -> None:
@@ -231,8 +326,7 @@ def test_without_settings_the_run_stops_and_says_why(
 
 
 def test_a_304_keeps_the_edition_held() -> None:
-    robots = editions.access_policy(frozenset({HOST}), frozenset({HOST}), budget_s=10, sleep=lambda _: None)
-    robots.rules[HOST] = _allow_all()
+    robots = _policy(frozenset({HOST}))
     got = editions.read(
         PDF, hosts=frozenset({HOST}), robots=robots, etag='"v1"', fetcher=publisher({PDF: 304})
     )

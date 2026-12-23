@@ -368,7 +368,8 @@ There is no second list. An address several sources share is read once. Copies a
 `notes/`: `notes/raw/<sha256>` for each new edition, and one `notes/log/<run>.ndjson` a run with each address, its
 fetch time and sha256. A page that can't be read is recorded and the last good copy stays; nothing waits for this
 job. The weekly crawl report says how many were read, which sources have a page that wasn't, and which sources'
-notes changed, so someone re-reads the wording their contracts quote. A contract is never changed from here.
+notes changed, so someone re-reads the wording their contracts quote. A contract is never changed from here. A
+failed job or upload opens the refresh-failure issue and is said in the report.
 
 AtlasPlus differs: its refresh reads the codebook and notes as part of the data (the codes can't be read without
 the codebook), so there a failed notes page fails that source's pull, and the release keeps its last good one.
@@ -382,10 +383,18 @@ document, document gone, and the catalogued sources to pull again). Nothing earl
 log is the saved progress: a run takes what has waited longest, and among equals what a catalogued source or a dated
 series depends on first. Finding a file never loads it: that still takes a catalog entry and a contract.
 
-Fixed in code: documents only (no ArcGIS, data-service or workbook address, never who.int, nothing marked
-person-level), catalogued, government and named publisher hosts only, 10 s between requests to a host, and the most
-a run may ask or take. A refusal is final for that address. The log and the run summary give counts and catalogued
-source ids only.
+Fixed in code: documents only (no ArcGIS, data-service or workbook address, never who.int), catalogued and
+government hosts, and the publisher hosts the maintainer lists in `publisher_hosts` (the maintainer's list, empty
+unless the maintainer adds one), at least 10 s between requests to a host, and the most a run may ask or take. A
+catalogued host's `government_host` and `min_interval_s` apply. robots.txt is overridden on government hosts (the
+maintainer's decision), and each override is written to the run's private log. A publisher's refusal is final for that
+address; a robots.txt skip is not a refusal and is tried again later.
+
+Nothing marked person-level is requested: every request and redirect hop is checked first. A found list without its
+`person-level (yes / no)` column, a value other than yes or no, or a mistyped `skip_hosts` entry stops the run. The
+browser reaches only its page's own host, and is never used on a host that holds a person-level address. A redirect
+within one host that the browser follows itself is checked after the load, and what it returned is dropped. The log
+and the run summary give counts and catalogued source ids only.
 
 ### Private settings
 

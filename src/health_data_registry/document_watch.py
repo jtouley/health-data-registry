@@ -31,7 +31,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import yaml
 
@@ -67,6 +67,8 @@ _GAVE_UP: Final = "site refused"  # how the first saving run marked a host it ga
 _WHOLE: Final = ("max_requests_per_run", "max_run_minutes", "recheck_days", "refusals_to_skip_host")
 _LISTS: Final = ("document_types", "skip_hosts", "publisher_hosts")
 _KEYS: Final = frozenset({"version", *_WHOLE, *_LISTS})
+_HOST: Final = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z]")
+_MARK: Final = "person-level (yes / no)"
 
 
 class WatchError(ValueError):
@@ -100,6 +102,9 @@ def parse_settings(text: str) -> Settings:
             raise WatchError(f"{key} must be a whole number from 1 to {cap}")
     if any(not isinstance(doc[k], list) or not all(isinstance(x, str) for x in doc[k]) for k in _LISTS):
         raise WatchError(f"{', '.join(_LISTS)} must be lists of words")
+    # A mistyped host would exclude nothing, so it stops the run.
+    if any(not _HOST.fullmatch(h.lower()) for k in ("skip_hosts", "publisher_hosts") for h in doc[k]):
+        raise WatchError("skip_hosts and publisher_hosts must list bare host names")
     types = frozenset(doc["document_types"])
     if not types or not types <= DOCUMENT_TYPES:
         raise WatchError(f"document_types must be among {', '.join(sorted(DOCUMENT_TYPES))}")
@@ -131,24 +136,55 @@ class Index:
                 self.pages.add(seen.strip())
 
 
+def address_key(url: str) -> str:
+    """One spelling of an address, for comparing: host and decoded path in lower case, then the query."""
+    text = url.strip()
+    if text.lower().startswith("http://"):
+        text = "https://" + text[7:]
+    try:
+        parts = urlsplit(normalise(text))
+    except ScopeRefused:
+        return text.lower()
+    return f"{parts.hostname}{unquote(parts.path).rstrip('/').lower()}?{parts.query}"
+
+
 def _csv(path: Path) -> list[dict[str, str]]:
     csv.field_size_limit(10_000_000)
-    with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
-        return [{k: (v or "") for k, v in r.items() if k} for r in csv.DictReader(fh)]
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as fh:
+            return [{k: (v or "") for k, v in r.items() if k} for r in csv.DictReader(fh)]
+    except (csv.Error, UnicodeError):
+        raise WatchError("a saved list can't be read, so what is person-level isn't known") from None
+
+
+def _person_level(index: Index, row: Mapping[str, str], address: str) -> bool:
+    """Whether a list row is marked person-level, noting its address. A mark that can't be read stops the run."""
+    mark = row.get(_MARK, "").strip().lower()
+    if mark == "no":
+        return False
+    url = address.strip()
+    if mark != "yes" or not re.fullmatch(r"(?i)https?://\S+", url):
+        raise WatchError(f"a saved list's {_MARK} mark, or a marked address, can't be read")
+    index.person_level.add(address_key(url).split("?")[0])
+    return True
 
 
 def _add_links(index: Index, path: Path) -> None:
     for r in _csv(path):
         if url := r.get("url", ""):
+            if any("person" in k.lower() for k in r) and _person_level(index, r, url):
+                continue
             index.add({k: v for k, v in r.items() if v})
             index.listed.setdefault(url, r.get("content_type", ""))
 
 
 def _add_found(index: Index, path: Path) -> None:
-    for r in _csv(path):
+    rows = _csv(path)
+    if rows and not {"address", _MARK} <= set(rows[0]):
+        raise WatchError(f"a found list lacks its address or {_MARK} column")
+    for r in rows:
         url, page = r.get("address", "").strip(), r.get("page that links to it", "").strip()
-        if r.get("person-level (yes / no)", "").strip().lower().startswith("y"):
-            index.person_level.add(url)
+        if _person_level(index, r, url):
             continue
         if url:
             index.history.setdefault(url, [])
@@ -158,10 +194,13 @@ def _add_found(index: Index, path: Path) -> None:
 
 def load_index(folder: Path) -> Index:
     index = Index()
+    found = sorted(folder.glob("sources/**/found.csv"))
+    if not found:
+        raise WatchError("no saved list carries person-level marks, so nothing is read")
+    for path in found:
+        _add_found(index, path)
     for path in sorted(folder.glob("sources/**/links.csv")):
         _add_links(index, path)
-    for path in sorted(folder.glob("sources/**/found.csv")):
-        _add_found(index, path)
     for entry in editions.rows(sorted(folder.glob("sources/**/fetch_log.ndjson"))):
         index.add(entry)
     for entry in editions.rows(sorted(folder.glob("documents/log/*.ndjson"))):
@@ -202,7 +241,10 @@ def blocked_hosts(index: Index, in_a_row: int) -> set[str]:
 
 def file_type(url: str, content_type: str | None = None) -> str:
     """The document type an address or its saved content type names, or ""."""
-    suffix = Path(urlsplit(url).path).suffix.lower().removeprefix(".")
+    try:
+        suffix = Path(urlsplit(url).path).suffix.lower().removeprefix(".")
+    except ValueError:  # a malformed saved address
+        return ""
     if suffix in DOCUMENT_TYPES:
         return suffix
     said = (content_type or "").split(";")[0].removesuffix("(browser)").strip().lower()
@@ -237,11 +279,55 @@ class Item:
 
 
 @dataclass(frozen=True)
+class _Rules:
+    """What decides whether an address is requested. ``gate`` is asked before every request and redirect hop."""
+
+    settings: Settings
+    person_level: frozenset[str]
+    blocked: frozenset[str]
+    refused: frozenset[str]  # address keys
+    catalogued: frozenset[str]
+
+    def marked(self, url: str) -> bool:
+        """Marked person-level, or under a marked address."""
+        path = address_key(url).split("?")[0]
+        return any(path == m or path.startswith(m + "/") for m in self.person_level)
+
+    def gate(self, url: str) -> str | None:
+        host = host_of(url)
+        if self.marked(url):
+            return "marked person-level"
+        if not readable(url):
+            return "a data service, a workbook or a never-fetched host"
+        if under(host, self.settings.skip_hosts) or host in self.blocked:
+            return "a blocked host"
+        named = host in self.catalogued or host in self.settings.publisher_hosts
+        if not (named or is_government_host(host)):
+            return "not a catalogued, government or named publisher host"
+        return "refused before" if address_key(url) in self.refused else None
+
+    def skip(self, url: str, kind: str, is_page: bool) -> str | None:
+        """Why a saved address isn't planned at all."""
+        if self.marked(url):
+            return "marked person-level"
+        if not is_page and kind not in self.settings.document_types:
+            return "not a document or a linking page"
+        return self.gate(url)
+
+    def browser_unsafe(self, host: str) -> bool:
+        """A host holding a person-level address is never opened in the browser, whose redirects and requests
+        can't all be checked first."""
+        return any(m.split("/")[0] == host for m in self.person_level)
+
+
+@dataclass(frozen=True)
 class Plan:
     items: tuple[Item, ...]
     hosts: frozenset[str]
     left_out: Mapping[str, int]  # why addresses are not read -> how many
     sources: Mapping[str, tuple[str, ...]]  # address -> the catalogued sources that depend on it
+    rules: _Rules
+    registry: Registry
 
 
 def dependencies(registry: Registry, urls: Iterable[str]) -> dict[str, tuple[str, ...]]:
@@ -275,37 +361,14 @@ def catalogued_hosts(registry: Registry) -> frozenset[str]:
     return frozenset({host_of(u) for u in urls} - {""})
 
 
-@dataclass(frozen=True)
-class _Rules:
-    """What decides whether an address is read."""
-
-    settings: Settings
-    person_level: set[str]
-    blocked: set[str]
-    catalogued: frozenset[str]
-
-    def why_not(self, url: str, kind: str, is_page: bool, entries: Sequence[Row]) -> str | None:
-        host = host_of(url)
-        if url in self.person_level:
-            return "marked person-level"
-        if not is_page and kind not in self.settings.document_types:
-            return "not a document or a linking page"
-        if not readable(url):
-            return "a data service, a workbook or a never-fetched host"
-        if under(host, self.settings.skip_hosts) or host in self.blocked:
-            return "a blocked host"
-        named = host in self.catalogued or host in self.settings.publisher_hosts
-        if not (named or is_government_host(host)):
-            return "not a catalogued, government or named publisher host"
-        return "refused before" if any(_refused(r) for r in entries) else None
-
-
 def _item(url: str, is_page: bool, entries: Sequence[Row], depended: bool, browser_host: bool) -> Item:
     """One address with what its history says of it."""
-    saved = [r for r in entries if r.get("sha256")]
-    ours = [r for r in entries if r.get("ours") and r.get("status") != "found"]
+    in_time = sorted(entries, key=lambda r: (str(r.get("retrieved_at") or ""), bool(r.get("ours"))))
+    saved = [r for r in in_time if r.get("sha256")]
+    ours = [r for r in in_time if r.get("ours") and r.get("status") not in ("found", "skipped")]
     browser = browser_host or any(
-        str(r.get("content_type", "")).endswith("(browser)") or r.get("kind") == "browser" for r in entries
+        r.get("browser") or str(r.get("content_type", "")).endswith("(browser)") or r.get("kind") == "browser"
+        for r in entries
     )
     last = saved[-1] if saved else {}
     return Item(
@@ -325,8 +388,9 @@ def plan(index: Index, settings: Settings, registry: Registry) -> Plan:
     """Every address this job may read, with what is known of it."""
     rules = _Rules(
         settings,
-        index.person_level,
-        blocked_hosts(index, settings.refusals_to_skip_host),
+        frozenset(index.person_level),
+        frozenset(blocked_hosts(index, settings.refusals_to_skip_host)),
+        frozenset(address_key(u) for u, rs in index.history.items() if any(_refused(r) for r in rs)),
         catalogued_hosts(registry),
     )
     browser_hosts = {d.entry.source.host for d in registry if d.entry.source.browser}
@@ -339,11 +403,15 @@ def plan(index: Index, settings: Settings, registry: Registry) -> Plan:
         saved = [r for r in entries if r.get("sha256")]
         kind = file_type(url, str(saved[-1].get("content_type") or "") if saved else index.listed.get(url))
         is_page = url in index.pages and not kind
-        if why := rules.why_not(url, kind, is_page, entries):
+        why = rules.skip(url, kind, is_page)
+        item = None if why else _item(url, is_page, entries, url in sources, host_of(url) in browser_hosts)
+        if item is not None and item.browser and rules.browser_unsafe(host_of(url)):
+            why = "needs the browser on a host that holds person-level addresses"
+        if why:
             left[why] = left.get(why, 0) + 1
-            continue
-        items.append(_item(url, is_page, entries, url in sources, host_of(url) in browser_hosts))
-    return Plan(tuple(items), frozenset(host_of(i.url) for i in items), left, sources)
+        elif item is not None:
+            items.append(item)
+    return Plan(tuple(items), frozenset(host_of(i.url) for i in items), left, sources, rules, registry)
 
 
 def due(items: Iterable[Item], now: datetime, recheck_days: int) -> list[Item]:
@@ -424,18 +492,18 @@ def watch(
     """Work through what is due until the run's request or time limit."""
     net = net or editions.Net()
     reader, clock = net.reader or editions.read, net.clock
-    government = frozenset(h for h in planned.hosts if is_government_host(h))
     robots = editions.access_policy(
-        planned.hosts, government, budget_s=settings.max_run_minutes * 60.0, sleep=net.sleep, clock=clock
-    )
+        planned.hosts, planned.registry, budget_s=settings.max_run_minutes * 60.0, gate=planned.rules.gate,
+        sleep=net.sleep, clock=clock,
+    )  # fmt: skip
     queue = due(planned.items, now, settings.recheck_days)
-    known = set(known_urls) | {i.url for i in planned.items}
+    known = {address_key(u) for u in (*known_urls, *(i.url for i in planned.items))}
     end = clock() + settings.max_run_minutes * 60.0
     last: dict[str, float] = {}
     out = Outcome()
     while queue and out.attempted < settings.max_requests_per_run and clock() < end:
         # The first address whose host may be asked now, else the one whose host is ready soonest.
-        ready = [last.get(host_of(i.url), -math.inf) + MIN_INTERVAL_S for i in queue]
+        ready = [last.get(host_of(i.url), -math.inf) + robots.pace_for(host_of(i.url)) for i in queue]
         at = next(
             (n for n, t in enumerate(ready) if t <= clock()), min(range(len(ready)), key=ready.__getitem__)
         )
@@ -446,13 +514,14 @@ def watch(
             continue
         out.attempted += 1
         got = reader(
-            item.url, hosts=planned.hosts, robots=robots, browser=item.browser,
+            item.url, hosts=planned.hosts, robots=robots, browser=item.browser, gate=planned.rules.gate,
             etag=item.etag if item.sha256 else None,
             last_modified=item.last_modified if item.sha256 else None,
         )  # fmt: skip
         last[host] = clock()
         queue[:0] = _record(item, got, planned, store, out, known, settings, now)
-        store.changes({"changes": out.changes, "repull": sorted(out.repull)})
+        overrides = list(robots.robots_overrides)  # refused robots.txt read as allowing, on government hosts
+        store.changes({"changes": out.changes, "repull": sorted(out.repull), "robots_overrides": overrides})
     out.left_waiting = len(queue)
     return out
 
@@ -462,8 +531,6 @@ def _checked_answer(item: Item, got: editions.Read) -> editions.Read:
     result = got.result
     if result is None:
         return got
-    if result.final_url != item.url and not readable(result.final_url):
-        return editions.Read("failed", reason="redirected to an address that is never read")
     kind = file_type(item.url, result.content_type) if item.kind == "document" else ""
     if editions.not_the_file(kind, result.content):
         return editions.Read("failed", reason="a web page came back in place of the file")
@@ -495,9 +562,11 @@ def _record(
     result = got.result
     if result is not None:
         stored = item.kind == "document" and store.keep(result)
-        got = replace(got, status="saved" if stored else "unchanged")
-    out.answered += got.status in ("saved", "unchanged")
-    store.log(editions.row(item.url, got, now=now, kind=item.kind))
+        differs = result.sha256 != item.sha256
+        got = replace(got, status="saved" if stored else "changed" if differs else "unchanged")
+    out.answered += got.status in ("saved", "changed", "unchanged")
+    browser = {"browser": True} if item.browser else {}
+    store.log(editions.row(item.url, got, now=now, kind=item.kind, **browser))
     out.count(got.status)
     if changed:
         sources = planned.sources.get(item.url, ())
@@ -521,10 +590,14 @@ def _new_links(
 ) -> list[Item]:
     found: list[Item] = []
     for url in links(result.content, result.final_url, settings.document_types):
-        if url in known:
+        key = address_key(url)
+        if key in known or planned.rules.gate(url):
             continue
-        known.add(url)
-        store.log({"url": url, "status": "found", "seen_in": page.url, "retrieved_at": now.isoformat()})
+        known.add(key)
+        mark = {"browser": True} if page.browser else {}
+        store.log(
+            {"url": url, "status": "found", "seen_in": page.url, "retrieved_at": now.isoformat(), **mark}
+        )
         out.repull |= set(planned.sources.get(page.url, ()))
         out.count("new link")
         found.append(Item(url, "document", page.tier, browser=page.browser))
