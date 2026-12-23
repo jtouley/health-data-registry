@@ -256,6 +256,9 @@ jobs:
           # raw/<sha256> is content-addressed, so a file already archived is the same bytes.
           # raw_records/<id>/<snapshot id>.ndjson and .meta.json: the parsed loads and their fetch metadata, which
           # otherwise last only as long as the 90-day lake artifacts.
+          # fetch_log/ is named by day: the run id keeps a second run that day from replacing the first one's log.
+          find lake/fetch_log -name 'run_date=*.jsonl' -exec sh -c \
+            'for f; do mv "$f" "${f%.jsonl}.run=${GITHUB_RUN_ID}.jsonl"; done' sh {} +
           uv run --no-sync hf upload "$RAW_DATASET" lake . --repo-type dataset --private \
             --include "raw/*" --include "fetch_log/*" --include "raw_records/*" --exclude "*.tmp" \
             --commit-message "Raw bytes, fetch logs and raw records, run ${GITHUB_RUN_ID}"

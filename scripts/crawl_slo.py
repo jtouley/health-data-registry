@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "control_plane" / "crawl_slo.yaml"
 FLOWS = ROOT / ".github" / "workflows"
 FAILED = ("failure", "timed_out")
+OVERTIME = "exceeded the maximum execution time"  # GitHub's note on a job its time limit ended
 NARROWED = " only)"  # how a run of chosen years ends its title (run-name in crawl-croi.yml and crawl-doi.yml)
 Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
@@ -180,15 +181,28 @@ def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: l
     return Pull(source, workflow, False, reason, run["html_url"])
 
 
+def failed_jobs(get: Get, run: Mapping[str, Any]) -> set[str]:
+    """The jobs of a run that failed or ran out of time. GitHub ends a job at its time limit as cancelled, and only
+    its annotation tells it from one a person stopped, which is never started again."""
+    bad = set()
+    for name, job in jobs(get, run).items():
+        if job["conclusion"] == "cancelled":
+            notes = get(f"check-runs/{job['id']}/annotations")
+            if any(OVERTIME in n["message"] for n in notes):
+                bad.add(name)
+        elif job["conclusion"] in FAILED and run["conclusion"] != "cancelled":
+            bad.add(name)
+    return bad
+
+
 def unpassed(get: Get, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The failed runs with a failed job that no later run has passed, newest first."""
     passed: set[str] = set()
     out = []
     for run in found:
-        ended = {name: j["conclusion"] for name, j in jobs(get, run).items()}
-        if run["conclusion"] in FAILED and {n for n, c in ended.items() if c in FAILED} - passed:
+        if run["conclusion"] != "success" and failed_jobs(get, run) - passed:
             out.append(run)
-        passed |= {n for n, c in ended.items() if c == "success"}
+        passed |= {n for n, j in jobs(get, run).items() if j["conclusion"] == "success"}
     return out
 
 

@@ -194,6 +194,13 @@ def test_retry_leaves_a_good_or_a_cancelled_run_alone(slo: ModuleType, changed: 
     assert slo.retry(hub, hub.send, "o/r", CONFIG, AT) == ([], True) and hub.sent == []
 
 
+def test_retry_runs_a_crawl_again_that_ran_out_of_time(slo: ModuleType) -> None:
+    late = "cancelled: The job has exceeded the maximum execution time of 2h0m0s"
+    hub = Hub(weekly=[run(1, Fetch_one=late) | {"conclusion": "cancelled"}])
+    slo.retry(hub, hub.send, "o/r", CONFIG, AT)
+    assert hub.sent == ["POST /repos/o/r/actions/runs/1/rerun-failed-jobs"]
+
+
 def test_a_run_of_chosen_years_counts_for_nothing(slo: ModuleType) -> None:
     narrow = {"display_title": "Crawl (2021 only)"}
     good = run(2, day=23, Fetch_one="success", Publish="success") | narrow
