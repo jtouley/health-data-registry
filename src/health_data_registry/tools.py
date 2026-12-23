@@ -4092,11 +4092,7 @@ def copy_note(ds: Dataset) -> str:
     c = ds.entry.copy_of
     if c is None:
         return ""
-    return (
-        f'{ds.id}: say this with the figures: they are {ds.entry.agency}\'s, from its data set "{c.title}" ({c.url}), '
-        f"read from {c.holder}'s copy because {c.why}. They have not been checked against {ds.entry.agency}'s own file, "
-        "which will replace the copy once it can be read."
-    )
+    return f"{ds.id}: say this with the figures: {c.statement(ds.entry.agency)}"
 
 
 def discontinued_note(ds: Dataset) -> str:
@@ -4735,6 +4731,7 @@ def get_series(
                 )  # fmt: skip
             if unmatched and got:
                 notes.append(no_rows_note(engine, ds, s, unmatched))
+            notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
@@ -4921,6 +4918,23 @@ def place_not_covered(condition: str, locations: Sequence[str], not_read: Mappin
     )
 
 
+def span_notes(
+    ds: Dataset, s: Series, periods: Sequence[object], year_start: int | None, year_end: int | None
+) -> list[str]:
+    """When years were asked and a figure is one total for a whole span ("All Time"): say what it covers, so it is
+    never read as counted from, or up to, the years asked."""
+    if year_start is None and year_end is None:
+        return []
+    column = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
+    got = {str(p) for p in periods}
+    return [
+        f"{ds.id}: the '{label}' figures are totals for the whole period ({covers}). They are not limited to the "
+        "years you asked, so don't read one as counted from, or up to, any of them."
+        for label, covers in column.period_spans
+        if label in got
+    ]
+
+
 def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
     """For a source that reports single hospitals: the ones in the city asked, else the ones whose name holds
     every word asked ("Sinai-Grace"), named so the doctor can choose. Never served in place of what was asked: a like name
@@ -4934,6 +4948,8 @@ def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[s
     if city is not None and there is not None:
         inside = sorted(str(n) for n in engine.distinct_values(ds.id, names, {city: there}))
         return [f"{n}: a hospital in {asked}, not {asked} as a whole ({ds.id})" for n in inside]
+    if geo.place(asked) is not None or geo.containing_state(asked) is not None:
+        return []  # a state or county asked: a hospital with its name in its own is not what was meant
     words = set(re.findall(r"[a-z0-9]+", asked.lower()))
     held = [str(n) for n in engine.distinct_values(ds.id, names)]
     like = sorted(n for n in held if words and words <= set(re.findall(r"[a-z0-9]+", n.lower())))
@@ -5228,7 +5244,8 @@ def get_aligned_with_gbd(
                     "the cause total."
                 )
             if unmatched:
-                notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
+                notes.append(no_rows_note(engine, ds, s, unmatched))
+            notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}

@@ -66,10 +66,11 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The period every figure covers, in the words of the tab's own selector: 'All Time', the choice the tab opens on. The catalog entry declares it, since no chart on the tab carries a date."
+        description: "The period every figure covers, in the words of the tab's own selector: 'All Time', the choice the tab opens on. It is declared by the catalog entry, not read from the dashboard: no chart carries a date and the data answer does not say which choice the selector is on. A check that each headline total is at least the archived figure catches a shorter period."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: "period"}
+          - {property: periodSpans, value: {"All Time": "the whole pandemic, from 2020 to the dashboard's archive in 2026"}}
       - name: age_group
         physicalType: VARCHAR
         logicalType: string
@@ -243,9 +244,25 @@ schema:
         dimension: completeness
         severity: error
         type: sql
-        description: "The dashboard's own totals of confirmed cases and confirmed deaths are read: one of each."
-        query: "SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND total_records IS NOT NULL) OR (worksheet = 'Deaths' AND (deaths IS NOT NULL OR deaths_flag IS NOT NULL))"
-        mustBe: 2
+        description: "The dashboard's own four totals are read, each a number or a marker: confirmed and probable cases and deaths."
+        query: "SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND (total_records IS NOT NULL OR total_records_flag IS NOT NULL)) OR (worksheet = 'Deaths' AND (deaths IS NOT NULL OR deaths_flag IS NOT NULL)) OR (worksheet = 'Cases (probable) (2)' AND (probable_records IS NOT NULL OR probable_records_flag IS NOT NULL)) OR (worksheet = 'Deaths (probable) (3)' AND (probable_deaths IS NOT NULL OR probable_deaths_flag IS NOT NULL))"
+        mustBe: 4
+      - id: all_time_totals_not_below_archive
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The totals are served as 'All Time', which the data answer does not state. An archived total only stays or grows, so one below the figure read on 2026-12-22 (188,357 confirmed and 18,031 probable cases, 3,855 confirmed and 232 probable deaths) means the dashboard now shows a shorter period, such as its last 90 days, or the archive changed."
+        query: "SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND total_records < 188357) OR (worksheet = 'Deaths' AND deaths < 3855) OR (worksheet = 'Cases (probable) (2)' AND probable_records < 18031) OR (worksheet = 'Deaths (probable) (3)' AND probable_deaths < 232)"
+        mustBe: 0
+        customProperties:
+          - {property: wholeLoad, value: true}
+      - id: empty_cases_only_where_flagged
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A group's cases are empty on a case chart only where the dashboard shows a marker: an empty count with no marker is a read failure, not suppression."
+        query: "SELECT COUNT(*) FROM {object} WHERE worksheet IN ('Cases Age bars', 'Sex Donut', 'Race Case Donut', 'Ethnicity Donut') AND NOT (age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS NULL) AND total_records IS NULL AND total_records_flag IS NULL"
+        mustBe: 0
       - id: empty_deaths_only_where_flagged
         dimension: consistency
         severity: error

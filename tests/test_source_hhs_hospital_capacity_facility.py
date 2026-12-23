@@ -11,19 +11,20 @@ import csv
 import functools
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from health_data_registry import tools
+from health_data_registry import publish, tools, transform_gen
 from health_data_registry.adapters import https_csv
 from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import CatalogEntry, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
+from tests.conftest import raw_fetch, without_whole_load
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "hhs_hospital_capacity_facility"
@@ -38,12 +39,14 @@ PATIENTS = "COVID-19 patients in hospital"
 
 @functools.cache
 def _registry() -> Registry:
-    return load_registry(ROOT)
+    return without_whole_load(load_registry(ROOT), DS)
 
 
-def _build(tmp_path: Path, records: list[dict[str, str]]) -> tuple[Registry, Engine, Path, Any]:
-    reg, lake, parsed = _registry(), tmp_path / "lake", tmp_path / "hospitals.ndjson"
-    lake.mkdir()
+def _build(
+    tmp_path: Path, records: list[dict[str, str]], registry: Registry | None = None
+) -> tuple[Registry, Engine, Path, Any]:
+    reg, lake, parsed = registry or _registry(), tmp_path / "lake", tmp_path / "hospitals.ndjson"
+    lake.mkdir(parents=True)
     write_ndjson(parsed, records)
     manifest = build_snapshot(lake, reg.get(DS), [raw_fetch(URL, records)], [parsed])
     return reg, Engine(registry=reg, lake=lake), lake, manifest
@@ -211,3 +214,93 @@ def test_the_request_is_one_release_of_michigan_hospitals_and_the_adapter_reads_
     header = ",".join(RECORDS[0])
     body = "\n".join([header, *(",".join(r.values()) for r in RECORDS)]).encode()
     assert https_csv.records(ds.entry, body) == RECORDS
+
+
+def test_a_state_asked_is_never_offered_the_hospitals_that_have_its_name(tmp_path: Path) -> None:
+    named = {**PUBLISHED[0], "hospital_pk": "999999", "hospital_name": "EXAMPLE HOSPITAL OF MICHIGAN"}
+    loaded = _build(tmp_path, [*PUBLISHED, named])
+    out = _series(loaded, PATIENTS, "Michigan")
+    assert out["refused"] == "filter_matched_nothing"
+    assert not any("by its full name" in n for n in out.get("nearest_served", []))
+
+
+def test_the_gbd_aligned_answer_names_the_hospital_a_part_of_a_name_may_mean(
+    loaded_hospitals: tuple[Registry, Engine, Path, Any],
+) -> None:
+    reg, eng, _, _ = loaded_hospitals
+    out = tools.get_aligned_with_gbd(reg, eng, condition=PATIENTS, locations=[GENERAL, "Example General"],
+                                     fmt="json")  # fmt: skip
+    assert f"{GENERAL}: ask for this hospital by its full name" in str(out)
+
+
+def _sized_to(records: list[dict[str, str]]) -> Registry:
+    """The real whole-load rules with the finished release's figures replaced by these synthetic rows' own."""
+
+    def total(field: str) -> int:
+        return sum(
+            int(float(r[field])) for r in records if r.get(field) and not r[field].startswith("-999999")
+        )
+
+    counts = {
+        "archived_row_count": (len(records), len(records)),
+        "archived_hospital_count": len({r["hospital_pk"] for r in records}),
+        "archived_week_count": len({r["collection_week"] for r in records}),
+    }
+    reg = load_registry(ROOT)
+    ds = reg.get(DS)
+    quality = []
+    for rule in ds.contract.quality:
+        if rule.id in counts:
+            rule = replace(rule, bound=counts[rule.id])
+        elif rule.id == "archived_admission_totals":
+            covid = total("previous_day_admission_adult_covid_confirmed_7_day_sum")
+            flu = total("previous_day_admission_influenza_confirmed_7_day_sum")
+            assert rule.query is not None
+            rule = replace(rule, query=rule.query.replace("191407", str(covid)).replace("12118", str(flu)))
+        quality.append(rule)
+    held = replace(ds, contract=replace(ds.contract, quality=tuple(quality)))
+    return replace(reg, datasets={**reg.datasets, DS: held})
+
+
+def test_a_partial_or_altered_copy_is_never_taken_for_the_release(tmp_path: Path) -> None:
+    reg = _sized_to(PUBLISHED)
+    *_, whole = _build(tmp_path / "whole", PUBLISHED, reg)
+    assert not [r for r in _fired(whole) if r.startswith("archived_")]
+    with pytest.raises(QualityBlocked, match="archived_row_count"):
+        _build(tmp_path / "part", PUBLISHED[:-1], reg)
+    field = "previous_day_admission_adult_covid_confirmed_7_day_sum"
+    first = next(i for i, r in enumerate(PUBLISHED) if r.get(field) and not r[field].startswith("-999999"))
+    altered = [*PUBLISHED]
+    altered[first] = {**PUBLISHED[first], field: str(int(float(PUBLISHED[first][field])) + 1)}
+    with pytest.raises(QualityBlocked, match="archived_admission_totals"):
+        _build(tmp_path / "altered", altered, reg)
+
+
+def test_the_public_cards_say_the_figures_are_read_from_a_copy(
+    loaded_hospitals: tuple[Registry, Engine, Path, Any],
+) -> None:
+    """Someone who downloads the files gets no server note, so the card carries it (ADR 0002's exception)."""
+    reg, _, _, manifest = loaded_hospitals
+    ds = reg.get(DS)
+    hosted = publish.hosted_card(
+        ds, manifest, release="r1", run_date="2026-01-08", rows=6, sha="0" * 64, repo=None
+    )
+    listed = publish.listed_card(ds, release="r1", run_date="2026-01-08")
+    for card in (hosted, listed):
+        assert "read from Carnegie Mellon University's Delphi group's copy" in card
+        assert "have not been checked against HHS's own file" in card
+    assert "Hosted copy of the publisher's table," not in hosted
+
+
+def test_a_whole_load_rule_only_warns_on_the_synthetic_fixtures() -> None:
+    """A real build takes it as the error the contract says; `make transform`'s few made-up rows are never a whole
+    load, so there it warns (and still runs)."""
+    ds = load_registry(ROOT).get(DS)
+    severity = {
+        t["odcs_check"]["name"]: t["odcs_check"]["config"]["severity"]
+        for t in transform_gen.quality_tests(ds)
+    }
+    assert (
+        severity[f"{DS}_archived_row_count"] == "{{ 'warn' if var('live_only_models', false) else 'error' }}"
+    )
+    assert severity[f"{DS}_one_release"] == "error"

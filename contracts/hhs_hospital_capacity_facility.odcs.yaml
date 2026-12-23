@@ -75,13 +75,52 @@ schema:
     description: COVID-19 and influenza have their own columns, so there is no condition column. HHS calls the data preliminary
       and gives no mark per row.
   quality:
-  - id: hospitals_present
+  - id: archived_row_count
     dimension: completeness
-    severity: warn
+    severity: error
+    type: library
+    metric: rowCount
+    mustBeBetween: [26211, 26211]
+    description: 'A finished release: 26,211 hospital-weeks on the full Michigan load of 2026-12-23. Another count means the
+      copy sent part of it, or changed it.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  - id: archived_hospital_count
+    dimension: completeness
+    severity: error
     type: sql
     query: SELECT COUNT(DISTINCT hospital_id) FROM {object}
-    mustBeGreaterOrEqualTo: 1
-    description: 'Presence check: the load holds at least one hospital.'
+    mustBe: 144
+    description: 'A finished release: the 144 hospitals asked for, all on the load of 2026-12-23. Fewer means the copy sent
+      part of the answer.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  - id: archived_week_count
+    dimension: completeness
+    severity: error
+    type: sql
+    query: SELECT COUNT(DISTINCT week_start) FROM {object}
+    mustBe: 186
+    description: 'A finished release: 186 weeks, from the week of 2 August 2020 to that of 18 February 2024, on the load of
+      2026-12-23.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  - id: archived_admission_totals
+    dimension: accuracy
+    severity: error
+    type: sql
+    query: SELECT COUNT(*) FROM (SELECT SUM(adult_covid_admissions) AS covid, SUM(influenza_admissions) AS flu FROM {object})
+      WHERE covid IS DISTINCT FROM 191407 OR flu IS DISTINCT FROM 12118
+    mustBe: 0
+    description: 'A checksum of a finished release, never a figure to quote: the published admissions on the load of 2026-12-23
+      add to 191,407 (adults with COVID-19) and 12,118 (influenza), suppressed weeks left out. Another sum means values in
+      the copy changed.'
+    customProperties:
+    - property: wholeLoad
+      value: true
   properties:
   - name: hospital_id
     physicalType: VARCHAR
@@ -148,6 +187,15 @@ schema:
       mustBe: 0
       description: Each name stands for one hospital (144 names for 144 hospitals on 2026-12-23), so a question by name reads
         one hospital's figures. Two hospitals under one name would mix.
+    - id: one_name_per_hospital_number
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM (SELECT hospital_id FROM {object} GROUP BY hospital_id HAVING COUNT(DISTINCT hospital_name)
+        > 1)
+      mustBe: 0
+      description: Each hospital has one name across every week. A question reads a series by name, so a hospital under two
+        names would have its weeks split and a trend would cover only part of them.
   - name: city
     physicalType: VARCHAR
     logicalType: string
@@ -930,6 +978,14 @@ schema:
         '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
           data description); don''t read it as zero'
     quality:
+    - id: adult_icu_covid_patients_avg_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_icu_covid_patients_avg IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would move
+        to the flag column and value checks would still pass.'
     - id: adult_icu_covid_patients_avg_codes_known
       dimension: conformity
       severity: warn
@@ -1021,6 +1077,14 @@ schema:
         '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
           data description); don''t read it as zero'
     quality:
+    - id: influenza_patients_avg_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_patients_avg IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would move
+        to the flag column and value checks would still pass.'
     - id: influenza_patients_avg_codes_known
       dimension: conformity
       severity: warn
@@ -1382,6 +1446,14 @@ schema:
         '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
           data description); don''t read it as zero'
     quality:
+    - id: influenza_admissions_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_admissions IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would move
+        to the flag column and value checks would still pass.'
     - id: influenza_admissions_codes_known
       dimension: conformity
       severity: warn

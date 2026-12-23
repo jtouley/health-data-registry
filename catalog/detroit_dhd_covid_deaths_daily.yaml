@@ -9,7 +9,7 @@ id_areas: [respiratory]
 years: {start: 2020, end: 2026}
 geography: [city]
 shape: surveillance_series
-grain: "One row is one day (the date of death), with the confirmed COVID-19 deaths the archived dashboard's timeline chart shows for Detroit that day; days the dashboard shows as '<16' are kept as that marker, never as a number."
+grain: "One row is one day (the date of death), with the COVID-19 deaths the archived dashboard's timeline chart shows for Detroit that day, on the bars it labels 'Confirmed' (whether probable deaths are included is not stated); days the dashboard shows as '<16' are kept as that marker, never as a number."
 refresh: irregular
 licence:
   # Neither the dashboard nor detroitmi.gov's dashboard pages state terms for reuse of the data (checked

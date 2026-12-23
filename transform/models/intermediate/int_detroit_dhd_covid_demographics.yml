@@ -32,16 +32,52 @@ models:
   - odcs_check:
       name: detroit_dhd_covid_demographics_headline_totals_present
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND total_records IS NOT NULL) OR
-          (worksheet = 'Deaths' AND (deaths IS NOT NULL OR deaths_flag IS NOT NULL))
-        condition: measured = 2
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND (total_records IS NOT NULL OR
+          total_records_flag IS NOT NULL)) OR (worksheet = 'Deaths' AND (deaths IS NOT NULL OR deaths_flag IS NOT
+          NULL)) OR (worksheet = 'Cases (probable) (2)' AND (probable_records IS NOT NULL OR probable_records_flag
+          IS NOT NULL)) OR (worksheet = 'Deaths (probable) (3)' AND (probable_deaths IS NOT NULL OR probable_deaths_flag
+          IS NOT NULL))
+        condition: measured = 4
       config:
         severity: error
         meta:
           dimension: completeness
           rule: headline_totals_present
           contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
-          checks: 'The dashboard''s own totals of confirmed cases and confirmed deaths are read: one of each.'
+          checks: 'The dashboard''s own four totals are read, each a number or a marker: confirmed and probable
+            cases and deaths.'
+  - odcs_check:
+      name: detroit_dhd_covid_demographics_all_time_totals_not_below_archive
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND total_records < 188357) OR (worksheet
+          = 'Deaths' AND deaths < 3855) OR (worksheet = 'Cases (probable) (2)' AND probable_records < 18031) OR
+          (worksheet = 'Deaths (probable) (3)' AND probable_deaths < 232)
+        condition: measured = 0
+      config:
+        severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
+        meta:
+          dimension: consistency
+          rule: all_time_totals_not_below_archive
+          contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
+          checks: The totals are served as 'All Time', which the data answer does not state. An archived total only
+            stays or grows, so one below the figure read on 2026-12-22 (188,357 confirmed and 18,031 probable cases,
+            3,855 confirmed and 232 probable deaths) means the dashboard now shows a shorter period, such as its
+            last 90 days, or the archive changed.
+  - odcs_check:
+      name: detroit_dhd_covid_demographics_empty_cases_only_where_flagged
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet IN ('Cases Age bars', 'Sex Donut', 'Race Case
+          Donut', 'Ethnicity Donut') AND NOT (age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS
+          NULL) AND total_records IS NULL AND total_records_flag IS NULL
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: empty_cases_only_where_flagged
+          contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
+          checks: 'A group''s cases are empty on a case chart only where the dashboard shows a marker: an empty
+            count with no marker is a read failure, not suppression.'
   - odcs_check:
       name: detroit_dhd_covid_demographics_empty_deaths_only_where_flagged
       arguments:
@@ -302,7 +338,9 @@ models:
   - name: period
     data_type: varchar
     description: 'The period every figure covers, in the words of the tab''s own selector: ''All Time'', the choice
-      the tab opens on. The catalog entry declares it, since no chart on the tab carries a date.'
+      the tab opens on. It is declared by the catalog entry, not read from the dashboard: no chart carries a date
+      and the data answer does not say which choice the selector is on. A check that each headline total is at least
+      the archived figure catches a shorter period.'
     meta:
       logical_type: string
       physical_type: VARCHAR

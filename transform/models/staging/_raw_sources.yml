@@ -7917,8 +7917,9 @@ sources:
     - name: period
       data_type: varchar
       description: 'Publisher field period, as text; read into period (The period every figure covers, in the words
-        of the tab''s own selector: ''All Time'', the choice the tab opens on. The catalog entry declares it, since
-        no chart on the tab carries a date.)'
+        of the tab''s own selector: ''All Time'', the choice the tab opens on. It is declared by the catalog entry,
+        not read from the dashboard: no chart carries a date and the data answer does not say which choice the selector
+        is on. A check that each headline total is at least the archived figure catches a shorter period.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from (DemographicCasesDashboard);

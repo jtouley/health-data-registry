@@ -31,17 +31,59 @@ models:
           contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
-      name: hhs_hospital_capacity_facility_hospitals_present
+      name: hhs_hospital_capacity_facility_archived_row_count
       arguments:
-        measure_sql: SELECT COUNT(DISTINCT hospital_id) FROM {object}
-        condition: measured >= 1
+        measure_sql: SELECT count(*) FROM {object}
+        condition: measured BETWEEN 26211 AND 26211
       config:
-        severity: warn
+        severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
         meta:
           dimension: completeness
-          rule: hospitals_present
+          rule: archived_row_count
           contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
-          checks: 'Presence check: the load holds at least one hospital.'
+          checks: 'A finished release: 26,211 hospital-weeks on the full Michigan load of 2026-12-23. Another count
+            means the copy sent part of it, or changed it.'
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_archived_hospital_count
+      arguments:
+        measure_sql: SELECT COUNT(DISTINCT hospital_id) FROM {object}
+        condition: measured = 144
+      config:
+        severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
+        meta:
+          dimension: completeness
+          rule: archived_hospital_count
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: 'A finished release: the 144 hospitals asked for, all on the load of 2026-12-23. Fewer means the
+            copy sent part of the answer.'
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_archived_week_count
+      arguments:
+        measure_sql: SELECT COUNT(DISTINCT week_start) FROM {object}
+        condition: measured = 186
+      config:
+        severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
+        meta:
+          dimension: completeness
+          rule: archived_week_count
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: 'A finished release: 186 weeks, from the week of 2 August 2020 to that of 18 February 2024, on
+            the load of 2026-12-23.'
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_archived_admission_totals
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT SUM(adult_covid_admissions) AS covid, SUM(influenza_admissions)
+          AS flu FROM {object}) WHERE covid IS DISTINCT FROM 191407 OR flu IS DISTINCT FROM 12118
+        condition: measured = 0
+      config:
+        severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
+        meta:
+          dimension: accuracy
+          rule: archived_admission_totals
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: 'A checksum of a finished release, never a figure to quote: the published admissions on the load
+            of 2026-12-23 add to 191,407 (adults with COVID-19) and 12,118 (influenza), suppressed weeks left out.
+            Another sum means values in the copy changed.'
   - odcs_check:
       name: hhs_hospital_capacity_facility_week_starts_on_a_sunday
       arguments:
@@ -70,6 +112,20 @@ models:
           contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
           checks: Each name stands for one hospital (144 names for 144 hospitals on 2026-12-23), so a question by
             name reads one hospital's figures. Two hospitals under one name would mix.
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_one_name_per_hospital_number
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT hospital_id FROM {object} GROUP BY hospital_id HAVING COUNT(DISTINCT
+          hospital_name) > 1)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: one_name_per_hospital_number
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: Each hospital has one name across every week. A question reads a series by name, so a hospital
+            under two names would have its weeks split and a trend would cover only part of them.
   - odcs_check:
       name: hhs_hospital_capacity_facility_one_release
       arguments:
@@ -430,6 +486,19 @@ models:
           checks: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything
             between, or below zero, was not suppressed as HHS describes.
   - odcs_check:
+      name: hhs_hospital_capacity_facility_adult_icu_covid_patients_avg_has_values
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE adult_icu_covid_patients_avg IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: adult_icu_covid_patients_avg_has_values
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: 'Presence check: at least one figure is published. If the column''s format changed, every figure
+            would move to the flag column and value checks would still pass.'
+  - odcs_check:
       name: hhs_hospital_capacity_facility_adult_icu_covid_patients_avg_codes_known
       arguments:
         measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("adult_icu_covid_patients_avg_flag" IS NULL OR
@@ -473,6 +542,19 @@ models:
           contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
           checks: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything
             between, or below zero, was not suppressed as HHS describes.
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_influenza_patients_avg_has_values
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE influenza_patients_avg IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: influenza_patients_avg_has_values
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: 'Presence check: at least one figure is published. If the column''s format changed, every figure
+            would move to the flag column and value checks would still pass.'
   - odcs_check:
       name: hhs_hospital_capacity_facility_influenza_patients_avg_codes_known
       arguments:
@@ -661,6 +743,19 @@ models:
           contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
           checks: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything
             between, or below zero, was not suppressed as HHS describes.
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_influenza_admissions_has_values
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE influenza_admissions IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: influenza_admissions_has_values
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: 'Presence check: at least one figure is published. If the column''s format changed, every figure
+            would move to the flag column and value checks would still pass.'
   - odcs_check:
       name: hhs_hospital_capacity_facility_influenza_admissions_codes_known
       arguments:

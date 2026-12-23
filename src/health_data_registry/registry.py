@@ -806,6 +806,14 @@ class CopyOf(_Strict):
             raise ValueError("copy_of.url is the https page of the publisher's own data set")
         return self
 
+    def statement(self, agency: str) -> str:
+        """Whose figures these are, whose copy was read and why, as answers and the hub's cards say it."""
+        return (
+            f"they are {agency}'s, from its data set \"{self.title}\" ({self.url}), read from {self.holder}'s copy "
+            f"because {self.why}. They have not been checked against {agency}'s own file, which will replace the copy "
+            "once it can be read."
+        )
+
 
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
@@ -1244,6 +1252,10 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.periodSpans on a text time column: a period value that is a whole span ("All Time"), not one
+    # year, each with what it covers, in plain words. A question for some years is still answered with its figure,
+    # which says it is not limited to them (query.period_span_sql): never dropped, never read as those years'.
+    period_spans: tuple[tuple[str, str], ...] = ()
     # customProperties.valueBands on a whole-number dimension column: the publisher's or a published standard's named
     # groups of its values, each label with its lowest and highest value (highest None: and over), e.g. single years
     # of age grouped into the 2000 US standard population's eleven age groups. A metric grouped or filtered by the
@@ -2024,6 +2036,17 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
+    """customProperties.periodSpans: each whole-span period of a text dimension, and what it covers."""
+    spans = _pairs(value, f"{where}.periodSpans")
+    if spans and (ptype != "VARCHAR" or role != "dimension" or any(k[:1].isdigit() for k, _ in spans)):
+        raise RegistryError(
+            f"{where}: periodSpans belongs on a text (VARCHAR) dimension column and maps each period that is a "
+            "whole span, not a year, to what it covers"
+        )
+    return spans
+
+
 def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
     """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
     if value is None:
@@ -2222,6 +2245,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        spans = _period_spans(cp.get("periodSpans"), ptype, role, f"{expected_id}.{name}")
         bands = _value_bands(cp.get("valueBands"), ptype, role, f"{expected_id}.{name}")
         date_format = cp.get("dateFormat")
         if date_format is not None and (
@@ -2287,6 +2311,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                period_spans=spans,
                 value_bands=bands,
                 date_format=date_format,
                 printed_under=printed,
