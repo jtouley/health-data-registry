@@ -18,8 +18,8 @@ one place would leave the others behind.
 1. **One core.** The registry (`registry.py`), the read path (`query.py`, with `sql_guard.py`) and the tools
    (`tools.py`, `analysis.py`, with `stats.py`) hold every query, aggregation, refusal and provenance line.
 2. **Thin surfaces.** The MCP server, the HTTP server and the CLI only parse a request, call the core's tool, and
-   hand back what it returned, with their own transport concerns around it: paging on the wire, deadlines, rate
-   limits, the result cap, content-free counters, process isolation and plain-words wrapping of a failure. None of
+   hand back what it returned, with their own transport concerns around it: paging on the wire, deadlines,
+   content-free counters, process isolation and plain-words wrapping of a failure. None of
    them imports the core's machinery (duckdb, sqlglot, the SQL guard, the statistics), asks the engine for rows
    itself, or writes a provenance field.
 3. **Checked, statically and by answer, as far as a test can.** `tests/test_surfaces.py` fails a surface module
