@@ -247,10 +247,11 @@ def release(root: Path, version: str, date: str) -> list[Path]:
         )
     head, body, rest = split_changelog(text)
     section = f"## [{version}] - {date}\n\n{notes.render()}"
-    # Keep a Changelog's footer: the version's link definition, below [Unreleased]'s (newest first).
+    # Keep a Changelog's footer: [Unreleased] compares this version with HEAD, and the version's own link definition
+    # goes below it (newest first).
     if link := UNRELEASED_LINK.search(rest):
-        at = link.end()
-        rest = rest[:at] + f"\n[{version}]: {link[1]}/releases/tag/v{version}" + rest[at:]
+        footer = f"[Unreleased]: {link[1]}/compare/v{version}...HEAD\n[{version}]: {link[1]}/releases/tag/v{version}"
+        rest = rest[: link.start()] + footer + rest[link.end() :]
     tail = "\n" + rest.lstrip("\n") if rest.strip() else ""
     path.write_text(head + body.rstrip("\n") + "\n\n" + section + tail, encoding="utf-8")
     return used

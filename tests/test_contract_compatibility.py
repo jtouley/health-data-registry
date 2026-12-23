@@ -895,36 +895,6 @@ def test_the_check_uses_the_stricter_config_and_the_config_lands_alone(tmp_path:
     assert any("change-class config" in f and "pull request of its own" in f for f in found)
 
 
-def test_the_limits_config_lands_alone(tmp_path: Path) -> None:
-    """Hard rule 16: control_plane/limits.yaml changes only in a pull request that changes nothing else."""
-    root, base = _repo(tmp_path)
-    path = root / contract_check.LIMITS_CONFIG
-    # Its own copy, never the repository's: no runtime code reads the file since #862, and the isolation check still
-    # guards it until it goes in a PR of its own (#863).
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("version: 1\nrate_limits:\n  overall: 300\n")
-    base = _commit(root, "the limits config")
-    path.write_text(path.read_text().replace("overall: 300", "overall: 600"))
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("limits config" in f for f in found)  # alone: fine
-    (root / "README.md").write_text("another file\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert any("the limits config" in f and "pull request of its own" in f for f in found)
-    # Deleting it in a pull request that changes nothing else is fine too (#863).
-    _git(root, "reset", "-q", "--hard", base)
-    path.unlink()
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("limits config" in f for f in found)
-    # Deleting it beside another change is held to the same rule: a deletion counts as a change to it.
-    (root / "README.md").write_text("another file\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert any("the limits config" in f and "pull request of its own" in f for f in found)
-
-
 def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
     """Hard rule 16 (#723): control_plane/research_tags.yaml changes only in a pull request that changes nothing
     else."""
@@ -965,6 +935,25 @@ def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert any("the discovery config" in f and "pull request of its own" in f for f in found)
+
+
+def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#526): control_plane/live_checks.yaml changes only in a pull request that changes nothing
+    else."""
+    root, base = _repo(tmp_path)
+    path = root / contract_check.LIVE_CHECKS_CONFIG
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("retry_wait_s: 60\n")
+    base = _commit(root, "the live checks' config")
+    path.write_text("retry_wait_s: 90\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("live checks' config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the live checks' config" in f and "pull request of its own" in f for f in found)
 
 
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:

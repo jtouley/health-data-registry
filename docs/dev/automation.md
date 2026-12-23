@@ -12,7 +12,7 @@ our own.
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
-| [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp` |
+| [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
 | [`crawl-report.yml`](../../.github/workflows/crawl-report.yml) | Reruns only the failed jobs of the weekly crawls, then reports which sources were pulled on time and why the others weren't ([Crawl retry and report](#crawl-retry-and-report-crawl-reportyml)) | Retry: hourly at :47; report: Thursday 13:23 | The crawls' own runs; the issue "Weekly crawl report" |
@@ -65,12 +65,14 @@ ends green with a notice and does nothing. Each starts working on its next run a
    restricted sources are never fetched here; the server reads them live.
 2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
    others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
-   serves every field the contract reads, and uploads its lake as an artifact kept 90 days. Nothing is restored from
-   the Actions cache, and `setup-uv` caching is off.
+   serves every field the contract reads, and uploads its lake as an artifact kept 90 days. A blocked or failed
+   load is uploaded too, as `blocked-<source>`: the raw archive keeps it for a maintainer to inspect, and it is
+   never built, published or kept as a last good pull. Nothing is restored from the Actions cache, and `setup-uv`
+   caching is off.
 3. **raw** uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load
    metadata (`raw_records/`) to the private dataset `<owner>/health-data-registry-ops-raw-archive`
-   ([naming.md](naming.md)). They never go in the public release. Fails if the token is
-   missing or that dataset is public.
+   ([naming.md](naming.md)). They never go in the public release. It waits for
+   **verify**, and fails if the token is missing or that dataset is public.
 
    **last-good** (main only) finds, for each public source with no new pull in this run, its newest pull from a
    refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
@@ -164,8 +166,10 @@ under a 330-minute step timeout and a 360-minute job timeout. Four slices a day 
 
 Each run:
 
-1. Checks the token and the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**, with an
-   error in the log and a line in the job summary, since the state can't be kept between slices.
+1. Ends at once, crawling nothing, unless it runs from main: only main's runs keep the crawl's pace and
+   checkpoints, so a slice from another branch would cut CROI's 120 s delay short for the next main run.
+   Then it checks the token and the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**,
+   with an error in the log and a line in the job summary, since the state can't be kept between slices.
 2. Restores the state from the private Hugging Face datasets (never the Actions cache, which evicts entries unused
    for 7 days): the crawl's own state from the ops dataset, and each store's rows and manifests from its own
    dataset. If a dataset is missing or unreadable, the run fails and crawls nothing, so a fresh checkpoint can
@@ -261,7 +265,9 @@ pages). The crawlers read that diff as their queue.
   cloud IPs and serves the same public sitemap to a browser. The maintainer allowed the browser fetcher on
   government hosts under stop conditions: [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md).
   robots.txt is read first, by the same browser, and its Disallow and Crawl-delay rules are obeyed; requests to
-  one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead.
+  one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead. The job runs in
+  Playwright's container image for the Playwright version `uv.lock` pins, pinned by digest, so Chromium comes with
+  the image and nothing is downloaded outside the lockfile (`tests/test_playwright_image.py` keeps the two equal).
 - **Hosts:** only seed hosts a catalog entry names, plus the two ADR 0013 records as exceptions until the
   Michigan catalog entries land (`www.michigan.gov`, `www.kentcountymi.gov`). Child sitemaps must be HTTPS on
   the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
@@ -319,12 +325,12 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 
 `check-contracts` asks each publisher whether it still serves every field its contract reads, for every
 catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
-answer only a real browser, so this job installs the `browser` extra and Chromium, as `sitemaps.yml` does; the
-refresh's publish job checks only the `hosting: public` sources it fetched and installs no browser. A run that
-reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the
-issue "Contract drift: a publisher changed", or comments on the open one; when the failure came before any
-publisher was asked (installing the dependencies or the browser), it uses the issue "Drift check could not run"
-instead. Only that job has `issues: write`.
+answer only a real browser, so this job installs the `browser` extra and runs in Playwright's container image,
+pinned by digest, as `sitemaps.yml` does; the refresh's publish job checks only the `hosting: public` sources it
+fetched and installs no browser. A run that reads no publisher (every selected source skipped) fails rather than
+pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
+one; when the failure came before any publisher was asked (pulling the image or installing the dependencies), it
+uses the issue "Drift check could not run" instead. Only that job has `issues: write`.
 
 The keep-alive job re-enables each scheduled workflow through the API every week (`actions: write`, that job
 only). GitHub disables scheduled workflows in a public repository after 60 days with no repository activity.
@@ -402,7 +408,9 @@ the Friday drift check or the Tuesday refresh.
    and pytest's one-line message, and keeps going past a module that can't be collected (that module counts as a
    failed check). **Each failed check is retried once, at most**; one that passes then is listed as "passed on
    retry" in the job summary and does not fail the run, so a dropped connection doesn't open an issue, while a
-   check that fails twice does. The retry starts at once, so it does not cover a publisher's rate limit. A
+   check that fails twice does. The retry waits `retry_wait_s` seconds first, read from
+   `control_plane/live_checks.yaml` (hard rule 16; it changes only in a pull request of its own), so a publisher's rate limit can reset; when that value is missing
+   or not a positive number, the job runs no check and fails with a message saying so. A
    skipped check counts as passed; the summary says how many skipped. `HDR_LAKE` is a new, empty temporary
    directory: the job fails if the checks wrote anything there, or added, removed or rewrote any file in the
    checkout, ignored files such as `lake/`, Parquet and DuckDB included (each file's size and modification time,
@@ -419,7 +427,10 @@ the Friday drift check or the Tuesday refresh.
    the live job passed, it closes the issue with a comment linking the green run; if it passed but its report was
    lost, it leaves the issue alone. The issue lists test ids and pytest's one-line messages only, never a whole
    response body: each message is cut to one line of at most 200 characters and shown as code, though an
-   assertion message can quote that much of a value the publisher sent.
+   assertion message can quote that much of a value the publisher sent. The live job keeps a message only for a
+   check whose module names catalogued datasets that all allow redistribution, read from the catalog's licences;
+   a check of a restricted source (WHO GHO, say; hard rule 10), one that names no catalogued dataset, or any
+   check when the catalog can't be read, is listed by its test id with a line saying its details are not quoted in the report or public job log.
 
 The workflow is in the weekly keep-alive list. To reproduce a failure locally, run `make test-network`; to run
 the nightly job by hand, `gh workflow run live-checks.yml` (from another branch it runs the checks but leaves the
