@@ -17,15 +17,14 @@ named by naming.py), never to git:
 Two fetchers, both reading robots.txt first, both at least PACE_S (10 s) apart per host, and both sending the
 repo's own honest user agent:
 
-- `browser` (the default): headless Chromium through `browser_fetch.py`, for a government host whose edge
-  network refuses plain HTTPS clients from cloud servers and serves the same public sitemap to a real browser.
-  The maintainer allowed this on government hosts, under stop conditions (docs/adr/0013).
+- `browser` (the default): headless Chromium through `browser_fetch.py`. michigan.gov's edge network (Akamai)
+  refuses plain HTTPS clients from cloud servers, and serves the same public sitemap to a real browser. The
+  maintainer allowed this on government hosts, under stop conditions (docs/adr/0013).
 - `http`: the guarded fetcher (`fetch.py`), for hosts that answer it, or where the browser fetcher isn't
   installed yet.
 
-Hosts: the seed list comes from the private settings file the command is given. A seed is fetched only over
-HTTPS, and only when its host passes the government-host check and is not in the settings' skip list. Child
-sitemaps must be HTTPS on the seed's own host. A missing or unusable settings file stops the run.
+Hosts: a seed is fetched only from a host a catalog entry names, or one ADR 0013 records as an exception until
+its catalog entry lands. Child sitemaps must be HTTPS on the seed's own host.
 
 A refusal (a 401/403/429, an edge "Access Denied" or challenge page, a CAPTCHA, a robots.txt that disallows the
 path or that the host refuses to show) is final: the seed is reported as not taken and nothing is retried another
@@ -47,7 +46,7 @@ import os
 import sys
 import time
 import zlib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -83,6 +82,20 @@ class Seed:
     @property
     def host(self) -> str:
         return (urlsplit(self.url).hostname or "").lower()
+
+
+# The sitemaps the Michigan crawlers start from. michigan.gov's robots.txt (User-agent: *) disallows only /rss/,
+# /podcast/, /emichigan/ and /minewswire/ and lists its sitemaps. kentcountymi.gov redirects to www.
+SEEDS: tuple[Seed, ...] = (
+    Seed("mdhhs", "https://www.michigan.gov/mdhhs/sitemap.xml"),
+    Seed("emergingdiseases", "https://www.michigan.gov/emergingdiseases/sitemap.xml"),
+    Seed("kentcounty", "https://www.kentcountymi.gov/sitemap.xml"),
+)
+
+# Hard rule 6: fetches go only to catalogued publisher hosts. These two seed hosts aren't named by a catalog entry
+# yet (the Michigan entries come with PR #19), so the maintainer recorded them as an exception in
+# docs/adr/0013-browser-fetcher-on-government-hosts.md. Adding a host here needs an amendment to that ADR.
+ADR_0013_HOSTS: frozenset[str] = frozenset({"www.michigan.gov", "www.kentcountymi.gov"})
 
 
 class SitemapError(ValueError):
@@ -288,11 +301,25 @@ def upload(api: Any, repo_id: str, snaps: Iterable[Snapshot]) -> list[dict[str, 
     return summary
 
 
-def allowed_hosts(seeds: Iterable[Seed]) -> frozenset[str]:
-    """The seed hosts that may be fetched: HTTPS government hosts the settings already accepted."""
-    from health_data_registry.registry import is_government_host
+def catalogued_hosts(registry: Any = None) -> frozenset[str]:
+    """Every host a catalog entry names: its data host and the hosts of its landing, data, codebook and terms pages."""
+    if registry is None:
+        from health_data_registry.registry import load_registry
 
-    return frozenset(s.host for s in seeds if s.host and is_government_host(s.host))
+        registry = load_registry()
+    found: set[str] = set()
+    for ds in registry:
+        e = ds.entry
+        found.add(e.source.host.lower())
+        for url in (e.source.landing_url, e.source.api_url, e.codebook_url, e.licence.terms_url):
+            found.add((urlsplit(url).hostname or "").lower())
+    return frozenset(found - {""})
+
+
+def allowed_hosts(seeds: Iterable[Seed] = SEEDS, *, registry: Any = None) -> frozenset[str]:
+    """The seed hosts that may be fetched: those a catalog entry names, plus ADR 0013's recorded exceptions."""
+    allowed = catalogued_hosts(registry) | ADR_0013_HOSTS
+    return frozenset(s.host for s in seeds if s.host in allowed)
 
 
 class Pace(HostPace):
@@ -312,9 +339,7 @@ def publisher_getter(*, hosts: frozenset[str] | None = None, pace: Pace | None =
     """Plain HTTPS: robots.txt first, then the guarded fetcher, with the repo's honest user agent."""
     from health_data_registry.fetch import fetch
 
-    if hosts is None:
-        raise SitemapError("the sitemap hosts come from the settings file")
-    allowed = hosts
+    allowed = allowed_hosts() if hosts is None else hosts
     robots = Robots(allowed)
     paced = pace or Pace()
 
@@ -371,9 +396,7 @@ def browser_getter(
             raise BrowserUnavailable(
                 "The browser fetcher isn't in this version yet. Use --fetcher http, or wait for it to be merged."
             ) from e
-    if hosts is None:
-        raise SitemapError("the sitemap hosts come from the settings file")
-    allowed = hosts
+    allowed = allowed_hosts() if hosts is None else hosts
     paced = pace or Pace()
 
     def read(url: str) -> tuple[bytes, datetime]:
@@ -391,13 +414,6 @@ def browser_getter(
 
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
-    p.add_argument(
-        "--settings",
-        type=Path,
-        required=True,
-        help="settings file downloaded from the private source-index dataset",
-    )
-    p.add_argument("--settings-commit", required=True, help="dataset commit the settings file was read from")
     p.add_argument(
         "--repo",
         help="Hugging Face dataset to write to (private; default: <HDR_PRIVATE_HF_OWNER>'s ops-sitemaps)",
@@ -430,54 +446,6 @@ def checked_repo(repo_id: str) -> str:
     return repo_id
 
 
-def _settings_seeds(args: argparse.Namespace) -> tuple[dict[str, Seed], float] | None:
-    """The seeds and pace from the settings file, after recording the commit and sha256. None stops the run."""
-    from health_data_registry.dashboard_scan import ScanError, checked_commit, load_config, settings_digest
-
-    try:
-        commit = checked_commit(args.settings_commit)
-        config = load_config(args.settings)
-    except ScanError as e:
-        print(str(e), file=sys.stderr)
-        return None
-    print(f"settings commit {commit}")
-    print(f"settings sha256 {settings_digest(args.settings)}")
-    return {item.name: Seed(item.name, item.url) for item in config.sitemaps}, config.pace_s
-
-
-def _take_chosen(
-    chosen: Sequence[Seed],
-    files: Mapping[str, Path],
-    allowed: frozenset[str],
-    get: Getter | None,
-    fetcher: str,
-    pace_s: float,
-) -> tuple[list[Snapshot], list[str]] | None:
-    """Each chosen seed, or None when the browser fetcher is missing. A failed seed is named and the rest go on."""
-    today = datetime.now(UTC).date()
-    snaps: list[Snapshot] = []
-    failed: list[str] = []
-    getter = get
-    for seed in chosen:
-        try:
-            if seed.name in files:
-                snaps.append(from_file(seed, files[seed.name], today=today))
-                continue
-            if seed.host not in allowed:
-                raise SitemapError(f"{seed.host} is not a government host this job may open")
-            if getter is None:
-                kind = browser_getter if fetcher == "browser" else publisher_getter
-                getter = kind(hosts=allowed, pace=Pace(pace_s))
-            snaps.append(take(seed, getter, today=today))
-        except BrowserUnavailable as e:
-            print(str(e), file=sys.stderr)
-            return None
-        except (FetchRefused, SitemapError, OSError) as e:
-            failed.append(seed.name)
-            print(f"{seed.name}: not taken: {getattr(e, 'message', e)}", file=sys.stderr)
-    return snaps, failed
-
-
 def snapshot(
     args: argparse.Namespace, *, api: Any = None, get: Getter | None = None, error: Callable[[str], Any]
 ) -> int:
@@ -487,18 +455,15 @@ def snapshot(
     except ValueError as e:  # naming.BadName from HDR_PRIVATE_HF_OWNER is a ValueError too
         error(str(e))
         return 2
+    seeds = {s.name: s for s in SEEDS}
+    unknown = set(args.seed or []) - set(seeds)
     files: dict[str, Path] = {}
     for item in args.from_file:
         name, eq, path = item.partition("=")
         if not eq or not name or not path.strip():
-            error(f"--from-file {item!r}: give it as NAME=PATH, e.g. demo=~/Downloads/sitemap.xml")
+            error(f"--from-file {item!r}: give it as NAME=PATH, e.g. mdhhs=~/Downloads/sitemap.xml")
             return 2
         files[name] = Path(path).expanduser()
-    loaded = _settings_seeds(args)
-    if loaded is None:
-        return 1
-    seeds, pace_s = loaded
-    unknown = set(args.seed or []) - set(seeds)
     unknown |= set(files) - set(seeds)
     if unknown:
         error(f"unknown seed(s): {', '.join(sorted(unknown))}; known: {', '.join(seeds)}")
@@ -512,10 +477,28 @@ def snapshot(
         )
         return 2
     allowed = allowed_hosts(chosen) if get is None else frozenset(s.host for s in chosen)
-    taken = _take_chosen(chosen, files, allowed, get, args.fetcher, pace_s)
-    if taken is None:
-        return 2
-    snaps, failed = taken
+    today = datetime.now(UTC).date()
+    snaps, failed = [], []
+    getter = get
+    for seed in chosen:
+        try:
+            if seed.name in files:
+                snaps.append(from_file(seed, files[seed.name], today=today))
+                continue
+            if seed.host not in allowed:
+                raise SitemapError(
+                    f"{seed.host} is not a catalogued host or an ADR 0013 exception (hard rule 6)"
+                )
+            if getter is None:
+                kind = browser_getter if args.fetcher == "browser" else publisher_getter
+                getter = kind(hosts=allowed)
+            snaps.append(take(seed, getter, today=today))
+        except BrowserUnavailable as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        except (FetchRefused, SitemapError, OSError) as e:
+            failed.append(seed.name)
+            print(f"{seed.name}: not taken: {getattr(e, 'message', e)}", file=sys.stderr)
     if snaps:
         if api is None:
             from huggingface_hub import HfApi

@@ -5,8 +5,9 @@ those page lists, keeps the health pages the same file names, opens each kept pa
 records Tableau, Power BI and ArcGIS dashboards in the private source-index dataset. Finding a dashboard never
 loads it: that still takes a catalog entry and a contract.
 
-The settings file is not stored in this repository. The workflow passes its path. A missing or unusable file
-stops the run. The code never falls back to addresses of its own.
+The settings file is not stored in this repository. `dashboard-scan` requires `--settings PATH` and reads every
+address and publisher name from that file. A missing or unusable file stops the run. The code never falls back
+to addresses of its own. The workflow step that supplies the settings file is a separate change.
 
 Nothing here writes publisher page bodies to git. Tests use fake pages.
 """

@@ -1,4 +1,4 @@
-"""Made-up scan settings for the sitemap and dashboard-scan tests. No real host or page."""
+"""Made-up scan settings for the dashboard-scan tests. No real host or page."""
 
 from __future__ import annotations
 

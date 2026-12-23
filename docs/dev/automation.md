@@ -10,8 +10,8 @@ our own.
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
-| [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of each seed sitemap named in the private settings file, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
-| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages those copies and the private settings name, and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
+| [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -54,7 +54,7 @@ ends green with a notice and does nothing. Each starts working on its next run a
 
 | Workflow | Waits for | Check |
 |---|---|---|
-| `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which some government hosts refuse from cloud servers, so expect the "Sitemap refresh blocked" issue |
+| `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which michigan.gov refuses from cloud servers, so expect the "Sitemap refresh blocked" issue |
 | `deploy-space.yml` | `space/` (the hosted server) at the release tag | `space/README.md` exists at the tag |
 
 ## What each workflow does
@@ -252,27 +252,26 @@ dashboard) are paced in that server's memory, not by the fill's lock, so the two
 
 ### Sitemap snapshots (`sitemaps.yml`)
 
-`health-data-registry sitemaps snapshot` takes a copy of each seed sitemap named in the private settings file
-(`control_plane/dashboard_scan.yaml` in the source-index dataset), follows a sitemap index to its children on
-the same host, and uploads in one commit, per seed, the gzipped sitemap, `latest.json` (every page and its
-lastmod, with sha256 and `retrieved_at`) and the diff against last week (new, changed and removed pages). The
-crawlers read that diff as their queue. The settings file is not stored in this repository. The run records the
-dataset commit and the file's sha256.
+`health-data-registry sitemaps snapshot` takes a copy of each seed sitemap (`www.michigan.gov/mdhhs/sitemap.xml`,
+`www.michigan.gov/emergingdiseases/sitemap.xml`, `www.kentcountymi.gov/sitemap.xml`), follows a sitemap index to
+its children on the same host, and uploads in one commit, per seed, the gzipped sitemap, `latest.json` (every
+page and its lastmod, with sha256 and `retrieved_at`) and the diff against last week (new, changed and removed
+pages). The crawlers read that diff as their queue.
 
 - **Where:** the private dataset `<owner>/health-data-registry-ops-sitemaps` (`naming.py`). The command creates
   it private on its first run if it is missing, and refuses to write if an existing one is public. Sitemap files
   are never written to git.
 - **How:** headless Chromium (`browser_fetch.py`, Playwright) with the repo's honest user agent
-  (`health-data-registry/<version> (+repo URL)`). Some government hosts refuse plain HTTPS from cloud IPs and
-  serve the same public sitemap to a browser. The maintainer allowed the browser fetcher on
+  (`health-data-registry/<version> (+repo URL)`). michigan.gov's edge network (Akamai) refuses plain HTTPS from
+  cloud IPs and serves the same public sitemap to a browser. The maintainer allowed the browser fetcher on
   government hosts under stop conditions: [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md).
   robots.txt is read first, by the same browser, and its Disallow and Crawl-delay rules are obeyed; requests to
   one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead. The job runs in
   Playwright's container image for the Playwright version `uv.lock` pins, pinned by digest, so Chromium comes with
   the image and nothing is downloaded outside the lockfile (`tests/test_playwright_image.py` keeps the two equal).
-- **Hosts:** a seed is fetched only over HTTPS, and only when its host passes the government-host check. A host
-  in the settings' skip list is never opened. Child sitemaps must be HTTPS on the seed's own host; a gzipped
-  sitemap is never expanded past 50 MB (the sitemaps protocol's limit). A missing settings file stops the job.
+- **Hosts:** only seed hosts a catalog entry names, plus the two ADR 0013 records as exceptions until the
+  Michigan catalog entries land (`www.michigan.gov`, `www.kentcountymi.gov`). Child sitemaps must be HTTPS on
+  the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
 - **Refused:** a 401, 403 or 429, an edge challenge or access-denied page, a CAPTCHA, or a robots.txt that
   disallows the path or that the host refuses to show (only a 404 or 410 for robots.txt means "no rules") is
   final. The seed is not taken, the others are still uploaded, the job fails, and **report-blocked** opens the
@@ -286,22 +285,22 @@ Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice
 
 ### Michigan dashboard scan (`dashboard-scan.yml`)
 
-`health-data-registry dashboard-scan` reads this week's sitemap copies, keeps the health pages named in the
-private settings file, opens each kept page in the browser fetcher (honest user agent, at least 10 s apart, cap
-and resume from that file), and records Tableau, Power BI and ArcGIS addresses. Tableau hosts the settings name
-are opened again to list every workbook tab. The scan writes the publisher's name on each record. A dashboard
-the catalog already holds is marked; the rest appear in `find_unloaded_data`, which shows the publisher the
-record names. Finding a dashboard never loads it. The settings live in the private source-index dataset, not in
-this repository, by the maintainer's decision of 23 Dec 2026. A missing or unusable settings file stops the run.
-The run records the dataset commit and the file's sha256. Safety limits stay in the code: HTTPS only, at least
-10 seconds between page loads, pages opened only on government hosts, and never a host in the skip list.
-Settings may tighten those limits and never loosen them.
+`health-data-registry dashboard-scan --settings PATH` reads this week's sitemap copies, keeps the health pages
+the settings file names, opens each kept page in the browser fetcher (honest user agent, at least 10 s apart,
+cap and resume from that file), and records Tableau, Power BI and ArcGIS addresses. Tableau hosts the settings
+name are opened again to list every workbook tab. The scan writes the publisher's name on each record. A
+dashboard the catalog already holds is marked; the rest appear in `find_unloaded_data`, which shows the
+publisher the record names. Finding a dashboard never loads it. The settings file is not stored in this
+repository. A missing or unusable settings file stops the run. The run records the dataset commit and the
+file's sha256. Safety limits stay in the code: HTTPS only, at least 10 seconds between page loads, and pages
+opened only on government hosts. Settings may tighten those limits and never loosen them. The workflow step
+that supplies the settings file is a separate change.
 
 - **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, as `dashboards/latest/`
   (`dashboards.csv`, `failures.json`, `settings.json`) and `dashboards/checkpoint.json`. The Michigan source
   index (`latest/sources.csv`) and the discovery run are never touched.
 - **Refused:** a challenge page, a 401, 403 or 429, or a refused robots.txt stops that host for the run and is
-  recorded. A host in the settings' skip list is never opened. Failures stay in the private index for the
+  recorded. A host the settings say not to open stays closed. Failures stay in the private index for the
   maintainer.
 
 ### Dataset discovery (`discovery.yml`)
@@ -579,9 +578,8 @@ gh run watch                                                 # follow the run yo
 
 The same steps run locally from a checkout: `make refresh`, `make check-contracts`,
 `uv run health-data-registry export-public --to build/release-preview` (stages and checks without uploading),
-`uv run health-data-registry sitemaps snapshot --fetcher http --settings PATH --settings-commit COMMIT` (it
-writes to `<HDR_PRIVATE_HF_OWNER>/health-data-registry-ops-sitemaps` unless `--repo` says otherwise; PATH is
-the settings file downloaded from the private source-index dataset),
+`uv run health-data-registry sitemaps snapshot --fetcher http --seed kentcounty` (it writes to
+`<HDR_PRIVATE_HF_OWNER>/health-data-registry-ops-sitemaps` unless `--repo` says otherwise),
 `uv run health-data-registry crawl-listing croi_abstracts_index --years 2025 --max-requests 10`, and, once merged,
 `uv run python scripts/crawl_doi.py idweek`.
 

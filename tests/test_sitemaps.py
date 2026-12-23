@@ -15,7 +15,6 @@ from huggingface_hub.errors import EntryNotFoundError
 from health_data_registry import cli
 from health_data_registry import sitemaps as sm
 from health_data_registry.fetch import FetchRefused
-from tests.scan_settings_helpers import COMMIT, SETTINGS, write_settings
 
 WHEN = datetime(2026, 11, 24, tzinfo=UTC)
 SEED = sm.Seed("demo", "https://www.example.gov/demo/sitemap.xml")
@@ -87,21 +86,10 @@ HOSTS = frozenset({"www.example.gov"})
 
 
 @pytest.fixture(autouse=True)
-def example_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The private owner is `me`."""
+def example_owner_and_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The private owner is `me`, and the synthetic host www.example.gov is allowed like an ADR 0013 host."""
     monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "me")
-
-
-def settings_for(folder: Path, *seeds: sm.Seed) -> Path:
-    """Settings whose sitemap list is these made-up seeds. The other fields stay the synthetic defaults."""
-    doc = dict(SETTINGS)
-    doc["sitemaps"] = [{"name": seed.name, "url": seed.url, "scan": True} for seed in seeds]
-    return write_settings(folder, doc)
-
-
-def with_settings(folder: Path, argv: list[str], *seeds: sm.Seed) -> list[str]:
-    path = settings_for(folder, *(seeds or (SEED,)))
-    return ["--settings", str(path), "--settings-commit", COMMIT, *argv]
+    monkeypatch.setattr(sm, "ADR_0013_HOSTS", sm.ADR_0013_HOSTS | HOSTS)
 
 
 class NoWait:
@@ -234,6 +222,7 @@ def test_main_fromFile_usesMaintainerCopyWithoutFetching(
     api: FakeApi, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Arrange
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     f = tmp_path / "demo.xml"
     f.write_bytes(urlset(("https://www.example.gov/a", "1")))
 
@@ -242,11 +231,7 @@ def test_main_fromFile_usesMaintainerCopyWithoutFetching(
 
     # Act
     code = sm.main(
-        with_settings(
-            tmp_path, ["--repo", "me/health-data-registry-ops-sitemaps", "--from-file", f"demo={f}"]
-        ),
-        api=api,
-        get=no_fetch,
+        ["--repo", "me/health-data-registry-ops-sitemaps", "--from-file", f"demo={f}"], api=api, get=no_fetch
     )
 
     # Assert
@@ -255,9 +240,10 @@ def test_main_fromFile_usesMaintainerCopyWithoutFetching(
 
 
 def test_main_publisherRefuses_reportsAndExitsNonZero(
-    api: FakeApi, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Arrange
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
 
     def refused(url: str) -> tuple[bytes, datetime]:
         raise FetchRefused(
@@ -265,9 +251,7 @@ def test_main_publisherRefuses_reportsAndExitsNonZero(
         )
 
     # Act
-    code = sm.main(
-        with_settings(tmp_path, ["--repo", "me/health-data-registry-ops-sitemaps"]), api=api, get=refused
-    )
+    code = sm.main(["--repo", "me/health-data-registry-ops-sitemaps"], api=api, get=refused)
 
     # Assert
     assert code == 1
@@ -275,26 +259,18 @@ def test_main_publisherRefuses_reportsAndExitsNonZero(
     assert "demo: not taken: robots.txt" in capsys.readouterr().err
 
 
-def test_main_unknownSeed_isAUsageError(api: FakeApi, tmp_path: Path) -> None:
+def test_main_unknownSeed_isAUsageError(api: FakeApi) -> None:
     with pytest.raises(SystemExit):
-        sm.main(with_settings(tmp_path, ["--seed", "nope"]), api=api)
+        sm.main(["--seed", "nope"], api=api)
 
 
-def test_missing_settings_stop_before_any_sitemap_is_taken(api: FakeApi, tmp_path: Path) -> None:
-    code = sm.main(
-        [
-            "--settings",
-            str(tmp_path / "missing.yaml"),
-            "--settings-commit",
-            COMMIT,
-            "--repo",
-            "me/health-data-registry-ops-sitemaps",
-        ],
-        api=api,
-        get=lambda url: (b"", WHEN),
-    )
-    assert code == 1
-    assert api.created == []
+def test_seeds_michiganAndKentCounty_namedByNamingPy() -> None:
+    assert {s.name: s.url for s in sm.SEEDS} == {
+        "mdhhs": "https://www.michigan.gov/mdhhs/sitemap.xml",
+        "emergingdiseases": "https://www.michigan.gov/emergingdiseases/sitemap.xml",
+        "kentcounty": "https://www.kentcountymi.gov/sitemap.xml",
+    }
+    assert set(sm.ADR_0013_HOSTS) >= {s.host for s in sm.SEEDS}
 
 
 def test_defaultRepo_readsThePrivateOwnerWhenTheCommandRuns(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -304,15 +280,9 @@ def test_defaultRepo_readsThePrivateOwnerWhenTheCommandRuns(monkeypatch: pytest.
     assert sm.default_repo() == "org/health-data-registry-ops-sitemaps"
 
 
-def test_main_noRepo_writesToThePrivateOwnersDataset(api: FakeApi, tmp_path: Path) -> None:
-    assert (
-        sm.main(
-            with_settings(tmp_path, []),
-            api=api,
-            get=lambda url: (urlset(("https://www.example.gov/a", "1")), WHEN),
-        )
-        == 0
-    )
+def test_main_noRepo_writesToThePrivateOwnersDataset(api: FakeApi, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
+    assert sm.main([], api=api, get=lambda url: (urlset(("https://www.example.gov/a", "1")), WHEN)) == 0
     assert api.created == [(REPO, True)]
 
 
@@ -388,6 +358,7 @@ ROBOTS = "https://www.example.gov/robots.txt"
 
 def test_browserGetter_readsRobotsFirstThenSitemap(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     fake = FakeBrowser(
         {
             ROBOTS: b"User-agent: *\nDisallow: /private/\n",
@@ -406,6 +377,7 @@ def test_browserGetter_readsRobotsFirstThenSitemap(monkeypatch: pytest.MonkeyPat
 
 
 def test_browserGetter_robotsDisallows_refusedWithoutFetching(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     fake = FakeBrowser({ROBOTS: b"User-agent: *\nDisallow: /demo/\n"})
     with pytest.raises(FetchRefused) as e:
         browser(fake)(SEED.url)
@@ -415,6 +387,7 @@ def test_browserGetter_robotsDisallows_refusedWithoutFetching(monkeypatch: pytes
 
 @pytest.mark.parametrize("status", [404, 410])
 def test_browserGetter_noRobotsFile_allowsEverything(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     fake = FakeBrowser(
         {
             ROBOTS: FetchRefused("http_error", "gone", status=status),
@@ -437,6 +410,7 @@ def test_browserGetter_noRobotsFile_allowsEverything(monkeypatch: pytest.MonkeyP
 def test_browserGetter_robotsRefusedOrBroken_isFinal(
     monkeypatch: pytest.MonkeyPatch, refusal: FetchRefused
 ) -> None:
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     fake = FakeBrowser({ROBOTS: refusal})
     with pytest.raises(FetchRefused) as e:
         browser(fake)(SEED.url)
@@ -492,6 +466,7 @@ def test_browserGetter_pacesEveryRequest() -> None:
 
 
 def test_browserRobots_readsEachHostOnce(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     fake = FakeBrowser({ROBOTS: b"", SEED.url: urlset(("https://www.example.gov/a", None))})
     get = browser(fake)
     get(SEED.url)
@@ -506,23 +481,25 @@ def test_browserGetter_moduleMissing_saysSoPlainly(monkeypatch: pytest.MonkeyPat
 
 
 def test_main_browserMissing_exits2WithoutUpload(
-    api: FakeApi, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     monkeypatch.setattr(sm, "BROWSER_MODULE", "health_data_registry.no_such_module")
-    assert sm.main(with_settings(tmp_path, ["--repo", "me/health-data-registry-ops-sitemaps"]), api=api) == 2
+    assert sm.main(["--repo", "me/health-data-registry-ops-sitemaps"], api=api) == 2
     assert "--fetcher http" in capsys.readouterr().err
     assert api.created == []
 
 
 @pytest.mark.parametrize(("fetcher", "chosen"), [("browser", "browser"), ("http", "http")])
 def test_main_fetcherFlag_picksTheGetter(
-    api: FakeApi, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fetcher: str, chosen: str
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch, fetcher: str, chosen: str
 ) -> None:
     # Arrange
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     used: list[str] = []
 
     def make(kind: str) -> Any:
-        def factory(*, hosts: frozenset[str], pace: sm.Pace | None = None) -> sm.Getter:
+        def factory(*, hosts: frozenset[str]) -> sm.Getter:
             assert hosts == HOSTS
             used.append(kind)
             return lambda url: (urlset(("https://www.example.gov/a", "1")), WHEN)
@@ -533,10 +510,7 @@ def test_main_fetcherFlag_picksTheGetter(
     monkeypatch.setattr(sm, "publisher_getter", make("http"))
 
     # Act
-    code = sm.main(
-        with_settings(tmp_path, ["--repo", "me/health-data-registry-ops-sitemaps", "--fetcher", fetcher]),
-        api=api,
-    )
+    code = sm.main(["--repo", "me/health-data-registry-ops-sitemaps", "--fetcher", fetcher], api=api)
 
     # Assert
     assert code == 0 and used == [chosen]
@@ -544,28 +518,21 @@ def test_main_fetcherFlag_picksTheGetter(
 
 
 def test_main_partialRefusal_uploadsTheRestAndExits1(
-    api: FakeApi, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     other = sm.Seed("other", "https://www.example.gov/other/sitemap.xml")
+    monkeypatch.setattr(sm, "SEEDS", (SEED, other))
 
     def get(url: str) -> tuple[bytes, datetime]:
         if url == other.url:
             raise FetchRefused("blocked", "www.example.gov refused this program's request")
         return urlset(("https://www.example.gov/a", "1")), WHEN
 
-    assert (
-        sm.main(
-            with_settings(tmp_path, ["--repo", "me/health-data-registry-ops-sitemaps"], SEED, other),
-            api=api,
-            get=get,
-        )
-        == 1
-    )
+    assert sm.main(["--repo", "me/health-data-registry-ops-sitemaps"], api=api, get=get) == 1
     assert len(api.commits) == 1 and "demo 20" in api.commits[0]
     captured = capsys.readouterr()
     assert "other: not taken: www.example.gov refused" in captured.err
-    assert "settings commit " + COMMIT in captured.out
-    assert "demo " in captured.out
+    assert captured.out.startswith("demo ")
 
 
 def test_cli_sitemapsSnapshot_runsWithoutTheRegistry(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -589,11 +556,7 @@ def test_cli_sitemapsSnapshot_runsWithoutTheRegistry(monkeypatch: pytest.MonkeyP
             "--fetcher",
             "http",
             "--seed",
-            "demo",
-            "--settings",
-            str(tmp_path / "dashboard_scan.yaml"),
-            "--settings-commit",
-            COMMIT,
+            "mdhhs",
         ]
     )
 
@@ -602,13 +565,13 @@ def test_cli_sitemapsSnapshot_runsWithoutTheRegistry(monkeypatch: pytest.MonkeyP
     assert (seen["repo"], seen["fetcher"], seen["seed"], seen["from_file"]) == (
         "me/health-data-registry-ops-sitemaps",
         "http",
-        ["demo"],
+        ["mdhhs"],
         [],
     )
 
 
-def test_addArguments_defaultsAndBadFetcher(tmp_path: Path) -> None:
-    p = snapshot_args(with_settings(tmp_path, []))
+def test_addArguments_defaultsAndBadFetcher() -> None:
+    p = snapshot_args([])
     assert (p["repo"], p["fetcher"], p["seed"]) == (None, "browser", None)
     with pytest.raises(SystemExit):
         cli.main(["sitemaps", "snapshot", "--fetcher", "curl"])
@@ -630,11 +593,7 @@ def snapshot_args(argv: list[str]) -> dict[str, Any]:
 )
 def test_main_repoOutsideTheConvention_isAUsageError(api: FakeApi, repo: str) -> None:
     with pytest.raises(SystemExit):
-        sm.main(
-            ["--repo", repo, "--settings", "settings.yaml", "--settings-commit", COMMIT],
-            api=api,
-            get=lambda url: (urlset(("https://www.example.gov/a", "1")), WHEN),
-        )
+        sm.main(["--repo", repo], api=api, get=lambda url: (urlset(("https://www.example.gov/a", "1")), WHEN))
     assert api.created == []
 
 
@@ -692,19 +651,19 @@ def test_parse_webPage_isABlock(content: bytes) -> None:
 
 
 def test_main_damagedGzipForOneSeed_otherSeedsStillUpload(
-    api: FakeApi, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    second = sm.Seed("second", "https://county.example.gov/sitemap.xml")
+    other = sm.Seed("other", "https://www.example.gov/other/sitemap.xml")
+    monkeypatch.setattr(sm, "SEEDS", (SEED, other))
 
-    def damaged(url: str) -> tuple[bytes, datetime]:
-        if url == second.url:
-            body = gzip.compress(urlset(("https://county.example.gov/b", None)))
-            return body[:-12], WHEN
+    def get(url: str) -> tuple[bytes, datetime]:
+        if url == other.url:
+            return gzip.compress(urlset(("https://www.example.gov/b", None)))[:-12], WHEN
         return urlset(("https://www.example.gov/a", "1")), WHEN
 
-    assert sm.main(with_settings(tmp_path, [], SEED, second), api=api, get=damaged) == 1
+    assert sm.main([], api=api, get=get) == 1
     assert len(api.commits) == 1 and "demo 20" in api.commits[0]
-    assert "second: not taken: a damaged gzip file" in capsys.readouterr().err
+    assert "other: not taken: a damaged gzip file" in capsys.readouterr().err
 
 
 def test_take_childOverPlainHttp_refused() -> None:
@@ -717,11 +676,7 @@ def test_take_childOverPlainHttp_refused() -> None:
 @pytest.mark.parametrize("value", ["demo", "demo=", "=x.xml", "demo=  "])
 def test_main_fromFileWithoutNameAndPath_isAUsageError(api: FakeApi, value: str) -> None:
     with pytest.raises(SystemExit):
-        sm.main(
-            ["--from-file", value, "--settings", "settings.yaml", "--settings-commit", COMMIT],
-            api=api,
-            get=lambda url: (b"", WHEN),
-        )
+        sm.main(["--from-file", value], api=api, get=lambda url: (b"", WHEN))
     assert api.created == []
 
 
@@ -729,44 +684,59 @@ def test_main_fromFileForASeedLeftOut_isAUsageError(
     api: FakeApi, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     other = sm.Seed("other", "https://www.example.gov/other/sitemap.xml")
+    monkeypatch.setattr(sm, "SEEDS", (SEED, other))
     f = tmp_path / "demo.xml"
     f.write_bytes(urlset(("https://www.example.gov/a", "1")))
     with pytest.raises(SystemExit):
-        sm.main(
-            with_settings(tmp_path, ["--seed", "other", "--from-file", f"demo={f}"], SEED, other),
-            api=api,
-            get=lambda url: (b"", WHEN),
-        )
+        sm.main(["--seed", "other", "--from-file", f"demo={f}"], api=api, get=lambda url: (b"", WHEN))
     assert "--seed leaves out" in capsys.readouterr().err
     assert api.created == []
 
 
-def test_snapshot_errorThatReturns_stopsBeforeFetching(api: FakeApi, tmp_path: Path) -> None:
+def test_snapshot_errorThatReturns_stopsBeforeFetching(api: FakeApi, monkeypatch: pytest.MonkeyPatch) -> None:
     """With an error callback that doesn't exit, a usage error still returns 2 and takes nothing."""
+    monkeypatch.setattr(sm, "SEEDS", (SEED,))
     errors: list[str] = []
 
     def never(url: str) -> tuple[bytes, datetime]:
         raise AssertionError("nothing is fetched after a usage error")
 
     for argv in (["--seed", "nope"], ["--from-file", "demo"], ["--from-file", "nope=x"]):
-        args = sm.argparse.Namespace(**snapshot_args(with_settings(tmp_path, argv)))
+        args = sm.argparse.Namespace(**snapshot_args(argv))
         assert sm.snapshot(args, api=api, get=never, error=errors.append) == 2
     assert len(errors) == 3 and api.created == []
 
 
-def test_allowedHosts_governmentHostsOnly() -> None:
-    stray = sm.Seed("stray", "https://stray.example.org/sitemap.xml")
-    assert sm.allowed_hosts((SEED, stray)) == {"www.example.gov"}
+def test_allowedHosts_catalogOrAdrExceptionOnly(monkeypatch: pytest.MonkeyPatch) -> None:
+    from health_data_registry.registry import load_registry
+
+    monkeypatch.setattr(sm, "ADR_0013_HOSTS", frozenset({"www.michigan.gov", "www.kentcountymi.gov"}))
+    reg = load_registry()
+    catalogued = sm.catalogued_hosts(reg)
+    assert catalogued.issuperset({"data.cdc.gov"}) and all(catalogued)
+    cdc = sm.Seed("cdc", "https://data.cdc.gov/sitemap.xml")
+    assert sm.allowed_hosts((*sm.SEEDS, cdc, SEED), registry=reg) == {
+        "www.michigan.gov",
+        "www.kentcountymi.gov",
+        "data.cdc.gov",
+    }
 
 
-def test_main_nonGovernmentHost_stopsWithTheReason(
-    api: FakeApi, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_main_uncataloguedHost_notTaken(
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     stray = sm.Seed("stray", "https://stray.example.org/sitemap.xml")
-    code = sm.main(with_settings(tmp_path, ["--fetcher", "http"], stray), api=api)
-    assert code == 1
-    assert "not on a government host" in capsys.readouterr().err
-    assert api.created == []
+    monkeypatch.setattr(sm, "SEEDS", (stray,))
+    used: list[frozenset[str]] = []
+
+    def factory(*, hosts: frozenset[str]) -> sm.Getter:
+        used.append(hosts)
+        raise AssertionError("no getter for an uncatalogued host")
+
+    monkeypatch.setattr(sm, "publisher_getter", factory)
+    assert sm.main(["--fetcher", "http"], api=api) == 1
+    assert "stray: not taken: stray.example.org is not a catalogued host" in capsys.readouterr().err
+    assert used == [] and api.created == []
 
 
 def test_publisherGetter_pacesAndUsesTheAllowedHosts(monkeypatch: pytest.MonkeyPatch) -> None:
