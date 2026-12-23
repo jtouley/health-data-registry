@@ -17,14 +17,15 @@ named by naming.py), never to git:
 Two fetchers, both reading robots.txt first, both at least PACE_S (10 s) apart per host, and both sending the
 repo's own honest user agent:
 
-- `browser` (the default): headless Chromium through `browser_fetch.py`. michigan.gov's edge network (Akamai)
+- `browser` (the default): headless Chromium through `browser_fetch.py`. Some government sites' edge network
   refuses plain HTTPS clients from cloud servers, and serves the same public sitemap to a real browser. The
   maintainer allowed this on government hosts, under stop conditions (docs/adr/0013).
 - `http`: the guarded fetcher (`fetch.py`), for hosts that answer it, or where the browser fetcher isn't
   installed yet.
 
-Hosts: a seed is fetched only from a host a catalog entry names, or one ADR 0013 records as an exception until
-its catalog entry lands. Child sitemaps must be HTTPS on the seed's own host.
+Which sitemaps: the ``sitemaps`` list of the private settings file dashboard_scan.yaml (private_settings.py);
+nothing is listed here. A seed is fetched only from a government host (registry.is_government_host), whatever
+the settings name. Child sitemaps must be HTTPS on the seed's own host.
 
 A refusal (a 401/403/429, an edge "Access Denied" or challenge page, a CAPTCHA, a robots.txt that disallows the
 path or that the host refuses to show) is final: the seed is reported as not taken and nothing is retried another
@@ -43,10 +44,11 @@ import importlib
 import io
 import json
 import os
+import re
 import sys
 import time
 import zlib
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -54,10 +56,13 @@ from typing import Any
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+# private_settings is imported only where the seeds are read: parsing a sitemap needs neither it nor the Hub, and the
+# fuzz build (Python 3.11, fuzz/requirements.txt's wheels) bundles this module to fuzz the parser.
 from health_data_registry import naming
 from health_data_registry.access import HostPace
 from health_data_registry.crawl import Robots
 from health_data_registry.fetch import FetchRefused
+from health_data_registry.registry import is_government_host
 
 OPS_JOB = "sitemaps"
 BROWSER_MODULE = "health_data_registry.browser_fetch"
@@ -70,6 +75,10 @@ MAX_UNCOMPRESSED_BYTES = 52_428_800
 MAX_CHILD_SITEMAPS = 200
 # The government-host policy (ADR 0013): at least this many seconds between two requests to one host.
 PACE_S = 10.0
+# The most seeds one run takes, and how long it goes on asking: no setting can raise either. RUN_MINUTES is well
+# inside the workflow's job timeout, so what was taken is uploaded before GitHub would cancel the job.
+MAX_SEEDS = 10
+RUN_MINUTES = 90
 
 
 @dataclass(frozen=True)
@@ -84,22 +93,13 @@ class Seed:
         return (urlsplit(self.url).hostname or "").lower()
 
 
-# The sitemaps the Michigan crawlers start from. michigan.gov's robots.txt (User-agent: *) disallows only /rss/,
-# /podcast/, /emichigan/ and /minewswire/ and lists its sitemaps. kentcountymi.gov redirects to www.
-SEEDS: tuple[Seed, ...] = (
-    Seed("mdhhs", "https://www.michigan.gov/mdhhs/sitemap.xml"),
-    Seed("emergingdiseases", "https://www.michigan.gov/emergingdiseases/sitemap.xml"),
-    Seed("kentcounty", "https://www.kentcountymi.gov/sitemap.xml"),
-)
-
-# Hard rule 6: fetches go only to catalogued publisher hosts. These two seed hosts aren't named by a catalog entry
-# yet (the Michigan entries come with PR #19), so the maintainer recorded them as an exception in
-# docs/adr/0013-browser-fetcher-on-government-hosts.md. Adding a host here needs an amendment to that ADR.
-ADR_0013_HOSTS: frozenset[str] = frozenset({"www.michigan.gov", "www.kentcountymi.gov"})
-
-
 class SitemapError(ValueError):
-    """A sitemap that can't be read as one; nothing is uploaded for it."""
+    """A sitemap that can't be read as one; nothing is uploaded for it. The message may quote a name or an address,
+    so a public log is given `public` instead."""
+
+    def __init__(self, message: str, *, public: str = "the answer isn't a usable sitemap") -> None:
+        super().__init__(message)
+        self.public = public
 
 
 class BrowserUnavailable(RuntimeError):
@@ -121,6 +121,7 @@ class Snapshot:
     retrieved_at: datetime
     source: str  # "publisher" or "maintainer_file"
     sha256: str = field(init=False)
+    settings: dict[str, str | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.sha256 = hashlib.sha256(self.raw).hexdigest()
@@ -146,9 +147,8 @@ def parse(content: bytes) -> tuple[list[Page], list[str]]:
         raise SitemapError(f"larger than {MAX_UNCOMPRESSED_BYTES} bytes, the sitemaps protocol's limit")
     if content[:512].lstrip().lower().startswith((b"<!doctype html", b"<html")):
         # An edge "Access Denied" or challenge page, or a CAPTCHA: a block, never retried another way (ADR 0013).
-        raise SitemapError(
-            "the host answered with a web page, not a sitemap (an access-denied or challenge page)"
-        )
+        blocked = "the host answered with a web page, not a sitemap (an access-denied or challenge page)"
+        raise SitemapError(blocked, public=blocked)
     try:
         root = ElementTree.fromstring(content)  # noqa: S314 - stdlib parser; no DTDs or external entities in sitemaps
     except ElementTree.ParseError as e:
@@ -179,24 +179,34 @@ def take(seed: Seed, get: Getter, *, today: date) -> Snapshot:
     if children:
         if len(children) > MAX_CHILD_SITEMAPS:
             raise SitemapError(
-                f"{seed.url} lists {len(children)} child sitemaps, more than {MAX_CHILD_SITEMAPS}"
+                f"{seed.url} lists {len(children)} child sitemaps, more than {MAX_CHILD_SITEMAPS}",
+                public=f"it lists more than {MAX_CHILD_SITEMAPS} child sitemaps",
             )
         parts = [content]
         for child in children:
             where = urlsplit(child)
             if where.scheme != "https":
-                raise SitemapError(f"{seed.url} points to a sitemap that is not HTTPS: {child}")
+                raise SitemapError(
+                    f"{seed.url} points to a sitemap that is not HTTPS: {child}",
+                    public="it points to a child sitemap that is not HTTPS",
+                )
             if (where.hostname or "").lower() != seed.host:
-                raise SitemapError(f"{seed.url} points to a sitemap on another host: {child}")
+                raise SitemapError(
+                    f"{seed.url} points to a sitemap on another host: {child}",
+                    public="it points to a child sitemap on another host",
+                )
             body, _ = get(child)
             child_pages, grandchildren = parse(body)
             if grandchildren:
-                raise SitemapError(f"{child} is itself an index; nested indexes aren't followed")
+                raise SitemapError(
+                    f"{child} is itself an index; nested indexes aren't followed",
+                    public="a child sitemap is itself an index; nested indexes aren't followed",
+                )
             pages.extend(child_pages)
             parts.append(body)
         raw = b"\n".join(parts)
     if not pages:
-        raise SitemapError(f"{seed.url} lists no pages")
+        raise SitemapError(f"{seed.url} lists no pages", public="it lists no pages")
     return Snapshot(seed, today, raw, pages, when, "publisher")
 
 
@@ -205,9 +215,10 @@ def from_file(seed: Seed, path: Path, *, today: date) -> Snapshot:
     content = path.read_bytes()
     pages, children = parse(content)
     if children:
-        raise SitemapError(f"{path} is a sitemap index; download each child sitemap it lists instead")
+        advice = "is a sitemap index; download each child sitemap it lists instead"
+        raise SitemapError(f"{path} {advice}", public=f"the --from-file file {advice}")
     if not pages:
-        raise SitemapError(f"{path} lists no pages")
+        raise SitemapError(f"{path} lists no pages", public="the --from-file file lists no pages")
     return Snapshot(seed, today, content, pages, datetime.now(UTC), "maintainer_file")
 
 
@@ -234,6 +245,7 @@ def latest_document(snap: Snapshot) -> dict[str, Any]:
         "retrieved_at": snap.retrieved_at.isoformat(),
         "source": snap.source,
         "sha256": snap.sha256,
+        "settings": snap.settings,
         "pages": [{"loc": p.loc, "lastmod": p.lastmod} for p in snap.pages],
     }
 
@@ -265,15 +277,18 @@ def previous_pages(api: Any, repo_id: str, seed: Seed, today: date) -> tuple[lis
     return [Page(p["loc"], p.get("lastmod")) for p in doc["pages"]], doc.get("taken_on")
 
 
-def upload(api: Any, repo_id: str, snaps: Iterable[Snapshot]) -> list[dict[str, Any]]:
-    """One commit per run: each snapshot's gzipped sitemap, page lists and diff. Returns the diffs."""
+def upload(
+    api: Any, repo_id: str, snaps: Iterable[Snapshot], *, run: Mapping[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """One commit per run: each snapshot's gzipped sitemap, page lists and diff, and `run`, the record of what was
+    and wasn't taken and why (runs/<time>.json). Returns the diffs."""
     from huggingface_hub import CommitOperationAdd
 
     # Created private on the first run if missing; an existing dataset that is public is never written to.
     try:
         naming.assert_private(api, repo_id)
     except naming.NotPrivate as e:
-        raise SitemapError(str(e)) from e
+        raise SitemapError(str(e), public=str(e)) from e  # names only the dataset, which naming.py fixes
     ops, summary = [], []
     for snap in snaps:
         prefix = _prefix(snap.seed)
@@ -293,33 +308,78 @@ def upload(api: Any, repo_id: str, snaps: Iterable[Snapshot]) -> list[dict[str, 
             ).encode(),
         }
         ops += [CommitOperationAdd(path_in_repo=p, path_or_fileobj=b) for p, b in files.items()]
+    took = ", ".join(f"{r['seed']} {r['taken_on']}" for r in summary)
+    message = f"Sitemap snapshots {took}" if summary else "Sitemap run record: nothing taken"
+    if run is not None:
+        record = json.dumps(run, indent=1).encode()
+        ops.append(CommitOperationAdd(path_in_repo=f"runs/{run['run_at']}.json", path_or_fileobj=record))
     if ops:
-        api.create_commit(
-            repo_id=repo_id, repo_type="dataset", operations=ops,
-            commit_message="Sitemap snapshots " + ", ".join(f"{r['seed']} {r['taken_on']}" for r in summary),
-        )  # fmt: skip
+        api.create_commit(repo_id=repo_id, repo_type="dataset", operations=ops, commit_message=message)
     return summary
 
 
-def catalogued_hosts(registry: Any = None) -> frozenset[str]:
-    """Every host a catalog entry names: its data host and the hosts of its landing, data, codebook and terms pages."""
-    if registry is None:
-        from health_data_registry.registry import load_registry
-
-        registry = load_registry()
-    found: set[str] = set()
-    for ds in registry:
-        e = ds.entry
-        found.add(e.source.host.lower())
-        for url in (e.source.landing_url, e.source.api_url, e.codebook_url, e.licence.terms_url):
-            found.add((urlsplit(url).hostname or "").lower())
-    return frozenset(found - {""})
+_SEED_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+_HOST = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 
 
-def allowed_hosts(seeds: Iterable[Seed] = SEEDS, *, registry: Any = None) -> frozenset[str]:
-    """The seed hosts that may be fetched: those a catalog entry names, plus ADR 0013's recorded exceptions."""
-    allowed = catalogued_hosts(registry) | ADR_0013_HOSTS
-    return frozenset(s.host for s in seeds if s.host in allowed)
+def load_seeds(
+    folder: Path | None = None, *, stored_login: bool = False
+) -> tuple[tuple[Seed, ...], dict[str, str | None]]:
+    """The seed sitemaps of the private settings (the ``sitemaps`` list of dashboard_scan.yaml; its other keys
+    belong to other jobs), with that file's record. Read from `folder`, else HDR_SETTINGS_DIR, else the private
+    dataset with HF_TOKEN (`stored_login`: or the machine's Hugging Face login). Each must be an HTTPS address with a
+    plain host: nothing here has a default. No refusal here quotes a value of the file."""
+    from health_data_registry import private_settings
+    from health_data_registry.registry import load_yaml
+
+    source = private_settings.read(
+        private_settings.DASHBOARD_SCAN,
+        folder=folder,
+        token_env=private_settings.JOB_ENV,
+        stored_login=stored_login,
+    )
+    where = private_settings.DASHBOARD_SCAN
+    try:
+        doc = load_yaml(source.text)
+    except Exception as e:  # from None: a parser's own message quotes the text
+        raise SitemapError(f"{where} can't be read ({type(e).__name__})") from None
+    entries = doc.get("sitemaps") if isinstance(doc, dict) else None
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_SEEDS:
+        raise SitemapError(f"{where} must list 1 to {MAX_SEEDS} sitemaps")
+    seeds: dict[str, Seed] = {}
+    for n, entry in enumerate(entries, 1):
+        seed = _seed(entry, f"{where}: sitemap {n}")
+        if seed.name in seeds:
+            raise SitemapError(f"{where}: sitemap {n} repeats an earlier name")
+        seeds[seed.name] = seed
+    return tuple(seeds.values()), source.record()
+
+
+def _seed(entry: object, at: str) -> Seed:
+    if not isinstance(entry, dict) or not {"name", "url"} <= set(entry) <= {"name", "url", "scan"}:
+        raise SitemapError(f"{at} must have a name, a url and, if wanted, scan")
+    name, url = entry["name"], entry["url"]
+    if not isinstance(name, str) or not _SEED_NAME.fullmatch(name):
+        raise SitemapError(f"{at} needs its own plain name")
+    if not isinstance(url, str) or not url.startswith("https://") or not _https_host(url):
+        raise SitemapError(f"{at}: the url must be an https address with a plain host")
+    return Seed(name, url)
+
+
+def _https_host(url: str) -> bool:
+    """A host name alone: no login, no port other than HTTPS's, nothing a suffix check could be fooled by."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    return port in (None, 443) and bool(_HOST.fullmatch(parts.netloc.lower().removesuffix(":443")))
+
+
+def allowed_hosts(seeds: Iterable[Seed]) -> frozenset[str]:
+    """The seed hosts that may be fetched: government hosts only (registry.is_government_host), whatever the
+    settings name."""
+    return frozenset(s.host for s in seeds if is_government_host(s.host))
 
 
 class Pace(HostPace):
@@ -335,11 +395,11 @@ class Pace(HostPace):
         super().__init__(seconds, sleep=sleep, clock=clock)
 
 
-def publisher_getter(*, hosts: frozenset[str] | None = None, pace: Pace | None = None) -> Getter:
+def publisher_getter(*, hosts: frozenset[str], pace: Pace | None = None) -> Getter:
     """Plain HTTPS: robots.txt first, then the guarded fetcher, with the repo's honest user agent."""
     from health_data_registry.fetch import fetch
 
-    allowed = allowed_hosts() if hosts is None else hosts
+    allowed = hosts
     robots = Robots(allowed)
     paced = pace or Pace()
 
@@ -348,7 +408,10 @@ def publisher_getter(*, hosts: frozenset[str] | None = None, pace: Pace | None =
         paced.wait(url)
         r = fetch(url, allowed_hosts=allowed, max_bytes=MAX_SITEMAP_BYTES)
         if r.status != 200:
-            raise SitemapError(f"{url} answered with status {r.status}")
+            raise SitemapError(
+                f"{url} answered with status {r.status}",
+                public=f"the publisher answered with status {r.status}",
+            )
         return r.content, r.retrieved_at
 
     return get
@@ -385,9 +448,7 @@ class BrowserRobots(Robots):
         return 200, body, None
 
 
-def browser_getter(
-    *, module: Any = None, hosts: frozenset[str] | None = None, pace: Pace | None = None
-) -> Getter:
+def browser_getter(*, hosts: frozenset[str], module: Any = None, pace: Pace | None = None) -> Getter:
     """Headless Chromium (browser_fetch.py) with the honest user agent; robots.txt read the same way first."""
     if module is None:
         try:
@@ -396,7 +457,7 @@ def browser_getter(
             raise BrowserUnavailable(
                 "The browser fetcher isn't in this version yet. Use --fetcher http, or wait for it to be merged."
             ) from e
-    allowed = allowed_hosts() if hosts is None else hosts
+    allowed = hosts
     paced = pace or Pace()
 
     def read(url: str) -> tuple[bytes, datetime]:
@@ -419,6 +480,11 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
         help="Hugging Face dataset to write to (private; default: <HDR_PRIVATE_HF_OWNER>'s ops-sitemaps)",
     )
     p.add_argument("--seed", action="append", help="only these seed names (default: all)")
+    p.add_argument(
+        "--settings",
+        type=Path,
+        help="a folder holding dashboard_scan.yaml (default: HDR_SETTINGS_DIR, else HF_TOKEN)",
+    )
     p.add_argument(
         "--fetcher", choices=FETCHERS, default="browser",
         help="browser (headless Chromium, the default) or http (plain HTTPS, refused by some hosts)",
@@ -446,70 +512,188 @@ def checked_repo(repo_id: str) -> str:
     return repo_id
 
 
+def _record_settings(snaps: Iterable[Snapshot], settings: dict[str, str | None]) -> None:
+    """The settings file this run read, on each snapshot's record and in the log."""
+    for snap in snaps:
+        snap.settings = settings
+    print(f"settings: {settings['file']} sha256 {settings['sha256']}, dataset commit {settings['commit']}")
+
+
 def snapshot(
-    args: argparse.Namespace, *, api: Any = None, get: Getter | None = None, error: Callable[[str], Any]
+    args: argparse.Namespace,
+    *,
+    api: Any = None,
+    get: Getter | None = None,
+    error: Callable[[str], Any],
+    clock: Callable[[], float] = time.monotonic,
 ) -> int:
-    """Take every chosen seed, upload what was taken in one commit. 0: all taken; 1: one or more not taken."""
+    """Take every chosen seed, upload what was taken and the run's record in one commit. 0: all taken; 1: one or more
+    not taken; 2: the command was asked for something it can't do; 3: the settings can't be used.
+
+    What it prints goes into a public log, step summary, artifact and issue: a sitemap is named by its position in
+    the settings and a plain reason, never by name, host or address. Those are in the private dataset's run record."""
+    from health_data_registry import private_settings
+
+    with private_settings.quiet_logs():
+        try:
+            return _snapshot(args, api=api, get=get, error=error, clock=clock)
+        except Exception as e:  # a traceback's message could quote a name or an address
+            print(f"The run stopped: {private_settings.where(e)}.", file=sys.stderr)
+            return 1
+
+
+def _snapshot(
+    args: argparse.Namespace,
+    *,
+    api: Any,
+    get: Getter | None,
+    error: Callable[[str], Any],
+    clock: Callable[[], float],
+) -> int:
+    from health_data_registry import private_settings
+
+    deadline = clock() + RUN_MINUTES * 60
     try:
         repo = checked_repo(args.repo or default_repo())
     except ValueError as e:  # naming.BadName from HDR_PRIVATE_HF_OWNER is a ValueError too
         error(str(e))
         return 2
-    seeds = {s.name: s for s in SEEDS}
-    unknown = set(args.seed or []) - set(seeds)
+    try:
+        listed, settings = load_seeds(args.settings, stored_login=bool(args.from_file))
+    except (private_settings.SettingsUnavailable, SitemapError) as e:
+        print(f"No sitemap was taken: {e}", file=sys.stderr)  # neither quotes a setting
+        return private_settings.SETTINGS_FAILED
+    chosen = _chosen(listed, args, error)
+    if chosen is None:
+        return 2
+    seeds, files = chosen
+    at = {s.name: (n, len(listed)) for n, s in enumerate(listed, 1)}
+    try:
+        snaps, outcomes = _take_all(
+            seeds, files, at, get=get, fetcher=args.fetcher, until=deadline, clock=clock
+        )
+    except BrowserUnavailable as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    _record_settings(snaps, settings)
+    _publish(api, repo, snaps, outcomes, settings, at)
+    return 0 if len(snaps) == len(seeds) else 1
+
+
+def _chosen(
+    listed: Sequence[Seed], args: argparse.Namespace, error: Callable[[str], Any]
+) -> tuple[list[Seed], dict[str, Path]] | None:
+    """The seeds --seed chose (all without it) and the --from-file paths by seed name; None after `error`."""
+    seeds = {s.name: s for s in listed}
     files: dict[str, Path] = {}
     for item in args.from_file:
         name, eq, path = item.partition("=")
         if not eq or not name or not path.strip():
-            error(f"--from-file {item!r}: give it as NAME=PATH, e.g. mdhhs=~/Downloads/sitemap.xml")
-            return 2
+            error("--from-file: give it as NAME=PATH, e.g. demo=~/Downloads/sitemap.xml")
+            return None
         files[name] = Path(path).expanduser()
-    unknown |= set(files) - set(seeds)
+    unknown = (set(args.seed or []) | set(files)) - set(seeds)
     if unknown:
-        error(f"unknown seed(s): {', '.join(sorted(unknown))}; known: {', '.join(seeds)}")
-        return 2
+        error(f"unknown seed: {len(unknown)} of the names given aren't in the settings")
+        return None
     chosen = [seeds[n] for n in (args.seed or seeds)]
-    left_out = set(files) - {s.name for s in chosen}
-    if left_out:
-        error(
-            f"--from-file names {', '.join(sorted(left_out))}, which --seed leaves out; add --seed for each, "
-            "or drop --seed"
-        )
-        return 2
-    allowed = allowed_hosts(chosen) if get is None else frozenset(s.host for s in chosen)
+    if set(files) - {s.name for s in chosen}:
+        error("--from-file names a sitemap that --seed leaves out; add --seed for it, or drop --seed")
+        return None
+    return chosen, files
+
+
+def _take_all(
+    seeds: Sequence[Seed],
+    files: Mapping[str, Path],
+    at: Mapping[str, tuple[int, int]],
+    *,
+    get: Getter | None,
+    fetcher: str,
+    until: float,
+    clock: Callable[[], float],
+) -> tuple[list[Snapshot], list[dict[str, Any]]]:
+    """Each seed's snapshot, and what came of each. One getter, so one pace per host, serves the whole run."""
+    allowed = allowed_hosts(seeds)
     today = datetime.now(UTC).date()
-    snaps, failed = [], []
+    snaps: list[Snapshot] = []
+    outcomes: list[dict[str, Any]] = []
     getter = get
-    for seed in chosen:
+    for seed in seeds:
+        position, of = at[seed.name]
+        outcome = {"position": position, "of": of, "seed": seed.name, "url": seed.url, "status": "taken"}
+        outcomes.append(outcome)
         try:
+            if seed.host not in allowed:
+                never = "its host isn't a government host, so it is never fetched"
+                raise SitemapError(
+                    f"{seed.host} is not a government host, so it is never fetched", public=never
+                )
             if seed.name in files:
                 snaps.append(from_file(seed, files[seed.name], today=today))
                 continue
-            if seed.host not in allowed:
-                raise SitemapError(
-                    f"{seed.host} is not a catalogued host or an ADR 0013 exception (hard rule 6)"
-                )
             if getter is None:
-                kind = browser_getter if args.fetcher == "browser" else publisher_getter
+                kind = browser_getter if fetcher == "browser" else publisher_getter
                 getter = kind(hosts=allowed)
-            snaps.append(take(seed, getter, today=today))
-        except BrowserUnavailable as e:
-            print(str(e), file=sys.stderr)
-            return 2
-        except (FetchRefused, SitemapError, OSError) as e:
-            failed.append(seed.name)
-            print(f"{seed.name}: not taken: {getattr(e, 'message', e)}", file=sys.stderr)
-    if snaps:
-        if api is None:
-            from huggingface_hub import HfApi
+            snaps.append(take(seed, _timed(getter, until, clock), today=today))
+        except BrowserUnavailable:
+            raise
+        except Exception as e:  # one seed's failure, whatever it is, doesn't cost the others
+            reason = _public_reason(e)
+            outcome |= {"status": "not taken", "reason": reason, "detail": str(getattr(e, "message", e))}
+            print(f"sitemap {position} of {of}: not taken: {reason}", file=sys.stderr)
+    return snaps, outcomes
 
-            api = HfApi(token=os.environ.get("HF_TOKEN"))
-        for r in upload(api, repo, snaps):
-            print(
-                f"{r['seed']} {r['taken_on']}: {r['pages']} pages; "
-                f"{r['new']} new, {r['changed']} changed, {r['removed']} removed"
-            )
-    return 1 if failed else 0
+
+def _timed(get: Getter, until: float, clock: Callable[[], float]) -> Getter:
+    """`get`, refusing to ask once the run's minutes are over."""
+
+    def timed(url: str) -> tuple[bytes, datetime]:
+        if clock() > until:
+            late = f"the run's {RUN_MINUTES} minutes were over before it was all asked for"
+            raise SitemapError(f"{url}: {late}", public=late)
+        return get(url)
+
+    return timed
+
+
+def _public_reason(e: Exception) -> str:
+    """Why a seed wasn't taken, in words that name no sitemap, host or address."""
+    from health_data_registry import private_settings
+
+    if isinstance(e, SitemapError):
+        return e.public
+    if isinstance(e, FetchRefused):
+        status = f", status {e.status}" if e.status else ""
+        return f"the publisher refused it or it couldn't be fetched ({e.code}{status})"
+    if isinstance(e, OSError):
+        return f"a file or the network couldn't be read ({type(e).__name__})"
+    return private_settings.where(e)
+
+
+def _publish(
+    api: Any,
+    repo: str,
+    snaps: Sequence[Snapshot],
+    outcomes: Sequence[Mapping[str, Any]],
+    settings: Mapping[str, str | None],
+    at: Mapping[str, tuple[int, int]],
+) -> None:
+    if api is None:
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=os.environ.get("HF_TOKEN") or None)
+    run = {
+        "run_at": datetime.now(UTC).strftime("%Y-%m-%dT%H%M%SZ"),
+        "settings": dict(settings),
+        "sitemaps": list(outcomes),
+    }
+    for r in upload(api, repo, snaps, run=run):
+        position, of = at[r["seed"]]
+        print(
+            f"sitemap {position} of {of}, taken {r['taken_on']}: {r['pages']} pages; "
+            f"{r['new']} new, {r['changed']} changed, {r['removed']} removed"
+        )
 
 
 def main(argv: Sequence[str] | None = None, *, api: Any = None, get: Getter | None = None) -> int:
