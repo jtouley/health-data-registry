@@ -22,10 +22,18 @@ it isn't. Raw is never served and isn't downloadable.
 5. A copy whose required values are empty, or that lacks a field the contract reads, is kept but does not replace
    the served copy, because the dbt release build would fail on it and hold every source.
 
+6. Every crawl and private fill runs one command, `ingest`, with its job list read from the catalog by kind, so a
+   new source of a kind that exists needs no code and no workflow. They share one checkpoint: the unit is one saved
+   response, the bytes are kept before the checkpoint names them, both go to private storage during the run, and a
+   restart asks for nothing it holds. A listing crawl keeps its own walk (a changed total restarts it); the
+   dashboard read is one unit and is never replayed.
+
 ## Not yet done
 
 - Failed checks should qualify answers rather than hold a copy or a release (#243, #701). Until the release build no
   longer skips what follows a failed test, item 5 and the existing holds stay.
 - Tags on columns, masking on read from them, and the person-level guard becoming a detector. Until then the guard
   still refuses, and hard rule 4 is unchanged.
-- One ingest workflow whose jobs come from the catalog, with one shared checkpoint for every long crawl.
+- One workflow file. Four keep their own schedules and job names, which `control_plane/crawl_slo.yaml` names; that
+  file changes in a pull request of its own, and merging the files goes with it.
+- The DOI harvest writes its rows itself (`doi_harvest.py`), not through the paged adapters.

@@ -26,6 +26,18 @@ from health_data_registry.store import RawFetch, write_raw
 CONFIG: Final = Path("control_plane/ingestion.yaml")
 
 
+class Crawling(Strict):
+    """How a long crawl saves its place and goes on (checkpoint.py, ingest.py)."""
+
+    flush_every_units: int = Field(gt=0)
+    flush_every_s: float = Field(gt=0)
+    time_limit_s: float = Field(gt=0)
+    retry_waits_s: list[float]
+    listing_max_requests: int = Field(gt=0)
+    # Sources whose crawl state is kept in a named ops dataset instead of their own (health-data-registry-ops-<name>).
+    state_datasets: dict[str, str] = Field(default_factory=dict)
+
+
 class Ingestion(Strict):
     """control_plane/ingestion.yaml."""
 
@@ -33,6 +45,7 @@ class Ingestion(Strict):
     disk_reserve_bytes: int = Field(ge=0)
     parse_in_chunks_over_bytes: int = Field(gt=0)
     row_drop_warn_fraction: float = Field(ge=0, le=1)
+    crawl: Crawling
 
     def ceiling(self, where: Path) -> int:
         """The most one response may be: the configured ceiling, lowered to what the disk at `where` can hold."""

@@ -96,6 +96,9 @@ class PersistedPace:
         host = (urlsplit(url).hostname or "").lower()
         if not host:
             raise ValueError(f"{url!r} names no host")
+        saved = getattr(self.get, "has", None)  # a response a crawl already saved asks the publisher nothing
+        if callable(saved) and saved(url):
+            return self.get(url, *args, **kwargs)
         state = self.store.load(host)
         if state.last_request_at is not None:
             while (left := state.last_request_at + self.seconds - self.clock()) > 0:

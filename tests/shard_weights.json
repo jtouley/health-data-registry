@@ -111,7 +111,6 @@
   "tests/test_coverage_model.py": 7.9,
   "tests/test_coverage_routing.py": 15.9,
   "tests/test_crawl_croi_workflow.py": 0.1,
-  "tests/test_crawl_doi_script.py": 16.3,
   "tests/test_croi_listing.py": 18.5,
   "tests/test_croi_prior_work.py": 5.4,
   "tests/test_cumulative.py": 4.9,

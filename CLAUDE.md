@@ -155,7 +155,8 @@ These hold for every change:
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, discover, export-public --to,
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
+                  discover, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
                   and one command per data and analysis tool
@@ -220,6 +221,8 @@ src/health_data_registry/
   access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,
                   pace that config can only slow, persisted pace and per-host locks, keys stripped from
                   provenance, live reads clamped to the deadline, the 8-week stop rule
+  ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
+                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
