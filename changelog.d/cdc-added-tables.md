@@ -15,3 +15,8 @@
   since 2017. CDC's 12-month table of the same network repeats these all-ages percents and is not loaded.
 - New source, draft: `cdc_nhsn_nursing_home_resp`, weekly COVID-19, influenza and RSV infections, hospitalizations
   and vaccination among nursing home residents from CDC's National Healthcare Safety Network, by state and nation.
+- New source, draft: `cdc_nhsn_admission_levels`, weekly COVID-19, influenza and RSV hospital admission rates per
+  100,000 with CDC's admission level (Very Low to Very High), as first reported and never revised. Plain admission
+  questions still go to the revised figures in `cdc_nhsn_hrd`.
+- A published trend now says so when it was fitted through several figures for one period (several groups or
+  sampling sites).

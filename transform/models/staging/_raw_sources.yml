@@ -3296,6 +3296,117 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nhsn_admission_levels
+    description: 'Raw records of Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First
+      Reported (NHSN) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
+      table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nhsn_admission_levels.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - jurisdiction
+      - totalconfc19newadm
+      - totalconfc19newadmhosprep
+      - totalconfc19newadmper100k
+      - totalconfc19newadmper100klevel
+      - totalconfc19newadmperchosprep
+      - totalconfflunewadm
+      - totalconfflunewadmhosprep
+      - totalconfflunewadmper100k
+      - totalconfflunewadmper100klevel
+      - totalconfflunewadmperchosprep
+      - totalconfrsvnewadm
+      - totalconfrsvnewadmhosprep
+      - totalconfrsvnewadmper100k
+      - totalconfrsvnewadmper100klevel
+      - totalconfrsvnewadmperchosprep
+      - weekendingdate
+      live_only: false
+    columns:
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (Name of country or state (column
+        description): USA or a state or territory code.)'
+    - name: totalconfc19newadm
+      data_type: varchar
+      description: Publisher field totalconfc19newadm, as text; read into totalconfc19newadm (Number of new hospital
+        admissions of patients with confirmed COVID-19 in the week (column description), as first reported.)
+    - name: totalconfc19newadmhosprep
+      data_type: varchar
+      description: Publisher field totalconfc19newadmhosprep, as text; read into totalconfc19newadmhosprep (Number
+        of hospitals reporting COVID-19 admissions (column description).)
+    - name: totalconfc19newadmper100k
+      data_type: varchar
+      description: Publisher field totalconfc19newadmper100k, as text; read into totalconfc19newadmper100k (New
+        confirmed COVID-19 admissions per 100,000 population in the week (column description), as first reported.)
+    - name: totalconfc19newadmper100klevel
+      data_type: varchar
+      description: 'Publisher field totalconfc19newadmper100klevel, as text; read into totalconfc19newadmper100klevel
+        (CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+        (column description). CDC''s thresholds are its own and are never worked out here.)'
+    - name: totalconfc19newadmperchosprep
+      data_type: varchar
+      description: Publisher field totalconfc19newadmperchosprep, as text; read into totalconfc19newadmperchosprep
+        (Percent of hospitals reporting COVID-19 admissions (column description).)
+    - name: totalconfflunewadm
+      data_type: varchar
+      description: Publisher field totalconfflunewadm, as text; read into totalconfflunewadm (Number of new hospital
+        admissions of patients with confirmed Influenza in the week (column description), as first reported.)
+    - name: totalconfflunewadmhosprep
+      data_type: varchar
+      description: Publisher field totalconfflunewadmhosprep, as text; read into totalconfflunewadmhosprep (Number
+        of hospitals reporting Influenza admissions (column description).)
+    - name: totalconfflunewadmper100k
+      data_type: varchar
+      description: Publisher field totalconfflunewadmper100k, as text; read into totalconfflunewadmper100k (New
+        confirmed Influenza admissions per 100,000 population in the week (column description), as first reported.)
+    - name: totalconfflunewadmper100klevel
+      data_type: varchar
+      description: 'Publisher field totalconfflunewadmper100klevel, as text; read into totalconfflunewadmper100klevel
+        (CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+        (column description). CDC''s thresholds are its own and are never worked out here.)'
+    - name: totalconfflunewadmperchosprep
+      data_type: varchar
+      description: Publisher field totalconfflunewadmperchosprep, as text; read into totalconfflunewadmperchosprep
+        (Percent of hospitals reporting Influenza admissions (column description).)
+    - name: totalconfrsvnewadm
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadm, as text; read into totalconfrsvnewadm (Number of new hospital
+        admissions of patients with confirmed RSV in the week (column description), as first reported.)
+    - name: totalconfrsvnewadmhosprep
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadmhosprep, as text; read into totalconfrsvnewadmhosprep (Number
+        of hospitals reporting RSV admissions (column description).)
+    - name: totalconfrsvnewadmper100k
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadmper100k, as text; read into totalconfrsvnewadmper100k (New
+        confirmed RSV admissions per 100,000 population in the week (column description), as first reported.)
+    - name: totalconfrsvnewadmper100klevel
+      data_type: varchar
+      description: 'Publisher field totalconfrsvnewadmper100klevel, as text; read into totalconfrsvnewadmper100klevel
+        (CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+        (column description). CDC''s thresholds are its own and are never worked out here.)'
+    - name: totalconfrsvnewadmperchosprep
+      data_type: varchar
+      description: Publisher field totalconfrsvnewadmperchosprep, as text; read into totalconfrsvnewadmperchosprep
+        (Percent of hospitals reporting RSV admissions (column description).)
+    - name: weekendingdate
+      data_type: varchar
+      description: Publisher field weekendingdate, as text; read into weekendingdate (MMWR week end date (column
+        description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nhsn_ar_hai
     description: 'Raw records of National Healthcare Safety Network - Antimicrobial Resistance (2011-2025) as the
       adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s

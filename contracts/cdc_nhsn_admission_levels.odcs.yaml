@@ -1,0 +1,369 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nhsn_admission_levels
+name: Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First Reported (NHSN)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly new hospital admission rates and CDC's admission levels for COVID-19, influenza and RSV by nation and
+    state, as first reported (dataset description, https://data.cdc.gov/api/views/vdzy-6i9v.json).
+  usage: Read one place and week. For revised counts use cdc_nhsn_hrd. Never add rates or compare levels as numbers.
+  limitations: First-reported values, never revised; reporting hospitals only; no thresholds in the table.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/vdzy-6i9v
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/vdzy-6i9v.json
+    description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+  - type: businessDefinition
+    url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting/data-methods.html
+    description: CDC's methods page with the level thresholds, linked from the dataset description (not read; thresholds
+      are never applied here)
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/vdzy-6i9v.json
+  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+schema:
+- name: cdc_nhsn_admission_levels
+  physicalName: cdc_nhsn_admission_levels
+  physicalType: table
+  logicalType: object
+  description: 'Wide table: one row per week and place.'
+  dataGranularityDescription: week and place
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/vdzy-6i9v.json
+  customProperties:
+  - property: totalRows
+    value: jurisdiction = 'USA'
+    description: The USA row is CDC's own national figure beside the states.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: weekendingdate
+      provisionalFlag: null
+    description: Each virus has its own columns. Period is the MMWR week by its end date.
+  properties:
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'Name of country or state (column description): USA or a state or territory code.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: jurisdiction
+  - name: weekendingdate
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: MMWR week end date (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: weekendingdate
+  - name: totalconfc19newadm
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of new hospital admissions of patients with confirmed COVID-19 in the week (column description),
+      as first reported.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfc19newadm
+    - property: unit
+      value: admissions
+  - name: totalconfc19newadmper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: New confirmed COVID-19 admissions per 100,000 population in the week (column description), as first reported.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfc19newadmper100k
+    - property: unit
+      value: per 100,000
+    quality:
+    - id: c19_rate_not_negative
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE totalconfc19newadmper100k < 0
+      mustBe: 0
+      description: A rate is not negative.
+  - name: totalconfc19newadmper100klevel
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+      (column description). CDC''s thresholds are its own and are never worked out here.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfc19newadmper100klevel
+    - property: flagFor
+      value: totalconfc19newadmper100k
+    - property: flagCodes
+      value:
+        Very Low: 'CDC''s admission level: Very Low'
+        Low: 'CDC''s admission level: Low'
+        Moderate: 'CDC''s admission level: Moderate'
+        High: 'CDC''s admission level: High'
+        Very High: 'CDC''s admission level: Very High'
+        Data Unavailable: 'CDC''s admission level: Data Unavailable'
+    quality:
+    - id: c19_level_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues: &id001
+        - Very Low
+        - Low
+        - Moderate
+        - High
+        - Very High
+        - Data Unavailable
+      mustBe: 0
+      description: The column description's categories.
+  - name: totalconfc19newadmhosprep
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of hospitals reporting COVID-19 admissions (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfc19newadmhosprep
+  - name: totalconfc19newadmperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of hospitals reporting COVID-19 admissions (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfc19newadmperchosprep
+    - property: unit
+      value: '%'
+  - name: totalconfflunewadm
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of new hospital admissions of patients with confirmed Influenza in the week (column description),
+      as first reported.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfflunewadm
+    - property: unit
+      value: admissions
+  - name: totalconfflunewadmper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: New confirmed Influenza admissions per 100,000 population in the week (column description), as first
+      reported.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfflunewadmper100k
+    - property: unit
+      value: per 100,000
+    quality:
+    - id: flu_rate_not_negative
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE totalconfflunewadmper100k < 0
+      mustBe: 0
+      description: A rate is not negative.
+  - name: totalconfflunewadmper100klevel
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+      (column description). CDC''s thresholds are its own and are never worked out here.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfflunewadmper100klevel
+    - property: flagFor
+      value: totalconfflunewadmper100k
+    - property: flagCodes
+      value:
+        Very Low: 'CDC''s admission level: Very Low'
+        Low: 'CDC''s admission level: Low'
+        Moderate: 'CDC''s admission level: Moderate'
+        High: 'CDC''s admission level: High'
+        Very High: 'CDC''s admission level: Very High'
+        Data Unavailable: 'CDC''s admission level: Data Unavailable'
+    quality:
+    - id: flu_level_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues: *id001
+      mustBe: 0
+      description: The column description's categories.
+  - name: totalconfflunewadmhosprep
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of hospitals reporting Influenza admissions (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfflunewadmhosprep
+  - name: totalconfflunewadmperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of hospitals reporting Influenza admissions (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfflunewadmperchosprep
+    - property: unit
+      value: '%'
+  - name: totalconfrsvnewadm
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of new hospital admissions of patients with confirmed RSV in the week (column description), as
+      first reported.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfrsvnewadm
+    - property: unit
+      value: admissions
+  - name: totalconfrsvnewadmper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: New confirmed RSV admissions per 100,000 population in the week (column description), as first reported.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfrsvnewadmper100k
+    - property: unit
+      value: per 100,000
+    quality:
+    - id: rsv_rate_not_negative
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE totalconfrsvnewadmper100k < 0
+      mustBe: 0
+      description: A rate is not negative.
+  - name: totalconfrsvnewadmper100klevel
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+      (column description). CDC''s thresholds are its own and are never worked out here.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfrsvnewadmper100klevel
+    - property: flagFor
+      value: totalconfrsvnewadmper100k
+    - property: flagCodes
+      value:
+        Very Low: 'CDC''s admission level: Very Low'
+        Low: 'CDC''s admission level: Low'
+        Moderate: 'CDC''s admission level: Moderate'
+        High: 'CDC''s admission level: High'
+        Very High: 'CDC''s admission level: Very High'
+        Data Unavailable: 'CDC''s admission level: Data Unavailable'
+    quality:
+    - id: rsv_level_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues: *id001
+      mustBe: 0
+      description: The column description's categories.
+  - name: totalconfrsvnewadmhosprep
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of hospitals reporting RSV admissions (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfrsvnewadmhosprep
+  - name: totalconfrsvnewadmperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of hospitals reporting RSV admissions (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfrsvnewadmperchosprep
+    - property: unit
+      value: '%'
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: Socrata metadata licence 'Public Domain U.S. Government' (read 2026-12-23).
+- property: citation
+  value: Centers for Disease Control and Prevention, National Healthcare Safety Network. Weekly Hospital Respiratory Admission
+    Levels and Rates by Jurisdiction, as First Reported (NHSN). https://data.cdc.gov/d/vdzy-6i9v (accessed <date>).
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: CDC appends each week; each refresh stores the complete table as a dated load.
+- property: geographyBasis
+  value: the reporting hospitals' jurisdiction
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC states no threshold for these figures.
+- property: openQuestions
+  value:
+  - What are the level thresholds, and do they change? They are on CDC's methods page, not in the table.
+  - Is the first-reported value for a week ever corrected (the description says never)?
+dataset: cdc_nhsn_admission_levels

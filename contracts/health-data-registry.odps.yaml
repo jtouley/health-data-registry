@@ -425,6 +425,13 @@ outputPorts:
     contractId: cdc_nhsn_nursing_home_resp
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nhsn_admission_levels
+    description: NHSN weekly COVID-19, influenza and RSV admission rates and CDC's admission levels by state and nation, as first reported.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_admission_levels
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables

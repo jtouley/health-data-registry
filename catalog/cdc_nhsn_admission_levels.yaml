@@ -1,0 +1,64 @@
+id: cdc_nhsn_admission_levels
+title: Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First Reported (NHSN)
+agency: CDC
+publisher: Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety
+  Network (NHSN)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years:
+  start: 2026
+  end: null
+geography: [nation, state]
+shape: surveillance_series
+grain: One row is one MMWR week and one place (USA or a state or territory), with new confirmed admissions, their rate
+  per 100,000, CDC's admission level and hospital reporting, for COVID-19, influenza and RSV, as first reported.
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: Centers for Disease Control and Prevention, National Healthcare Safety Network. Weekly Hospital Respiratory
+  Admission Levels and Rates by Jurisdiction, as First Reported (NHSN). https://data.cdc.gov/d/vdzy-6i9v (accessed <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: U.S. Department of Health and Human Services
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: vdzy-6i9v
+  landing_url: https://data.cdc.gov/d/vdzy-6i9v
+  api_url: https://data.cdc.gov/resource/vdzy-6i9v.json
+codebook_url: https://data.cdc.gov/api/views/vdzy-6i9v.json
+caveats:
+- 'Figures as first reported: CDC says they are not revised or backfilled, so they differ from the revised figures in
+  cdc_nhsn_hrd for the same week.'
+- The admission level is CDC's own category from its own thresholds by virus and state; none is worked out here.
+- Hospitals that reported that week only; a place with no data has the level Data Unavailable and empty figures, never
+  zero.
+- Admissions of patients with laboratory-confirmed infection, not patients in hospital and not all infections.
+- Weeks from April 2026 only (dataset temporal coverage).
+gbd:
+  location_column: jurisdiction
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+conditions:
+  dimension: null
+  source: The dataset description names COVID-19, influenza (flu) and RSV; each has its own columns.
+  labels:
+  - COVID-19
+  - Influenza
+  - RSV
+contract: contracts/cdc_nhsn_admission_levels.odcs.yaml
+semantic_model: semantic/cdc_nhsn_admission_levels.yaml
+status: draft
+hosting: public
