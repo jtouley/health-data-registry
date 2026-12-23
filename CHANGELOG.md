@@ -142,10 +142,10 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   beside it, so a rate worked out in SQL from screening detections says what it is (#217).
 - When you ask for one place by sex, race or age, `suggest_datasets` now says a source can't split its figures that
   way even if a source for some other state could.
-- `compare_rates` on a split these tables print only as joined groups (race by sex) now names the groups to ask for.
+- `compare_rates` on a split that MDHHS's STI trends tables print only as joined groups (race by sex) now names the
+  groups to ask for.
 - Figures from a private PDF now show every note that goes with them, such as the counties a district health
   department serves.
-- An earlier edition's "ask for ..." note now names a question that works (STI and HIV trends).
 - Each fact about a dataset is written in one file. `make contracts` now writes the hub product's output ports from
   the catalog and contracts, the topic products' input ports and versions, and each data product view's columns from
   its mart, and the private-store fill lists its sources from the catalog.
