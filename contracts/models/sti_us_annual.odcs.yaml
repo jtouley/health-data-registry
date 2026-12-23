@@ -55,12 +55,14 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The catalogued source every row comes from, cdc_sti_annual (CDC''s STI Surveillance national cases by year):
-      name it beside every number, and never add its counts to another source''s.'
+    description: 'The catalogued source every row comes from, cdc_sti_annual (CDC''s STI Surveillance national cases by
+      year): name it beside every number, and never add its counts to another source''s.'
     customProperties:
     - property: role
       value: attribute
@@ -71,7 +73,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "The spreadsheet in CDC's zip the row was read from (added by the adapter): cases by infection, rates by sex for one infection, or syphilis cases by stage for one sex."
+    description: 'The spreadsheet in CDC''s zip the row was read from (added by the adapter): cases by infection, rates
+      by sex for one infection, or syphilis cases by stage for one sex.'
     customProperties:
     - property: role
       value: dimension
@@ -81,7 +84,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: "The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital syphilis) or Primary and secondary syphilis. Empty on the stage files' rows, which are syphilis throughout. The key to the condition dimension."
+    description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital syphilis)
+      or Primary and secondary syphilis. Empty on the stage files'' rows, which are syphilis throughout. The key to the
+      condition dimension.'
     customProperties:
     - property: role
       value: dimension
@@ -91,7 +96,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark."
+    description: The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark.
     customProperties:
     - property: role
       value: dimension
@@ -101,7 +106,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "Whether CDC calls the year's count final or provisional: 'provisional as of August 14, 2025' for '2024*' (the file's footnote), else 'as published'. It qualifies the row and removes nothing."
+    description: 'Whether CDC calls the year''s count final or provisional: ''provisional as of August 14, 2025'' for ''2024*''
+      (the file''s footnote), else ''as published''. It qualifies the row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
@@ -111,7 +117,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "The conformed place key of the United States (USA, dim_place's key grammar): every row is a national count for the 50 states and DC."
+    description: 'The conformed place key of the United States (USA, dim_place''s key grammar): every row is a national
+      count for the 50 states and DC.'
     customProperties:
     - property: role
       value: dimension
@@ -121,7 +128,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: "The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing information on sex), Female or Male in the stage files; empty on the cases file's rows."
+    description: 'The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing information
+      on sex), Female or Male in the stage files; empty on the cases file''s rows.'
     customProperties:
     - property: role
       value: dimension
@@ -131,7 +139,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: "Stage files only: Primary and secondary, Early non-primary non-secondary, or Unknown duration or late, as CDC writes it."
+    description: 'Stage files only: Primary and secondary, Early non-primary non-secondary, or Unknown duration or late,
+      as CDC writes it.'
     customProperties:
     - property: role
       value: dimension
@@ -141,7 +150,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: "Reported cases in the United States (50 states and DC) in the year, as published: of the infection (cases file) or of the syphilis stage among women or among men (stage files). Empty on the rate files' rows."
+    description: 'Reported cases in the United States (50 states and DC) in the year, as published: of the infection (cases
+      file) or of the syphilis stage among women or among men (stage files). Empty on the rate files'' rows.'
     customProperties:
     - property: role
       value: measure
@@ -153,7 +163,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: "Rate files only: CDC's rate of reported cases per 100,000 population for the infection, sex and year, as published, never recomputed."
+    description: 'Rate files only: CDC''s rate of reported cases per 100,000 population for the infection, sex and year,
+      as published, never recomputed.'
     customProperties:
     - property: role
       value: measure
@@ -165,7 +176,8 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: "True on the rate files' Total rows (the source contract's totalRows: sex = 'Total'), CDC's rate for everyone, which sits beside the Men and Women rows and is never their sum; false on every other row."
+    description: 'True on the rate files'' Total rows (the source contract''s totalRows: sex = ''Total''), CDC''s rate for
+      everyone, which sits beside the Men and Women rows and is never their sum; false on every other row.'
     customProperties:
     - property: role
       value: attribute
@@ -175,7 +187,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+    description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address,
+      retrieval time and dataset version that go with every answer built on this row.
     customProperties:
     - property: role
       value: attribute
@@ -185,7 +198,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent."
+    description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
     customProperties:
     - property: role
       value: attribute

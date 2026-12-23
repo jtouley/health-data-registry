@@ -66,6 +66,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -84,8 +86,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 1
-    description: 'The viral hepatitis condition as CDC names it: Hepatitis A, Acute, Chronic or Perinatal Hepatitis B or C
-      for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths.'
+    description: 'The viral hepatitis condition as CDC names it: Hepatitis A, Acute, Chronic or Perinatal Hepatitis B or
+      C for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths.'
     customProperties:
     - property: role
       value: dimension
@@ -96,10 +98,10 @@ schema:
     logicalType: string
     required: true
     description: 'The place the row covers, by CDC''s grouping: on an Area row the state or DC as CDC names it (stratum),
-      and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on an HHS row the
-      region, as ''HHS Region'' and CDC''s region number (for example ''HHS Region 5''), which is a place though no conformed
-      place key names one yet; on any other grouping (age, sex, race and ethnicity, risk exposure) CDC names no place, and
-      the row says so. Whether those rows are nationwide is an open question.'
+      and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on an HHS row
+      the region, as ''HHS Region'' and CDC''s region number (for example ''HHS Region 5''), which is a place though no
+      conformed place key names one yet; on any other grouping (age, sex, race and ethnicity, risk exposure) CDC names no
+      place, and the row says so. Whether those rows are nationwide is an open question.'
     customProperties:
     - property: role
       value: dimension
@@ -122,8 +124,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 2
-    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report or of
-      death is an open question in the source contract.
+    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report or
+      of death is an open question in the source contract.
     customProperties:
     - property: role
       value: dimension
@@ -135,9 +137,9 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 3
-    description: 'The grouping category: Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region,
-      or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping counts the same cases or deaths
-      again: never add across groupings.'
+    description: 'The grouping category: Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS
+      region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping counts the same cases
+      or deaths again: never add across groupings.'
     customProperties:
     - property: role
       value: dimension
@@ -174,8 +176,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Number of cases or deaths as CDC published it, its digit grouping removed; empty where CDC wrote a code instead,
-      never a zero.
+    description: Number of cases or deaths as CDC published it, its digit grouping removed; empty where CDC wrote a code
+      instead, never a zero.
     customProperties:
     - property: role
       value: measure
@@ -197,9 +199,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the count was published: ''published''; ''not published: '' and what CDC''s code means; ''not published:
-      CDC wrote'' the code and that its column description does not list it; or ''not published: the publisher''s cell is
-      empty''.'
+    description: 'Whether the count was published: ''published''; ''not published: '' and what CDC''s code means; ''not
+      published: CDC wrote'' the code and that its column description does not list it; or ''not published: the publisher''s
+      cell is empty''.'
     customProperties:
     - property: role
       value: attribute
@@ -211,8 +213,8 @@ schema:
     required: false
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave no rate
       (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted, and from
-      which population estimates, is an open question in the source contract: never compare it with an age-standardised rate
-      until that is confirmed.'
+      which population estimates, is an open question in the source contract: never compare it with an age-standardised
+      rate until that is confirmed.'
     customProperties:
     - property: role
       value: measure
@@ -224,8 +226,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: CDC's code in place of the rate, as written (surrounding spaces trimmed); empty beside a published rate or
-      where CDC sent no rate.
+    description: CDC's code in place of the rate, as written (surrounding spaces trimmed); empty beside a published rate
+      or where CDC sent no rate.
     customProperties:
     - property: role
       value: attribute

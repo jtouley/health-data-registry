@@ -1,5 +1,5 @@
-# Private-store fill: read a private-store source's pages, a place at a time, into its own PRIVATE Hugging Face
-# dataset (the maintainer's decision of 11 Dec 2026 for mdhhs_sti_county, #549). michigan.gov's terms forbid
+# Private-store fill: read each source whose catalog entry says `private_store: records`, a place at a time, into its
+# own PRIVATE Hugging Face dataset (the maintainer's decision of 11 Dec 2026 for mdhhs_sti_county, #549). michigan.gov's terms forbid
 # copying; the maintainer decided to keep a private copy anyway, so nothing from this workflow reaches a public
 # release, the public lake or git.
 #
@@ -27,8 +27,38 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: List the private stores to fill
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List the catalog's private stores of records
+        id: list
+        run: |
+          uv run --no-sync python - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          from health_data_registry.registry import load_registry
+
+          found = [ds.id for ds in load_registry() if ds.entry.private_store == "records"]
+          print(f"sources={json.dumps(found)}")
+          PY
+
   fill:
     name: Fill ${{ matrix.source }}
+    needs: plan
+    if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
     runs-on: ubuntu-latest
     # 168 pages at 10 s is 28 minutes. The fill step has its own, shorter limit, so a fill that runs long stops
     # there and the upload still sends the places it finished; the job's limit leaves time for that upload.
@@ -44,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024]
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"

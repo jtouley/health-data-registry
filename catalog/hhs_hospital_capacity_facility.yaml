@@ -1,5 +1,6 @@
 id: hhs_hospital_capacity_facility
 title: "COVID-19 Reported Patient Impact and Hospital Capacity by Facility, Michigan hospitals (read from Carnegie Mellon University's copy)"
+summary: "HHS weekly beds, COVID-19 and influenza patients and admissions for each Michigan hospital, 2020 to 2024, read from Carnegie Mellon University's copy of HHS's file."
 agency: HHS
 publisher: "U.S. Department of Health and Human Services"
 level: federal
