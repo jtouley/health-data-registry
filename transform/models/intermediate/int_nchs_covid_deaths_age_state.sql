@@ -5,5 +5,6 @@ select
   stg.*,
   coalesce((state = 'United States'), false) AS "is_total_row",
   regexp_replace(upper(trim(CAST("state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "state_key",
-  CASE WHEN "state" IS NULL THEN NULL ELSE CASE regexp_replace(upper(trim(CAST("state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') WHEN 'NEW YORK' THEN 'New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole state' ELSE NULL END END AS "state_partial_note"
+  CASE WHEN "state" IS NULL THEN NULL ELSE CASE regexp_replace(upper(trim(CAST("state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') WHEN 'NEW YORK' THEN 'New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole state' ELSE NULL END END AS "state_partial_note",
+  'provisional: the publisher says of the whole dataset "Provisional COVID-19 Deaths by Sex and Age"' AS "period_status"
 from {{ ref('stg_nchs_covid_deaths_age_state') }} as stg

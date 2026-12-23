@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nssp_lab_positivity.odcs.yaml
     contract_id: fct_cdc_nssp_lab_positivity
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - pathogen
@@ -204,6 +204,20 @@ models:
           - '''suppressed by CDC (fewer than 10 tests or 10 positives)'''
           - '''not published'''
           quote: false
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "As additional results are
+      reported, values for prior reporting periods may change.", quoted on every row. It qualifies the row and removes
+      nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
