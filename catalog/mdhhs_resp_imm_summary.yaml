@@ -1,0 +1,73 @@
+id: mdhhs_resp_imm_summary
+title: Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS)
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2026
+  end: null
+geography:
+- state
+shape: rate_table
+grain: 'One row is one statewide summary chart: doses and coverage for one vaccine, or one coverage-bar
+  mark.'
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
+  and doses, statewide summary. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Summary
+      worksheets:
+        '# sum admin_c': 4b232612acd59d3158b91ff3cc5859a88d7dda8f1ee620dcc2a90e3b86163b49
+        '# sum admin_f': 4b232612acd59d3158b91ff3cc5859a88d7dda8f1ee620dcc2a90e3b86163b49
+        Cvg BarC: 15e2fb96b7322682a968b796e4a3e388f0881c1aadf088606567d4e0dee378e4
+        Cvg BarF: 975c5ab5e2d83c13602ec5851d1896a1c59fdbd21a83b7e789643e2cae482525
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+caveats:
+- Coverage is kept as the chart's data carry it. The page labels the axis Coverage (%).
+- Doses are counts of doses, not of people. Coverage is never added across charts.
+- The Summary maps are a separate source. Race charts on this dashboard returned no data rows.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_summary.yaml
+status: draft
+conditions:
+  dimension: vaccine
+  source: Vaccine Type on the Summary dose charts, read 2026-12-23
+  labels:
+  - COVID-19
+  - Influenza

@@ -1,0 +1,71 @@
+id: mdhhs_resp_imm_lhd_coverage
+title: Michigan respiratory immunization coverage by local health department
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: county
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- county
+shape: surveillance_series
+grain: One row is one place the filter lists, one vaccine chart, and one week of the current season.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan respiratory immunization coverage
+  by local health department. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendCoverageLHD
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendCoverageLHD
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: TrendCoverageLHD
+      worksheets:
+        COVID Trend Covg LHD: 648729943ca225aa04908e1fe06597b95472d68df7c104958299a4fea0420c86
+        Flu Trend Covg LHD: 391e7253c6318a1b1a4f2084b198d692a5817367876a65731864773597b7eab6
+      walk_filter: Local Health Department
+      walk_place_field: ATTR(Geography)
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendCoverageLHD
+caveats:
+- Only the current-season charts are read, because the earlier-season charts do not name the place.
+- A week label without a year is not used.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+contract: contracts/mdhhs_resp_imm_lhd_coverage.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_lhd_coverage.yaml
+status: draft
+conditions:
+  dimension: null
+  source: Current-season chart titles, read 2026-12-23
+  labels:
+  - COVID-19
+  - Influenza

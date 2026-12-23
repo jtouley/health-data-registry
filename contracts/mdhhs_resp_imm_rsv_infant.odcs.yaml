@@ -1,0 +1,292 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_imm_rsv_infant
+name: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Infant RSV antibody coverage statewide by week, and by county on the map.
+  usage: Read one week or one county. Never add coverage.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live;
+    never stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_imm_rsv_infant
+  physicalName: mdhhs_resp_imm_rsv_infant
+  physicalType: table
+  logicalType: object
+  description: One row is one statewide week, or one county on the infant RSV antibody map.
+  dataGranularityDescription: One row is one statewide week, or one county on the infant RSV antibody
+    map.
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+    description: Every row is infant RSV antibody. The trend carries a week. The map carries a season.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: County plain name on the map. Empty on the statewide trend, which is Michigan.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Geography) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: county_fips
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The county code on the map. Empty on the statewide trend.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: County (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The week date on the statewide trend. Empty on the map.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: RSV mAB Past
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The season label.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Season (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Statewide coverage as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative Cvg)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
+      "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative Cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: coverage
+  - name: map_coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: County coverage as the map's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Censor cvg) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: map_coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on map_coverage, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Censor cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: map_coverage
+  - name: doses_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dose text the map shows. A suppressed figure stays as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor total doses) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: population_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The population text the map shows. A suppressed figure stays as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor population) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: map_season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The season label on the county map.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Season) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, place, week_ending.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, place, week_ending FROM {object} GROUP BY worksheet,
+      place, week_ending HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one
+      row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL AND worksheet
+      IN ('mAb Covg - All')
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. RSV antibody coverage for infants. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg?:embed=y&:showVizHome=no
+    read: mAb Covg - All is statewide by week. mAb Map has 83 counties and no Detroit. Suppressed doses
+      and population are kept as shown.
+- property: openQuestions
+  value:
+  - The statewide trend has no place column; it is catalogued as Michigan.
+  - The map has no Detroit row.

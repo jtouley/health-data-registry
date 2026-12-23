@@ -37,6 +37,20 @@ LOCAL = (
     "detroit_dhd_ehe",
     "detroit_dhd_ryan_white",
     "mdhhs_measles_county",
+    "mdhhs_resp_imm_summary",
+    "mdhhs_resp_imm_summary_places",
+    "mdhhs_resp_imm_covid_state_coverage",
+    "mdhhs_resp_imm_flu_state_coverage",
+    "mdhhs_resp_imm_covid_state_doses",
+    "mdhhs_resp_imm_flu_state_doses",
+    "mdhhs_resp_imm_state_age",
+    "mdhhs_resp_imm_rsv_older",
+    "mdhhs_resp_imm_rsv_infant",
+    "mdhhs_resp_imm_county_coverage",
+    "mdhhs_resp_imm_lhd_coverage",
+    "mdhhs_resp_imm_region_coverage",
+    "mdhhs_resp_ed_summary",
+    "mdhhs_resp_ed_overall",
 )  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
@@ -380,30 +394,12 @@ def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) ->
 
 # Sources whose contracts declare their places from an exact structural fact (#223): NNDSS's reporting areas, the
 # Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of the Detroit dashboards.
-DECLARES_PLACES = frozenset(
-    {
-        "detroit_dhd_epi_annual",
-        "cdc_nndss_weekly",
-        "census_county_pop",
-        "detroit_dhd_covid_archive_daily",
-        "detroit_dhd_covid_deaths_daily",
-        "detroit_dhd_covid_demographics",
-        "detroit_dhd_resp_ed_weekly",
-        "detroit_dhd_resp_ed_demographics",
-        "detroit_dhd_resp_immunization",
-        "detroit_dhd_measles_cases",
-        "detroit_dhd_measles_vaccination",
-        "detroit_dhd_covid_zip",
-        "detroit_dhd_covid_vax_places",
-        "detroit_dhd_covid_vax_michigan",
-        "detroit_dhd_covid_vax_age",
-        "detroit_dhd_covid_vax_sex",
-        "detroit_dhd_covid_hospital",
-        "detroit_dhd_ehe",
-        "detroit_dhd_ryan_white",
-        "mdhhs_measles_county",
-    }
-)
+DECLARES_PLACES = frozenset(LOCAL) | {
+    "cdc_nndss_weekly",
+    "census_county_pop",
+    "detroit_dhd_covid_deaths_daily",
+    "detroit_dhd_covid_demographics",
+}
 
 
 @pytest.mark.parametrize(
@@ -428,6 +424,7 @@ DECLARES_PLACES = frozenset(
         ("Measles cases in Detroit 2025", "detroit_dhd_measles_cases", "Detroit"),
         ("Influenza immunization coverage in Detroit 2026", "detroit_dhd_resp_immunization", "Detroit"),
         ("Measles in Michigan 2026", "mdhhs_measles_county", "Michigan"),
+        ("Influenza immunization coverage in Michigan 2026", "mdhhs_resp_imm_flu_state_coverage", "Michigan"),
     ],
 )
 def test_a_question_reaches_its_source(reg: Registry, question: str, source: str, place: str | None) -> None:

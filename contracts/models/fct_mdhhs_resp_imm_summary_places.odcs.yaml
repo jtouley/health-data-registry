@@ -1,0 +1,236 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_resp_imm_summary_places
+name: Fact - Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of Michigan respiratory virus immunization coverage by county and Detroit, Summary
+    maps (MDHHS) (mdhhs_resp_imm_summary_places) as the publisher sent it, each measure with a status
+    saying whether it was published.
+  usage: The table every answer about mdhhs_resp_imm_summary_places reads. The source is read live and
+    never stored (ADR 0009).
+  limitations: The same limits as the source contract (contracts/mdhhs_resp_imm_summary_places.odcs.yaml).
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_mdhhs_resp_imm_summary_places
+  physicalName: fct_mdhhs_resp_imm_summary_places
+  physicalType: table
+  logicalType: object
+  description: One row per row the publisher sent for mdhhs_resp_imm_summary_places.
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        column: place
+        keyedBy: label
+      condition:
+        none: The catalog names the condition; the table has no separate condition column, or the chart
+          name carries it.
+      time:
+        none: The Summary maps carry a season label, not a week.
+  - property: source
+    value: mdhhs_resp_imm_summary_places
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: rate_table
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The place the map names: a Michigan county''s plain name, or Detroit.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The season the map shows, as labelled.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage as the map's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
+      "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+  - name: doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cumulative doses as the map's data carry them.
+    customProperties:
+    - property: role
+      value: measure
+  - name: doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16"
+      stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+  - name: population
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The population the map uses with coverage.
+    customProperties:
+    - property: role
+      value: measure
+  - name: population_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on population, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: the contract declares that this table has no total rows.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: coverage_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published coverage in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: coverage
+            filled: true
+          then: published
+        - when:
+            column: coverage_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - coverage_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: doses_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published doses in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: doses
+            filled: true
+          then: published
+        - when:
+            column: doses_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - doses_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: population_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published population in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: population
+            filled: true
+          then: published
+        - when:
+            column: population_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - population_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The live read this row came from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each publisher response the row was parsed from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated. Flag columns keep a marker the dashboard shows.

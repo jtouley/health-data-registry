@@ -1,0 +1,66 @@
+id: mdhhs_resp_imm_flu_state_doses
+title: Michigan Influenza immunization doses by week, statewide (MDHHS)
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2024
+  end: null
+geography:
+- state
+shape: surveillance_series
+grain: One row is one week of statewide Influenza doses, on the current-season chart or the earlier-seasons
+  chart.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan Influenza immunization doses by week.
+  https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: TrendAdminState
+      worksheets:
+        Flu Trend Admin - Current: dfbc38b5c624ae9c9a4d2fcd184b7c03c8ba4ee64c425b7b5b3a2b994ea88cd2
+        Flu Trend Admin - All: 6c8842c7a10d812a5963f11fa76fea07132519f581654dc4345e4058f2b2b00f
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState
+caveats:
+- Doses in a week are counts of doses, not of people.
+- The week used here includes a year.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_flu_state_doses.yaml
+status: draft
+conditions:
+  dimension: null
+  source: The chart title on TrendAdminState, read 2026-12-23
+  labels:
+  - Influenza

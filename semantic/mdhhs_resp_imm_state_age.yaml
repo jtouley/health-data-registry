@@ -1,0 +1,27 @@
+dataset: mdhhs_resp_imm_state_age
+version: 0.1.0
+dimensions:
+- name: chart
+  column: worksheet
+  type: categorical
+  description: COVID-19 age chart or influenza age chart.
+- name: age_group
+  column: age_group
+  type: categorical
+  description: Age group as labelled.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: as published
+  description: Coverage for one age group.
+metrics:
+- name: age_coverage
+  description: Coverage for one age group, never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series: []

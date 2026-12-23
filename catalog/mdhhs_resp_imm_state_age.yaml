@@ -1,0 +1,70 @@
+id: mdhhs_resp_imm_state_age
+title: Michigan respiratory virus immunization coverage by age, statewide (MDHHS)
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2026
+  end: null
+geography:
+- state
+shape: rate_table
+grain: One row is one age group on the COVID-19 or influenza age chart.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
+  by age. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: DemographicState-Age
+      worksheets:
+        COVID Age: b0d3de55e24a4edb7bcbd8435468093e1795d832a69e1f662cde6df5e213252c
+        Flu Age: 2208d4da16e7af6aac8c7aa78dfd9b2dba4ce87ea100c1ced5feed701deac994
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age
+caveats:
+- 'Age groups are kept as labelled: 0 through 4 years, 5 through 17 years, 18 through 49 years, 50 through
+  64 years, 65 through 74 years, 75 years and older.'
+- The race page returned no data rows when it was opened.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_state_age.yaml
+status: draft
+conditions:
+  dimension: null
+  source: COVID Age and Flu Age worksheet titles, read 2026-12-23
+  labels:
+  - COVID-19
+  - Influenza

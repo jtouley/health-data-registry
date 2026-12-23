@@ -322,6 +322,24 @@ def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
             assert tools.elsewhere(s, ["Detroit", "Michigan"]) == ["Michigan"]
 
 
+def test_a_figure_for_michigan_answers_for_it_and_no_other_place() -> None:
+    """MDHHS statewide dashboard sources have one figure, for Michigan, as their contracts declare."""
+    reg = load_registry()
+    for source in (
+        "mdhhs_resp_imm_summary",
+        "mdhhs_resp_imm_covid_state_coverage",
+        "mdhhs_resp_imm_flu_state_coverage",
+        "mdhhs_resp_imm_rsv_infant",
+        "mdhhs_resp_ed_summary",
+        "mdhhs_resp_ed_overall",
+    ):
+        ds = reg.get(source)
+        assert {p.key for p in ds.contract.conformed_places} == {"US-26"}
+        for s in ds.semantic.series:
+            assert not tools.not_by_place(s, ["Michigan"]) and tools.not_by_place(s, ["Ohio"])
+            assert tools.elsewhere(s, ["Michigan", "Ohio"]) == ["Ohio"]
+
+
 def test_detroit_asked_with_another_place_still_gets_its_figure() -> None:
     class Eng:
         def query_metric(self, *_: Any, **__: Any) -> dict[str, Any]:

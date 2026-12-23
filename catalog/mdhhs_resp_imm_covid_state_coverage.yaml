@@ -1,0 +1,66 @@
+id: mdhhs_resp_imm_covid_state_coverage
+title: Michigan COVID-19 immunization coverage by week, statewide (MDHHS)
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2024
+  end: null
+geography:
+- state
+shape: surveillance_series
+grain: One row is one week of statewide COVID-19 immunization coverage, on the current-season chart or
+  the earlier-seasons chart.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan COVID-19 immunization coverage by
+  week. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: TrendStateCovg
+      worksheets:
+        COVID Trend Covg State - Current: 50d3a1c98ec5d62117f873475874c4a778dda919ca9c1a1362f3d768f099a6e7
+        COVID Trend Covg State - All: 37a2e1728c3a78cd7f910927e30b49e739d3e3c64a26fa5fea0eecfeac3c30df
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg
+caveats:
+- The week used here includes a year. A week label without a year is not used.
+- Coverage is never added across weeks.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_covid_state_coverage.yaml
+status: draft
+conditions:
+  dimension: null
+  source: The chart title on TrendStateCovg, read 2026-12-23
+  labels:
+  - COVID-19

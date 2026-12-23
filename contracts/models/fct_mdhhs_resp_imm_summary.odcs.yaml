@@ -1,0 +1,205 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_resp_imm_summary
+name: Fact - Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of Michigan respiratory virus immunization coverage and doses, statewide summary
+    (MDHHS) (mdhhs_resp_imm_summary) as the publisher sent it, each measure with a status saying whether
+    it was published.
+  usage: The table every answer about mdhhs_resp_imm_summary reads. The source is read live and never
+    stored (ADR 0009).
+  limitations: The same limits as the source contract (contracts/mdhhs_resp_imm_summary.odcs.yaml).
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_resp_imm_summary.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_mdhhs_resp_imm_summary
+  physicalName: fct_mdhhs_resp_imm_summary
+  physicalType: table
+  logicalType: object
+  description: One row per row the publisher sent for mdhhs_resp_imm_summary.
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        none: The summary charts are statewide, with no place column.
+      condition:
+        column: vaccine
+        keyedBy: label
+      time:
+        column: week_ending
+        grain: week
+  - property: source
+    value: mdhhs_resp_imm_summary
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: rate_table
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: vaccine
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The vaccine on the dose charts, as labelled: COVID-19 or Influenza. Empty on the coverage
+      bars.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The week-ending date on the dose charts, as month/day/year. Empty on the coverage bars.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: measure_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The coverage-bar mark: the coverage figure, or the chart''s 100 line. Empty on the dose
+      charts.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage as the chart's data carry it. The page labels the axis Coverage (%). Empty on
+      the chart's 100 line.
+    customProperties:
+    - property: role
+      value: measure
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
+      "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+  - name: doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cumulative doses on the dose charts. Empty on the coverage bars.
+    customProperties:
+    - property: role
+      value: measure
+  - name: doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16"
+      stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: the contract declares that this table has no total rows.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: coverage_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published coverage in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: coverage
+            filled: true
+          then: published
+        - when:
+            column: coverage_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - coverage_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: doses_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published doses in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: doses
+            filled: true
+          then: published
+        - when:
+            column: doses_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - doses_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The live read this row came from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each publisher response the row was parsed from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated. Flag columns keep a marker the dashboard shows.

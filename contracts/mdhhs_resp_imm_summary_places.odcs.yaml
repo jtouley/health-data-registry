@@ -1,0 +1,501 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_imm_summary_places
+name: Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Place-level respiratory immunization coverage from the MDHHS Summary maps.
+  usage: Read one place and one vaccine map. Never add coverage. Detroit is its own place, beside Wayne
+    County.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live;
+    never stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_imm_summary_places
+  physicalName: mdhhs_resp_imm_summary_places
+  physicalType: table
+  logicalType: object
+  description: 'One row is one place on one Summary map: 83 Michigan counties and Detroit, for COVID-19
+    or influenza.'
+  dataGranularityDescription: 'One row is one place on one Summary map: 83 Michigan counties and Detroit,
+    for COVID-19 or influenza.'
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Wexford:
+            key: US-26165
+            level: county
+          Wayne:
+            key: US-26163
+            level: county
+          Washtenaw:
+            key: US-26161
+            level: county
+          Van Buren:
+            key: US-26159
+            level: county
+          Tuscola:
+            key: US-26157
+            level: county
+          St. Joseph:
+            key: US-26149
+            level: county
+          St. Clair:
+            key: US-26147
+            level: county
+          Shiawassee:
+            key: US-26155
+            level: county
+          Schoolcraft:
+            key: US-26153
+            level: county
+          Sanilac:
+            key: US-26151
+            level: county
+          Saginaw:
+            key: US-26145
+            level: county
+          Roscommon:
+            key: US-26143
+            level: county
+          Presque Isle:
+            key: US-26141
+            level: county
+          Ottawa:
+            key: US-26139
+            level: county
+          Otsego:
+            key: US-26137
+            level: county
+          Oscoda:
+            key: US-26135
+            level: county
+          Osceola:
+            key: US-26133
+            level: county
+          Ontonagon:
+            key: US-26131
+            level: county
+          Ogemaw:
+            key: US-26129
+            level: county
+          Oceana:
+            key: US-26127
+            level: county
+          Oakland:
+            key: US-26125
+            level: county
+          Newaygo:
+            key: US-26123
+            level: county
+          Muskegon:
+            key: US-26121
+            level: county
+          Montmorency:
+            key: US-26119
+            level: county
+          Montcalm:
+            key: US-26117
+            level: county
+          Monroe:
+            key: US-26115
+            level: county
+          Missaukee:
+            key: US-26113
+            level: county
+          Midland:
+            key: US-26111
+            level: county
+          Menominee:
+            key: US-26109
+            level: county
+          Mecosta:
+            key: US-26107
+            level: county
+          Mason:
+            key: US-26105
+            level: county
+          Marquette:
+            key: US-26103
+            level: county
+          Manistee:
+            key: US-26101
+            level: county
+          Macomb:
+            key: US-26099
+            level: county
+          Mackinac:
+            key: US-26097
+            level: county
+          Luce:
+            key: US-26095
+            level: county
+          Livingston:
+            key: US-26093
+            level: county
+          Lenawee:
+            key: US-26091
+            level: county
+          Leelanau:
+            key: US-26089
+            level: county
+          Lapeer:
+            key: US-26087
+            level: county
+          Lake:
+            key: US-26085
+            level: county
+          Keweenaw:
+            key: US-26083
+            level: county
+          Kent:
+            key: US-26081
+            level: county
+          Kalkaska:
+            key: US-26079
+            level: county
+          Kalamazoo:
+            key: US-26077
+            level: county
+          Jackson:
+            key: US-26075
+            level: county
+          Isabella:
+            key: US-26073
+            level: county
+          Iron:
+            key: US-26071
+            level: county
+          Iosco:
+            key: US-26069
+            level: county
+          Ionia:
+            key: US-26067
+            level: county
+          Ingham:
+            key: US-26065
+            level: county
+          Huron:
+            key: US-26063
+            level: county
+          Houghton:
+            key: US-26061
+            level: county
+          Hillsdale:
+            key: US-26059
+            level: county
+          Gratiot:
+            key: US-26057
+            level: county
+          Grand Traverse:
+            key: US-26055
+            level: county
+          Gogebic:
+            key: US-26053
+            level: county
+          Gladwin:
+            key: US-26051
+            level: county
+          Genesee:
+            key: US-26049
+            level: county
+          Emmet:
+            key: US-26047
+            level: county
+          Eaton:
+            key: US-26045
+            level: county
+          Dickinson:
+            key: US-26043
+            level: county
+          Delta:
+            key: US-26041
+            level: county
+          Crawford:
+            key: US-26039
+            level: county
+          Clinton:
+            key: US-26037
+            level: county
+          Clare:
+            key: US-26035
+            level: county
+          Chippewa:
+            key: US-26033
+            level: county
+          Cheboygan:
+            key: US-26031
+            level: county
+          Charlevoix:
+            key: US-26029
+            level: county
+          Cass:
+            key: US-26027
+            level: county
+          Calhoun:
+            key: US-26025
+            level: county
+          Branch:
+            key: US-26023
+            level: county
+          Berrien:
+            key: US-26021
+            level: county
+          Benzie:
+            key: US-26019
+            level: county
+          Bay:
+            key: US-26017
+            level: county
+          Barry:
+            key: US-26015
+            level: county
+          Baraga:
+            key: US-26013
+            level: county
+          Arenac:
+            key: US-26011
+            level: county
+          Antrim:
+            key: US-26009
+            level: county
+          Alpena:
+            key: US-26007
+            level: county
+          Allegan:
+            key: US-26005
+            level: county
+          Alger:
+            key: US-26003
+            level: county
+          Alcona:
+            key: US-26001
+            level: county
+          Detroit:
+            key: US-26163/detroit
+            level: city
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: rate_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: The worksheet names the vaccine map. The maps carry a season label and no week.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The place the map names: a Michigan county''s plain name, or Detroit.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Geography) (alias)
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The season the map shows, as labelled.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Season) (alias)
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage as the map's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative Cvg) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published; the page labels Coverage (%)
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
+      "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative Cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: coverage
+  - name: doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cumulative doses as the map's data carry them.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: doses
+  - name: doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on doses, exactly as the dashboard shows it. A figure shown as "<16"
+      stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: doses
+  - name: population
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The population the map uses with coverage.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Population) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: people
+  - name: population_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on population, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Population) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: population
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, place.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, place FROM {object} GROUP BY worksheet, place HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one
+      row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
+    by place, Summary maps. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary?:embed=y&:showVizHome=no
+    read: 'Map summary_C and Map summary_F2 each have 84 places: 83 Michigan counties by plain name, and
+      Detroit. Geometry, latitude and longitude were not read.'
+- property: openQuestions
+  value:
+  - 'Unit: the page labels Coverage (%). Whether the map figure is already a percent is not settled from
+    a codebook.'
+  - Whether Wayne County on this map excludes Detroit is not stated.

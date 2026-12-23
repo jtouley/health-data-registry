@@ -1,0 +1,60 @@
+dataset: mdhhs_resp_imm_covid_state_coverage
+version: 0.1.0
+dimensions:
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Current-season chart or earlier-seasons chart.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date on the current-season chart.
+  grain: week
+- name: past_week
+  column: past_week
+  type: time
+  description: Week date on the earlier-seasons chart.
+  grain: week
+- name: season
+  column: season
+  type: categorical
+  description: Season label.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: as published
+  description: Statewide cumulative coverage.
+- name: doses
+  column: doses
+  kind: count
+  unit: doses
+  description: Statewide cumulative doses.
+- name: population
+  column: population
+  kind: count
+  unit: people
+  description: Population used with coverage.
+metrics:
+- name: weekly_coverage
+  description: Statewide coverage for one week, never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'COVID Trend Covg State - Current'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: COVID-19
+  label: COVID-19 immunization coverage in Michigan by week
+  metric: weekly_coverage
+  measure: percent
+  filters: {}
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

@@ -1,0 +1,77 @@
+dataset: mdhhs_resp_ed_overall
+version: 0.1.0
+dimensions:
+- name: illness
+  column: illness
+  type: categorical
+  description: COVID-19, influenza, RSV or combined.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Which overall chart the row came from.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending time on the first chart.
+  grain: week
+- name: week_ending_date
+  column: week_ending_date
+  type: time
+  description: Week-ending date on the second chart.
+  grain: week
+measures:
+- name: share
+  column: share
+  kind: percent
+  unit: as published
+  description: Emergency-visit figure for one illness and week.
+metrics:
+- name: weekly_share
+  description: Emergency-visit figure for one illness and week.
+  measure: share
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'S Sum'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: COVID-19
+  label: COVID-19 emergency-visit share in Michigan by week
+  metric: weekly_share
+  measure: percent
+  filters:
+    illness: COVID-19
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - emergency
+  - visits
+  - share
+- condition: Influenza
+  label: Influenza emergency-visit share in Michigan by week
+  metric: weekly_share
+  measure: percent
+  filters:
+    illness: Influenza
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - emergency
+  - visits
+  - share
+- condition: RSV
+  label: RSV emergency-visit share in Michigan by week
+  metric: weekly_share
+  measure: percent
+  filters:
+    illness: RSV
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - emergency
+  - visits
+  - share

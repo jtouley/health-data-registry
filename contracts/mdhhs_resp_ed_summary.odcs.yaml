@@ -1,0 +1,459 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_ed_summary
+name: Michigan respiratory virus emergency visits, hospital admissions and coverage, dashboard summary
+  (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'The Michigan respiratory virus summary dashboard: emergency-visit shares, admissions and coverage.'
+  usage: Read one chart and, where the row has one, one week. A date label with no year is not given a
+    year.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live;
+    never stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_ed_summary
+  physicalName: mdhhs_resp_ed_summary
+  physicalType: table
+  logicalType: object
+  description: 'One row is one summary chart mark: a week of emergency-visit share or admissions, a latest
+    box, or a coverage box.'
+  dataGranularityDescription: 'One row is one summary chart mark: a week of emergency-visit share or admissions,
+    a latest box, or a coverage box.'
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+    description: The worksheet names the illness or the coverage product. Some boxes carry no week.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: week_ending
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: false
+    description: The week-ending time on charts that carry a date with a year. Empty on charts with no
+      date, and on the overview text, whose label has no year.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: DAY(Week Ending)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: ed_share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The emergency-visit figure as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Covid-19) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: ed_share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on ed_share, exactly as the dashboard shows it. A figure shown as
+      "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Covid-19) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: ed_share
+  - name: flu_share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The influenza emergency-visit figure as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Influenza) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: flu_share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on flu_share, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Influenza) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: flu_share
+  - name: rsv_share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The RSV emergency-visit figure as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(RSV) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: rsv_share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on rsv_share, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(RSV) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: rsv_share
+  - name: combined_share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The combined emergency-visit figure on the overview text.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Combined) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: combined_share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on combined_share, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Combined) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: combined_share
+  - name: share_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The percent text the latest emergency-visit box shows, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: COVID-19 text (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions as the chart's data carry them.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All COVID) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: admissions
+  - name: admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on admissions, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(All COVID) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: admissions
+  - name: flu_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Influenza hospital admissions.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All Flu) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: admissions
+  - name: flu_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on flu_admissions, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(All Flu) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: flu_admissions
+  - name: rsv_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: RSV hospital admissions.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All RSV) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: admissions
+  - name: rsv_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on rsv_admissions, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(All RSV) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: rsv_admissions
+  - name: all_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The overview admission count, and the admission scale on the weekly admission charts.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All Pathogen) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: admissions
+  - name: all_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on all_admissions, exactly as the dashboard shows it. A figure shown
+      as "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(All Pathogen) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: all_admissions
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage on the summary coverage boxes, as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative Cvg) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: as published
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on coverage, exactly as the dashboard shows it. A figure shown as
+      "<16" stays "<16".
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative Cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: coverage
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, week_ending.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, week_ending FROM {object} GROUP BY worksheet, week_ending
+      HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one
+      row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE ed_share IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE ed_share IS NULL AND ed_share_flag IS NULL AND worksheet
+      IN ('Cov Mini')
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan Seasonal Respiratory Viruses, summary.
+    https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary?:embed=y&:showVizHome=no
+    read: DashboardSummary worksheets read 2026-12-23. Mini charts carry a week with a year. The overview
+      text label has no year and no date field. The page says emergency visits are displayed as a percentage.
+- property: openQuestions
+  value:
+  - The overview text shows a week label with no year. That year is not guessed.
+  - 'Unit: the page says emergency department visits are displayed as a percentage of discharge. The chart
+    data and the percent text are both kept, and neither is converted.'

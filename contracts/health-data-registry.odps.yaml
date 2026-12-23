@@ -539,6 +539,118 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
+  - name: mdhhs_resp_imm_summary
+    description: MDHHS respiratory immunization summary, statewide coverage and doses. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_summary
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_summary_places
+    description: MDHHS respiratory immunization Summary maps, coverage by county and Detroit. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_summary_places
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_covid_state_coverage
+    description: MDHHS statewide COVID-19 immunization coverage by week. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_covid_state_coverage
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_flu_state_coverage
+    description: MDHHS statewide influenza immunization coverage by week. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_flu_state_coverage
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_covid_state_doses
+    description: MDHHS statewide COVID-19 immunization doses by week. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_covid_state_doses
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_flu_state_doses
+    description: MDHHS statewide influenza immunization doses by week. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_flu_state_doses
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_state_age
+    description: MDHHS statewide respiratory immunization coverage by age. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_state_age
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_rsv_older
+    description: MDHHS older-adult RSV vaccine coverage, statewide and by county. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_rsv_older
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_rsv_infant
+    description: MDHHS infant RSV antibody coverage, statewide and by county. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_rsv_infant
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_county_coverage
+    description: MDHHS respiratory immunization coverage by county and Detroit. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_county_coverage
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_lhd_coverage
+    description: MDHHS respiratory immunization coverage by local health department. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_lhd_coverage
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_imm_region_coverage
+    description: MDHHS respiratory immunization coverage by emergency preparedness region. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_imm_region_coverage
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_ed_summary
+    description: MDHHS respiratory virus dashboard summary, emergency visits, admissions and coverage. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_ed_summary
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: mdhhs_resp_ed_overall
+    description: MDHHS emergency-visit share by week for COVID-19, influenza, RSV and combined. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.1.0
+    contractId: mdhhs_resp_ed_overall
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables

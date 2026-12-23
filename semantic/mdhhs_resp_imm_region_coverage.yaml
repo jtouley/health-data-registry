@@ -1,0 +1,78 @@
+dataset: mdhhs_resp_imm_region_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: The place the chart names.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: COVID-19 or influenza current-season chart.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date.
+  grain: week
+- name: season
+  column: season
+  type: categorical
+  description: Season label.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: as published
+  description: Coverage for one place and week.
+- name: doses
+  column: doses
+  kind: count
+  unit: doses
+  description: Cumulative doses.
+- name: population
+  column: population
+  kind: count
+  unit: people
+  description: Population used with coverage.
+metrics:
+- name: covid_coverage
+  description: COVID-19 coverage for one place and week.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'COVID Trend Covg Region'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+- name: flu_coverage
+  description: Influenza coverage for one place and week.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Flu Trend Covg Region'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: COVID-19
+  label: Michigan respiratory immunization coverage by emergency preparedness region, COVID-19
+  metric: covid_coverage
+  measure: percent
+  filters: {}
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+- condition: Influenza
+  label: Michigan respiratory immunization coverage by emergency preparedness region, influenza
+  metric: flu_coverage
+  measure: percent
+  filters: {}
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

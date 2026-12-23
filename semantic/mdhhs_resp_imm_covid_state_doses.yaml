@@ -1,0 +1,43 @@
+dataset: mdhhs_resp_imm_covid_state_doses
+version: 0.1.0
+dimensions:
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Current-season chart or earlier-seasons chart.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date on the current-season chart.
+  grain: week
+- name: past_week
+  column: past_week
+  type: time
+  description: Week date on the earlier-seasons chart.
+  grain: week
+- name: season
+  column: season
+  type: categorical
+  description: Season label.
+measures:
+- name: doses
+  column: doses
+  kind: count
+  unit: doses
+  description: Doses in the week.
+- name: cumulative_doses
+  column: cumulative_doses
+  kind: count
+  unit: doses
+  description: Cumulative doses.
+metrics:
+- name: weekly_doses
+  description: Statewide doses for one week.
+  measure: doses
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'COVID Trend Admin - Current'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series: []
