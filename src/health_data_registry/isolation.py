@@ -211,7 +211,7 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
             con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
             parquet.append(s.path)
         elif s.kind == "view" and s.path is not None:
-            con.execute(f"CREATE TEMP VIEW {_q(s.dataset_id)} AS {s.path}")  # noqa: S608 - compiled from a contract
+            con.execute(f"CREATE TEMP VIEW {_q(s.dataset_id)} AS {s.path}")
         elif s.kind == "live" and s.ds is not None:
             load_live(con, s.ds, list(s.records or []), provenance=s.provenance)
         else:

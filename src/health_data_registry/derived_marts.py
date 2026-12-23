@@ -76,8 +76,8 @@ def materialize(lake: Path, registry: Registry, dataset_id: str) -> list[str]:
                     cols = ", ".join(f'"{c}" {t}' for c, t in columns)
                     con.execute(f'CREATE TEMP TABLE IF NOT EXISTS "{other}" ({cols})')
             create_view(con, name, mart["sql"])
-            found = con.execute(f'SELECT * FROM "{name}" ORDER BY ALL')  # noqa: S608 - a contract's own id
-            names = [d[0] for d in found.description or []]
+            found = con.table(name).order("ALL")
+            names = found.columns
             rows = [{c: _plain(v) for c, v in zip(names, r, strict=True)} for r in found.fetchall()]
             body = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
             manifest = {
