@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -238,6 +240,48 @@ def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run(
     assert {"fuzz/**", ".clusterfuzzlite/**", ".dockerignore", ".github/workflows/cflite_pr.yml"} <= set(
         paths
     )
+
+
+def _on_load(body: list[ast.stmt]) -> Iterator[ast.stmt]:
+    """The statements that run when a module loads: not a function's or a class's body, nor a TYPE_CHECKING block."""
+    for node in body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            continue
+        if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+            continue
+        yield node
+        for block in ("body", "orelse", "finalbody", "handlers"):
+            yield from _on_load(getattr(node, block, []))
+
+
+def _names(node: ast.stmt) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if isinstance(node, ast.ImportFrom) and node.module:
+        return [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+    return []
+
+
+def _src_imports(path: Path) -> Iterator[Path]:
+    """The src/ files a module imports as it loads."""
+    for node in _on_load(ast.parse(path.read_text(encoding="utf-8")).body):
+        for name in _names(node):
+            base = (ROOT / "src").joinpath(*name.split("."))
+            yield from (p for p in (base.with_suffix(".py"), base / "__init__.py") if p.is_file())
+
+
+def test_what_a_harness_imports_on_load_compiles_on_the_fuzz_images_python() -> None:
+    """PyInstaller on the fuzz image's Python 3.11 leaves out a module it can't compile, and the harness then fails
+    at startup. So a module a harness imports when it loads (not inside a function) keeps to 3.11's grammar."""
+    todo = [m for harness in sorted((ROOT / "fuzz").glob("fuzz_*.py")) for m in _src_imports(harness)]
+    seen: set[Path] = set()
+    while todo:
+        path = todo.pop()
+        if path not in seen:
+            seen.add(path)
+            ast.parse(path.read_text(encoding="utf-8"), str(path), feature_version=(3, 11))
+            todo.extend(_src_imports(path))
+    assert ROOT / "src" / "health_data_registry" / "sitemaps.py" in seen
 
 
 def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:

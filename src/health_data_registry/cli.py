@@ -1,5 +1,5 @@
 """Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, digest-build, gate,
+publication-outlook, choose-output-format, sitemaps snapshot, dashboard-scan, harvest-doi, crawl-listing, pin-build, digest-build, gate,
 decide, caps-report, and the analysis tools."""
 
 from __future__ import annotations
@@ -50,14 +50,23 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
     return 1 if failed else 0
 
 
-def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -> int:
+def discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None = None) -> int:
+    from health_data_registry import private_settings
+
+    with (
+        private_settings.quiet_logs()
+    ):  # the fetch code's warnings quote hosts, and this command's log is public
+        return _discover(registry, out, previous, settings)
+
+
+def _discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None) -> int:
     """The weekly discovery job (discovery.py, ADR 0025): list the portals, mark what the catalog holds, screen what
     is new or changed when GEMINI_API_KEY is set, and write the run to ``out``. The key is never printed."""
-    from health_data_registry import discovery
+    from health_data_registry import discovery, private_settings
     from health_data_registry.fetch import FetchRefused
 
     try:
-        config = discovery.load_config(root)
+        config = discovery.load_config(settings)
         candidates, rows, report = discovery.run(
             config,
             discovery.known_ids(ds.entry for ds in registry),
@@ -65,8 +74,14 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
             os.environ.get(discovery.KEY_ENV) or None,
             fields=discovery.catalog_fields(registry),
         )
-    except (discovery.DiscoveryError, FetchRefused) as e:
-        print(f"Discovery stopped: {e}", file=sys.stderr)
+    except (discovery.DiscoveryError, private_settings.SettingsUnavailable) as e:
+        print(f"Discovery stopped: {e}", file=sys.stderr)  # neither quotes a setting
+        return private_settings.SETTINGS_FAILED
+    except FetchRefused as e:
+        print(f"Discovery stopped: a fetch was refused ({e.code}).", file=sys.stderr)
+        return 1
+    except Exception as e:  # a traceback's message could quote a setting: the type and the line only
+        print(f"Discovery stopped: {private_settings.where(e)}.", file=sys.stderr)
         return 1
     discovery.write_run(out, config, candidates, rows, report)
     print(
@@ -74,22 +89,14 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
         f"{report.kept_from_last_run} earlier answers, {report.not_screened} not screened yet, {report.screen_errors} "
         f"with no usable answer; {report.tokens} tokens. Written to {out}."
     )
-    if report.no_key:
-        print("No GEMINI_API_KEY: nothing was screened this run.", file=sys.stderr)
-    if report.screen_stopped:
-        print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
     if report.listing_wait_seconds:
         print(
             f"The listings waited {report.listing_wait_seconds:g} s for busy catalog pages, out of the run's "
             f"{config.max_run_minutes} minutes.",
             file=sys.stderr,
         )
-    for domain in report.listings_cut_short:
-        print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
-    for domain, why in report.listings_failed.items():
-        print(
-            f"The listing of {domain} failed ({why}); its rows from the last run are kept.", file=sys.stderr
-        )
+    for note in report.public_notes:
+        print(note, file=sys.stderr)
     return 0
 
 
@@ -1003,6 +1010,26 @@ def _git_dirty(root: Path, path: Path) -> bool:
         return True
 
 
+def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | None:
+    """Commands that read copies already kept, not the registry."""
+    if a.cmd == "sitemaps":
+        from health_data_registry import sitemaps
+
+        return sitemaps.snapshot(a, error=error)
+    if a.cmd == "dashboard-scan":
+        from health_data_registry import dashboard_scan
+        from health_data_registry.registry import default_root
+
+        return dashboard_scan.command(
+            default_root().resolve(),
+            a.settings,
+            a.sitemaps,
+            a.out,
+            a.previous,
+        )
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="health-data-registry", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1035,10 +1062,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
     dc = sub.add_parser(
         "discover",
-        help="the weekly discovery job: list the portals in control_plane/discovery.yaml, mark what the catalog holds "
+        help="the weekly discovery job: list the portals the private settings name, mark what the catalog holds "
         "and screen what is new (an automated suggestion, never a fact)",
     )
     dc.add_argument("--out", type=Path, required=True, help="the folder the run is written to")
+    dc.add_argument(
+        "--settings",
+        type=Path,
+        default=None,
+        help="a folder holding discovery.yaml (default: HDR_SETTINGS_DIR)",
+    )
     dc.add_argument(
         "--previous", type=Path, default=None, help="the last run's folder, whose answers are kept"
     )
@@ -1143,6 +1176,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "snapshot", help="take this week's copy of each seed sitemap and upload it to the private ops dataset"
     )
     sitemaps.add_arguments(snap)
+    from health_data_registry import dashboard_scan
+
+    ds_scan = sub.add_parser(
+        "dashboard-scan",
+        help="open this week's health pages named in the private settings and record Tableau, Power BI and ArcGIS dashboards "
+        "in the private source index; finding a dashboard never loads it",
+    )
+    dashboard_scan.add_arguments(ds_scan)
     g = sub.add_parser(
         "gate", help="serve a hub release only if its transform build passed every error-severity test"
     )
@@ -1345,8 +1386,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         a.cmd == "access-audit"
     ):  # offline: a reviewer's tables and the fetch log, never the registry or a fetch
         return access_audit.run(a.folder, a.lake, a.as_of)
-    if a.cmd == "sitemaps":  # reads only the seed list, not the registry
-        return sitemaps.snapshot(a, error=snap.error)
+    early = _sitemap_or_dashboard_scan(a, snap.error)
+    if early is not None:
+        return early
     if a.cmd == "decide" and a.decide_cmd == "export":  # rewrites a damaged export, so never loads it first
         from health_data_registry.registry import default_root
 
@@ -1410,7 +1452,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
         )
     if a.cmd == "discover":
-        return discover(registry, registry.root, a.out, a.previous)
+        return discover(registry, a.out, a.previous, a.settings)
     if a.cmd == "fill-private":
         return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
     if a.cmd == "fetch":

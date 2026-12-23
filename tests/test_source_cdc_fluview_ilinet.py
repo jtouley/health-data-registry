@@ -286,6 +286,18 @@ def test_check_signal_reads_the_weekly_percent(tmp_path: Path) -> None:
     (row,) = [r for r in out["rows"] if r[at["location"]] == "Michigan"]
     assert row[at["current_4_week_mean"]] == 6.0
     assert str(row[at["signal"]]).startswith("above historical limits")
+    # CDC's advice about comparing seasons, once; and not for a trend over a few weeks of one season.
+    (advice,) = [n for n in out["notes"] if n.startswith("CDC advises against comparing places or years")]
+    assert "between regions and seasons" in advice
+    trend = analysis.get_trend(
+        reg, eng, condition="influenza-like illness", location="Michigan", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict) and trend["rows"]
+    assert not any(n.startswith("CDC advises") for n in trend["notes"])
+    adjusted = analysis.age_adjust(
+        reg, eng, condition="influenza-like illness", location="Michigan", year=2025, source_id=DS, fmt="json"
+    )
+    assert isinstance(adjusted, dict) and any(n.startswith("CDC advises") for n in adjusted["notes"])
 
 
 # ------------------------------------------------------------------------------------------- the contract's rules

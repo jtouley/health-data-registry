@@ -1,4 +1,6 @@
 dataset: cdc_adult_vax_coverage
+# Adult coverage is of adults. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [adult], said: "adults"}
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added. A vaccination coverage
 # percent names a disease but is not a measure of it, so every series answers only a question that asks about
 # vaccination (asked_with). The series read the nation, HHS regions, states and local areas, never counties, whose
@@ -6,7 +8,9 @@ dataset: cdc_adult_vax_coverage
 # reports any other form), so a year filter never mixes a pooled period with a single year.
 # 0.2.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
 # or names the groups held, and never calls a narrower group's figure everyone's.
-version: 0.2.0
+# 0.3.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
+version: 0.3.0
+vaccination_coverage: [yearly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "Pneumococcal, Tetanus or Zoster (Shingles)."}
   - {name: dose, column: dose, type: categorical, non_additive: true, non_additive_reason: "Tdap is part of Td or Tdap", description: "'Td or Tdap' or 'Tdap' for tetanus; an empty text ('') for the other vaccines."}
