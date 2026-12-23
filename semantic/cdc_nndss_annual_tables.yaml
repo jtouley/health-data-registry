@@ -17,7 +17,7 @@ dimensions:
     non_additive_reason: "the headers overlap: some conditions are printed as Confirmed, Probable and Total series side by side"
     description: "Nationally notifiable condition as printed in the table's column header."
 measures:
-  - {name: finalized_cases, column: cases, kind: count, unit: "cases", description: "Annual reported cases as printed in CDC's finalized annual table. For CDC's mortality conditions, these counts are deaths, not cases."}
+  - {name: finalized_cases, column: cases, kind: count, unit: "cases", description: "Annual reported cases as printed in CDC's finalized annual table."}
 metrics:
   - name: finalized_annual_cases
     description: "CDC's finalized annual count of one notifiable condition, as printed in the NNDSS annual tables, added across the chosen places only (total rows left out); a place with CDC's '—', N or U code has no number and stops the sum. Shown beside the weekly tables' provisional figures (cdc_nndss_weekly), never in their place."

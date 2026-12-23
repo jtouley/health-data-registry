@@ -273,14 +273,14 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.7.0
+    version: 0.7.1
     contractId: cdc_nndss_weekly
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_nndss_annual_tables
     customProperties:
       - {property: hosted, value: true}

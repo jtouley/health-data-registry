@@ -5386,7 +5386,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nndss_annual_tables.odcs.yaml
       load: snapshot
       load_key: []
@@ -5416,10 +5416,12 @@ sources:
       data_type: varchar
       description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into cases (Annual
         reported cases of the condition in the area, as printed, its digit grouping removed (''1,234'' is 1234).
-        Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero.); cases_flag
-        (CDC''s legend code in place of the count, as printed: ''—'' no reported cases (the reporting jurisdiction
-        did not submit any cases to CDC), N not reportable (by law, statute or regulation in the jurisdiction),
-        U unavailable. Empty beside a printed count. Kept as printed, never turned into a number.)'
+        Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero. Under influenza-associated
+        pediatric mortality (deaths of children under 18) and varicella mortality (deaths at any age), this counts
+        deaths, not cases.); cases_flag (CDC''s legend code in place of the count, as printed: ''—'' no reported
+        cases (the reporting jurisdiction did not submit any cases to CDC), N not reportable (by law, statute or
+        regulation in the jurisdiction), U unavailable. Empty beside a printed count. Kept as printed, never turned
+        into a number.)'
     - name: column_header
       data_type: varchar
       description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
@@ -5472,7 +5474,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.7.0
+      raw_contract_version: 0.7.1
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -5516,7 +5518,8 @@ sources:
       description: 'Publisher field m1, as text; read into m1 (Cases reported for this condition and area in this
         MMWR week (publisher column ''Current week''). Empty only where the flag column m1_flag holds a code; a
         count flagged ''-'' (no reported cases) means not reported (maintainer''s declaration, see noCasesCode):
-        it has no number and is never counted as 0.)'
+        it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated
+        pediatric mortality, this counts deaths of children under 18, not cases.)'
     - name: m1_flag
       data_type: varchar
       description: 'Publisher field m1_flag, as text; read into m1_flag (Why the current-week count is empty. Codes
@@ -5528,7 +5531,8 @@ sources:
       data_type: varchar
       description: 'Publisher field m2, as text; read into m2 (Highest weekly count in the previous 52 weeks for
         this condition and area, counting only weeks when the condition was reportable there (publisher footnote).
-        A maximum: never add it up.)'
+        A maximum: never add it up. Under COVID-19-associated pediatric mortality and influenza-associated pediatric
+        mortality, this counts deaths of children under 18, not cases.)'
     - name: m2_flag
       data_type: varchar
       description: 'Publisher field m2_flag, as text; read into m2_flag (Why the previous 52-week maximum (m2) is
@@ -5539,7 +5543,8 @@ sources:
         including this week (year to date). Cumulative: take the latest week, never sum across weeks. Can be incomplete
         if the condition was reportable for only part of the year (publisher footnote). Empty only where the flag
         column m3_flag holds a code; a count flagged ''-'' (no reported cases) means not reported (maintainer''s
-        declaration, see noCasesCode): it has no number and is never counted as 0.)'
+        declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric
+        mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.)'
     - name: m3_flag
       data_type: varchar
       description: 'Publisher field m3_flag, as text; read into m3_flag (Why the current-year year-to-date count
@@ -5551,7 +5556,8 @@ sources:
         thing as that year''s own year-to-date (m3); for some conditions the two differ widely (see openQuestions),
         so it is shown beside m3, never in its place. Empty only where the flag column m4_flag holds a code; a count
         flagged ''-'' (no reported cases) means not reported (maintainer''s declaration, see noCasesCode): it has
-        no number and is never counted as 0.)'
+        no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated
+        pediatric mortality, this counts deaths of children under 18, not cases.)'
     - name: m4_flag
       data_type: varchar
       description: 'Publisher field m4_flag, as text; read into m4_flag (Why the previous-year year-to-date count

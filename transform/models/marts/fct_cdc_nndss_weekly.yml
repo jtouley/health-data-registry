@@ -334,9 +334,9 @@ models:
     - type: not_null
   - name: counts_what
     data_type: varchar
-    description: 'What the row''s counts count: ''deaths'' for the labels the source contract declares count deaths,
-      not cases (contracts/cdc_nndss_weekly.odcs.yaml''s countsDeaths: CDC notifies each as a death, with its own
-      case definition, #471), else ''cases''. It names the rows'' measure; it removes and changes nothing.'
+    description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric
+      mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else ''cases''.
+      It names what is counted; it changes no number.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -366,7 +366,9 @@ models:
   - name: week_cases
     data_type: bigint
     description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published.
-      Empty where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases.'
+      Empty where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases.
+      Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths
+      of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -478,7 +480,8 @@ models:
     data_type: bigint
     description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only
       weeks when it was reportable there (CDC''s footnote), as published. A maximum: never add it up. Empty where
-      CDC wrote a flag instead, never a zero.'
+      CDC wrote a flag instead, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated
+      pediatric mortality, this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -553,7 +556,8 @@ models:
     description: 'Cases of the condition reported in the area so far this MMWR year, up to and including this week,
       as published. Cumulative: take the latest week of the year, never add weeks. Can be incomplete where the condition
       was reportable for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a
-      zero.'
+      zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts
+      deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -660,7 +664,8 @@ models:
     description: Cases of the condition in the area in the previous MMWR year up to the same week, as printed in
       this week's table. CDC does not say it counts the same as that year's own year-to-date, and for some conditions
       the two differ widely (Candida auris, clinical), so it is shown beside ytd_cases, never in its place. Empty
-      where CDC wrote a flag instead, never a zero.
+      where CDC wrote a flag instead, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated
+      pediatric mortality, this counts deaths of children under 18, not cases.
     meta:
       logical_type: integer
       physical_type: BIGINT

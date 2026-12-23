@@ -76,7 +76,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What the row's counts count: 'deaths' for the labels the source contract declares count deaths, not cases (contracts/cdc_nndss_annual_tables.odcs.yaml's countsDeaths: CDC notifies each as a death, with its own case definition, #471), else 'cases'. It names the rows' measure; it removes and changes nothing."
+        description: "What the row's counts count: 'deaths' where the condition is influenza-associated pediatric mortality (deaths of children under 18) or varicella mortality (deaths at any age), else 'cases'. It names what is counted; it changes no number."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -105,7 +105,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Annual reported cases as printed in CDC's finalized annual table, digit grouping removed. Empty where CDC printed a legend code instead; an empty count is never a zero."
+        description: "Annual reported cases as printed in CDC's finalized annual table, digit grouping removed. Empty where CDC printed a legend code instead; an empty count is never a zero. Under influenza-associated pediatric mortality (deaths of children under 18) and varicella mortality (deaths at any age), this counts deaths, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: unit, value: cases}
