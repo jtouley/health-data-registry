@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import checkpoint, ingest, private
+from health_data_registry import checkpoint, doi_harvest, ingest, private
 from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
@@ -215,5 +215,6 @@ def test_nothing_is_read_into_a_public_dataset(
 ) -> None:
     hub = FakeHub(private=False)
     monkeypatch.setattr(ingest, "client", lambda: hub)
+    monkeypatch.setattr(doi_harvest, "getter", lambda *_: Apis())  # were it to read on, no publisher is asked
     assert ingest.command(catalogue, tmp_path, "idweek", years=None, scheduled=False, store=True) == 1
     assert hub.calls == [] and "public on Hugging Face" in capsys.readouterr().err
