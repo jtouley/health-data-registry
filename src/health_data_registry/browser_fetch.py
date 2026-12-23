@@ -144,16 +144,25 @@ def _is_data(url: str, capture: Sequence[str]) -> bool:
 
 
 def _wait_for_data(
-    page: Any, capture: Sequence[str], sent: list[str], kept: Sequence[list[Any]], first: float, whole: float
+    page: Any,
+    capture: Sequence[str],
+    sent: list[str],
+    failed: list[str],
+    kept: Sequence[list[Any]],
+    first: float,
+    until: float,
 ) -> None:
-    """Let the page run until one of ``kept`` holds an answer. The page has ``first`` seconds to ask for its data;
-    once that request is in ``sent``, a slow server or a large answer gets ``whole`` seconds."""
+    """Let the page run until one of ``kept`` holds an answer, never past ``until`` (time.monotonic): the end of the
+    one budget the page load and this wait share. The page has ``first`` seconds to ask for its data; once that
+    request is in ``sent`` (and has not failed), a slow server or a large answer gets all that is left."""
     start = time.monotonic()
     while capture and not any(kept):
-        asked = any(_is_data(u, capture) for u in sent)
-        if time.monotonic() - start >= (whole if asked else min(whole, first)):
+        now = time.monotonic()
+        asked = sum(_is_data(u, capture) for u in sent) > sum(_is_data(u, capture) for u in failed)
+        left = until - now if asked else min(until - now, start + first - now)
+        if left <= 0:
             return
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(min(500.0, left * 1000))
 
 
 class _LargeBodies:
@@ -165,7 +174,7 @@ class _LargeBodies:
     """
 
     def __init__(self, context: Any, page: Any, capture: Sequence[str], max_bytes: int) -> None:
-        self._ids: dict[str, str] = {}
+        self._ids: dict[str, set[str]] = {}
         self._capture = capture
         self._session = context.new_cdp_session(page)
         self._session.on("Network.responseReceived", self._seen)
@@ -176,10 +185,13 @@ class _LargeBodies:
     def _seen(self, event: Any) -> None:
         url = str(event["response"]["url"])
         if _is_data(url, self._capture):
-            self._ids[url] = event["requestId"]
+            self._ids.setdefault(url, set()).add(event["requestId"])
 
     def read(self, url: str) -> bytes:
-        got = self._session.send("Network.getResponseBody", {"requestId": self._ids[url]})
+        # An address asked twice (a retry, a polled endpoint) has two answers and no way to tell them apart here,
+        # so neither is read: another answer's bytes are never stored as this one.
+        (request_id,) = self._ids[url]
+        got = self._session.send("Network.getResponseBody", {"requestId": request_id})
         return base64.b64decode(got["body"]) if got["base64Encoded"] else got["body"].encode("utf-8")
 
 
@@ -232,10 +244,10 @@ def browser_fetch(
         url: the catalogued page.
         allowed_hosts: hosts the page and its requests may reach; everything else is aborted.
         capture: substrings of response paths whose bodies are kept (e.g. "/bootstrapSession/").
-        timeout: deadline for loading the page, in seconds.
+        timeout: the budget, in seconds, for loading the page and waiting for its data, both together.
         max_bytes: cap on each kept body.
         capture_wait: how long to wait, after the page settles, for the page to ask for its data; once it has, the
-            answer gets ``timeout``.
+            answer gets what is left of ``timeout``.
         allow: a further check on each request the page makes (crawl.py: robots.txt); False aborts it.
         resolve: checks a host's addresses and returns them, raising FetchRefused when one isn't public
             (default ``fetch.public_addresses``; tests pass a fake).
@@ -271,6 +283,7 @@ def browser_fetch(
     popups: list[Any] = []
     large: _LargeBodies | None = None
     sent: list[str] = []  # the requests the page was allowed to make
+    failed: list[str] = []  # those that failed with no answer
 
     def route(r: Any) -> None:
         req = r.request
@@ -347,6 +360,8 @@ def browser_fetch(
             page = context.new_page()
             large = _LargeBodies(context, page, capture, max_bytes) if capture else None
             page.on("response", on_response)
+            page.on("requestfailed", lambda request: failed.append(request.url))
+            until = time.monotonic() + timeout
             try:
                 response = page.goto(url, wait_until=LOADED_AT[bool(capture)], timeout=timeout * 1000)
             except FetchRefused:
@@ -357,7 +372,7 @@ def browser_fetch(
                 raise FetchRefused(
                     "connect_failed", f"The browser could not load the page from {host}."
                 ) from e
-            _wait_for_data(page, capture, sent, (captured, oversized), capture_wait, timeout)
+            _wait_for_data(page, capture, sent, failed, (captured, oversized), capture_wait, until)
         finally:
             browser.close()
     if strays:
