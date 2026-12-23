@@ -107,6 +107,11 @@ schema:
         it empty.
     - property: unit
       value: as published
+    - property: measureMeaning
+      value:
+        is: "The emergency-visit figure as the chart's data carry it."
+        isNot: "Not a case count: it is the emergency-visit figure the chart publishes, and shares are never added across illnesses or weeks."
+      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
   - name: ed_share_flag
     physicalType: VARCHAR
     logicalType: string

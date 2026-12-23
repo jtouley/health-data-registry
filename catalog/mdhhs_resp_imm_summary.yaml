@@ -62,6 +62,12 @@ gbd:
   - condition: Influenza
     cause: Lower respiratory infections
     pathogen: Influenza
+  - condition: COVID-19 immunization coverage
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza immunization coverage
+    cause: Lower respiratory infections
+    pathogen: Influenza
 contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
 semantic_model: semantic/mdhhs_resp_imm_summary.yaml
 status: draft

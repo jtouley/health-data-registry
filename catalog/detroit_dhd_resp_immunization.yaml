@@ -69,6 +69,18 @@ gbd:
   - condition: RSV-Infant
     cause: Lower respiratory infections
     pathogen: Respiratory syncytial virus
+  - condition: Influenza immunization coverage
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: COVID-19 immunization coverage
+    cause: COVID-19
+    pathogen: null
+  - condition: RSV-50+ immunization coverage
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+  - condition: RSV-Infant immunization coverage
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
 contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
 semantic_model: semantic/detroit_dhd_resp_immunization.yaml
 status: draft

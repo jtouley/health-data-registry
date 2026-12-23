@@ -129,6 +129,11 @@ schema:
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
         it empty.
+    - property: measureMeaning
+      value:
+        is: "Cumulative coverage as the chart's data carry it, a fraction."
+        isNot: "Not a count of cases: it is immunization coverage, and it is never added across weeks or age groups."
+      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string

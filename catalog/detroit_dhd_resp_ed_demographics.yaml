@@ -66,10 +66,3 @@ gbd:
 contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
 semantic_model: semantic/detroit_dhd_resp_ed_demographics.yaml
 status: draft
-conditions:
-  dimension: diagnosis
-  source: Diagnosis1 on the Illness tab's Diagnoses by Age and Diagnoses by RaceEth charts, read 2026-12-23
-  labels:
-  - COVID
-  - Influenza
-  - RSV

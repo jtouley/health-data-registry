@@ -49,7 +49,7 @@ metrics:
   uncertainty: none
   uncertainty_reason: The dashboard gives no confidence interval.
 series:
-- condition: Influenza
+- condition: Influenza immunization coverage
   label: Influenza immunization coverage in Detroit by week
   metric: weekly_coverage
   measure: percent
@@ -62,7 +62,7 @@ series:
   - vaccination
   - coverage
   - immunization
-- condition: COVID-19
+- condition: COVID-19 immunization coverage
   label: COVID-19 immunization coverage in Detroit by week
   metric: weekly_coverage
   measure: percent
@@ -75,7 +75,7 @@ series:
   - vaccination
   - coverage
   - immunization
-- condition: RSV-50+
+- condition: RSV-50+ immunization coverage
   label: RSV-50+ immunization coverage in Detroit by week
   metric: weekly_coverage
   measure: percent
@@ -88,7 +88,7 @@ series:
   - vaccination
   - coverage
   - immunization
-- condition: RSV-Infant
+- condition: RSV-Infant immunization coverage
   label: RSV-Infant immunization coverage in Detroit by week
   metric: weekly_coverage
   measure: percent

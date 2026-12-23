@@ -59,6 +59,15 @@ gbd:
   - condition: RSV
     cause: Lower respiratory infections
     pathogen: Respiratory syncytial virus
+  - condition: COVID-19 share
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza share
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV share
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
 contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
 semantic_model: semantic/mdhhs_resp_ed_overall.yaml
 status: draft

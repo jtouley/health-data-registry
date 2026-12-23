@@ -59,8 +59,3 @@ gbd:
 contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
 semantic_model: semantic/mdhhs_resp_imm_flu_state_doses.yaml
 status: draft
-conditions:
-  dimension: null
-  source: The chart title on TrendAdminState, read 2026-12-23
-  labels:
-  - Influenza

@@ -138,6 +138,11 @@ schema:
         it empty.
     - property: unit
       value: as published; the page labels Coverage (%)
+    - property: measureMeaning
+      value:
+        is: "Cumulative immunization coverage as the chart's data carry it."
+        isNot: "Not a count of cases: it is immunization coverage, and it is never added across weeks, places or vaccines."
+      description: From this column's description and the catalog caveats. Shown with every answer that reads it.
   - name: coverage_flag
     physicalType: VARCHAR
     logicalType: string

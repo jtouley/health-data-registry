@@ -45,7 +45,7 @@ metrics:
   uncertainty: none
   uncertainty_reason: The dashboard gives no confidence interval.
 series:
-- condition: COVID-19
+- condition: COVID-19 immunization coverage
   label: COVID-19 immunization coverage in Michigan
   metric: statewide_coverage
   measure: percent
@@ -58,7 +58,7 @@ series:
   - vaccination
   - coverage
   - immunization
-- condition: Influenza
+- condition: Influenza immunization coverage
   label: Influenza immunization coverage in Michigan
   metric: statewide_coverage
   measure: percent

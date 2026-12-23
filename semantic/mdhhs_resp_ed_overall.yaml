@@ -36,7 +36,7 @@ metrics:
   uncertainty: none
   uncertainty_reason: The dashboard gives no confidence interval.
 series:
-- condition: COVID-19
+- condition: COVID-19 share
   label: COVID-19 emergency-visit share in Michigan by week
   metric: weekly_share
   measure: percent
@@ -49,7 +49,7 @@ series:
   - emergency
   - visits
   - share
-- condition: Influenza
+- condition: Influenza share
   label: Influenza emergency-visit share in Michigan by week
   metric: weekly_share
   measure: percent
@@ -62,7 +62,7 @@ series:
   - emergency
   - visits
   - share
-- condition: RSV
+- condition: RSV share
   label: RSV emergency-visit share in Michigan by week
   metric: weekly_share
   measure: percent
