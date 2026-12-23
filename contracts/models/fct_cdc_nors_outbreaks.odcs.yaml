@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nors_outbreaks
 name: Fact - NORS foodborne, waterborne and enteric disease outbreaks
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -199,6 +199,14 @@ schema:
           - {property: role, value: attribute}
           - property: derivedBy
             value: {cases: [{when: {column: deaths, filled: true}, then: published}], otherwise: not reported}
+      - name: period_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: 'How final CDC says the row is: its statement for the whole dataset, "NORS is a dynamic system, and reports can be modified when new information is available, even months or years after data have been closed out.", quoted on every row. It qualifies the row and removes nothing.'
+        customProperties:
+        - property: role
+          value: attribute
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

@@ -3,6 +3,7 @@ Synthetic sitemaps, made-up hosts and fake pages only."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shlex
 import time
@@ -10,12 +11,12 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 import yaml
 
-from health_data_registry import cli
+from health_data_registry import cli, private_settings
 from health_data_registry import dashboard_scan as ds
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.sitemaps import Pace, Page
@@ -301,20 +302,33 @@ def test_allowed_scan_hosts_are_the_government_hosts_the_settings_name(tmp_path:
     assert callable(ds.browser_fetch_page(hosts))
 
 
-def test_a_robots_disallow_is_recorded_and_not_followed() -> None:
-    seen: list[str] = []
+def _robots_txt(url: str, hosts: frozenset[str]) -> bytes:
+    assert url == "https://www.example.gov/robots.txt" and hosts == HOSTS
+    return b"User-agent: *\nDisallow: /health/\nCrawl-delay: 30\n"
 
-    def fetch(url: str, hosts: frozenset[str]) -> bytes:
-        seen.append(url)
-        assert hosts == HOSTS
-        return b"User-agent: *\nDisallow: /health/\nCrawl-delay: 30\n"
 
+def test_a_disallow_is_not_followed_only_on_a_reviewed_government_host() -> None:
     clock = Clock()
-    robots = ds.robots_for(HOSTS, fetch, Pace(10, sleep=clock.sleep, clock=clock.clock))
+    robots = ds.robots_for(HOSTS, HOSTS, _robots_txt, Pace(10, sleep=clock.sleep, clock=clock.clock))
     robots.wait_turn(P1)
-    assert seen == ["https://www.example.gov/robots.txt"]
-    assert robots.overridden == [P1]
+    assert robots.overridden == [P1] and robots.allowed(P1)
     assert clock.slept == [30.0]  # the publisher's Crawl-delay is still kept
+
+
+def test_a_disallow_is_obeyed_on_any_other_host() -> None:
+    robots = ds.robots_for(HOSTS, frozenset(), _robots_txt, _fast_pace())
+    with pytest.raises(FetchRefused) as e:
+        robots.wait_turn(P1)
+    assert e.value.code == "robots_disallowed" and not robots.allowed(P1) and robots.overridden == []
+
+
+def test_only_catalog_reviewed_hosts_count_as_reviewed() -> None:
+    def entry(host: str, reviewed: bool) -> SimpleNamespace:
+        source = SimpleNamespace(host=host, government_host=reviewed)
+        return SimpleNamespace(entry=SimpleNamespace(source=source))
+
+    registry = [entry("www.example.gov", True), entry("data.example.gov", False)]
+    assert ds.reviewed_government_hosts(registry) == HOSTS
 
 
 def test_a_refused_robots_txt_is_final() -> None:
@@ -322,7 +336,7 @@ def test_a_refused_robots_txt_is_final() -> None:
         raise FetchRefused("blocked", "refused", status=403)
 
     with pytest.raises(FetchRefused):
-        ds.robots_for(HOSTS, fetch, _fast_pace()).wait_turn(P1)
+        ds.robots_for(HOSTS, HOSTS, fetch, _fast_pace()).wait_turn(P1)
 
 
 def test_a_skipped_host_is_never_opened(tmp_path: Path) -> None:
@@ -377,8 +391,7 @@ def _toy_run(
 ) -> ds.Report:
     return ds.weekly_run(
         root=tmp_path,
-        settings=write_settings(tmp_path, doc),
-        settings_commit=COMMIT,
+        settings=write_settings(tmp_path, doc).parent,
         sitemaps=_toy_copies(tmp_path),
         out=out,
         previous=previous,
@@ -405,8 +418,27 @@ def test_tableau_tabs_are_listed_and_the_publisher_is_written(tmp_path: Path) ->
     assert urls[TAB_MAIN].publisher == "Example state health department"
     assert ds.read_index_csv(out / ds.INDEX_CSV) == records
     used = json.loads((out / ds.SETTINGS_USED).read_text(encoding="utf-8"))
-    assert used["dataset_commit"] == COMMIT
-    assert used["sha256"] == ds.settings_digest(tmp_path / "dashboard_scan.yaml")
+    digest = hashlib.sha256((tmp_path / "dashboard_scan.yaml").read_bytes()).hexdigest()
+    assert used["sha256"] == digest and used["commit"] is None  # a hand-made folder claims no commit
+
+
+def test_the_fetched_settings_commit_and_hash_are_recorded(tmp_path: Path) -> None:
+    data = write_settings(tmp_path).read_bytes()
+    fetched = private_settings.Settings(private_settings.DASHBOARD_SCAN, data, "owner/dataset", COMMIT)
+    private_settings.write_folder([fetched], tmp_path / "settings")
+    ds.weekly_run(
+        root=tmp_path,
+        settings=tmp_path / "settings",
+        sitemaps=_toy_copies(tmp_path),
+        out=tmp_path / "run",
+        fetch=_health_pages(),
+        fetch_view=FakeViews("Main"),
+        registry=(),
+        robots=None,
+        pace=_fast_pace(),
+    )
+    used = json.loads((tmp_path / "run" / ds.SETTINGS_USED).read_text(encoding="utf-8"))
+    assert used == fetched.record()
 
 
 def test_a_publisher_is_named_only_where_the_settings_say(tmp_path: Path) -> None:
@@ -474,8 +506,7 @@ def _two_page_run(
     _write_copy(copies, "health", [(P1, "1"), (P2, "1")])
     return ds.weekly_run(
         root=tmp_path,
-        settings=write_settings(tmp_path),
-        settings_commit=COMMIT,
+        settings=write_settings(tmp_path).parent,
         sitemaps=copies,
         out=tmp_path / "run",
         fetch=fetch,
@@ -560,22 +591,32 @@ def _command(
     """The CLI's command with fake browser and clock; the real one reads robots.txt with the same fetcher."""
     made: list[str] = []
 
-    def robots_for(hosts: frozenset[str], *_: object) -> None:
-        made.append("robots")
+    class Robots:
+        overridden: ClassVar[list[str]] = []
 
-    monkeypatch.setattr(ds, "browser_fetch_page", lambda hosts, rendered=True: fetch)
-    monkeypatch.setattr(ds, "browser_fetch_view", lambda hosts: FakeViews("Main"))
+        def wait_turn(self, url: str) -> None:
+            pass
+
+        def allowed(self, url: str) -> bool:
+            return True
+
+    def robots_for(*_: object) -> Robots:
+        made.append("robots")
+        return Robots()
+
+    monkeypatch.setattr(ds, "browser_fetch_page", lambda hosts, **_: fetch)
+    monkeypatch.setattr(ds, "browser_fetch_view", lambda hosts, **_: FakeViews("Main"))
     monkeypatch.setattr(ds, "robots_for", robots_for)
     monkeypatch.setattr(ds, "Pace", lambda seconds: _fast_pace())
     code = ds.command(
         ROOT,
-        write_settings(tmp_path, doc),
-        COMMIT,
+        write_settings(tmp_path, doc).parent,
         copies or _toy_copies(tmp_path),
         tmp_path / "run",
         None,
     )
-    assert made in ([], ["robots"])
+    assert made in ([], ["robots"])  # a run that opens pages reads robots.txt
+    assert made or code == 1
     return code
 
 
@@ -670,5 +711,8 @@ def test_the_workflow_keeps_a_failed_runs_progress_and_ends_in_time() -> None:
     steps = {s.get("name"): s for s in job["steps"]}
     assert ds.MAX_RUN_S / 60 < steps["Scan"]["timeout-minutes"] < job["timeout-minutes"]
     assert steps["Upload to the source index"]["if"] == "${{ !cancelled() }}"
-    # Not scheduled until a step downloads the settings.
-    assert "schedule" not in doc[True]
+    # Scheduled, with the settings fetched before the scan and outside the folder that is uploaded.
+    assert doc[True]["schedule"]
+    names = list(steps)
+    assert names.index("Read the scan settings") < names.index("Scan")
+    assert "private_settings fetch" in steps["Read the scan settings"]["run"]

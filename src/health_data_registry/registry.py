@@ -1806,7 +1806,8 @@ def _overlap(a: CaseStatusSpan, b: CaseStatusSpan) -> bool:
     return lo <= hi
 
 
-DATASET_STATUSES = ("provisional",)
+# "may be revised": the publisher says earlier figures may change without calling them provisional.
+DATASET_STATUSES = ("provisional", "may be revised")
 
 
 @dataclass(frozen=True)
@@ -1838,6 +1839,16 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
             f"which the publisher marks provisional rows (got {flag!r})"
         )
     return None if col.period_marks else col.name
+
+
+_MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|open question(?: '[^']*')?)\)")
+
+
+def _plain_basis(text: str | None) -> str | None:
+    """geographyBasis as an answer says it: without the contract's pointers to its own open questions."""
+    if text is None:
+        return None
+    return _MAINTAINER_POINTER.sub("", text).replace("is an open question", "is not yet confirmed")
 
 
 def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
@@ -2414,7 +2425,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         open_question_items=_open_questions(oq, expected_id),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
-        geography_basis=_text(top_custom.get("geographyBasis")),
+        geography_basis=_plain_basis(_text(top_custom.get("geographyBasis"))),
         rate_denominator=_text(top_custom.get("rateDenominator")),
         quality=_quality(doc, expected_id),
         checks=_checks(doc, expected_id),
@@ -2741,6 +2752,9 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # The publisher hasn't confirmed how to read the unit's scale (a share labelled %): an answer that says the
+    # figures another way says so too.
+    scale_unconfirmed: bool = False
     # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
     # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
     # default.
@@ -3206,12 +3220,18 @@ class Breakdown(_Strict):
     # 1993-2002)", footnote 2 in words). Only the name shown changes: the filter still pins the label as printed,
     # and the words shown are matched too, so a label listed in a note can be asked for as written.
     value_labels: dict[str, str] = Field(default_factory=dict)
+    # Each series that pins `dimension` is one group's own figure (CDC's coverage of adults 75 and older), not the
+    # all-groups row: it is kept when its group is asked and never re-read as another group. Where no series is the
+    # group asked, the answer names the groups held.
+    own_groups: bool = False
 
     @model_validator(mode="after")
     def _worded(self) -> Breakdown:
         blank = next((k for k, v in self.value_labels.items() if not norm_label(v)), None)
         if blank is not None:
             raise ValueError(f"breakdown by {self.by}: value_labels gives {blank!r} no words")
+        if self.own_groups and (self.metrics or self.filters):
+            raise ValueError(f"breakdown by {self.by}: own_groups takes no metrics or filters")
         return self
 
     def said(self, value: str) -> str:
@@ -3221,7 +3241,16 @@ class Breakdown(_Strict):
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
             return False
+        if self.own_groups:  # nothing to re-read: each series is already one group's figure
+            return False
         return s.metric in self.metrics if self.metrics else self.dimension in s.filters
+
+    def reaches(self, series: list[Series], generic: list[GenericSeries]) -> bool:
+        """Whether any series could ever be asked for by this breakdown."""
+        if self.own_groups:
+            return any(isinstance(s.filters.get(self.dimension), str) for s in series)
+        bound = (g.bind("(any catalogued condition)", None) for g in generic)
+        return any(map(self.applies_to, series)) or any(map(self.applies_to, bound))
 
     def bind(self, s: Series, value: str) -> Series:
         """Series s for one subgroup: its filters with this dimension (and the declared filters) pinned.
@@ -3430,9 +3459,7 @@ class SemanticModel(_Strict):
             names = [m for pair in b.metrics.items() for m in pair if m not in metrics_by_name(self.metrics)]
             if names:
                 raise ValueError(f"breakdown by {b.by} names unknown metric {names[0]}")
-            if not any(b.applies_to(s) for s in self.series) and not any(
-                b.applies_to(g.bind("(any catalogued condition)", None)) for g in self.generic_series
-            ):
+            if not b.reaches(self.series, self.generic_series):
                 raise ValueError(f"breakdown by {b.by} applies to no series, so it could never be asked for")
         kinds = {m.name: m.kind for m in self.measures}
         for dim in self.dimensions:
@@ -4436,12 +4463,13 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
 
 
 def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
-    """A running total says how final it is from the week it is read at (query._compile_cumulative), which does not
-    read idDimensions yet: refuse the pair rather than let a declared status go unread."""
+    """A running total says how final it is from the week it is read at (query._compile_cumulative), which adds a
+    dataset-wide status but does not read a per-row provisional column: refuse that pair rather than let a declared
+    mark go unread."""
     if not (contract.provisional_column or contract.dataset_status):
         return
     running = [m.name for m in semantic.metrics if m.aggregation == "cumulative_latest"]
-    if running:
+    if running and contract.provisional_column:
         raise RegistryError(
             f"{dataset}: idDimensions declares a provisional status, but metric {running[0]} is a running total "
             "(cumulative_latest), whose answers don't read that declaration yet; drop one of them"

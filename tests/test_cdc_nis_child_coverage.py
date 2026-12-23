@@ -233,3 +233,11 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     # as for every source on main without a declaration. It is never a "no".
     (row,) = [r for r in _rows(out) if r["source_id"] == DS]
     assert row["can_answer"] == "unknown" and "doesn't declare which places it covers" in row["why"]
+
+
+def test_a_childs_coverage_at_one_age_is_never_said_to_be_everyones(built: tuple[Registry, Engine]) -> None:
+    reg, eng = built
+    out = tools.get_series(reg, eng, condition="MMR vaccination", age_group="5 years", fmt="json")
+    said = " ".join(out["notes"])
+    assert "no series for age group '5 years'" in said and "'24 Months'" in said
+    assert "everyone" not in said

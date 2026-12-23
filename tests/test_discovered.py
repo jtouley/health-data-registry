@@ -27,7 +27,7 @@ def registry() -> Registry:
 
 @pytest.fixture(scope="module")
 def config() -> discovery.Config:
-    return discovery.load_config(ROOT)
+    return discovery.load_config()
 
 
 def _candidate(
@@ -547,3 +547,14 @@ def test_a_michigan_source_whose_wording_suggests_one_row_per_person_is_marked(
     (row,) = discovered.michigan_rows(bare, config, topic=None)
     assert row.plain["what_it_is"] == "The maintainer's list doesn't describe it."
     assert row.plain["how_current"] == "The maintainer's list doesn't say how often it's updated."
+
+
+def test_without_the_settings_the_list_is_refused_in_plain_words(
+    registry: Registry, lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("HDR_SETTINGS_DIR")
+    out = tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY)
+    assert isinstance(out, dict) and out["refused"] == "no_discovery_settings" and out["next_step"]
+    assert (
+        "kept privately" in out["message"] and "yaml" not in out["message"] and "HDR_" not in out["message"]
+    )

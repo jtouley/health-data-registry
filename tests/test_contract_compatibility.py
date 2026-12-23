@@ -918,44 +918,38 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
     assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
 
 
-@pytest.mark.parametrize(
-    ("rel", "first", "second", "alone", "named"),
-    [
-        (
-            contract_check.DISCOVERY_CONFIG,
-            "version: 1\ncurrency:\n  recent_days: 90\n",
-            "version: 1\ncurrency:\n  recent_days: 60\n",
-            "discovery config",
-            "the discovery config",
-        ),
-        (
-            contract_check.LIVE_CHECKS_CONFIG,
-            "retry_wait_s: 60\n",
-            "retry_wait_s: 90\n",
-            "live checks' config",
-            "the live checks' config",
-        ),
-    ],
-)
-def test_a_control_plane_config_lands_alone(
-    tmp_path: Path, rel: Path, first: str, second: str, alone: str, named: str
-) -> None:
-    """Hard rule 16: discovery and live-checks config each change only in a pull request that changes nothing
-    else."""
+def test_deleting_the_discovery_settings_file_passes(tmp_path: Path) -> None:
+    """The discovery settings live in a private dataset (private_settings.py), so hard rule 16's check no longer
+    holds their old file: removing it passes beside any other change."""
     root, base = _repo(tmp_path)
-    path = root / rel
-    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path = root / "control_plane" / "discovery.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(first)
-    base = _commit(root, f"the {alone}")
-    path.write_text(second)
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any(alone in f for f in found)  # alone: fine
+    path.write_text("version: 1\n")
+    base = _commit(root, "the old settings file")
+    path.unlink()
     (root / "README.md").write_text("another file\n")
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
-    assert any(named in f and "pull request of its own" in f for f in found)
+    assert not any("discovery" in f or "pull request of its own" in f for f in found)
+
+
+def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#526): control_plane/live_checks.yaml changes only in a pull request that changes nothing
+    else."""
+    root, base = _repo(tmp_path)
+    path = root / contract_check.LIVE_CHECKS_CONFIG
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("retry_wait_s: 60\n")
+    base = _commit(root, "the live checks' config")
+    path.write_text("retry_wait_s: 90\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("live checks' config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the live checks' config" in f and "pull request of its own" in f for f in found)
 
 
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:

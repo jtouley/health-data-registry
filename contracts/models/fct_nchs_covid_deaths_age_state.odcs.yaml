@@ -3,7 +3,7 @@ kind: DataContract
 id: fct_nchs_covid_deaths_age_state
 name: Fact - NCHS provisional COVID-19, pneumonia and influenza death counts by jurisdiction, sex, age group and period (discontinued
   2023)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -729,6 +729,14 @@ schema:
       value: attribute
     - property: sourceField
       value: data_as_of
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final NCHS says the row is: its statement for the whole dataset, "Provisional COVID-19 Deaths by Sex and Age", quoted on every row. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string

@@ -5,12 +5,13 @@ keeps the health pages the private settings file names, opens each in the browse
 Tableau, Power BI and ArcGIS dashboards it finds in the private source-index dataset. Finding a dashboard never
 loads it: that still takes a catalog entry and a contract.
 
-`dashboard-scan` requires `--settings PATH` and reads every address and publisher name from that file. A missing
-or unusable file stops the run; the code never falls back to addresses of its own. Fixed here, and only ever
+`dashboard-scan` requires `--settings DIR`, a folder holding dashboard_scan.yaml as `private_settings.py`
+fetches it, and reads every address and publisher name from that file. A missing or unusable file stops the run;
+the code never falls back to addresses of its own. Fixed here, and only ever
 tightened by settings: HTTPS only, government hosts only, at least 10 s between page loads, at most MAX_PAGES
-page loads and MAX_RUN_S seconds a run. A refusal or challenge page is final for that host in that run. On these
-government hosts a robots.txt disallow is not followed (the government-host policy of ADR 0016); its
-Crawl-delay is.
+page loads and MAX_RUN_S seconds a run. A refusal or challenge page is final for that host in that run.
+robots.txt is obeyed, except on a host a catalog entry records as a reviewed government host, where a disallow is
+not followed (ADR 0016's government-host policy). A Crawl-delay is always kept.
 
 The run's log is public, so what it prints never quotes a settings value. Nothing here writes publisher page
 bodies to git.
@@ -19,7 +20,6 @@ bodies to git.
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
 import json
 import logging
@@ -36,6 +36,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import yaml
 
+from health_data_registry import private_settings
 from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.adapters.tableau import split_chunks
@@ -61,7 +62,6 @@ _KEYS: Final = frozenset(
         "default_publisher",
     }
 )
-_COMMIT: Final = re.compile(r"^[0-9a-f]{40}$")
 # Bounds no setting can loosen.
 MAX_PACE_S: Final = 600.0
 MAX_PAGES: Final = 500
@@ -256,18 +256,6 @@ def load_config(path: Path) -> Config:
     )
     _open_hosts(path, config)
     return config
-
-
-def checked_commit(value: str) -> str:
-    """The dataset commit the settings were read from: 40 lowercase hex characters."""
-    if not _COMMIT.fullmatch(value):
-        raise ScanError("the settings commit must be the dataset's 40-character commit id.")
-    return value
-
-
-def settings_digest(path: Path) -> str:
-    """sha256 of the settings file as read."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def sitemap_copy_path(folder: Path, host: str, seed: str) -> Path:
@@ -646,33 +634,50 @@ def allowed_scan_hosts(config: Config) -> frozenset[str]:
     return frozenset(h for h in wanted if h not in config.skip_hosts and is_government_host(h))
 
 
-def browser_fetch_page(allowed_hosts: frozenset[str], *, rendered: bool = True) -> FetchPage:
+def browser_fetch_page(
+    allowed_hosts: frozenset[str], *, rendered: bool = True, allow: Callable[[str], bool] | None = None
+) -> FetchPage:
     """Open one page with browser_fetch: honest user agent, host allowlist, no other client. ``rendered`` gives
-    the document after its scripts ran, so a dashboard a script adds is seen."""
+    the document after its scripts ran, so a dashboard a script adds is seen; ``allow`` is robots.txt, asked for
+    each of the page's own requests."""
 
     def fetch(url: str, hosts: frozenset[str]) -> bytes:
         from health_data_registry.browser_fetch import browser_fetch
 
-        return browser_fetch(url, allowed_hosts=hosts or allowed_hosts, rendered=rendered).page.content
+        got = browser_fetch(url, allowed_hosts=hosts or allowed_hosts, rendered=rendered, allow=allow)
+        return got.page.content
 
     return fetch
 
 
-def browser_fetch_view(allowed_hosts: frozenset[str]) -> FetchView:
+def browser_fetch_view(
+    allowed_hosts: frozenset[str], *, allow: Callable[[str], bool] | None = None
+) -> FetchView:
     """Open one Tableau view and keep the data answers it asks its server for, which name its tabs."""
 
     def fetch(url: str, hosts: frozenset[str]) -> View:
         from health_data_registry.browser_fetch import browser_fetch
 
-        got = browser_fetch(url, allowed_hosts=hosts or allowed_hosts, capture=(TABLEAU_DATA,), rendered=True)
+        got = browser_fetch(
+            url, allowed_hosts=hosts or allowed_hosts, capture=(TABLEAU_DATA,), rendered=True, allow=allow
+        )
         return View(got.page.content, tuple(c.content for c in got.captured))
 
     return fetch
 
 
-def robots_for(allowed_hosts: frozenset[str], fetch: FetchPage, pace: Pace) -> BrowserRobots:
-    """robots.txt read by the same browser as the pages, at the same pace, under the government-host policy: a
-    disallow is recorded and not followed, a Crawl-delay is kept, and a refusal stops that host."""
+def reviewed_government_hosts(registry: Any) -> frozenset[str]:
+    """The hosts a catalog entry records as a reviewed government host, the only ones where ADR 0016 lets a
+    robots.txt disallow go unfollowed (as crawl.py reads them)."""
+    return frozenset(d.entry.source.host for d in registry if d.entry.source.government_host)
+
+
+def robots_for(
+    allowed_hosts: frozenset[str], reviewed: frozenset[str], fetch: FetchPage, pace: Pace
+) -> BrowserRobots:
+    """robots.txt read by the same browser as the pages, at the same pace. Obeyed, except on a ``reviewed``
+    government host, where a disallow is recorded and not followed. A Crawl-delay is kept, and a refusal stops
+    that host."""
 
     def read(url: str) -> tuple[bytes, datetime]:
         pace.wait(url)
@@ -681,7 +686,7 @@ def robots_for(allowed_hosts: frozenset[str], fetch: FetchPage, pace: Pace) -> B
     return BrowserRobots(
         allowed_hosts,
         read,
-        government_hosts=allowed_hosts,
+        government_hosts=allowed_hosts & reviewed,
         paced_hosts=allowed_hosts,
         sleep=pace.sleep,
         clock=pace.clock,
@@ -905,13 +910,10 @@ def list_tableau_tabs(run: _Run, queue: Sequence[FoundDashboard], fetch: FetchVi
         run.saved()
 
 
-def record_settings(out: Path, settings: Path, commit: str) -> str:
-    """Write and return the settings identity: the dataset commit and the file's sha256."""
-    digest = settings_digest(settings)
-    _write_json(out / SETTINGS_USED, {"dataset_commit": commit, "sha256": digest})
-    print(f"settings commit {commit}")
-    print(f"settings sha256 {digest}")
-    return digest
+def record_settings(out: Path, source: private_settings.Settings) -> None:
+    """Write which settings the run used: the file's sha256 and, when it was fetched, the dataset commit."""
+    _write_json(out / SETTINGS_USED, source.record())
+    print(f"settings sha256 {source.sha256}, dataset commit {source.revision}")
 
 
 @dataclass(frozen=True)
@@ -947,7 +949,6 @@ def weekly_run(
     *,
     root: Path,
     settings: Path,
-    settings_commit: str,
     sitemaps: Path,
     out: Path,
     robots: BrowserRobots | None,
@@ -966,8 +967,8 @@ def weekly_run(
         from health_data_registry.registry import load_registry
 
         registry = load_registry(root)
-    commit = checked_commit(settings_commit)
-    config = load_config(settings)
+    source = private_settings.read(private_settings.DASHBOARD_SCAN, folder=settings)
+    config = load_config(settings / private_settings.DASHBOARD_SCAN)
     pages = page_list(sitemaps, config)
     allowed = allowed_scan_hosts(config)
     checkpoint = read_checkpoint(previous / INDEX_DIR if previous is not None else None)
@@ -983,7 +984,7 @@ def weekly_run(
             _write_json(out / ROBOTS_OVERRIDDEN, run.robots.overridden)
         write_checkpoint(out / INDEX_DIR, run.checkpoint)
 
-    record_settings(out, settings, commit)
+    record_settings(out, source)
     run = _Run(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock)
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
     queue = _tab_queue(records(run), config, checkpoint)
@@ -994,42 +995,48 @@ def weekly_run(
 
 def add_arguments(p: Any) -> None:
     p.add_argument(
-        "--settings", type=Path, required=True, help="scan settings downloaded from the private dataset"
+        "--settings", type=Path, required=True, help="folder holding the fetched dashboard_scan.yaml"
     )
-    p.add_argument("--settings-commit", required=True, help="dataset commit the settings file was read from")
     p.add_argument("--sitemaps", type=Path, required=True, help="local copy of the private sitemaps dataset")
     p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
     p.add_argument("--previous", type=Path, default=None, help="last run's source-index folder, for resume")
 
 
-def command(
-    root: Path, settings: Path, settings_commit: str, sitemaps: Path, out: Path, previous: Path | None
-) -> int:
+def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Path | None) -> int:
     """0 when the scan did its work; 1, with the reason, when it stopped or needs a person."""
     package = logging.getLogger("health_data_registry")
     level = package.level
     package.setLevel(logging.CRITICAL)  # the fetcher's log lines name hosts, and this job's log is public
     try:
-        config = load_config(settings)
+        from health_data_registry.registry import load_registry
+
+        registry = load_registry(root)
+        config = load_config(settings / private_settings.DASHBOARD_SCAN)
         allowed = allowed_scan_hosts(config)
         paced = Pace(config.pace_s)
+        robots = robots_for(
+            allowed,
+            reviewed_government_hosts(registry),
+            browser_fetch_page(allowed, rendered=False),
+            paced,
+        )
         report = weekly_run(
             root=root,
             settings=settings,
-            settings_commit=settings_commit,
             sitemaps=sitemaps,
             out=out,
             previous=previous,
-            fetch=browser_fetch_page(allowed),
-            fetch_view=browser_fetch_view(allowed),
-            robots=robots_for(allowed, browser_fetch_page(allowed, rendered=False), paced),
+            fetch=browser_fetch_page(allowed, allow=robots.allowed),
+            fetch_view=browser_fetch_view(allowed, allow=robots.allowed),
+            registry=registry,
+            robots=robots,
             pace=paced,
         )
-    except ScanError as e:
+    except (ScanError, private_settings.SettingsUnavailable) as e:  # neither quotes a setting
         print(f"::error::{e}", file=sys.stderr)
         return 1
-    except Exception as e:  # its message could quote a settings value: only its type is printed
-        print(f"::error::the scan stopped on an unexpected {type(e).__name__}.", file=sys.stderr)
+    except Exception as e:  # its message could quote a settings value: only its type and line are printed
+        print(f"::error::the scan stopped on {private_settings.where(e)}.", file=sys.stderr)
         return 1
     finally:
         package.setLevel(level)

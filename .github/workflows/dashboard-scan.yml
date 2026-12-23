@@ -1,22 +1,22 @@
-# Weekly dashboard scan: `health-data-registry dashboard-scan --settings PATH` reads this week's sitemap copies,
-# opens the health pages the settings file names, lists Tableau workbook tabs, and writes the private
-# source-index dataset. Finding a dashboard never loads it. The settings file is not stored in this repository.
-#
-# NOT SCHEDULED YET: the step that downloads the settings from the private dataset is not in this workflow, so a
-# run stops at "Read the scan settings". Add the schedule (and keep the run order: after the sitemap copies)
-# together with that step.
+# Weekly dashboard scan: `health-data-registry dashboard-scan` reads this week's sitemap copies, opens the health
+# pages the private settings name, lists Tableau workbook tabs, and writes the private source-index dataset.
+# Finding a dashboard never loads it. The settings are fetched from the private dataset (private_settings.py) by
+# the one step that holds a token for them, into a folder the scan reads with no token.
 #
 # Fetcher: headless Chromium (browser_fetch.py) with the repo's honest user agent, at least 10 s between
 # requests to a host (ADR 0013). A challenge page or a 401, 403 or 429 stops that host for the run and is
-# recorded. On government hosts a robots.txt disallow is not followed (ADR 0016).
+# recorded. robots.txt is obeyed, except on the catalog's reviewed government hosts (ADR 0016).
 #
 # A run that is refused, loads nothing or matches no page fails and opens its issue. A failed or timed-out scan
 # still uploads what it recorded.
 #
-# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the download and upload steps.
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the fetch, download and upload steps.
 name: Weekly dashboard scan
 
 on:
+  schedule:
+    # Monday 05:17 UTC, after the sitemap copies at 04:43.
+    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,7 @@ jobs:
       options: --shm-size=1g
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"  # a progress bar names the file it moves
       HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,12 +51,12 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --extra browser
 
-      # Replaced by the download of the private settings into settings/ (dashboard_scan.yaml and
-      # settings_record.json) once the reader for it is on main.
       - name: Read the scan settings
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
-          echo "::error::The step that downloads the scan settings is not in this workflow yet, so nothing was opened."
-          exit 1
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml
 
       - name: Read this week's sitemap copies and the last scan
         env:
@@ -83,9 +84,7 @@ jobs:
         # fails this step and the upload still runs.
         timeout-minutes: 100
         run: |
-          commit=$(uv run --no-sync python -c \
-            'import json; print(json.load(open("settings/settings_record.json"))["dashboard_scan.yaml"]["commit"])')
-          uv run --no-sync health-data-registry dashboard-scan --settings settings/dashboard_scan.yaml --settings-commit "$commit" --sitemaps copies --out run --previous previous
+          uv run --no-sync health-data-registry dashboard-scan --settings "$RUNNER_TEMP/settings" --sitemaps copies --out run --previous previous
 
       - name: Upload to the source index
         if: ${{ !cancelled() }}

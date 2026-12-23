@@ -77,7 +77,7 @@ repositories one by one.
 | `HF_PUBLISH_TOKEN` (optional) | `health-data-registry` | Write |
 | `HF_SPACE_TOKEN` (optional) | `health-data-registry-mcp` | Write |
 | `HF_CRAWL_TOKEN` (optional) | The `private-` and `ops-` datasets | Read and write |
-| `HDR_PRIVATE_HF_TOKEN` (Space secret) | `health-data-registry-private-croi-abstracts-index`, `health-data-registry-private-croi-abstracts-text`, and the four `health-data-registry-private-<conference>-abstracts` | Read |
+| `HDR_PRIVATE_HF_TOKEN` (Space secret) | `health-data-registry-private-croi-abstracts-index`, `health-data-registry-private-croi-abstracts-text`, the four `health-data-registry-private-<conference>-abstracts`, and `health-data-registry-ops-source-index` | Read |
 
 When a repository is added or deleted, change any narrower token's list in the same pull request that changes
 this page.

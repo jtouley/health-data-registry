@@ -71,6 +71,7 @@ select
   "ed_visits" as "ed_visits",
   "ed_visits_flag" as "ed_visits_flag",
   case when "ed_visits" is not null then 'published' when ("ed_visits_flag" is not null and "ed_visits_flag_meaning" is not null) then 'not published: ' || "ed_visits_flag_meaning" when "ed_visits_flag" is not null then 'not published: HHS wrote ''' || "ed_visits_flag" || ''', a code its description does not list' else 'not published: the publisher''s cell is empty' end as "ed_visits_status",
+  "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_hhs_hospital_capacity_facility') }}

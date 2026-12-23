@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_hhs_hospital_capacity_facility.odcs.yaml
     contract_id: fct_hhs_hospital_capacity_facility
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - hospital_id
@@ -1448,6 +1448,20 @@ models:
             - ed_visits_flag
             - text: ''', a code its description does not list'
         otherwise: 'not published: the publisher''s cell is empty'
+    constraints:
+    - type: not_null
+  - name: period_status
+    data_type: varchar
+    description: 'How final HHS says the row is: its statement for the whole dataset, "This data is preliminary
+      and subject to change as more data become available.", quoted on every row. It qualifies the row and removes
+      nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
     constraints:
     - type: not_null
   - name: snapshot_id
