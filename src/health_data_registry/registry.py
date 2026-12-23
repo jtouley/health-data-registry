@@ -4116,6 +4116,10 @@ class QuestionWords(_Strict):
     # Age-group words a question uses ("childhood", "teens") mapped to the group names series declare in
     # covers_ages (#204). Never a condition's words: they say who the figure is of.
     age_groups: dict[str, list[str]] = Field(default_factory=dict)
+    # Vaccine names no disease shares, and the words that ask for vaccination by themselves (the first is the one a
+    # question naming such a vaccine beside an age group means).
+    vaccine_names: list[str] = Field(default_factory=list)
+    vaccination_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:

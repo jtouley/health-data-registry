@@ -199,11 +199,11 @@ def test_naming_the_source_still_takes_a_vaccination_question() -> None:
 def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     built: tuple[Registry, Engine],
 ) -> None:
-    """After DEV trial-d75afb70 (#175): a bare 'vaccination' names no vaccine and gets no coverage series (#256); a
+    """After DEV trial-d75afb70 (#175): a childhood vaccination question that names no vaccine gets no teen rows; a
     vaccine's vaccination question in Michigan, Detroit and Wayne County reads only this teen source, every row says
     teens 13-17, and the city and county are said to have no rows."""
     reg, eng = built
-    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "vaccination")}
+    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "childhood vaccination")}
     out = tools.get_series(
         reg, eng, condition="Tdap vaccination", locations=["Michigan", "Detroit", "Wayne County"], fmt="json"
     )

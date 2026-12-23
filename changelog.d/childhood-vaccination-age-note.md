@@ -1,6 +1,6 @@
 ### Fixed
 
-- A question about childhood vaccination was answered with teen or adult coverage and no warning, or with
-  nothing when an age word sat beside a vaccine name. Coverage series now declare the ages they cover.
-  `get_series` still returns the figure and says in plain words which ages it is of; `suggest_datasets` says
-  the same. A bare vaccination question still names no vaccine and gets no coverage series (#204).
+- `get_series` said no source reports "childhood vaccination", though CDC's survey of young children is loaded. A
+  question about vaccination that names no vaccine now gets every coverage series of the ages it names, and
+  "childhood MMR" is read as a question about the vaccine. A question naming a vaccine and an age group a series
+  doesn't cover still gets the figure, with a note of the ages it is of (#204).

@@ -192,3 +192,10 @@ age_groups:
   teen: [teen, teens, adolescent, adolescents, teenage, teenager, teenagers]
   adult: [adult, adults, elderly]
   kindergarten: [kindergarten, kindergartner, kindergartners]
+
+# Vaccines whose names are never a disease's, so one beside an age group asks for coverage: "childhood MMR" is read as
+# "childhood MMR vaccination". A name a disease shares (Hib, hepatitis B, influenza) still needs a word for vaccination.
+vaccine_names: [mmr, mmrv, dtap, tdap, pcv]
+# Words that ask for vaccination by themselves: a question with one of these and no vaccine gets every coverage series of
+# the ages it names. "Coverage" or "uptake" alone could be of anything, so it gets none. The first is the word added above.
+vaccination_words: [vaccination, vaccinations, vaccinated, vaccine, vaccines, immunization, immunizations, immunisation]

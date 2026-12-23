@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from health_data_registry import tools
 from health_data_registry.registry import load_registry
 
@@ -30,12 +32,51 @@ def test_coverage_models_declare_the_ages_they_cover() -> None:
     assert adults is not None and adults.groups == ["adult"]
 
 
-def test_a_bare_vaccination_question_still_names_no_vaccine() -> None:
-    reg = load_registry(ROOT)
-    assert tools.series_for(reg, "vaccination") == []
-    assert tools.series_for(reg, "childhood vaccination") == []
-    assert tools.series_for(reg, "childhood vaccination coverage") == []
-    assert TEEN not in {ds.id for ds, _s in tools.series_for(reg, "vaccination")}
+def _found(condition: str) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for ds, s in tools.series_for(load_registry(ROOT), condition):
+        out.setdefault(ds.id, set()).add(s.condition)
+    return out
+
+
+def test_a_vaccination_question_that_names_no_vaccine_gets_every_coverage_series() -> None:
+    """It used to say that no source reports it, though CDC's childhood vaccination survey is loaded."""
+    every = _found("vaccination")
+    assert {CHILD, TEEN, ADULT} <= set(every)
+    assert set(_found("vaccines")) == set(every)
+    assert {"MMR vaccination", "DTaP vaccination", "Polio vaccination"} <= every[CHILD]
+
+
+@pytest.mark.parametrize("source", ["cdc_covid_adult_coverage", "cdc_rsv_adult_coverage"])
+def test_adult_only_coverage_answers_vaccination_in_general_and_never_a_childhood_question(
+    source: str,
+) -> None:
+    """A word that could be of anything ("coverage", "uptake") still names no vaccine (#256)."""
+    assert len(_found("vaccination")[source]) == 1
+    for asked in ("childhood vaccination coverage", "coverage", "up to date", "uptake"):
+        assert source not in _found(asked), asked
+
+
+def test_a_childhood_vaccination_question_gets_childrens_coverage_and_no_other_ages() -> None:
+    for asked in ("childhood vaccination", "childhood vaccination coverage", "child vaccines"):
+        found = _found(asked)
+        assert CHILD in found and TEEN not in found and ADULT not in found, asked
+    assert CHILD not in _found("teen vaccination") and TEEN in _found("teen vaccination")
+
+
+def test_childhood_mmr_reaches_the_childhood_survey() -> None:
+    assert _found("childhood MMR")[CHILD] == {"MMR vaccination"}
+    # A name a disease shares still means the disease: no coverage figure is given for it unasked.
+    assert CHILD not in _found("childhood influenza") and CHILD not in _found("childhood measles")
+    assert tools.gated_hints(load_registry(ROOT), "vaccination") == []
+
+
+@pytest.mark.parametrize("asked", ["childhood vaccination", "childhood MMR", "vaccination"])
+def test_suggest_datasets_offers_the_childhood_survey(asked: str) -> None:
+    out = tools.suggest_datasets(load_registry(ROOT), asked, fmt="json")
+    assert isinstance(out, dict)
+    rows = {r["source_id"]: r for r in (dict(zip(out["columns"], x, strict=True)) for x in out["rows"])}
+    assert rows[CHILD]["can_answer"] != "no", rows[CHILD]["why"]
 
 
 def test_childhood_tdap_vaccination_still_finds_the_tdap_series() -> None:

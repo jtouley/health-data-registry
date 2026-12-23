@@ -477,6 +477,29 @@ def _without_age_words(text: str, age_words: set[str]) -> str:
     return " ".join(w for w in norm_label(text).split() if w not in age_words)
 
 
+def _as_vaccination(registry: Registry, text: str) -> str:
+    """A question naming an age group and a vaccine no disease shares a name with, with the word for vaccination it
+    means: "childhood MMR" as "childhood MMR vaccination". Any other question as it is."""
+    said = set(norm_label(text).split())
+    names = said & {norm_label(v) for v in registry.words.vaccine_names}
+    words = registry.words.vaccination_words
+    if not names or not words or said & set(words) or not asked_age_groups(registry, text):
+        return text
+    return f"{text} {words[0]}"
+
+
+def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
+    """Whether a question asks for vaccination and names no vaccine ("vaccination", "childhood vaccination"), and
+    this is a coverage series of the ages it names, if it names any: it gets every such series."""
+    covers = series_covers_ages(ds.semantic, s)
+    said = set(_without_age_words(condition, _age_group_words(registry)).split()) - ds.matching.connectors
+    asks = set(registry.words.vaccination_words)
+    if covers is None or not said & asks or not said <= asks | _gate_words(s):
+        return False
+    ages = asked_age_groups(registry, condition)
+    return not ages or bool(ages & set(covers.groups))
+
+
 def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
     """Whether a question names a series, by its words as they are or, for a series that declares covers_ages, once
     its age words are left out (#204). Age words alone never name a vaccine: something besides the gate words must
@@ -572,6 +595,16 @@ def age_mismatch_notes(
     return list(dict.fromkeys(notes))
 
 
+def _names(
+    registry: Registry, ds: Dataset, s: Series, condition: str, measure: str | None, source_id: str | None
+) -> bool:
+    """Whether a question names a series and may get it, or asks for every vaccine and this is one's coverage."""
+    if _asks_every_vaccine(registry, ds, s, condition):
+        return True
+    said = norm_label(condition)
+    return _gate_open(ds, s, said, measure, source_id) and _names_series_of_ages(registry, ds, s, condition)
+
+
 def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
     """The publisher's own label the series reads, where it holds the series' disease word and more ("Zoster
     (Shingles)" for "Shingles vaccination")."""
@@ -594,9 +627,10 @@ def series_for(
     built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
     with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them,
     or one pinned to its source (_gate_open). A series that declares covers_ages is also named when the question's
-    other words name it and the age words are left out, so "childhood Tdap vaccination" still finds the Tdap series
-    (#204).
+    other words name it and the age words are left out, so "childhood Tdap vaccination" still finds the Tdap series,
+    and "childhood vaccination" finds every coverage series of children (#204).
     """
+    condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     found: list[tuple[Dataset, Series]] = []
 
@@ -612,9 +646,7 @@ def series_for(
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [
-            s for s in ds.semantic.series if asked(s) and _names_series_of_ages(registry, ds, s, condition)
-        ]
+        matched = [s for s in ds.semantic.series if _names(registry, ds, s, condition, measure, source_id)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
@@ -695,6 +727,7 @@ def gated_out(
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
     asked again with the word. Never read here."""
+    condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     said = set(want.split())
     out: list[tuple[Dataset, Series]] = []
@@ -710,6 +743,7 @@ def gated_out(
             if (
                 s.asked_with
                 and not asks_for(s, said, ds.matching)
+                and not _asks_every_vaccine(registry, ds, s, condition)
                 and _names_match(want, {s.condition, s.label})
             ):
                 out.append((ds, s))
@@ -2974,7 +3008,7 @@ def suggest_datasets(
     unread, rest = _set_aside(question, rest, named, unplaced)
     if unread:  # judged as the places that can be read; each name set aside gets a part of its own (#904)
         unplaced = [w for w in unplaced if w not in {u.word for u in unread}]
-    low = rest.lower()
+    low = _as_vaccination(registry, rest).lower()
     levels = {lvl for w, lvl in _GEO_WORDS.items() if re.search(rf"\b{w}\b", low)} | {
         _level(k) for _, k in named
     }
