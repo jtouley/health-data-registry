@@ -281,8 +281,14 @@ def _warn_proxy_once() -> None:
 
 
 def _tls_context(*, proxied: bool) -> ssl.SSLContext:
-    """Verifying TLS context (chain and host name), TLS 1.2 or newer."""
+    """Verifying TLS context (chain and host name), TLS 1.2 or newer, strict X.509 (RFC 5280) checks.
+
+    VERIFY_X509_STRICT is Python 3.13's default; it is set here too, so the check never rests on a default (#1035). A
+    publisher certificate it rejects is a `tls_error`, which fails closed: never clear the flag to get a fetch
+    through (docs/dev/hosting.md, "TLS").
+    """
     context = ssl.create_default_context()
+    context.verify_flags |= ssl.VERIFY_X509_STRICT
     if proxied:
         path = os.environ.get(EXTRA_CA_ENV)
         if path and os.path.isfile(path):
