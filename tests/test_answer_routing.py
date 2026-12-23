@@ -140,5 +140,6 @@ def test_the_nearest_asks_try_the_place_and_state_before_loosening_the_question(
 
 
 def test_a_bare_gate_word_hint_names_the_series_own_condition(real: Registry) -> None:
-    hints = tools.gated_hints(real, "vaccination")
-    assert hints and not any("'vaccination vaccination'" in h for h in hints)
+    # "vaccination" alone is answered (test_covers_ages); "coverage" alone could be of anything, so it gets hints.
+    hints = tools.gated_hints(real, "coverage")
+    assert hints and not any("'coverage coverage'" in h for h in hints)

@@ -198,4 +198,6 @@ age_groups:
 vaccine_names: [mmr, mmrv, dtap, tdap, pcv]
 # Words that ask for vaccination by themselves: a question with one of these and no vaccine gets every coverage series of
 # the ages it names. "Coverage" or "uptake" alone could be of anything, so it gets none. The first is the word added above.
+# Beside a vaccine's name, coverage_words already ask for its coverage, so no word is added.
+coverage_words: [coverage, uptake, dose, doses, shot, shots]
 vaccination_words: [vaccination, vaccinations, vaccinated, vaccine, vaccines, immunization, immunizations, immunisation]

@@ -4120,6 +4120,7 @@ class QuestionWords(_Strict):
     # question naming such a vaccine beside an age group means).
     vaccine_names: list[str] = Field(default_factory=list)
     vaccination_words: list[str] = Field(default_factory=list)
+    coverage_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:

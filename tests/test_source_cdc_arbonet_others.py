@@ -80,9 +80,9 @@ def test_each_source_has_a_neuroinvasive_and_an_all_cases_series(ds_id: str, lab
     assert ds.contract.total_rows == "year LIKE '%-%'"
     all_cases = next(s for s in ds.semantic.series if s.filters["type_of_case"] == ALL)
     neuro = next(s for s in ds.semantic.series if s.filters["type_of_case"] == NEURO)
-    assert all_cases.not_for_comparison is not None
-    assert all_cases.not_for_comparison.beside == neuro.label
-    assert neuro.not_for_comparison is None
+    (advice,) = ds.semantic.publisher_advice
+    assert advice.covers(all_cases) and not advice.covers(neuro)
+    assert advice.beside == neuro.label
 
 
 def test_neuroinvasive_counts_read_by_year_without_the_cumulative_row(

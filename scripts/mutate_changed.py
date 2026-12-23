@@ -111,9 +111,9 @@ MAX_SHARD_TARGET = 520
 # registry.py's own size at SHARD_TARGET (440); it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
 # Its parse_contract is about 416 estimated mutants, and a function splits into at most ten last-digit parts, so a
 # size under a tenth of the heaviest function gives every part its own shard; above about 83 two parts can share a
-# shard. A shard of 90 estimated mutants holds about 63 to 117 real ones, so at registry.py's 13 a minute it takes
-# about 5 to 9 minutes plus setup (about 6 to 11 at 107, its size when SHARD_TARGET reaches 520).
-SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 90}
+# shard. A shard of 110 estimated mutants holds about 77 to 143 real ones, so at registry.py's 13 a minute it takes
+# about 6 to 11 minutes plus setup (about 7 to 13 at 130, its size when SHARD_TARGET reaches 520), well inside the 60.
+SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 110}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
 DIGITS = "0123456789"

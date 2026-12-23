@@ -483,7 +483,12 @@ def _as_vaccination(registry: Registry, text: str) -> str:
     said = set(norm_label(text).split())
     names = said & {norm_label(v) for v in registry.words.vaccine_names}
     words = registry.words.vaccination_words
-    if not names or not words or said & set(words) or not asked_age_groups(registry, text):
+    if (
+        not names
+        or not words
+        or said & {*words, *registry.words.coverage_words}
+        or not asked_age_groups(registry, text)
+    ):
         return text
     return f"{text} {words[0]}"
 
@@ -496,8 +501,9 @@ def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: s
     asks = set(registry.words.vaccination_words)
     if covers is None or not said & asks or not said <= asks | _gate_words(s):
         return False
-    ages = asked_age_groups(registry, condition)
-    return not ages or bool(ages & set(covers.groups))
+    # A figure for everyone is no answer to a question about one age group, though it holds them too.
+    ages, of = asked_age_groups(registry, condition), set(covers.groups)
+    return not ages or bool(ages & of and set(registry.words.age_groups) - of)
 
 
 def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
@@ -4826,6 +4832,9 @@ def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
     return [number[r] for r in roots]
 
 
+_ROWS_BELOW = "and the rows of each are below"
+
+
 def _conditions_named(
     condition: str, matches: Sequence[tuple[Dataset, Series]], also: Sequence[str] = ()
 ) -> list[str]:
@@ -4841,7 +4850,7 @@ def _conditions_named(
         by_condition.setdefault(s.condition, []).append(ds.id)
     named = "; ".join(f"{c} ({', '.join(dict.fromkeys(v))})" for c, v in list(by_condition.items())[:20])
     return [
-        f"'{condition}' names {len(by_condition)} different conditions here, and the rows of each are below, "
+        f"'{condition}' names {len(by_condition)} different conditions here, {_ROWS_BELOW}, "
         f"labelled in the condition column; they are different conditions, so read them apart. {named}. What "
         "to do next: To see one condition only, ask again with its name as written here.",
         *also,
@@ -5226,7 +5235,10 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
 # note, never an empty table that reads as "no cases" (ADR 0018: shown and qualified, not hidden).
 NOTHING_READ: dict[str, list[str]] = {
     "refused": ["source_unreadable"],
-    "next_step": ["Follow the step in each source's note above."],
+    "next_step": [
+        "Follow the step in each source's note above, or read the publisher's own page instead: describe_dataset gives "
+        "each source's link."
+    ],
 }
 # What happened, said as a note of its own before that step.
 NOTHING_READ_NOTE = "None of the sources that report it could be read here, so no numbers are shown."
@@ -5234,6 +5246,7 @@ NOTHING_READ_NOTE = "None of the sources that report it could be read here, so n
 
 def nothing_read(columns: list[str], notes: list[str]) -> Result:
     """get_series's answer when every source that reports it failed (NOTHING_READ)."""
+    notes = [n for n in notes if _ROWS_BELOW not in n]  # there are none
     return Result(
         columns, [], [NOTHING_READ_NOTE, *notes], extra={k: list(v) for k, v in NOTHING_READ.items()}
     )

@@ -1688,6 +1688,11 @@ def _span(years: set[int]) -> str:
     return f"{min(years)}-{max(years)}" if years else "no years (no population source is loaded)"
 
 
+def _places_and_years(missing: Mapping[str, Mapping[str, None]]) -> str:
+    """Each place once, with its years in order, however many series were tried for it."""
+    return "; ".join(f"{place} in {', '.join(sorted(years))}" for place, years in missing.items())
+
+
 def _segments(years: Sequence[int], changes: Sequence[tuple[int, str]]) -> list[tuple[int | None, list[int]]]:
     """Split years where the case definition changed: [(effective year or None, years in that segment)]."""
     starts = [y for y, _ in changes]
@@ -1790,7 +1795,7 @@ def _get_trend_counts(
     used: list[Dataset] = []
     conditions: dict[str, set[str]] = {}  # each source's conditions whose series answered
     too_few: list[str] = []
-    no_denominator: list[str] = []
+    no_denominator: dict[str, dict[str, None]] = {}  # each place, and its years with no population
     unread = Unread()
     try:
         no_pop = Unread()  # told only when there are counts it was needed for
@@ -1886,7 +1891,7 @@ def _get_trend_counts(
                     denoms = [src_pop.get((o.place, o.year), (None, None, 0))[0] for o in pts]
                     missing = [str(o.year) for o, d in zip(pts, denoms, strict=True) if d is None or d <= 0]
                     if on_rates and missing:
-                        no_denominator.append(f"{pts[0].place} in {', '.join(missing)}")
+                        no_denominator.setdefault(pts[0].place, {}).update(dict.fromkeys(missing))
                         continue
                     if on_rates:
                         used += [src_pop[(o.place, o.year)][1] for o in pts[:1]]
@@ -1927,7 +1932,7 @@ def _get_trend_counts(
     if no_denominator and not table:
         return message(
             "A trend in rates needs a Census population for every year fitted, and it is missing for: "
-            f"{'; '.join(no_denominator)}. Census estimates here cover "
+            f"{_places_and_years(no_denominator)}. Census estimates here cover "
             f'{_span(pop_years)}. Ask for years inside that range, or ask again with fit_on="counts" for a trend '
             "in case counts that ignores population change.",
             fmt,
@@ -1982,7 +1987,7 @@ def _get_trend_counts(
     if too_few:
         out_notes.append("Not fitted (fewer than 3 usable years): " + "; ".join(too_few) + ".")
     if no_denominator:
-        out_notes.append("Not fitted (no population for every year): " + "; ".join(no_denominator) + ".")
+        out_notes.append(f"Not fitted (no population for every year): {_places_and_years(no_denominator)}.")
     if on_rates:
         out_notes += _qualified_notes(matches)
     out_notes += _not_cases_notes(

@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TEEN = "cdc_nis_teen_coverage"
 CHILD = "cdc_nis_child_coverage"
 ADULT = "cdc_adult_vax_coverage"
+FLU = "cdc_fluvaxview_coverage"
+KINDERGARTEN = "cdc_schoolvaxview_kindergarten"
 
 
 def test_coverage_models_declare_the_ages_they_cover() -> None:
@@ -62,6 +64,14 @@ def test_a_childhood_vaccination_question_gets_childrens_coverage_and_no_other_a
         found = _found(asked)
         assert CHILD in found and TEEN not in found and ADULT not in found, asked
     assert CHILD not in _found("teen vaccination") and TEEN in _found("teen vaccination")
+    flu = [s.label for d, s in tools.series_for(load_registry(ROOT), "childhood vaccination") if d.id == FLU]
+    assert flu and all("children" in label for label in flu)  # never the figure for everyone
+
+
+def test_a_sources_own_label_still_names_its_own_series() -> None:
+    """ "Kindergarten MMR coverage" names an age and a vaccine, and already asks for coverage: nothing is added."""
+    found = tools.series_for(load_registry(ROOT), "Kindergarten MMR coverage", source_id=KINDERGARTEN)
+    assert [s.label for _, s in found] == ["Kindergarten MMR coverage"]
 
 
 def test_childhood_mmr_reaches_the_childhood_survey() -> None:
