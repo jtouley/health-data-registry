@@ -1,4 +1,4 @@
-"""The four Michigan dashboards' semantic models, compiled and run on hand-written rows (adding-dbt-unit-test).
+"""The Michigan dashboards' semantic models, compiled and run on hand-written rows (adding-dbt-unit-test).
 
 These load the real registry (catalog/, contracts/, semantic/) and hold synthetic records in memory, the way a live
 read does (the sources are never stored). The numbers are made up; only the layout follows each dashboard. They
@@ -9,11 +9,13 @@ condition to another; rates and shares are never summed; outbreak measles cases 
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from health_data_registry import analysis, tools
 from health_data_registry.query import QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
@@ -159,3 +161,92 @@ def test_outbreak_measles_cases_are_never_added_to_all_cases(reg: Registry, tmp_
                  [measles("Washtenaw", 30, 24), measles("St. Joseph", 7, 0), measles("Alcona", 0, 0)])  # fmt: skip
     assert eng.query_metric("mdhhs_measles_county", "measles_cases_reported")["rows"][0][0] == 37
     assert eng.query_metric("mdhhs_measles_county", "outbreak_measles_cases_reported")["rows"][0][0] == 24
+
+
+# ------------------------------------------------ COVID-19 deaths by day; cases and deaths by age, sex, race, ethnicity
+
+DAILY, GROUPS = "detroit_dhd_covid_deaths_daily", "detroit_dhd_covid_demographics"
+FIXTURES = ROOT / "tests" / "fixtures" / "transform" / "raw_records"
+
+
+def rows(dataset: str) -> list[dict[str, Any]]:
+    """The synthetic rows dbt is built on, so the tools and the marts are tested on the same ones."""
+    (path,) = (FIXTURES / dataset).glob("*.ndjson")
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def ask(reg: Registry, tmp_path: Path, dataset: str, **kw: Any) -> dict[str, Any]:
+    out = tools.get_series(reg, engine(reg, tmp_path, dataset, rows(dataset)), condition="COVID-19",
+                           locations=["Detroit"], source_id=dataset, fmt="json", **kw)  # fmt: skip
+    assert isinstance(out, dict)
+    return {**out, "rows": [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]}
+
+
+def figures(out: dict[str, Any]) -> dict[str, float | None]:
+    return {r["condition"]: r["value"] for r in out["rows"]}
+
+
+def test_a_day_shown_as_a_marker_has_no_number(reg: Registry, tmp_path: Path) -> None:
+    got = ask(reg, tmp_path, DAILY, measure="deaths")["rows"]
+    assert [(str(r["year"]), r["value"], r["flag"]) for r in got] == [
+        ("2021-01-03", 21, None), ("2021-01-04", 17, None), ("2021-01-05", None, "<16"),
+    ]  # fmt: skip
+
+
+def test_a_year_of_daily_deaths_says_how_many_days_had_no_number(reg: Registry, tmp_path: Path) -> None:
+    """With no population to divide by, the count is still shown, and so is why it may be too low."""
+    out = analysis.get_rate(reg, engine(reg, tmp_path, DAILY, rows(DAILY)), condition="COVID-19 deaths", year=2021,
+                            locations=["Detroit"], source_id=DAILY)  # fmt: skip
+    assert "38" in str(out) and "1 value in it had no number" in str(out)
+
+
+def test_the_all_time_totals_are_read_and_kept_apart(reg: Registry, tmp_path: Path) -> None:
+    out = ask(reg, tmp_path, GROUPS, measure="deaths")
+    got = figures(out)
+    assert {r["year"] for r in out["rows"]} == {"All Time"}
+    assert sorted(v for k, v in got.items() if "people" not in k and v is not None) == [20, 100]
+    # It does count cases, so the answer never says otherwise.
+    assert not any("counts no cases" in n for n in out["notes"])
+
+
+@pytest.mark.parametrize(
+    ("asked", "measure", "value"),
+    [
+        ({"sex": "women"}, "deaths", 40),
+        ({"sex": "men"}, "cases", 80),
+        ({"age_group": "80+"}, "deaths", 90),
+        # The race chart of deaths carries a share in 'Total Records': the count is read, never the share.
+        ({"race_ethnicity": "Black"}, "deaths", 70),
+        ({"race_ethnicity": "Black"}, "cases", 150),
+        ({"race_ethnicity": "Hispanic"}, "deaths", 35),
+        ({"race_ethnicity": "Hispanic"}, "cases", 25),
+    ],
+)
+def test_a_group_is_read_from_its_own_chart(
+    reg: Registry, tmp_path: Path, asked: dict[str, str], measure: str, value: int
+) -> None:
+    assert [r["value"] for r in ask(reg, tmp_path, GROUPS, measure=measure, **asked)["rows"]] == [value]
+
+
+def test_a_suppressed_group_keeps_its_marker(reg: Registry, tmp_path: Path) -> None:
+    (row,) = ask(reg, tmp_path, GROUPS, measure="deaths", age_group="< 20")["rows"]
+    assert row["value"] is None and row["flag"] == "<16"
+
+
+def test_an_all_time_figure_is_never_given_a_year_or_a_trend(reg: Registry, tmp_path: Path) -> None:
+    eng = engine(reg, tmp_path, GROUPS, rows(GROUPS))
+    s = next(s for s in reg.get(GROUPS).semantic.series if s.metric == "all_time_deaths")
+    with pytest.raises(QueryRefused, match="one figure for its whole period") as e:
+        analysis.read_series(eng, reg.get(GROUPS), s, ["Detroit"], None, None)
+    assert "Use get_series without years" in str(e.value)
+    out = str(analysis.get_trend(reg, eng, condition="COVID-19 deaths", location="Detroit", source_id=GROUPS))
+    assert "one figure for its whole period" in out
+
+
+def test_a_year_asked_of_the_all_time_source_is_never_answered_as_that_year(
+    reg: Registry, tmp_path: Path
+) -> None:
+    out = ask(reg, tmp_path, GROUPS, measure="deaths", year_start=2021, year_end=2021)
+    assert not [r for r in out["rows"] if str(r["year"]).startswith("2021")]
+    if out["rows"]:
+        assert any("NOT EXACTLY WHAT WAS ASKED" in n for n in out["notes"])

@@ -601,8 +601,12 @@ def meaning_notes(
     the sources that count the condition's cases, found in the catalog."""
     said = set(norm_label(condition).split())
     out: list[str] = []
-    # A source whose answered series include a count of cases does count them, whatever else it also answered.
-    counts_cases = {ds.id for ds, s in answered if s.measure == "cases"}
+    # A source with a count of cases of the condition does count them, whatever measure this question asked for.
+    counts_cases = {
+        ds.id
+        for ds, s in answered
+        if any(x.measure == "cases" and x.condition == s.condition for x in (s, *ds.semantic.series))
+    }
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]

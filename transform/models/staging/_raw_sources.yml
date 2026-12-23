@@ -7739,6 +7739,203 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_deaths_daily
+    description: 'Raw records of Daily COVID-19 deaths in Detroit by date of death, March 2020 to February 2026
+      (Detroit Health Department COVID-19 Archived Dashboard) as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Confirmed & Probable Death Count ZN)
+      - AGG(Confirmed & Probable Death Count ZN) flag
+      - Confirmed & Probable Date of Death
+      - Confirmed & Probably Case Status (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Confirmed & Probable Death Count ZN)
+      data_type: varchar
+      description: Publisher field AGG(Confirmed & Probable Death Count ZN), as text; read into deaths (COVID-19
+        deaths in Detroit on the day, as the daily bar carries them. Empty where the dashboard shows the day as
+        '<16' (see deaths_flag), never the number behind the bar.)
+    - name: AGG(Confirmed & Probable Death Count ZN) flag
+      data_type: varchar
+      description: Publisher field AGG(Confirmed & Probable Death Count ZN) flag, as text; read into deaths_flag
+        (The dashboard's suppression marker for the day, exactly as shown ('<16', also on days with no deaths);
+        empty when the day's count is shown.)
+    - name: Confirmed & Probable Date of Death
+      data_type: varchar
+      description: Publisher field Confirmed & Probable Date of Death, as text; read into death_date (The date of
+        death (2020-03-18 to 2026-02-12 on 2026-12-22).)
+    - name: Confirmed & Probably Case Status (alias)
+      data_type: varchar
+      description: Publisher field Confirmed & Probably Case Status (alias), as text; read into case_status (The
+        case status label on the daily bars ('Confirmed' on every bar on 2026-12-22); empty on the rows of the 7-day
+        average line.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from (TimelineCasesDashboard);
+        for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from (Epi
+        Curve Deaths by Combined); for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_demographics
+    description: 'Raw records of COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity, all-time
+      totals 2020 to 2026 (Detroit Health Department COVID-19 Archived Dashboard) as the adapter hands them on,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Tot Rec Prob Suppressed) (alias)
+      - AGG(Tot Rec Prob Suppressed) flag
+      - AGG(Tot Records Suppressed) (alias)
+      - AGG(Tot Records Suppressed) flag
+      - AGG(Total Records Probable) (alias)
+      - AGG(Total Records Probable) flag
+      - AGG(Total Records) (alias)
+      - AGG(Total Records) flag
+      - AVG(Cumulative case rate race) (alias)
+      - AVG(Cumulative case rate sex (Sheet 121)) (alias)
+      - AVG(Cumulative death rate race) (alias)
+      - AVG(Cumulative death rate sex (Sheet 121)) (alias)
+      - Age Group 1 (alias)
+      - Hispanic_Ethnicity (group) (alias)
+      - Patient Sex (alias)
+      - Patient_Race (group) (alias)
+      - period
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Tot Rec Prob Suppressed) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Tot Rec Prob Suppressed) (alias), as text; read into probable_deaths (Probable
+        COVID-19 deaths, on the probable deaths chart only.)
+    - name: AGG(Tot Rec Prob Suppressed) flag
+      data_type: varchar
+      description: Publisher field AGG(Tot Rec Prob Suppressed) flag, as text; read into probable_deaths_flag (The
+        dashboard's marker in place of the probable deaths, exactly as shown (for example '<16'); empty when the
+        count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts
+        to suppress comes back empty with its reason, never as a number.)
+    - name: AGG(Tot Records Suppressed) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Tot Records Suppressed) (alias), as text; read into deaths (Confirmed COVID-19
+        deaths in the group over the whole period; empty on the case charts, and where the dashboard shows a marker
+        in place of the count.)
+    - name: AGG(Tot Records Suppressed) flag
+      data_type: varchar
+      description: Publisher field AGG(Tot Records Suppressed) flag, as text; read into deaths_flag (The dashboard's
+        marker in place of the deaths, exactly as shown (for example '<16'); empty when the count is shown. No chart
+        on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts to suppress comes back
+        empty with its reason, never as a number.)
+    - name: AGG(Total Records Probable) (alias)
+      data_type: varchar
+      description: 'Publisher field AGG(Total Records Probable) (alias), as text; read into probable_records (The
+        chart''s ''Total Records Probable'' figure: probable COVID-19 cases on the probable cases chart; on the
+        probable deaths chart it repeats the probable deaths.)'
+    - name: AGG(Total Records Probable) flag
+      data_type: varchar
+      description: Publisher field AGG(Total Records Probable) flag, as text; read into probable_records_flag (The
+        dashboard's marker in place of the probable records, exactly as shown (for example '<16'); empty when the
+        count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts
+        to suppress comes back empty with its reason, never as a number.)
+    - name: AGG(Total Records) (alias)
+      data_type: varchar
+      description: 'Publisher field AGG(Total Records) (alias), as text; read into total_records (The chart''s ''Total
+        Records'' figure. On the case charts it is the number of confirmed COVID-19 cases. On the death charts it
+        repeats the deaths, except on the race chart of deaths (Race Death Donut), where the dashboard puts the
+        group''s share of all deaths in this field: read deaths instead.)'
+    - name: AGG(Total Records) flag
+      data_type: varchar
+      description: Publisher field AGG(Total Records) flag, as text; read into total_records_flag (The dashboard's
+        marker in place of the 'Total Records' figure, exactly as shown (for example '<16'); empty when the count
+        is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts
+        to suppress comes back empty with its reason, never as a number.)
+    - name: AVG(Cumulative case rate race) (alias)
+      data_type: varchar
+      description: Publisher field AVG(Cumulative case rate race) (alias), as text; read into case_rate_race (The
+        dashboard's cumulative case rate for the race group, as published. What it is a rate per, and the population
+        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+    - name: AVG(Cumulative case rate sex (Sheet 121)) (alias)
+      data_type: varchar
+      description: Publisher field AVG(Cumulative case rate sex (Sheet 121)) (alias), as text; read into case_rate_sex
+        (The dashboard's cumulative case rate for the sex group, as published. What it is a rate per, and the population
+        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+    - name: AVG(Cumulative death rate race) (alias)
+      data_type: varchar
+      description: Publisher field AVG(Cumulative death rate race) (alias), as text; read into death_rate_race (The
+        dashboard's cumulative death rate for the race group, as published. What it is a rate per, and the population
+        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+    - name: AVG(Cumulative death rate sex (Sheet 121)) (alias)
+      data_type: varchar
+      description: Publisher field AVG(Cumulative death rate sex (Sheet 121)) (alias), as text; read into death_rate_sex
+        (The dashboard's cumulative death rate for the sex group, as published. What it is a rate per, and the population
+        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+    - name: Age Group 1 (alias)
+      data_type: varchar
+      description: Publisher field Age Group 1 (alias), as text; read into age_group (The age group in years, as
+        the age charts label it ('< 20', '20-29' to '70-79', '80 +'); empty on the other charts.)
+    - name: Hispanic_Ethnicity (group) (alias)
+      data_type: varchar
+      description: Publisher field Hispanic_Ethnicity (group) (alias), as text; read into ethnicity (The person's
+        ethnicity as the ethnicity charts label it (Hispanic or Latino, Not Hispanic or Latino, or Unknown); empty
+        on the other charts.)
+    - name: Patient Sex (alias)
+      data_type: varchar
+      description: Publisher field Patient Sex (alias), as text; read into sex (The person's sex as the sex charts
+        label it (Female, Male or Unknown); empty on the other charts.)
+    - name: Patient_Race (group) (alias)
+      data_type: varchar
+      description: Publisher field Patient_Race (group) (alias), as text; read into race (The person's race as the
+        race charts label it (Black/African American, Caucasian, Other or Unknown); empty on the other charts.)
+    - name: period
+      data_type: varchar
+      description: 'Publisher field period, as text; read into period (The period every figure covers, in the words
+        of the tab''s own selector: ''All Time'', the choice the tab opens on. The catalog entry declares it, since
+        no chart on the tab carries a date.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from (DemographicCasesDashboard);
+        for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from, which
+        says what is counted (cases or deaths, confirmed or probable) and how it is split (age, sex, race, ethnicity,
+        or not at all).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: detroit_dhd_epi_annual
     description: 'Raw records of Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and
       syphilis (Detroit Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text:

@@ -36,7 +36,7 @@ from typing import Any, Final
 
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
 from health_data_registry.adapters.row_guard import check_grain
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
 # Tableau names an aggregated field after its aggregation: "SUM(Cases)", "AGG(Count Suppressed)", "CNT(Id)".
@@ -51,6 +51,7 @@ ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
 VIEW_FIELD: Final = "view"
+PERIOD_FIELD: Final = "period"
 
 
 class TableauLayoutError(LayoutError):
@@ -335,10 +336,16 @@ def view_url(entry: CatalogEntry, view: str) -> str:
     return f"{base}/{view}?:embed=y&:showVizHome=no"
 
 
+def _view_tags(view: TableauView) -> dict[str, str]:
+    """What the adapter writes on every row of a view: its name and, where the catalog declares one, its period."""
+    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {})}
+
+
 def pages(
     entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
 ) -> Iterator[Page]:
-    """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet."""
+    """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet
+    (and with the period, where the catalog declares the view's)."""
     spec = entry.source.tableau
     if spec is None:  # pragma: no cover - the catalog model requires it for this portal
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
@@ -369,7 +376,7 @@ def pages(
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
             for r in ws.records:
                 rec = {
-                    VIEW_FIELD: view.view,
+                    **_view_tags(view),
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(r, view.suppressed_by),
                 }
@@ -399,4 +406,5 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {count + FLAG_SUFFIX for count in view.suppressed_by}
+        out |= set(_view_tags(view))
     return out

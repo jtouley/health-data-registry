@@ -264,6 +264,17 @@ def test_pages_read_the_catalogued_worksheets_with_their_layout() -> None:
     )
 
 
+def test_a_declared_period_is_written_on_every_row() -> None:
+    """A view with no date on any chart: the catalog's own word for its period is metadata on each row, and a
+    publisher field the contract may read; a view that declares none carries no such field."""
+    e = entry({"TByear": YEARLY_HASH}, period="All Time")
+    (page,) = pages(e, serve(boot({"TByear": YEARLY})))
+    assert {r["period"] for r in page.records} == {"All Time"}
+    assert "period" in publisher_fields(e, serve(boot({"TByear": YEARLY})))
+    (plain,) = pages(entry({"TByear": YEARLY_HASH}), serve(boot({"TByear": YEARLY})))
+    assert not any("period" in r for r in plain.records)
+
+
 def test_pages_keep_only_the_fields_asked_for_and_stop_at_max_rows() -> None:
     e = entry({"TByear": YEARLY_HASH}, views=("TB", "TB2"))
     got = list(tb.pages(e, serve(boot({"TByear": YEARLY})), max_rows=4, fields=["worksheet", "SUM(Rate)"]))

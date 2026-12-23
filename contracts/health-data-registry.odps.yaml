@@ -497,6 +497,22 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
+  - name: detroit_dhd_covid_deaths_daily
+    description: Detroit Health Department COVID-19 Archived Dashboard, daily deaths by date of death, 2020-2026. Private tier, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_covid_deaths_daily
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: detroit_dhd_covid_demographics
+    description: Detroit Health Department COVID-19 Archived Dashboard, all-time cases and deaths by age, sex, race and ethnicity, 2020-2026. Private tier, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_covid_demographics
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables

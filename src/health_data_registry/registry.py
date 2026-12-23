@@ -288,6 +288,9 @@ class TableauView(_Strict):
     # reads "<16"): count field -> the field whose marker suppresses it. Where that marker is shown, the count is
     # read as suppressed (empty, with the marker in "<count> flag"), never as the number behind the chart.
     suppressed_by: dict[str, str] = {}
+    # The period every figure on the view covers, in the words of the dashboard's own period selector ("All Time"),
+    # where no worksheet carries a date. Metadata the adapter writes on each row as "period", like the view's name.
+    period: str | None = Field(default=None, min_length=1)
 
     @field_validator("suppressed_by")
     @classmethod
