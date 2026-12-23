@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from health_data_registry import registry, tools
 
@@ -139,8 +140,6 @@ def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
 ) -> None:
     """Each NNDSS mart's counts_what reads deaths for exactly the labels its source contract's countsDeaths names,
     so the marts and every view of them say deaths where the read path does (#1019)."""
-    import yaml
-
     doc = yaml.safe_load((ROOT / "contracts" / "models" / f"{mart}.odcs.yaml").read_text(encoding="utf-8"))
     prop = next(p for p in doc["schema"][0]["properties"] if p["name"] == "counts_what")
     derived = next(c for c in prop["customProperties"] if c["property"] == "derivedBy")["value"]

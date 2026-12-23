@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nrevss_positivity
 name: Fact - NREVSS percent of tests positive
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -162,6 +162,15 @@ schema:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final CDC says the row is: its statement for the whole dataset, "All data are provisional and subject
+      to change.", quoted on every row. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string

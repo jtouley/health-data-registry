@@ -31,6 +31,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
+from health_data_registry.period_status import row_status
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -63,6 +64,7 @@ from health_data_registry.registry import (
     norm_label,
     spelling_key,
     standing_notes,
+    unconfirmed_notes,
 )
 
 Fmt = Literal["csv", "json"]
@@ -3932,7 +3934,7 @@ def series_rows(
         if s.location_dimension
         else None
     )
-    running = "period_status" in at
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     told = breakdown_notes(out["rows"], out["columns"], n_keys)
@@ -3943,8 +3945,9 @@ def series_rows(
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
-        # Every row says how final it is, so a running total part way through a year never reads as final.
-        mark = str(get(r, "period_status") or get(r, "period_mark") or "")
+        # Every row says how final it is, so a running total part way through a year never reads as final and a
+        # row the publisher marks provisional says so (the contract's idDimensions or periodMarks declares where).
+        mark = row_status(get(r, "period_mark"), get(r, "period_status"))
         status = mark or "the publisher marks no provisional or final status for this row"
         # An empty value keeps its period's status beside it (a part year stays a part year).
         also = f"; {mark}" if mark else ""
@@ -4083,7 +4086,10 @@ def provenance_note(ds: Dataset, m: Any) -> str:
         if m.origin == "publisher"
         else "raw file sha256 " + _no_hash(m)
     )
-    release = f"; hub release {m.release_ref} ({m.release_id})" if getattr(m, "release_id", None) else ""
+    commit = f", commit {m.release_commit}" if getattr(m, "release_commit", None) else ""
+    release = (
+        f"; hub release {m.release_ref} ({m.release_id}){commit}" if getattr(m, "release_id", None) else ""
+    )
     return (
         f"Provenance for {ds.id}: ({AUDIT_LABEL}) {cite_url(ds)}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
         f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
@@ -4102,6 +4108,7 @@ def _dataset_notes(
     notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
+    notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
     notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
@@ -5353,8 +5360,15 @@ def get_provenance(
     notes.append("Add it to a Claude project: " + " ".join(prov["add_to_claude"]))
     if prov["release_id"]:
         notes.append(
-            f"Hub release {prov['release_id']} (run {prov['run_date']}, contract version "
-            f"{prov['release_contract_version']}). Release file fingerprints (sha256): "
+            f"Hub release {prov['release_id']} ("
+            + (
+                f"commit {prov['release_commit']}"  # pinned to a full commit id: no tag
+                if prov["release_ref"] == prov["release_commit"]
+                else f"tag {prov['release_ref']}"
+                + (f" at commit {prov['release_commit']}" if prov["release_commit"] else "")
+            )
+            + f", run {prov['run_date']}, contract version {prov['release_contract_version']}). Release file "
+            "fingerprints (sha256): "
             + "; ".join(f"{k} {v}" for k, v in sorted(prov["release_files"].items()))
         )
     if prov["build_id"]:
@@ -5362,7 +5376,8 @@ def get_provenance(
             f"Built by {prov['build_id']}, as the release states. Its build.json (sha256 "
             f"{prov['build_manifest_sha256']}, published with the release) lists every snapshot, contract, code "
             "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
-            "checks that the release names it consistently, not the file itself."
+            "downloaded it and checked that it has that fingerprint, that its build id is the hash of what it "
+            "says the build read, and that it passed the release gate."
         )
     if profile := profile_text(row_profile(ds, engine), ds):
         # The whole copy, every year: never read as the count for the year asked about.

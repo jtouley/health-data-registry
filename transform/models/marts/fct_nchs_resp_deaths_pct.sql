@@ -12,6 +12,7 @@ select
   "total_deaths" as "all_cause_deaths",
   "percent_deaths" as "percent_of_deaths",
   "provisional" as "provisional",
+  "period_status" as "period_status",
   "suppressed" as "suppression_note",
   "data_as_of" as "data_as_of",
   case when "percent_deaths" is not null then 'published' when "suppressed" is not null then 'suppressed by NCHS (a count from 1 to 9)' when "total_deaths" = 0 then 'no death recorded in the group' else 'not published' end as "value_status",

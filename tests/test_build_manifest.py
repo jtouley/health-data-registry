@@ -424,6 +424,102 @@ def test_the_release_carries_the_build_that_read_its_snapshots(tmp_path: Path) -
     assert (m.origin, m.build_id, m.build_manifest_sha256) == ("hub", ref["build_id"], ref["sha256"])
     assert engine.provenance("toy_cases")["build_id"] == ref["build_id"]
     assert f"Built by {ref['build_id']}, as the release states." in json.dumps(result)
+    assert "checked that it has that fingerprint" in json.dumps(result)
+
+
+def _release_with_build(tmp_path: Path) -> tuple[Registry, Path]:
+    reg, lake = _hub_registry(tmp_path)
+    found = bm.latest_build(lake)
+    assert found is not None
+    out = tmp_path / "release"
+    export_public(reg, lake, str(out), run_date="2026-11-25", build=found[1]["build_id"])
+    return reg, out
+
+
+def _restate_build(out: Path, data: bytes) -> None:
+    """Write build.json as `data` and restate its sha256 everywhere manifest.json names it, as a release would."""
+    (out / "build.json").write_bytes(data)
+    rel = json.loads((out / "manifest.json").read_text())
+    sha = bm.sha256_file(out / "build.json")
+    rel["build"]["sha256"] = sha
+    rel["files"]["build.json"]["sha256"] = sha
+    for sm in rel["sources"].values():
+        if sm.get("build"):
+            sm["build"]["sha256"] = sha
+    (out / "manifest.json").write_text(json.dumps(rel))
+
+
+def test_the_hub_checks_build_json_itself_once_per_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#365: build.json is downloaded and checked (its sha256, layout and build id) before provenance names it."""
+    from health_data_registry.hub import Hub
+
+    reg, out = _release_with_build(tmp_path)
+    h = Hub(url=str(out), cache=tmp_path / "cache")
+    fetched: list[str] = []
+    real = h.fetch
+
+    def counting(path: str) -> Path:
+        fetched.append(path)
+        return real(path)
+
+    monkeypatch.setattr(h, "fetch", counting)
+    _, m = h.snapshot(reg.get("toy_cases"))
+    _, again = h.snapshot(reg.get("toy_cases"))
+    assert m.build_id and m.build_id == again.build_id
+    assert fetched.count("build.json") == 1  # cached on the Hub: once per release
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "sha256",  # the bytes differ from the sha256 the release lists
+        "not json",
+        "layout",  # not shaped as a build manifest
+        "build id",  # its build id is not the hash of its pinned part
+        "other build",  # a valid build manifest, but not the build the release names
+        "held",  # a build that did not pass the release gate
+    ],
+)
+def test_a_damaged_build_json_is_refused_in_plain_words(tmp_path: Path, damage: str) -> None:
+    from health_data_registry.hub import Hub, HubError
+
+    reg, out = _release_with_build(tmp_path)
+    doc = json.loads((out / "build.json").read_text())
+    if damage == "sha256":
+        (out / "build.json").write_bytes((out / "build.json").read_bytes() + b" ")
+    elif damage == "not json":
+        _restate_build(out, b"{not json")
+    elif damage == "layout":
+        _restate_build(out, bm.render({"build_id": doc["build_id"]}))
+    elif damage == "build id":
+        _restate_build(out, bm.render({**doc, "build_id": "build-" + "0" * 64}))
+    elif damage == "other build":
+        pinned = {**doc["pinned"], "vars": {"other": True}}
+        _restate_build(out, bm.render({**doc, "pinned": pinned, "build_id": bm.build_id_of(pinned)}))
+    else:
+        _restate_build(out, bm.render({**doc, "verdict": {**doc["verdict"], "status": "hold"}}))
+    cache = tmp_path / "cache"
+    with pytest.raises(HubError) as e:
+        Hub(url=str(out), cache=cache).snapshot(reg.get("toy_cases"))
+    assert e.value.code == "hub_bad_build"
+    text = str(e.value)
+    assert text.startswith("The hub release's build record (build.json) is damaged") and "maintainer" in text
+    assert "sha256" not in text and "Error" not in text and str(out) not in text  # hard rule 12
+    assert not list(cache.rglob("build.json"))  # a refused copy is never kept
+
+
+def test_a_release_before_build_manifests_downloads_no_build_json(tmp_path: Path) -> None:
+    from health_data_registry.hub import Hub
+
+    reg, lake = _hub_registry(tmp_path)
+    out = tmp_path / "plain"
+    export_public(reg, lake, str(out), run_date="2026-11-25")
+    h = Hub(url=str(out), cache=tmp_path / "cache")
+    _, m = h.snapshot(reg.get("toy_cases"))
+    assert (m.build_id, m.build_manifest_sha256) == (None, None)
+    assert not list((tmp_path / "cache").rglob("build.json")) and h._build is None
 
 
 def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> None:
