@@ -275,7 +275,7 @@ def test_a_refused_listing_is_named_by_position_in_the_public_notes(config: Conf
         raise fetch.FetchRefused("http_error", f"{url} answered 500", status=500)
 
     _, _, report = discovery.run(config, set(), {}, None, get=refused, now=NOW)
-    assert "data.cdc.gov" in report.listings_failed  # kept, in the private run.json
+    assert list(report.listings_failed) == ["data.cdc.gov"]  # kept, in the private run.json
     assert ".gov" not in " ".join(report.public_notes)
     assert "portal 1 of 1 failed (the catalog refused" in " ".join(report.public_notes)
 
