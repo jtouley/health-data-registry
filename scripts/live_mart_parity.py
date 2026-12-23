@@ -99,58 +99,82 @@ def _break(con: duckdb.DuckDBPyConnection, table: str, check: dict[str, Any]) ->
     return True
 
 
-def main() -> int:
-    if not GOOD_DB.is_file():
-        print(f"run the fixture build first (make transform): {GOOD_DB} is missing")
-        return 1
-    work = TARGET / "live-parity"
+def _open_copy(work: Path) -> duckdb.DuckDBPyConnection:
+    """A connection to a scratch copy of the fixture build, attached as "ci" (the compiled tests name "ci"."marts")."""
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     copy = work / "ci.duckdb"
     shutil.copyfile(GOOD_DB, copy)
     con = duckdb.connect()
-    con.execute(_sql("ATTACH", "'" + str(copy).replace("'", "''") + "'", "AS ci"))  # tests name "ci"."marts"
+    con.execute(_sql("ATTACH", "'" + str(copy).replace("'", "''") + "'", "AS ci"))
+    return con
+
+
+def _broken_problems(
+    con: duckdb.DuckDBPyConnection,
+    ds_id: str,
+    name: str,
+    checks: list[dict[str, Any]],
+    rules: tuple[quality.Rule, ...],
+    compiled: dict[str, tuple[str, str]],
+) -> tuple[list[str], int]:
+    """Break the mart once per check, on a copy restored after each: dbt and the live read must agree, never pass."""
+    built, original = f"ci.marts.{_q(name)}", _q(f"{name}__original")
+    problems: list[str] = []
+    broken = 0
+    for c in checks:
+        _copy(con, original, built)
+        if not _break(con, built, c):
+            continue
+        _copy(con, _q(name), built)
+        dbt = _dbt_verdict(con, *compiled[c["id"]])
+        got = _live_verdicts(con, name, rules)[c["id"]]
+        broken += 1
+        if dbt != got or dbt == "pass":
+            problems.append(f"{ds_id} {c['id']}: broken, dbt {dbt}, the live read {got}")
+        _copy(con, built, original)
+    return problems, broken
+
+
+def _mart_problems(
+    con: duckdb.DuckDBPyConnection, ds_id: str, mart: dict[str, Any], compiled: dict[str, tuple[str, str]]
+) -> tuple[list[str], int, int]:
+    """One live mart's checks against dbt's tests: as built, then broken. Its problems and both counts."""
+    name = str(mart["name"])
+    (inter,) = {c["compare"] for c in mart["checks"] if c.get("compare")}
+    rules = live.mart_rules(mart, inter)
+    checks = [c for c in mart["checks"] if c["test"] != "not_null"]
+    missing = [c["id"] for c in checks if c["id"] not in compiled]
+    if missing:
+        return [f"{name}: dbt compiled no test named {missing}"], 0, 0
+    con.execute(_sql("CREATE OR REPLACE VIEW", _q(inter), "AS SELECT * FROM", "ci.intermediate." + _q(inter)))
+    _copy(con, _q(name), f"ci.marts.{_q(name)}")
+    before = _live_verdicts(con, name, rules)
+    problems = []
+    for c in checks:
+        dbt = _dbt_verdict(con, *compiled[c["id"]])
+        if dbt != before[c["id"]]:
+            problems.append(f"{ds_id} {c['id']}: dbt {dbt}, the live read {before[c['id']]} (as built)")
+    more, broken = _broken_problems(con, ds_id, name, checks, rules, compiled)
+    return problems + more, len(checks), broken
+
+
+def main() -> int:
+    if not GOOD_DB.is_file():
+        print(f"run the fixture build first (make transform): {GOOD_DB} is missing")
+        return 1
+    work = TARGET / "live-parity"
+    con = _open_copy(work)
     compiled = _compiled_tests()
     spec = yaml.safe_load(LIVE_MODELS.read_text(encoding="utf-8"))
     problems: list[str] = []
     compared = broken = 0
     for ds_id, ds in spec["datasets"].items():
         for mart in [m for m in ds["models"] if "checks" in m]:
-            name = str(mart["name"])
-            (inter,) = {c["compare"] for c in mart["checks"] if c.get("compare")}
-            rules = live.mart_rules(mart, inter)
-            checks = [c for c in mart["checks"] if c["test"] != "not_null"]
-            missing = [c["id"] for c in checks if c["id"] not in compiled]
-            if missing:
-                problems.append(f"{name}: dbt compiled no test named {missing}")
-                continue
-            con.execute(
-                _sql("CREATE OR REPLACE VIEW", _q(inter), "AS SELECT * FROM", "ci.intermediate." + _q(inter))
-            )
-            built = f"ci.marts.{_q(name)}"
-            _copy(con, _q(name), built)
-            before = _live_verdicts(con, name, rules)
-            for c in checks:
-                sql, severity = compiled[c["id"]]
-                dbt = _dbt_verdict(con, sql, severity)
-                compared += 1
-                if dbt != before[c["id"]]:
-                    problems.append(
-                        f"{ds_id} {c['id']}: dbt {dbt}, the live read {before[c['id']]} (as built)"
-                    )
-            for c in checks:
-                original = f"{name}__original"
-                _copy(con, _q(original), built)
-                if not _break(con, built, c):
-                    continue
-                _copy(con, _q(name), built)
-                sql, severity = compiled[c["id"]]
-                dbt = _dbt_verdict(con, sql, severity)
-                got = _live_verdicts(con, name, rules)[c["id"]]
-                broken += 1
-                if dbt != got or dbt == "pass":
-                    problems.append(f"{ds_id} {c['id']}: broken, dbt {dbt}, the live read {got}")
-                _copy(con, built, _q(original))
+            found, n_compared, n_broken = _mart_problems(con, ds_id, mart, compiled)
+            problems += found
+            compared += n_compared
+            broken += n_broken
     con.close()
     shutil.rmtree(work, ignore_errors=True)
     if problems:
