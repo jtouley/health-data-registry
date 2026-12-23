@@ -22,6 +22,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from sqlglot import exp
+
 from health_data_registry import private
 from health_data_registry.hub import Hub
 from health_data_registry.query import Engine
@@ -70,7 +72,7 @@ def read_rows(registry: Registry, hub: Any, ds: Dataset, work: Path) -> None:
     )
     engine.hosted = True
     try:
-        engine.query_sql(f"SELECT * FROM {ds.id} LIMIT {ROWS}")  # noqa: S608 - a catalog id, through the SQL guard
+        engine.query_sql(exp.select("*").from_(ds.id).limit(ROWS).sql(dialect="duckdb"))
     finally:
         engine.close()
 
