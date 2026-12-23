@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.6.1
+    contract_version: 0.7.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -109,7 +109,9 @@ models:
       idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Labels whose
       counts are not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on
       screening swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from
-      them is labelled ''screening detections, not incidence'').'
+      them is labelled ''screening detections, not incidence''). Labels whose counts are deaths, not cases: ''COVID-19-associated
+      pediatric mortality'' counts deaths of children with COVID-19 reported to CDC, not cases of COVID-19; ''Influenza-associated
+      pediatric mortality'' counts deaths of children with influenza reported to CDC, not cases of influenza.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -120,6 +122,18 @@ models:
       not_incidence:
         Candida auris, screening: people found to carry C. auris on screening swabs (colonisation), not new cases
           of disease in the population
+      counts_deaths:
+        COVID-19-associated pediatric mortality: deaths of children with COVID-19 reported to CDC, not cases of
+          COVID-19
+        Influenza-associated pediatric mortality: deaths of children with influenza reported to CDC, not cases of
+          influenza
+      counts_deaths_ages:
+        COVID-19-associated pediatric mortality:
+        - 0
+        - 17
+        Influenza-associated pediatric mortality:
+        - 0
+        - 17
       not_incidence_label:
         Candida auris, screening: screening detections, not incidence
       incidence_counterpart:

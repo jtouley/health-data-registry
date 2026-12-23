@@ -20,6 +20,11 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline
+from health_data_registry.period_status import (
+    period_status_sql,
+    select_period_status,
+    summed_period_status_sql,
+)
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -31,6 +36,7 @@ from health_data_registry.registry import (
     is_single_value,
     label_key,
     standing_notes,
+    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -152,6 +158,7 @@ NEXT_STEPS: dict[str, str] = {
     "hub_missing_file": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "hub_hash_mismatch": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "hub_bad_manifest": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_bad_build": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "no_rows": "Use describe_dataset to see the years, places and conditions the source holds, and ask for one of them.",
     "unknown_column": "Use describe_dataset to see the source's columns, and ask again with one of them.",
     "unknown_dimension": "Use describe_dataset to see the values you can filter on, and ask again with one of them.",
@@ -593,6 +600,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        # The intermediate model's per-row period_status (period_status.py), told for the rows this total adds:
+        # how many the publisher marks provisional, or its statement for the whole dataset.
+        select_period_status(sel, out_cols, summed_period_status_sql(ds.contract))
         sql = _select(sel, table, where_sql)
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -653,6 +663,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        # The intermediate model's period_status column (period_status.py), read with the same generated SQL
+        # until answers read the gate-passed build (ADR 0020): never derived here.
+        select_period_status(sel, out_cols, period_status_sql(ds.contract))
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]
@@ -1914,6 +1927,8 @@ class Engine:
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
             notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
+        from health_data_registry.hub import full_commit
+
         m = Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -1929,6 +1944,7 @@ class Engine:
             partial=not got.complete or bool(got.skipped),
             origin="private",
             release_ref=got.revision,
+            release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
             notes=notes,
         )
         return records, m
@@ -2097,6 +2113,8 @@ class Engine:
                 f"The private copy doesn't hold every place yet: {shown} not yet read from {e.publisher}, so "
                 "those places have no rows here.",
             )
+        from health_data_registry.hub import full_commit
+
         return Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -2112,6 +2130,7 @@ class Engine:
             partial=bool(missing) or not got.complete,
             origin="private",
             release_ref=got.revision,
+            release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
             notes=notes,
         )
 
@@ -2286,6 +2305,28 @@ class Engine:
             return None
         return None if why is None else (why.phrase or NOT_SERVED_OTHERWISE)
 
+    def _origin_label(self, ds: Dataset, m: Manifest | None) -> str:
+        if m is not None:
+            return {
+                "lake": "the local lake (a maintainer's copy)",
+                "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
+                "publisher": f"{ds.entry.publisher}, read live at {m.retrieved_at[:16]} UTC and not stored",
+                "private": f"the source's private store, copy {m.snapshot_id} (never published)",
+            }.get(m.origin, m.origin)
+        if ds.entry.tier == "private":
+            return "not loaded yet: the source's private store, read when asked (never published)"
+        if ds.entry.licence.redistribution:
+            return (
+                f"not loaded yet: the open data hub ({self.hub.url}) on first use"
+                if self.hub is not None
+                else "not loaded yet: no open data hub is configured (HDR_HUB)"
+            )
+        return (
+            f"{ds.entry.publisher}, read live when asked (never stored)"
+            if self.fetch_at_run_time
+            else "not available: reading this publisher live is turned off"
+        )
+
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
         from health_data_registry.product import load_ports
@@ -2294,27 +2335,7 @@ class Engine:
         ds = self.registry.get(dataset_id)
         m = self.held_manifest(dataset_id)
         port = load_ports(self.registry.root).get(ds.contract.id)
-        if m is not None:
-            origin = {
-                "lake": "the local lake (a maintainer's copy)",
-                "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
-                "publisher": f"{ds.entry.publisher}, read live at {m.retrieved_at[:16]} UTC and not stored",
-                "private": f"the source's private store, copy {m.snapshot_id} (never published)",
-            }.get(m.origin, m.origin)
-        elif ds.entry.tier == "private":
-            origin = "not loaded yet: the source's private store, read when asked (never published)"
-        elif ds.entry.licence.redistribution:
-            origin = (
-                f"not loaded yet: the open data hub ({self.hub.url}) on first use"
-                if self.hub is not None
-                else "not loaded yet: no open data hub is configured (HDR_HUB)"
-            )
-        else:
-            origin = (
-                f"{ds.entry.publisher}, read live when asked (never stored)"
-                if self.fetch_at_run_time
-                else "not available: reading this publisher live is turned off"
-            )
+        origin = self._origin_label(ds, m)
         return {
             "data_from": origin,
             "contract_id": ds.contract.id,
@@ -2324,6 +2345,7 @@ class Engine:
             "output_port": port.name if port else None,
             "release_id": m.release_id if m else None,
             "release_ref": m.release_ref if m else None,
+            "release_commit": m.release_commit if m else None,
             "run_date": m.run_date if m else None,
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
@@ -2626,6 +2648,7 @@ class Engine:
             m = self.manifests[i]
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
+            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
             caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
@@ -2804,6 +2827,7 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "data_from": m.origin,
         "release_id": m.release_id,
         "release_ref": m.release_ref,
+        "release_commit": m.release_commit,
         "release_contract_version": m.release_contract_version,
         "release_files": dict(m.release_files),
     }
@@ -2821,7 +2845,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    notes[:0] = standing_notes(ds)
+    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

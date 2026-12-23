@@ -18,8 +18,13 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   lives on the server, so a restart or a Space waking from sleep never breaks a client. The 2026-07-28 protocol
   is sessionless in the SDK anyway.
 - **Data:** only an immutable release of the open data hub: `HDR_HUB`, default `hf://datasets/jtouley/health-data-registry`,
-  resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`), checked against the
-  release manifest's sha256 and contract versions ([hub.py](../../src/health_data_registry/hub.py)). Never a
+  resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`, or with a full commit id),
+  checked against the release manifest's sha256 and contract versions
+  ([hub.py](../../src/health_data_registry/hub.py)). A Hugging Face tag can be moved, so the tag is resolved
+  once to the commit it names, every file is downloaded at that commit into a cache folder named by the commit,
+  and provenance records both (`release_ref`, `release_commit`); a tag that doesn't resolve is refused. The
+  release's `build.json` is downloaded once and checked (its sha256, layout, and that its build id is the hash of
+  its pinned part) before provenance names its build. Never a
   local lake. Restricted sources are read live by their rules, or from their private store with
   `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
 - **Every source is served** ([ADR 0027](../adr/0027-every-source-served-off-switch-per-source.md)). To switch
@@ -58,6 +63,7 @@ catalog.
 | A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
 | Request body | 1 MiB | a tool call is a few KB |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
+| Tools that need no engine, at once | `HDR_ENGINE_FREE_CALLS` (2, at least 1) | `choose_output_format` and `get_publication_outlook` run beside the engine; one more is told the server is busy |
 | Poisoned before the server restarts itself | `HDR_POISONED_EXIT_S` (900 s) | only a restart clears work that never ends |
 
 Every setting must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no deadline",
@@ -83,12 +89,16 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
   its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
-  `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0
-  and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON reply (never pickle) over a pipe, with
-  every row: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
+  `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` and `RLIMIT_DATA` to the same bound
+  (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0 and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON
+  reply (never pickle) over a pipe, with every row and two content-free numbers it read from `/proc/self/status`
+  after the query, its `VmSize` and `VmPeak` (logged at debug level; issue #93), so the address space a query
+  took on a many-core host is measured, not assumed: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
   `HDR_QUERY_MEMORY_MB`, and the server reads at most that much (a reply over it is an engine fault, never a cut
   answer). `RLIMIT_FSIZE` 0 stops a file growing, not
-  being opened, so verified hub files are also made read-only in the cache. At the deadline the child is
+  being opened, so verified hub files are also made read-only in the cache. Root ignores those modes, and the
+  child can't be handed read-only descriptors instead (DuckDB opens each file by its path), so a server running
+  as root logs one warning and `/healthz` shows `query_isolation.runs_as_root`; the Space image runs as uid 1000. At the deadline the child is
   SIGKILLed (through a pidfd on Linux), whatever it is doing: one long `lpad` or `repeat` call that
   `con.interrupt()` can't stop is killed too. A wait that runs out is reported as too slow; a SIGKILL or SIGABRT
   the server didn't send as needing more memory than one question may use; any other death (a crash) as the
@@ -102,8 +112,24 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   clears itself when the stuck work ends. Work that never ends (a thread stuck for good, a child in the kernel)
   only a restart clears: after `HDR_POISONED_EXIT_S` (900 s) still poisoned the server exits (code 70), so a
   platform that restarts exited containers starts a fresh one. Whether a Hugging Face Space does that on its own
-  isn't verified yet; until it is, an operator who sees `poisoned_for_s` growing on `/healthz` restarts the
-  Space from its Settings page.
+  isn't verified yet (issue #93, item 1; only the maintainer can check it, on the live Space). Until it is, an
+  operator who sees `poisoned_for_s` growing on `/healthz` restarts the Space from its Settings page.
+  - **The check.** On a test copy of the Space (never the live one while clinicians use it), set the Space
+    variable `HDR_POISONED_EXIT_S` to a short time, such as `60`, and poison the engine with a query that
+    outlives its call. Confirm in the container logs that the old process actually exited with code 70, then
+    watch the Space's status and its container logs for the next 10 minutes and note which happens: the status
+    goes back to "Running" with a new container's start-up lines in the logs (the Space restarts exited
+    containers), or it stays at "Runtime error" until someone presses Restart. Then set `HDR_POISONED_EXIT_S`
+    back (unset it for the 900 s default) and write the result here, with the date.
+  - **If it restarts on its own,** replace this paragraph with that fact; nothing else changes.
+  - **If it doesn't,** the exit leaves the Space down until a person restarts it, which is worse than staying
+    up and refusing. Two fixes, in the order to try: first, check whether the Space acts on the image's
+    `HEALTHCHECK` at all (an unhealthy container restarted while it is still running): `/healthz` already
+    answers 503 while poisoned, so if it does, keep the exit and nothing else changes. If it ignores the
+    `HEALTHCHECK` too, make the process restart itself inside the container via a small entrypoint script that
+    restarts the server only on exit code 70, returns the server's actual exit status on any other exit (so a
+    refused start never looks like exit 0), and forwards `SIGTERM` to the child. Either way, test it on the test
+    copy first, and add a check of the new `CMD` to `tests/test_space_image.py`.
 - **Platforms.** Linux (the Space) gets all of the above. macOS doesn't enforce `RLIMIT_AS`, and Windows has no
   `resource` module and spawns each child (slower); there the kill and the reply cap still hold, but memory is
   bounded only by DuckDB's `memory_limit` (`query_isolation.memory_limit_enforced` is false on `/healthz`: each
@@ -159,7 +185,11 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   the call's budget. A query is stopped by its child's own kill at the deadline. When a call overruns anyway
   (stuck outside a query), the guard interrupts the engine connections, which stops only work in the server's
   own process, takes the engine lock back, answers, and keeps the engine poisoned until the overrunning call ends.
-  At most 8 calls queue for the engine; the rest are told the server is busy at once.
+- **Tools that need no engine run beside it.** `choose_output_format` and `get_publication_outlook` read only the
+  package's own files (`hosted.ENGINE_FREE_TOOLS`), so they run outside the engine lock, under the same deadline
+  and counters, and a slow one never holds up a data question. At most `HDR_ENGINE_FREE_CALLS` (default 2) run at
+  once; one more is told the server is busy at once. One that overruns its deadline is answered as out of time
+  and keeps its place until it ends, but poisons nothing, since it holds no engine.
 - **Host checks.** `serve --http` binds to 127.0.0.1 unless `--host` says otherwise, and the Host and Origin
   headers are checked (the SDK's DNS-rebinding protection) whenever the address isn't the explicitly public
   `0.0.0.0` or `::`. The Space passes `--host 0.0.0.0` behind Hugging Face's proxy.
@@ -167,16 +197,20 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   HTTP CONNECT proxy, which looks up the publisher's address itself, so the fetcher's refusal of private or
   loopback addresses becomes advisory (`fetch.py`). `serve --http` therefore refuses to start while
   `HDR_HTTPS_PROXY` is set, with a plain message that names the next step. The opt-in is
-  `HDR_PROXY_ENFORCES_ALLOWLIST=1`: set it only when the proxy itself allows nothing but the catalogued publisher
-  hosts on public addresses. While `HDR_HTTPS_PROXY` is set, its only accepted value is `1`; any other value
-  (`0`, `false`, `yes`) stops the server just as an unset opt-in does, so a typo never turns the check off. With
-  no proxy the opt-in is ignored, and the server logs a warning that it has nothing to vouch for, so a stale one
-  can be removed before a proxy is added later. With the opt-in, the proxy address must look like
-  `http://host:port` with no credentials, or the server doesn't start; it then logs one warning that names the
-  proxy's host and port. The opt-in also means `HDR_EXTRA_CA_FILE`, if set, is trusted for every publisher, as it
-  is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you control. Local use
-  (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and warns. The Space
-  sets no proxy.
+  `HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>`, the host and port of the proxy `HDR_HTTPS_PROXY` names (for
+  `HDR_HTTPS_PROXY=http://proxy.internal:3128`, set `HDR_PROXY_ENFORCES_ALLOWLIST=proxy.internal:3128`; a proxy
+  URL with no port is port 80). Set it only when that proxy itself allows nothing but the catalogued publisher
+  hosts on public addresses. The declaration vouches for that one proxy: when it names a different host or port,
+  it is void, the server logs a warning that says so and doesn't start, so pointing `HDR_HTTPS_PROXY` at a new
+  proxy never inherits the old declaration. A value that isn't `host:port` (the old `1`, `true`, a URL) is read as
+  not set, with a warning that names the expected form, so the server doesn't start and a typo never turns the
+  check off. With no proxy the opt-in is ignored, and the server logs a warning that it has nothing to vouch for,
+  so a stale one can be removed before a proxy is added later. With a matching opt-in, the proxy address must
+  look like `http://host:port` with no credentials, or the server doesn't start; it then logs one warning that
+  names the proxy's host and port. The opt-in also means `HDR_EXTRA_CA_FILE`, if set, is trusted for every
+  publisher, as it is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you
+  control. Local use (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and
+  warns. The Space sets no proxy.
 - **TLS.** Every fetch verifies the publisher's certificate chain and host name, needs TLS 1.2 or newer, and
   applies OpenSSL's strict X.509 checks (`VERIFY_X509_STRICT`, RFC 5280): Python 3.13's default, set explicitly
   too (`fetch._tls_context`; `tests/test_fetch.py` pins each setting). A certificate that fails them ends the fetch
@@ -283,7 +317,8 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    uploads `space/`. To deploy newer code, cut a release; never point them at a branch.
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
-   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart;
+   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart or a wake from sleep
+   (without it, `serve --http` on any address but loopback logs a warning at start that it is unset);
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
    (read-only) for the private stores; `HDR_SOURCES_OFF` to switch sources off. Never put a token or key in a file.
 

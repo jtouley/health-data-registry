@@ -32,6 +32,7 @@ from health_data_registry.hosted import (
 from health_data_registry.hub import Hub
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
+from health_data_registry.server import build_server
 from health_data_registry.store import RawFetch
 from tests.hosted_helpers import Running, cfg
 from tests.publish_helpers import RUN, make_lake, write_hub_registry
@@ -397,6 +398,158 @@ def test_busy_engine_answers_plainly(tmp_path: Path) -> None:
     assert isinstance(out, dict) and out["refused"] == "busy" and "busy" in out["message"]
 
 
+# --- #303: engine-free tools run outside the engine lock -----------------------------------------------------
+
+
+def test_engine_free_tools_are_real_tools(reg: Registry) -> None:
+    """Every name in ENGINE_FREE_TOOLS is a tool the server registers, and each answers from the package's files."""
+    mcp = build_server(reg)
+    names = {t.name for t in asyncio.run(mcp.list_tools())}
+    assert names >= hosted.ENGINE_FREE_TOOLS
+    args = {
+        "get_publication_outlook": {"conference": "IDWeek"},
+        "choose_output_format": {"contribution": "empirical", "data_maturity": "frozen_dataset",
+                                 "worked_examples": 1, "needs_methods_section": True},
+    }  # fmt: skip
+    assert set(args) == hosted.ENGINE_FREE_TOOLS
+    for tool, kw in args.items():
+        text = str(asyncio.run(mcp.call_tool(tool, kw)))
+        assert "Something's wrong" not in text and "refused" not in text, tool
+
+
+def test_an_engine_free_call_takes_no_engine_lock_and_never_waits_for_it(tmp_path: Path) -> None:
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=5.0), Metrics(frozenset({"choose_output_format"})))
+    seen: list[bool] = []
+    guard._lock.acquire()  # a data question holds the engine
+    try:
+        began = time.monotonic()
+        out = guard("choose_output_format", lambda: (seen.append(guard._lock.locked()), "ok")[1], "csv")
+        took = time.monotonic() - began
+    finally:
+        guard._lock.release()
+    assert out == "ok" and took < 1.0 and seen == [True]  # answered while the lock was held by someone else
+    assert guard._owner is None and not guard._free_owners  # took neither the lock nor kept its slot
+    assert ("choose_output_format", "answered", "<1s") in guard.metrics.counts
+    assert any(k[0] == "choose_output_format" for k in guard.metrics.shapes)  # counted as every call is
+
+
+def test_a_slow_engine_free_call_does_not_hold_up_a_data_question(tmp_path: Path) -> None:
+    guard = CallGuard(cfg(tmp_path), Metrics())
+    started = threading.Event()
+    finish = threading.Event()
+
+    def slow() -> str:
+        started.set()
+        finish.wait(5)
+        return "format"
+
+    t = threading.Thread(target=lambda: guard("choose_output_format", slow, "csv"))
+    t.start()
+    try:
+        assert started.wait(5)
+        began = time.monotonic()
+        assert guard("get_series", lambda: "rows", "csv") == "rows"
+        assert time.monotonic() - began < 1.0
+    finally:
+        finish.set()
+        t.join()
+
+
+def test_engine_free_calls_past_their_bound_are_busy(tmp_path: Path) -> None:
+    guard = CallGuard(cfg(tmp_path, engine_free_calls=1), Metrics(frozenset({"get_publication_outlook"})))
+    started = threading.Event()
+    finish = threading.Event()
+
+    def slow() -> str:
+        started.set()
+        finish.wait(5)
+        return "outlook"
+
+    first: list[Any] = []
+    t = threading.Thread(target=lambda: first.append(guard("get_publication_outlook", slow, "csv")))
+    t.start()
+    try:
+        assert started.wait(5)
+        out = guard("get_publication_outlook", lambda: "never", "json")
+        assert guard("get_series", lambda: "rows", "csv") == "rows"  # the engine path is untouched
+    finally:
+        finish.set()
+        t.join()
+    assert isinstance(out, dict) and out["refused"] == "busy" and out["message"] == hosted.BUSY
+    assert first == ["outlook"]
+    assert ("get_publication_outlook", "refused:busy", "<1s") in guard.metrics.counts
+    assert guard("get_publication_outlook", lambda: "again", "csv") == "again"  # the slot came back
+
+
+def test_the_deadline_still_applies_to_an_engine_free_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hosted, "GRACE_S", 0.1)
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.2, engine_free_calls=1), Metrics())
+    finish = threading.Event()
+
+    def bounded() -> str:
+        deadline.cap(30.0)  # inside the call's deadline, as every tool body is
+        time.sleep(0.3)
+        deadline.cap(30.0)  # raises: the deadline has passed
+        return "late"
+
+    out = guard("choose_output_format", bounded, "csv")
+    assert isinstance(out, str) and "more time than the hosted server allows" in out
+    # The overrun body keeps its one slot until its thread ends (just after the answer); wait for it, or the next
+    # call races it for the slot on a slow runner.
+    for _ in range(100):
+        if not guard._free_owners:
+            break
+        time.sleep(0.05)
+    assert not guard._free_owners
+
+    stuck = guard("choose_output_format", lambda: (finish.wait(5), "late")[1], "csv")  # ignores its deadline
+    try:
+        assert isinstance(stuck, str) and "more time than the hosted server allows" in stuck
+        assert not guard.poisoned()  # it holds no engine, so data questions go on
+        assert guard("get_series", lambda: "rows", "csv") == "rows"
+        busy = guard("choose_output_format", lambda: "never", "json")  # it still holds its one slot
+        assert isinstance(busy, dict) and busy["refused"] == "busy"
+    finally:
+        finish.set()
+    for _ in range(50):
+        if not guard._free_owners:
+            break
+        time.sleep(0.05)
+    assert guard("choose_output_format", lambda: "ok", "csv") == "ok"
+
+
+def test_stuck_engine_free_calls_show_in_healthz_and_trigger_restart_when_exhausted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hosted, "GRACE_S", 0.05)
+    now = [100.0]
+    exited: list[bool] = []
+    guard = CallGuard(
+        cfg(tmp_path, tool_timeout_s=0.1, engine_free_calls=2, poisoned_exit_s=60.0),
+        Metrics(),
+        clock=lambda: now[0],
+        exit_fn=lambda: exited.append(True),
+    )
+    finish = threading.Event()
+    try:
+        guard("choose_output_format", lambda: (finish.wait(5), "late")[1], "csv")
+        st1 = guard.poison_status()
+        assert st1["engine_free_stuck"] == 1
+        assert not st1["poisoned"] and not exited
+        # Second slot also hangs: all engine-free slots are now stuck; after poisoned_exit_s it triggers restart.
+        guard("get_publication_outlook", lambda: (finish.wait(5), "late")[1], "csv")
+        st2 = guard.poison_status()
+        assert st2["engine_free_stuck"] == 2
+        assert not st2["poisoned"] and not exited
+        now[0] += 61.0
+        guard.poison_status()
+        assert exited == [True]
+    finally:
+        finish.set()
+
+
 def test_live_retries_stop_at_the_call_deadline(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     """Live WHO reads retry up to RETRIES x FETCH_TIMEOUT_S; inside a call deadline they stop at the budget."""
     asked: list[float] = []
@@ -576,26 +729,76 @@ def test_proxy_without_the_opt_in_refuses_to_start_in_plain_words() -> None:
     assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY is set")
     assert "private or loopback address" in message
     assert "Next step: unset HDR_HTTPS_PROXY" in message
-    assert "HDR_PROXY_ENFORCES_ALLOWLIST=1" in message
+    assert "set HDR_PROXY_ENFORCES_ALLOWLIST to its host:port" in message
     assert "proxy.internal" not in message  # the refusal never echoes the proxy's address
 
 
-@pytest.mark.parametrize("opt_in", ["0", "false", "no", "true", "yes", " 1", "1 ", "01"])
-def test_an_opt_in_other_than_exactly_1_never_reads_as_yes(opt_in: str) -> None:
-    """sharp-edges: "0", "false" or a near miss must not switch the check off."""
-    with pytest.raises(
-        hosted.StartRefused,
-        match=r"which isn't a yes \(only '1' is\)\..* Next step: unset HDR_HTTPS_PROXY, or",
+PROXY = "http://proxy.internal:3128"
+VOUCHED = "proxy.internal:3128"  # the opt-in names the proxy it vouches for (#273)
+
+
+def _check_egress_refused(opt_in: str, caplog: pytest.LogCaptureFixture) -> tuple[str, list[str]]:
+    with (
+        caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER),
+        pytest.raises(hosted.StartRefused) as e,
     ):
-        hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128", hosted.PROXY_OPT_IN_ENV: opt_in})
+        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: opt_in})
+    return str(e.value), [r.getMessage() for r in caplog.records]
+
+
+@pytest.mark.parametrize(
+    "opt_in",
+    ["1", "0", "false", "yes", "true", "01", " proxy.internal:3128", "proxy.internal:3128 ", "proxy.internal",
+     "http://proxy.internal:3128", "user@proxy.internal:3128", "proxy.internal:3128/x", "proxy.internal:http",
+     ":3128"],
+)  # fmt: skip
+def test_an_opt_in_that_isnt_host_port_vouches_for_no_proxy(
+    opt_in: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """sharp-edges (#273): a stale `=1`, a "true" or a near miss is read as not set, with a warning that names the
+    expected form and never the value."""
+    message, lines = _check_egress_refused(opt_in, caplog)
+    assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY is set. That proxy")
+    assert "proxy.internal" not in message
+    assert any(
+        "is not a host:port, so it is read as not set and vouches for no proxy" in line for line in lines
+    )
+    assert not any("proxy.internal" in line for line in lines)  # content-free: never the value it was given
+
+
+@pytest.mark.parametrize("opt_in", ["proxy.internal:3129", "other.internal:3128", "proxy.internal:80"])
+def test_an_opt_in_for_another_proxy_is_void(opt_in: str, caplog: pytest.LogCaptureFixture) -> None:
+    """sharp-edges (#273): pointing HDR_HTTPS_PROXY at a new proxy voids the old declaration."""
+    message, lines = _check_egress_refused(opt_in, caplog)
+    assert "vouches for a different proxy, so it doesn't cover this one" in message
+    assert "Next step: unset HDR_HTTPS_PROXY, or set HDR_PROXY_ENFORCES_ALLOWLIST to the host:port" in message
+    assert "proxy.internal" not in message and opt_in not in message
+    assert any("names a different proxy than HDR_HTTPS_PROXY" in line and "declaration is void" in line
+               for line in lines)  # fmt: skip
+    assert not any("declares that the proxy" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("proxy", "opt_in"),
+    [(PROXY, VOUCHED), (PROXY, "PROXY.Internal:3128"), ("http://proxy.internal", "proxy.internal:80"),
+     ("http://[::1]:3128", "[::1]:3128")],
+)  # fmt: skip
+def test_an_opt_in_naming_the_same_proxy_starts(
+    proxy: str, opt_in: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        hosted.check_egress({PROXY_ENV: proxy, hosted.PROXY_OPT_IN_ENV: opt_in})
+    assert any(
+        "HDR_PROXY_ENFORCES_ALLOWLIST declares that the proxy at" in r.getMessage() for r in caplog.records
+    )
 
 
 def test_proxy_with_the_opt_in_starts_and_says_so(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
-        hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128", hosted.PROXY_OPT_IN_ENV: "1"})
+        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: VOUCHED})
     lines = [r.getMessage() for r in caplog.records]
     assert any(
-        "HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy at proxy.internal:3128" in line
+        "HDR_PROXY_ENFORCES_ALLOWLIST declares that the proxy at proxy.internal:3128" in line
         and "HDR_EXTRA_CA_FILE (if set) is trusted for every publisher" in line
         for line in lines
     )
@@ -603,9 +806,9 @@ def test_proxy_with_the_opt_in_starts_and_says_so(caplog: pytest.LogCaptureFixtu
 
 def test_the_opt_in_warning_survives_the_privacy_filter(log_stream: io.StringIO) -> None:
     """The warning is the one content line at start-up; the real handler must let it through whole."""
-    hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128", hosted.PROXY_OPT_IN_ENV: "1"})
+    hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: VOUCHED})
     out = log_stream.getvalue()
-    assert "HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy at proxy.internal:3128" in out
+    assert "HDR_PROXY_ENFORCES_ALLOWLIST declares that the proxy at proxy.internal:3128" in out
     assert "details withheld" not in out
 
 
@@ -616,7 +819,7 @@ def test_the_opt_in_warning_survives_the_privacy_filter(log_stream: io.StringIO)
 def test_a_bad_proxy_address_with_the_opt_in_stops_the_server_at_start(proxy: str) -> None:
     """sharp-edges: a proxy fetch.py would refuse is refused at start-up, not at a clinician's first question."""
     with pytest.raises(hosted.StartRefused) as e:
-        hosted.check_egress({PROXY_ENV: proxy, hosted.PROXY_OPT_IN_ENV: "1"})
+        hosted.check_egress({PROXY_ENV: proxy, hosted.PROXY_OPT_IN_ENV: VOUCHED})
     message = str(e.value)
     assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY ")
     assert "Next step: set HDR_HTTPS_PROXY to http://host:port" in message
@@ -643,8 +846,8 @@ def test_main_refuses_a_proxy_before_building_anything(monkeypatch: pytest.Monke
 
 
 def test_main_starts_behind_a_proxy_with_the_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
-    monkeypatch.setenv(hosted.PROXY_OPT_IN_ENV, "1")
+    monkeypatch.setenv(PROXY_ENV, PROXY)
+    monkeypatch.setenv(hosted.PROXY_OPT_IN_ENV, VOUCHED)
     monkeypatch.setattr(hosted, "configure_logging", lambda: None)
 
     class Built(Exception):
