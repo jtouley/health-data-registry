@@ -10,9 +10,16 @@ every allocation, and a worker the server gave up on could keep running after th
   rather than an interpreter start-up), hands it a `Job`: only the tables that query reads, and the SQL. The
   child clears its environment (no server secret reaches it), sends its own stdout and stderr to /dev/null, opens
   its own in-memory DuckDB connection with 2 threads from the start, attaches lake snapshots READ_ONLY and reads
-  hub Parquet files through views, loads restricted live tables into memory from the records the parent holds
-  (never to disk), locks the connection down (sql_guard.harden) and runs the query. It shares no memory with the
-  server, and it never starts a process of its own (DuckDB has no way to, and the guard allows one SELECT only).
+  hub Parquet files through views, loads private and restricted tables into memory (never to disk), locks the
+  connection down (sql_guard.harden) and runs the query. It shares no memory with the server, and it never starts
+  a process of its own (DuckDB has no way to, and the guard allows one SELECT only).
+- **A finished table, never rebuilt.** A private or restricted source's table exists only in the server's memory,
+  where the server has already run the source's models and data checks on it (and refused it if a check did not
+  run). The child is handed that finished table (`Table`: each column's name and exact DuckDB type, and its values
+  as DuckDB's own text) and only creates it and inserts it: no model and no check runs again, so what a child costs
+  does not depend on how much memory or time the source's models take. A column that holds one value on every row
+  (a live read's provenance lists every page's sha256 on each row) is sent once and read back as a constant in a
+  view, so that value is never held once per row.
 - **An OS memory limit.** Before it touches DuckDB the child sets RLIMIT_AS (HDR_QUERY_MEMORY_MB, default 4,096
   MiB of address space: DuckDB's own 2 GB memory_limit plus its baseline) and RLIMIT_DATA to the same bound (on
   Linux it counts the private writable mappings malloc and DuckDB's buffers make, a part of the address space, so a
@@ -81,7 +88,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
 
-    from health_data_registry.registry import Dataset
     from health_data_registry.sql_guard import GuardedQuery
 
 log = logging.getLogger(__name__)
@@ -100,8 +106,12 @@ TAG = "$t"  # the key that marks a tagged value in a reply
 # Imported once in the forkserver, so a child starts with them loaded (sqlglot alone takes ~150 ms to import).
 # The CLI too: multiprocessing re-runs the parent's main script in every child (Python 3.12 can't preload it),
 # and the server's main script is the `health-data-registry` entry point, which imports the CLI.
-PRELOAD = ["duckdb", "health_data_registry.cli", "health_data_registry.isolation", "health_data_registry.sql_guard",
-           "health_data_registry.live", "health_data_registry.registry"]  # fmt: skip
+PRELOAD = [
+    "duckdb",
+    "health_data_registry.cli",
+    "health_data_registry.isolation",
+    "health_data_registry.sql_guard",
+]
 
 POISONED = (
     "The hosted server is still stopping an earlier question that ran too long, so it isn't taking new questions "
@@ -149,16 +159,74 @@ class IsolationRefused(Exception):
 # ------------------------------------------------------------------------------------------ the job
 
 
+# Rows per INSERT in load_table: few statements for any table, and a bounded extra copy while each one runs.
+INSERT_ROWS = 10_000
+
+
+@dataclass(frozen=True)
+class Table:
+    """A finished table held in memory: what the parent built and checked, as the child is to hold it."""
+
+    columns: tuple[tuple[str, str], ...]  # (name, DuckDB type), in the table's order
+    values: tuple[list[str | None], ...]  # per column, each row's value as DuckDB's own text; None is NULL
+    fixed: dict[int, str | None] = field(default_factory=dict)  # column position -> the value every row holds
+
+
 @dataclass(frozen=True)
 class Source:
-    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet) or a live table."""
+    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet) or a finished table."""
 
-    kind: str  # "attach" | "parquet" | "live"
+    kind: str  # "attach" | "parquet" | "table"
     dataset_id: str
     path: str | None = None
-    ds: Dataset | None = None  # live only: the contract that normalises the records
-    records: list[dict[str, Any]] | None = None  # live only: held in memory, never written
-    provenance: tuple[str, str] | None = None  # live only: the read's snapshot id and raw sha256s (live.py)
+    table: Table | None = None  # table only: private and restricted rows, never written
+
+
+def read_table(con: Any, name: str) -> Table:
+    """The table `name` as a child is handed it. A column with one value on every row is read once (`fixed`), so
+    that value is never copied once per row here either; the first column is always read row by row, which keeps the
+    row count. A NUL can't be written in a SQL literal, so a value with one is read row by row too."""
+    columns = tuple((str(r[0]), str(r[1])) for r in con.execute(f"DESCRIBE {_q(name)}").fetchall())
+    texts = [f"CAST({_q(c)} AS VARCHAR)" for c, _ in columns]
+    spans = ", ".join(f"min({t}), max({t}), count({t})" for t in texts)
+    # Statements are joined from parts: quoted identifiers, the parent's own types and escaped literals only.
+    n, *found = con.execute(" ".join(("SELECT count(*),", spans, "FROM", _q(name)))).fetchone()
+    fixed: dict[int, str | None] = {}
+    for i in range(1, len(columns)):
+        low, high, held = found[3 * i : 3 * i + 3]
+        if n and (held == 0 or (held == n and low == high and "\0" not in low)):
+            fixed[i] = low
+    read = [i for i in range(len(columns)) if i not in fixed]
+    rows = con.execute(" ".join(("SELECT", ", ".join(texts[i] for i in read), "FROM", _q(name)))).fetchall()
+    held_by_row = {i: [r[at] for r in rows] for at, i in enumerate(read)}
+    return Table(columns, tuple(held_by_row.get(i, []) for i in range(len(columns))), fixed)
+
+
+def load_table(con: Any, name: str, table: Table) -> None:
+    """Create `name` in memory with the finished table's columns, types, values and row order. Nothing is checked or
+    computed here: the parent did that on the table this was read from."""
+    con.execute("SET max_temp_directory_size = '0B'")  # never spill private or restricted rows to disk
+    read = [i for i in range(len(table.columns)) if i not in table.fixed]
+    held = f"_rows_{name}" if table.fixed else name
+    declared = ", ".join(f"{_q(table.columns[i][0])} {table.columns[i][1]}" for i in read)
+    con.execute(f"CREATE TEMP TABLE {_q(held)} ({declared})")
+    cast = ", ".join(
+        f"CAST(unnest(${at}::VARCHAR[]) AS {table.columns[i][1]})" for at, i in enumerate(read, 1)
+    )
+    for start in range(0, len(table.values[read[0]]), INSERT_ROWS):
+        chunk = [table.values[i][start : start + INSERT_ROWS] for i in read]
+        con.execute(" ".join(("INSERT INTO", _q(held), "SELECT", cast)), chunk)  # the values are bound
+    if not table.fixed:
+        return
+    shown = []
+    for i, (column, kind) in enumerate(table.columns):
+        if i not in table.fixed:
+            shown.append(_q(column))
+            continue
+        value = table.fixed[i]
+        literal = "NULL" if value is None else "'" + value.replace("'", "''") + "'"
+        shown.append(f"CAST({literal} AS {kind}) AS {_q(column)}")
+    con.execute(" ".join(("CREATE TEMP VIEW", _q(name), "AS SELECT", ", ".join(shown), "FROM", _q(held))))
 
 
 @dataclass(frozen=True)
@@ -182,7 +250,6 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
     """A hardened in-memory DuckDB connection with every source attached read-only (the child's only state)."""
     import duckdb
 
-    from health_data_registry.live import load_live
     from health_data_registry.sql_guard import DEFAULT_THREADS, harden
 
     # Threads and memory are set as the connection opens, so DuckDB never starts one thread per CPU (each with its
@@ -209,8 +276,8 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
             lit = s.path.replace("'", "''")
             con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
             parquet.append(s.path)
-        elif s.kind == "live" and s.ds is not None:
-            load_live(con, s.ds, list(s.records or []), provenance=s.provenance)
+        elif s.kind == "table" and s.table is not None:
+            load_table(con, s.dataset_id, s.table)
         else:
             raise ValueError(f"unknown source kind {s.kind!r} for {s.dataset_id}")
     harden(con, allowed_paths=parquet, memory_limit=memory_limit)

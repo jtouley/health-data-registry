@@ -1501,7 +1501,9 @@ class Engine:
     isolation: Any = None
     # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
-    _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
+    _sources: list[Any] = field(
+        default_factory=list
+    )  # isolation.Source per table (_for_child fills in a finished table)
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
     # pairs), kept while the connection is (distinct_values).
@@ -1558,8 +1560,7 @@ class Engine:
                     silver=staged.staging.as_dict(),
                     quality=staged.quality.as_dict(),
                 )
-                if prov is not None:  # the hosted server's isolated child loads it the same way, in memory
-                    sources.append(Source("live", ds.id, ds=ds, records=held[0], provenance=prov))
+                sources.append(Source("table", ds.id))  # read for the child when a query needs it (_run)
             elif not ds.entry.licence.redistribution:
                 table = self._live.get(ds.id)
                 if table is None:
@@ -1594,15 +1595,7 @@ class Engine:
                     silver=report.staging.as_dict(),
                     quality=report.quality.as_dict(),
                 )
-                sources.append(
-                    Source(
-                        "live",
-                        ds.id,
-                        ds=ds,
-                        records=table.records,
-                        provenance=live_provenance(table.manifest),
-                    )
-                )
+                sources.append(Source("table", ds.id))
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):
@@ -1720,7 +1713,8 @@ class Engine:
         from health_data_registry.isolation import DEFAULT_JOB_TIMEOUT_S, IsolationRefused, Job
 
         reads = set(guarded.tables if guarded is not None else tables)
-        job = Job(tuple(s for s in self._sources if s.dataset_id in reads), sql=sql, params=tuple(params),
+        job = Job(tuple(self._for_child(i) for i, s in enumerate(self._sources) if s.dataset_id in reads),
+                  sql=sql, params=tuple(params),
                   limit=limit, guarded=guarded,
                   timeout_s=timeout_s or (20.0 if guarded is not None else DEFAULT_JOB_TIMEOUT_S))  # fmt: skip
         try:
@@ -1730,6 +1724,16 @@ class Engine:
             if e.code == "too_slow" and left is not None and left <= 0:
                 raise deadline.DeadlineExceeded() from e  # the call's own budget ran out: its own message
             raise QueryRefused(e.code, e.message) from e
+
+    def _for_child(self, i: int) -> Any:
+        """The i-th source as a child takes it: a private or restricted table's finished rows are read from this
+        connection (which built and checked them) the first time a query needs them, and kept while it is."""
+        from health_data_registry.isolation import read_table
+
+        source = self._sources[i]
+        if source.kind == "table" and source.table is None:
+            source = self._sources[i] = replace(source, table=read_table(self.connect(), source.dataset_id))
+        return source
 
     def run_guarded(self, q: GuardedQuery) -> GuardedResult:
         """Run a query that passed sql_guard (in a child process when this engine has an Isolation) and return its
@@ -2483,8 +2487,7 @@ class Engine:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
-        if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
-            self._distinct[key] = tuple(values)
+        self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
         return values
 
     def loaded_values(
@@ -2633,7 +2636,7 @@ class Engine:
             return q.sql
         tree = sqlglot.parse_one(q.sql, read="duckdb")
         for table in list(tree.find_all(exp.Table)):
-            if (cols := stores.get(table.name)) is None:
+            if (cols := stores.get(table.name.casefold())) is None:  # DuckDB reads SHEA as shea
                 continue
             shown: exp.Expression = exp.Null()
             if cols.text_tier:

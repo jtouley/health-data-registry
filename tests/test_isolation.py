@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import isolation
+from health_data_registry import isolation, live, private, quality, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
 from health_data_registry.isolation import (
     POISONED,
@@ -29,8 +29,11 @@ from health_data_registry.isolation import (
     execute,
 )
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Registry
+from health_data_registry.registry import Registry, load_registry
 from health_data_registry.sql_guard import guard_sql
+from tests.mdhhs_pdf_helpers import ROOT, private_engine
+from tests.michigan_models_helpers import COVID_ROWS, engine
+from tests.private_store_helpers import a_row
 
 LINUX = sys.platform.startswith("linux")
 # One function call DuckDB's interrupt can't stop, and whose 1.5 GB string its memory_limit doesn't count.
@@ -136,7 +139,7 @@ def test_execute_answers_every_failure_in_plain_words(lake: Path, monkeypatch: p
 
 
 def test_unknown_sources_are_refused(tmp_path: Path) -> None:
-    for s in (Source("ftp", "x", path="/x"), Source("attach", "x"), Source("live", "x")):
+    for s in (Source("ftp", "x", path="/x"), Source("attach", "x"), Source("table", "x")):
         with pytest.raises(ValueError, match="unknown source kind"):
             isolation.build_connection([s])
 
@@ -602,7 +605,7 @@ def test_only_the_tables_a_query_reads_go_to_the_child(lake: Path, registry: Reg
 
     eng = Engine(registry=registry, lake=lake, isolation=Watching())
     eng.connect()
-    eng._sources.append(Source("live", "broken_elsewhere"))  # would fail build_connection if it were sent
+    eng._sources.append(Source("table", "broken_elsewhere"))  # would fail build_connection if it were sent
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis", "year": 2023})
     assert out["rows"] == [[710, 0]]
     assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [
@@ -682,10 +685,7 @@ def test_overhead_of_a_child_per_query_is_small(lake: Path, registry: Registry) 
 
 
 def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: Path) -> None:
-    """A live source (never stored) reaches the child as records over the pipe, never as a file."""
-    from health_data_registry.registry import load_registry
-    from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
-
+    """A live source (never stored) reaches the child as its finished table over the pipe, never as a file."""
     reg = load_registry(ROOT)
     dataset = "detroit_dhd_covid_archive_daily"
     inproc = engine(reg, tmp_path, dataset, COVID_ROWS)
@@ -694,7 +694,7 @@ def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: P
     args: dict[str, Any] = {"period": {"start": "2021-01-03", "end": "2021-01-12"}}
     want = inproc.query_metric(dataset, "daily_covid19_cases", **args)
     assert iso.query_metric(dataset, "daily_covid19_cases", **args) == want and want["rows"]
-    assert [s.kind for s in iso._sources] == ["live"] and iso._sources[0].path is None
+    assert [s.kind for s in iso._sources] == ["table"] and iso._sources[0].path is None
 
 
 def test_env_mb_rejects_non_ascii_digits_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -732,3 +732,140 @@ def test_running_as_root_warning_passes_through_privacy_filter(monkeypatch: pyte
         logging.getLogger().removeHandler(handler)
     logged = buf.getvalue()
     assert "running as root" in logged and "details withheld" not in logged
+
+
+# ------------------------------------------------------- private and restricted tables reach the child finished
+
+
+PUBLIC_DOI, PRIVATE_DOI = "10.1093/ofid/ofad500.001", "10.1093/ofid/ofaf695.003"
+
+
+def abstract_store(lake: Path) -> Engine:
+    """A private store without models (synthetic abstracts), on the hosted server."""
+    reg = load_registry(ROOT)
+    rows = [
+        a_row(PUBLIC_DOI, title="C. auris in Michigan", condition_tags="candida_auris",
+              geography_tags="michigan", abstract_tier="public", abstract_text="Open text."),
+        a_row(PRIVATE_DOI, title="HIV care", abstract_tier="private", abstract_text="Private words."),
+    ]  # fmt: skip
+    private.write_rows(lake, reg.get("idweek_abstracts"), "year=2025", rows, complete=True)
+    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False, hosted=True)
+
+
+def test_a_private_source_without_models_reaches_the_child(tmp_path: Path) -> None:
+    """Its table was never handed over, so find_prior_work and query_sql failed on the hosted server."""
+    eng = abstract_store(tmp_path)
+    eng.isolation = Isolation()
+    reg = eng.registry
+    found = tools.find_prior_work(
+        reg, eng, condition="C. auris", geography="Michigan", conference="IDWeek", fmt="json"
+    )
+    assert isinstance(found, dict) and [r[found["columns"].index("doi")] for r in found["rows"]] == [
+        PUBLIC_DOI
+    ]
+    # DuckDB reads a table name in any case, so the text kept private stays private however it is written.
+    for name in ("idweek_abstracts", "IDWeek_Abstracts", '"IDWEEK_ABSTRACTS"'):
+        out = eng.query_sql(f"SELECT doi, abstract_text FROM {name} ORDER BY doi")
+        assert out["rows"] == [[PUBLIC_DOI, "Open text."], [PRIVATE_DOI, None]], name
+
+
+def handed_over(tmp_path: Path, kind: str) -> tuple[Engine, str]:
+    """An engine with an Isolation holding one finished table: a private store without and with models, or a live
+    table."""
+    reg = load_registry(ROOT)
+    if kind == "private":
+        eng, dataset = abstract_store(tmp_path), "idweek_abstracts"
+    elif kind == "private_models":
+        eng, dataset = private_engine(tmp_path, "mdhhs_sti_trends"), "mdhhs_sti_trends"
+    else:
+        dataset = "detroit_dhd_covid_archive_daily"
+        eng = engine(reg, tmp_path, dataset, COVID_ROWS)
+    eng.isolation = Isolation()
+    eng.manifest(dataset)
+    return eng, dataset
+
+
+def job_source(eng: Engine, dataset: str) -> Source:
+    (at,) = [i for i, s in enumerate(eng._sources) if s.dataset_id == dataset]
+    source: Source = eng._for_child(at)
+    return source
+
+
+def contents(con: Any, name: str) -> tuple[list[Any], str]:
+    """Its columns with their exact types, and every value in order (as text of the Python values, so NaN compares)."""
+    return con.execute(f'DESCRIBE "{name}"').fetchall(), repr(
+        con.execute(f'SELECT * FROM "{name}"').fetchall()
+    )
+
+
+@pytest.mark.parametrize("kind", ["private", "private_models", "live"])
+def test_the_child_holds_the_parents_table_and_reruns_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    eng, dataset = handed_over(tmp_path, kind)
+    source = job_source(eng, dataset)
+    assert source.kind == "table" and source.table is not None
+    ran: list[str] = []
+    for module, name in (
+        (live, "load_live"), (live, "run_models"), (live, "run_rules"), (live, "check_rules"),
+        (live, "stage_entry"), (live, "stage_checked"), (quality, "run_rules"),
+    ):  # fmt: skip
+        monkeypatch.setattr(module, name, lambda *a, _name=name, **k: ran.append(_name))
+    child = isolation.build_connection((source,))
+    assert ran == []
+    want_columns, want_rows = contents(eng.connect(), dataset)
+    got_columns, got_rows = contents(child, dataset)
+    # A view reports every column as nullable; the names, types and order are the parent's.
+    assert [c[:2] for c in got_columns] == [c[:2] for c in want_columns] and got_rows == want_rows
+    child.close()
+    _, rows = eng._run(f'SELECT * FROM "{dataset}"', tables=(dataset,))  # through a real child
+    assert repr(rows) == repr([list(r) for r in eng.connect().table(dataset).fetchall()])
+
+
+def test_every_private_or_live_table_the_server_holds_is_one_the_child_is_handed(tmp_path: Path) -> None:
+    for kind in ("private", "private_models", "live"):
+        eng, dataset = handed_over(tmp_path / kind, kind)
+        held = {i for i, m in eng.manifests.items() if m.origin in ("private", "publisher")}
+        assert dataset in held and held == {s.dataset_id for s in eng._sources if s.kind == "table"}
+
+
+def test_a_column_with_one_value_is_sent_and_held_once(tmp_path: Path) -> None:
+    """A live read's provenance repeats every page's sha256 on every row, which cost a child gigabytes."""
+    eng, dataset = handed_over(tmp_path, "private_models")
+    source = job_source(eng, dataset)
+    table = source.table
+    assert table is not None
+    names = [c for c, _ in table.columns]
+    at = names.index("raw_sha256")
+    assert at in table.fixed and table.values[at] == []
+    child = isolation.build_connection((source,))
+    rows = child.execute(f'SELECT count(*) FROM "{dataset}"').fetchone()[0]
+    stored = child.execute(
+        "SELECT column_name FROM duckdb_columns() WHERE table_name = ?", [f"_rows_{dataset}"]
+    ).fetchall()
+    child.close()
+    assert rows > 1 and ("raw_sha256",) not in stored and len(stored) == len(names) - len(table.fixed)
+
+
+@pytest.mark.parametrize("rows", [0, 1, 3])
+def test_every_type_and_value_survives_the_hand_over(rows: int) -> None:
+    import duckdb
+
+    declared = (
+        "i INTEGER, b BIGINT, f BOOLEAN, x DOUBLE, d DATE, ts TIMESTAMP, m DECIMAL(38, 6), s VARCHAR, "
+        "empty VARCHAR, same VARCHAR, nul VARCHAR"
+    )
+    values = [
+        (1, 2**62, True, float("nan"), "2024-02-29", "2024-01-02 03:04:05.000007", "1.100000", "a'b\n\u00e9",
+         None, "it's", "a\x00b"),
+        (None, -(2**62), False, -0.0, None, None, None, "", None, "it's", "a\x00b"),
+        (3, None, None, 0.1 + 0.2, "1999-12-31", "1999-12-31 23:59:59", "-0.000001", None, None, "it's", "a\x00b"),
+    ]  # fmt: skip
+    parent = duckdb.connect(":memory:")
+    parent.execute(f"CREATE TABLE t ({declared})")
+    for row in values[:rows]:
+        parent.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(row))})", list(row))
+    child = duckdb.connect(":memory:")
+    isolation.load_table(child, "t", isolation.read_table(parent, "t"))
+    assert [c[:2] for c in contents(child, "t")[0]] == [c[:2] for c in contents(parent, "t")[0]]
+    assert contents(child, "t")[1] == contents(parent, "t")[1]

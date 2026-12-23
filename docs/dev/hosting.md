@@ -88,7 +88,10 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
-  its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
+  its query reads. A private or restricted source's table is the one the server already built and checked in its
+  own memory: the child is handed its column names, exact types and values, and only creates and inserts it (no
+  model or check runs again, and nothing is written to disk); a column holding one value on every row, such as the
+  list of page hashes a read's rows carry, is sent and held once. The child clears its environment (no Space secret reaches it), sends its stdout and stderr to
   `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` and `RLIMIT_DATA` to the same bound
   (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0 and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON
   reply (never pickle) over a pipe, with every row and two content-free numbers it read from `/proc/self/status`
