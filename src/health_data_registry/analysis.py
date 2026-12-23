@@ -16,7 +16,7 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
-from health_data_registry.period_status import row_status
+from health_data_registry.period_status import MARKED_STATUS, row_status
 from health_data_registry.query import (
     PART_COUNT_PERIODS,
     PART_YEAR,
@@ -159,8 +159,22 @@ def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -
         if not part and first > f"{key[when]}-01-01":
             part = f"covers only from {first}"
         rows.append([*key, sum(values) if values else None, len(got) - len(values),
-                     flags[0] if flags and not values else None, part or None])  # fmt: skip
-    return {**out, "columns": [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark"], "rows": rows}
+                     flags[0] if flags and not values else None, part or None, _summed_status(got, at)])  # fmt: skip
+    cols = [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark", "period_status"]
+    return {**out, "columns": cols, "rows": rows}
+
+
+def _summed_status(got: Sequence[Sequence[Any]], at: Mapping[str, int]) -> str | None:
+    """How final the publisher says a year added up from its days or weeks is, from each row's period_status
+    (period_status.py): the one status they share, else how many of them the publisher marks provisional, as
+    summed_period_status_sql says it for a total read in SQL. None where the source declares no status."""
+    if "period_status" not in at:
+        return None
+    said = [str(r[at["period_status"]] or "") for r in got]
+    if len(set(said)) == 1:
+        return said[0] or None
+    marked = sum(1 for s in said if s.startswith(MARKED_STATUS))
+    return f"provisional: the publisher marks {marked} of the {len(said)} rows in this total provisional"
 
 
 def read_series(

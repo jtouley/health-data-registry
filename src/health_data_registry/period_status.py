@@ -10,6 +10,7 @@ from __future__ import annotations
 from health_data_registry.registry import Contract
 
 PERIOD_STATUS = "period_status"
+MARKED_STATUS = "provisional: the publisher marks this row"
 UNMARKED_STATUS = "not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final"
 
 
@@ -27,12 +28,17 @@ def select_period_status(sel: list[str], columns: list[str], expr: str | None) -
         columns.append(PERIOD_STATUS)
 
 
+def _quote(text: str, mark: str) -> str:
+    """Text inside a SQL quote mark, the mark doubled within: '"' for an identifier, "'" for a literal."""
+    return mark + text.replace(mark, mark * 2) + mark
+
+
 def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
+    return _quote(ident, '"')
 
 
 def _lit(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+    return _quote(value, "'")
 
 
 def _quoted(expr: str) -> str:
@@ -54,7 +60,7 @@ def period_status_sql(contract: Contract) -> str | None:
     if contract.provisional_column:
         mark = f"nullif(trim({_q(contract.provisional_column)}), '')"
         return (
-            f"CASE WHEN {mark} IS NOT NULL THEN 'provisional: the publisher marks this row ' || {_quoted(mark)} "
+            f"CASE WHEN {mark} IS NOT NULL THEN {_lit(MARKED_STATUS + ' ')} || {_quoted(mark)} "
             f"ELSE {_lit(UNMARKED_STATUS)} END"
         )
     return _dataset_wide(contract)

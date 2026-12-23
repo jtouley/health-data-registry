@@ -257,18 +257,23 @@ def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
         parse_contract(doc, expected_id="toy")
 
 
-def test_a_declared_status_on_a_source_with_a_running_total_fails_at_load() -> None:
-    """A running total's status comes from the week it is read at and doesn't read idDimensions yet, so a declared
-    status there would go unread: refused rather than dropped."""
-    ds = next(
-        d
-        for d in _registry().datasets.values()
-        if any(m.aggregation == "cumulative_latest" for m in d.semantic.metrics)
-    )
+@pytest.mark.parametrize(
+    ("reads", "why"),
+    [
+        # A running total's status comes from the week it is read at and doesn't read idDimensions yet.
+        (lambda m: m.aggregation == "cumulative_latest", "running total"),
+        # dbt review of #1030, finding 4: a newest-release read fills a missing period with an empty row that would
+        # carry no status, against the column's not_null test.
+        (lambda m: m.newest_release is not None, "newest release"),
+    ],
+)
+def test_a_declared_status_the_source_s_metrics_cannot_read_fails_at_load(reads: Any, why: str) -> None:
+    """A declared status that a metric's answers would leave unread is refused rather than dropped."""
+    ds = next(d for d in _registry().datasets.values() if any(reads(m) for m in d.semantic.metrics))
     declared = dataclasses.replace(
         ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
     )
-    with pytest.raises(RegistryError, match="running total"):
+    with pytest.raises(RegistryError, match=why):
         _check_period_status_readable(ds.id, declared, ds.semantic)
     _check_period_status_readable(ds.id, ds.contract, ds.semantic)
 
@@ -297,17 +302,6 @@ def test_a_flag_that_is_one_column_s_name_and_another_s_publisher_field_fails_at
         parse_contract(doc, expected_id="toy")
 
 
-def test_a_declared_status_on_a_source_that_reads_the_newest_release_fails_at_load() -> None:
-    """dbt review of #1030, finding 4: a newest-release read fills a missing period with an empty row that would
-    carry no status, against the column's not_null test."""
-    ds = next(d for d in _registry().datasets.values() if any(m.newest_release for m in d.semantic.metrics))
-    declared = dataclasses.replace(
-        ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
-    )
-    with pytest.raises(RegistryError, match="newest release"):
-        _check_period_status_readable(ds.id, declared, ds.semantic)
-
-
 @pytest.mark.parametrize(
     ("mark", "status", "row"),
     [
@@ -323,3 +317,17 @@ def test_a_period_mark_is_read_first_and_never_hidden_by_the_status(mark: Any, s
     from health_data_registry.period_status import row_status
 
     assert row_status(mark, status) == row
+
+
+def test_a_year_added_up_from_weeks_keeps_how_final_its_rows_are() -> None:
+    """Merging main (#1030): analysis adds a daily or weekly series up by year, and the year keeps its rows' status."""
+    from health_data_registry.analysis import _summed_status
+
+    at = {"period_status": 0}
+    marked = 'provisional: the publisher marks this row "(provisional)"'
+    assert _summed_status([[marked], [marked]], at) == marked
+    assert _summed_status([[marked], [UNMARKED_STATUS], [UNMARKED_STATUS]], at) == (
+        "provisional: the publisher marks 1 of the 3 rows in this total provisional"
+    )
+    assert _summed_status([[None]], at) is None
+    assert _summed_status([["x"]], {}) is None

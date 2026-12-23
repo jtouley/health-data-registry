@@ -11,11 +11,11 @@ import csv
 import functools
 import io
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, tools
+from health_data_registry import tools
 from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
@@ -307,8 +307,13 @@ class _OneRowEngine:
 def test_a_marked_weekly_percent_is_read_as_published_not_as_a_running_total() -> None:
     """Code review #2: rows that aren't running totals carry period_status too, so analysis tells a running total by
     its metric's aggregation, never by that column: a weekly percent stays as_published, its status kept."""
+    from typing import cast
+
+    from health_data_registry import analysis
+
     ds = _registry().datasets[DS]
     s = next(x for x in ds.semantic.series if x.label.startswith("COVID-19 percent of all deaths, ages 65"))
     obs, _ = analysis.read_series(cast(Engine, _OneRowEngine()), ds, s, [], None, None)
     assert [o.observation for o in obs] == ["as_published"]
-    assert obs[0].status.startswith("provisional: the publisher marks this row")
+    # The fake week is a bare year, so the year reads as part of one: the period's mark leads, the status follows.
+    assert 'provisional: the publisher marks this row "(provisional)"' in obs[0].status
