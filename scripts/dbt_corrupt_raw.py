@@ -5,12 +5,15 @@ transform/target/ (ignored), changes the bytes of one source's records file so i
 build pin names (a raw object corrupted after it was pinned), and runs `dbt build --select stg_<id>+` against a copy
 of the fixture build's DuckDB file, with the same pin. It then reads the run record and checks:
 
-    stg_<id>         status error (the dbt_raw plugin refuses the copy whose sha256 differs from the pin)
+    stg_<id>         status error, with the dbt_raw plugin's own refusal as its message (the copy's sha256
+                     differs from the pin), so an error for any other reason doesn't count
     every child      status skipped (dbt's child_map in the run's manifest)
-    the gate         release_gate.read_build holds the build: not servable, its reason naming the failed model
-                     and the skipped ones
+    the gate         release_gate.read_build names stg_<id> as the one model that failed and the children as
+                     skipped. The run selects only stg_<id>+, so the gate would hold it for the models it didn't
+                     build anyway; what this shows is that the gate reads the failure and the skips.
 
-Nothing it writes is kept. Exit 1, naming what differed, when any of the three is not so or dbt could not run.
+Nothing it writes is kept. Exit 1, naming what differed and printing the end of dbt's output, when any of the three
+is not so or dbt could not run.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ GOOD_DB = TARGET / "ci.duckdb"
 PIN = TARGET / "build-pin.json"
 LAKE = TRANSFORM.parent / "tests" / "fixtures" / "transform"
 SOURCE = "cdc_haicviz_cdi"  # small, with an intermediate and a mart built on it
+REFUSAL = "no longer holds the bytes the build pinned"  # dbt_raw's refusal of a changed raw object
 
 
 def main() -> int:
@@ -64,13 +68,19 @@ def main() -> int:
     if done.returncode not in (0, 1) or not results_path.is_file():
         print(f"dbt could not run the corrupt-raw build (exit {done.returncode}):\n{done.stdout[-3000:]}")
         return 1
-    results = {r["unique_id"]: r["status"] for r in json.loads(results_path.read_text())["results"]}
+    run = json.loads(results_path.read_text())["results"]
+    results = {r["unique_id"]: r["status"] for r in run}
+    messages = {r["unique_id"]: str(r.get("message") or "") for r in run}
     manifest = json.loads((run_dir / "manifest.json").read_text())
     stg = f"model.health_data_registry.stg_{SOURCE}"
     children = {c for c in manifest["child_map"].get(stg, []) if c in results}
     problems = []
     if results.get(stg) != "error":
         problems.append(f"stg_{SOURCE} ended {results.get(stg)!r}, not 'error'")
+    elif REFUSAL not in messages.get(stg, ""):
+        problems.append(
+            f"stg_{SOURCE} failed, but not with dbt_raw's refusal of the changed records: {messages[stg]!r}"
+        )
     if not children:
         problems.append(f"stg_{SOURCE} has no children in the run, so nothing shows they are skipped")
     problems += [
@@ -81,8 +91,6 @@ def main() -> int:
     build = release_gate.read_build(run_dir)
     failed = {e["model"] for e in build.model_errors if e.get("error") != "not built"}
     skipped = {s["node"] for s in build.skipped}
-    if build.servable:
-        problems.append("the gate would serve this build")
     if failed != {f"stg_{SOURCE}"}:
         problems.append(f"the gate names {sorted(failed)} as failed, not stg_{SOURCE} alone")
     want_skipped = {manifest["nodes"][c]["name"] for c in children if c in manifest["nodes"]}
@@ -91,8 +99,12 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     if problems:
         print("a corrupt raw object did not stop the build as it should:\n  " + "\n  ".join(problems))
+        print(f"the end of dbt's output:\n{done.stdout[-3000:]}")
         return 1
-    print(f"ok  corrupt raw object: stg_{SOURCE} error, {len(children)} children skipped, the gate holds it")
+    print(
+        f"ok  corrupt raw object: stg_{SOURCE} refused its changed records, {len(children)} children skipped,"
+        " and the gate names both"
+    )
     return 0
 
 
