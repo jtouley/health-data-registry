@@ -187,22 +187,28 @@ jobs:
             rm pull.zip
           done < kept.txt
           # A pull made under an earlier contract can't be published. It is rebuilt under the current one from its own
-          # raw bytes, dated as it was pulled, and pulled again only when that can't be done.
+          # raw bytes, dated as it was pulled, and pulled again only when that can't be done. A kept pull refused as
+          # person-level (hard rule 4) stops the run for a maintainer to look.
           names=$(cut -d ' ' -f 1 kept.txt | jq -Rnc '[inputs]')
           uv run --no-sync python scripts/last_good.py stale --lake kept --sources "$names" > stale.txt
           while read -r source; do
-            export HDR_LAKE="$PWD/again"
-            if uv run --no-sync python scripts/last_good.py rebuild --lake kept --out again \
-              --sources "[\"$source\"]" < /dev/null; then
+            status=0
+            uv run --no-sync python scripts/last_good.py rebuild --lake kept --out again \
+              --sources "[\"$source\"]" < /dev/null || status=$?
+            if [ "$status" -eq 3 ]; then
+              exit 1
+            fi
+            if [ "$status" -eq 0 ]; then
               echo "::warning::$source's kept pull was rebuilt under its current contract; it keeps its pull date."
               rm -rf "kept/datasets/$source"
               continue
             fi
-            echo "::warning::$source's kept pull doesn't fit its current contract, so it is pulled again."
+            echo "::warning::$source's kept pull couldn't be rebuilt (see 'not rebuilt' in this log); pulling it again."
             rm -rf "kept/datasets/$source"
+            export HDR_LAKE="$PWD/again"
             if ! uv run --no-sync health-data-registry fetch "$source" < /dev/null \
               || ! uv run --no-sync health-data-registry check-contracts --source "$source" < /dev/null; then
-              echo "::error::$source's contract changed and it can't be pulled now, so nothing is published. Run this workflow again when its publisher answers."
+              echo "::error::$source's kept pull couldn't be rebuilt (see 'not rebuilt' in this log) and can't be pulled now, so nothing is published."
               exit 1
             fi
           done < stale.txt

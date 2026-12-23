@@ -36,6 +36,7 @@ from health_data_registry.store import (
     build_snapshot,
     latest_snapshot,
     refuse_method_keys,
+    sha256_file,
     verify_raw,
     write_ndjson,
     write_raw,
@@ -957,16 +958,23 @@ class CantRebuild(ValueError):
 def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     """A new snapshot in ``out`` of the load ``kept``'s LATEST names, read again under the current contract from
     that load's own raw bytes: nothing is fetched. Each fetch keeps its URL, sha256 and retrieved_at, so the copy
-    is dated as it was pulled, and every check a refresh makes runs on it. ``kept`` is only read. Raises when the
-    load can't answer a request the current catalog entry makes, or a check fails."""
+    is dated as it was pulled, and its manifest names the snapshot it was rebuilt from. The load's checks on the data
+    run on it; check-contracts, which asks the publisher, does not. ``kept`` is only read.
+
+    Raises when the load can't answer a request the current catalog entry makes, a check fails, a saved fetch is
+    left unread, or the raw-layer records come out differently (hard rule 15: that needs a new pull)."""
     if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
         raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+    if getattr(ds.entry.source.config(), "listing", None) is not None:
+        # A listing paces itself item by item whatever answers it (listing.py), so it would sleep through a replay.
+        raise CantRebuild(f"{ds.id}: a listing is read page by page by its own crawl, so it isn't read again")
     found = latest_snapshot(kept, ds.id)
     if found is None:
         raise CantRebuild(f"{ds.id}: there is no kept load to read again")
     old = found[1]
     meta_file = kept / "raw_records" / ds.id / f"{old.snapshot_id}.meta.json"
-    if old.partial or not meta_file.is_file():
+    records = kept / "raw_records" / ds.id / f"{old.snapshot_id}.ndjson"
+    if old.partial or not meta_file.is_file() or not records.is_file():
         raise CantRebuild(
             f"{ds.id}: the kept load is partial or doesn't record when each of its files was fetched"
         )
@@ -974,13 +982,17 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
     verify_raw(kept, old.raw_sha256)
-    return _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None)
+    new = _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None, rebuilt_from=old.snapshot_id)
+    if new.raw_sha256 != old.raw_sha256:
+        raise CantRebuild(f"{ds.id}: reading it again does not use the same saved files as the kept load did")
+    if sha256_file(out / "raw_records" / ds.id / f"{new.snapshot_id}.ndjson") != sha256_file(records):
+        raise CantRebuild(f"{ds.id}: its raw records come out differently from the kept load's")
+    return new
 
 
 def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[str]) -> PoliteGetter:
     """A getter that answers only from one kept load's saved fetches, each once, and refuses anything else."""
     from health_data_registry.access import redact_url
-    from health_data_registry.fetch import FetchRefused
 
     saved: dict[tuple[str, int | None], list[Mapping[str, Any]]] = {}
     for f in meta["fetches"]:
@@ -995,7 +1007,7 @@ def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[st
             else hashlib.sha256(_declared(ds.entry.source, url, request)[0]).hexdigest()
         )
         if not left or left[0].get("request_sha256") != sent:
-            raise FetchRefused("not_saved", f"{shown} is not among the kept load's saved fetches")
+            raise CantRebuild(f"{shown} is not among the kept load's saved fetches")
         f = left.pop(0)
         return RawFetch(url=shown, content=(kept / "raw" / f["sha256"]).read_bytes(), sha256=f["sha256"],
                         retrieved_at=datetime.fromisoformat(f["retrieved_at"]), capture_url=f.get("capture_url"),
@@ -1016,7 +1028,9 @@ def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[st
     )
 
 
-def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> Manifest:
+def _refresh(
+    ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None, rebuilt_from: str | None = None
+) -> Manifest:
     from health_data_registry.adapters import pages
     from health_data_registry.adapters.row_guard import RowLevelRefused
 
@@ -1053,6 +1067,7 @@ def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> M
                 notes=override_notes(get),
                 provenance=provenance,
                 robots_overrides=list(getattr(get, "overridden", []) or []),
+                rebuilt_from=rebuilt_from,
             )
         except RowLevelRefused:
             # Hard rule 4: never leave raw bytes from a person-level-refused load on disk to be archived.

@@ -79,9 +79,15 @@ ends green with a notice and does nothing. Each starts working on its next run a
    refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
    that was down and a run that asked for only some sources. A pull the gate held is never used. One made under an
    earlier contract is rebuilt under the current one from the pull's own raw bytes (`raw/<sha256>`), with no
-   network: a new snapshot with the same URLs, hashes and retrieval dates, so it never looks freshly fetched.
-   Every check a refresh and a release make runs on it. If it can't be rebuilt (the bytes don't answer what the
-   source now asks, or a check fails), it is pulled again, and the run stops if that fails too. The kept pull goes through the same build, tests and gate as a new one, and its
+   network: a new snapshot with the same URLs, hashes and retrieval dates, so it never looks freshly fetched, whose
+   manifest names the snapshot it came from (`rebuilt_from`). The build's checks and the release's file checks run
+   on it; the publisher is not asked, so `check-contracts` does not. It is pulled again instead, and the run stops
+   if that fails too, when the rebuild can't be done: a check fails, a saved file is left unread, or the raw records
+   would differ from the kept ones (hard rule 15). Some sources always need their publisher for this: a Socrata
+   source whose contract adds, drops or renames a source field (its `$select`, and so its address, changes), one
+   whose type follows redirects itself (only the last address is saved), and a listing. A kept pull the row guard
+   refuses as person-level (hard rule 4) is deleted from the run, which stops for a maintainer to look.
+   The kept pull goes through the same build, tests and gate as a new one, and its
    own retrieval date shows in every answer. A public source with no published pull still holds the release.
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
