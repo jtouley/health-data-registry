@@ -1016,7 +1016,15 @@ def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | No
         from health_data_registry import dashboard_scan
         from health_data_registry.registry import default_root
 
-        return dashboard_scan.command(default_root().resolve(), a.sitemaps, a.out, a.previous, error)
+        return dashboard_scan.command(
+            default_root().resolve(),
+            a.settings,
+            a.settings_commit,
+            a.sitemaps,
+            a.out,
+            a.previous,
+            error,
+        )
     return None
 
 
@@ -1164,7 +1172,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ds_scan = sub.add_parser(
         "dashboard-scan",
-        help="open this week's michigan.gov health pages and record Tableau, Power BI and ArcGIS dashboards "
+        help="open this week's health pages named in the private settings and record Tableau, Power BI and ArcGIS dashboards "
         "in the private source index; finding a dashboard never loads it",
     )
     dashboard_scan.add_arguments(ds_scan)

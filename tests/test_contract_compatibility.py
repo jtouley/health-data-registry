@@ -929,13 +929,6 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
             "the discovery config",
         ),
         (
-            contract_check.DASHBOARD_SCAN_CONFIG,
-            "version: 1\nmax_pages_per_run: 100\n",
-            "version: 1\nmax_pages_per_run: 80\n",
-            "dashboard-scan config",
-            "the dashboard-scan config",
-        ),
-        (
             contract_check.LIVE_CHECKS_CONFIG,
             "retry_wait_s: 60\n",
             "retry_wait_s: 90\n",
@@ -947,8 +940,8 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
 def test_a_control_plane_config_lands_alone(
     tmp_path: Path, rel: Path, first: str, second: str, alone: str, named: str
 ) -> None:
-    """Hard rule 16: discovery, live-checks and dashboard-scan config each change only in a pull request that
-    changes nothing else."""
+    """Hard rule 16: discovery and live-checks config each change only in a pull request that changes nothing
+    else."""
     root, base = _repo(tmp_path)
     path = root / rel
     # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.

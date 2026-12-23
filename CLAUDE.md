@@ -433,6 +433,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
+    The dashboard scan's settings live in the private source-index dataset, not in this repository, by the
+    maintainer's decision of 23 Dec 2026.
 17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
     [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
     `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed

@@ -37,7 +37,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
-from health_data_registry import dashboard_scan, deadline, discovery, naming, private
+from health_data_registry import deadline, discovery, naming, private
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ CODE_COLUMNS: Final = [
 ]
 NOT_REVIEWED: Final = "not yet reviewed by a person"
 MICHIGAN_INDEX: Final = "the registry maintainer's list of Michigan sources"
-DASHBOARD_SCAN: Final = "the weekly check of michigan.gov health pages"
+DASHBOARD_SCAN: Final = "the weekly dashboard scan"
 CHECK_PAGE: Final = "Check the publisher's page before using it."
 
 
@@ -484,12 +484,12 @@ def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) 
     return out
 
 
-def _dashboard_row(r: Mapping[str, str], hits: int, config: dashboard_scan.Config) -> Row:
+def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
     title = r.get("page_title", "").strip() or r.get("dashboard_url", "")
     platform = r.get("platform", "").strip() or "dashboard"
     page = r.get("page_url", "").strip()
     seen = r.get("first_seen", "").strip()
-    what = f"A {platform} dashboard found on a michigan.gov health page"
+    what = f"A {platform} dashboard found on a health page the weekly scan opened"
     what = f"{what} ({page})." if page else f"{what}."
     current = (
         f"First seen on {day_words(seen)}."
@@ -501,7 +501,7 @@ def _dashboard_row(r: Mapping[str, str], hits: int, config: dashboard_scan.Confi
         0.0,
         {
             "source": title,
-            "published_by": dashboard_scan.publisher_for(config, r.get("dashboard_url", "")),
+            "published_by": r.get("publisher", "").strip() or "The scan record doesn't name the publisher.",
             "what_it_is": what,
             "how_current": current,
             "loaded_here": "No.",
@@ -519,14 +519,10 @@ def _dashboard_row(r: Mapping[str, str], hits: int, config: dashboard_scan.Confi
     )
 
 
-def dashboard_rows(
-    index: Index, *, topic: str | None, config: dashboard_scan.Config | None = None
-) -> list[Row]:
-    """Dashboards the weekly michigan.gov scan found that the catalog does not already hold. Finding one never
-    loads it. Failures of that scan stay in the private index for the maintainer, not in this answer."""
-    from health_data_registry.registry import default_root
-
-    scan = config or dashboard_scan.load_config(default_root())
+def dashboard_rows(index: Index, *, topic: str | None) -> list[Row]:
+    """Dashboards the weekly scan found that the catalog does not already hold. Finding one never loads it.
+    The publisher is the name the scan wrote on the record. Failures stay in the private index for the
+    maintainer, not in this answer."""
     words = topic_words(topic)
     out: list[Row] = []
     for r in index.dashboards:
@@ -536,7 +532,7 @@ def dashboard_rows(
         hits = _hits(words, text) if words else 0
         if words and not hits:
             continue
-        out.append(_dashboard_row(r, hits, scan))
+        out.append(_dashboard_row(r, hits))
     return out
 
 

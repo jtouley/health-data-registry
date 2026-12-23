@@ -1,9 +1,12 @@
-"""Find dashboards on michigan.gov health pages, every week, from the sitemap copies already kept.
+"""Find dashboards on health pages, every week, from the sitemap copies already kept.
 
-The weekly sitemap job (`sitemaps.py`) copies michigan.gov's sitemaps into the private sitemaps dataset. This
-scan reads those page lists, keeps the health pages named in `control_plane/dashboard_scan.yaml`, opens each
-kept page in the browser fetcher, and records Tableau, Power BI and ArcGIS dashboards in the private
-source-index dataset. Finding a dashboard never loads it: that still takes a catalog entry and a contract.
+The weekly sitemap job (`sitemaps.py`) copies the sitemaps named in the private settings file. This scan reads
+those page lists, keeps the health pages the same file names, opens each kept page in the browser fetcher, and
+records Tableau, Power BI and ArcGIS dashboards in the private source-index dataset. Finding a dashboard never
+loads it: that still takes a catalog entry and a contract.
+
+The settings file is not stored in this repository. The workflow passes its path. A missing or unusable file
+stops the run. The code never falls back to addresses of its own.
 
 Nothing here writes publisher page bodies to git. Tests use fake pages.
 """
@@ -11,6 +14,7 @@ Nothing here writes publisher page bodies to git. Tests use fake pages.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -23,14 +27,13 @@ from urllib.parse import urlsplit, urlunsplit
 from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.fetch import FetchRefused
-from health_data_registry.registry import load_yaml
+from health_data_registry.registry import is_government_host, load_yaml
 from health_data_registry.sitemaps import PACE_S, BrowserRobots, Pace, Page
 
-CONFIG_PATH: Final = Path("control_plane/dashboard_scan.yaml")
 _KEYS: Final = frozenset(
     {
         "version",
-        "sitemap_seeds",
+        "sitemaps",
         "page_hosts",
         "path_prefixes",
         "skip_hosts",
@@ -41,10 +44,11 @@ _KEYS: Final = frozenset(
         "powerbi_hosts",
         "arcgis_hosts",
         "arcgis_host_suffixes",
-        "dashboard_publishers",
-        "default_dashboard_publisher",
+        "publishers",
+        "default_publisher",
     }
 )
+_COMMIT: Final = re.compile(r"^[0-9a-f]{40}$")
 
 
 class ScanError(ValueError):
@@ -52,8 +56,21 @@ class ScanError(ValueError):
 
 
 @dataclass(frozen=True)
+class Sitemap:
+    """One sitemap copy: its short name, its address, and whether the dashboard scan reads it."""
+
+    name: str
+    url: str
+    scan: bool
+
+    @property
+    def host(self) -> str:
+        return (urlsplit(self.url).hostname or "").lower()
+
+
+@dataclass(frozen=True)
 class Config:
-    sitemap_seeds: tuple[str, ...]
+    sitemaps: tuple[Sitemap, ...]
     page_hosts: tuple[str, ...]
     path_prefixes: tuple[str, ...]
     skip_hosts: frozenset[str]
@@ -64,8 +81,12 @@ class Config:
     powerbi_hosts: tuple[str, ...]
     arcgis_hosts: tuple[str, ...]
     arcgis_host_suffixes: tuple[str, ...]
-    dashboard_publishers: tuple[tuple[str, str], ...]
-    default_dashboard_publisher: str
+    publishers: tuple[tuple[str, str], ...]
+    default_publisher: str
+
+    @property
+    def scan_sitemaps(self) -> tuple[Sitemap, ...]:
+        return tuple(item for item in self.sitemaps if item.scan)
 
 
 @dataclass(frozen=True)
@@ -77,102 +98,156 @@ class ListedPage:
     seed: str
 
 
-def _strings(value: object, where: str, *, allow_empty: bool = False) -> tuple[str, ...]:
+def _strings(path: Path, value: object, where: str, *, allow_empty: bool = False) -> tuple[str, ...]:
     if not isinstance(value, list) or (not value and not allow_empty):
-        raise ScanError(f"{CONFIG_PATH}: {where} must list one or more strings.")
+        raise ScanError(f"{path}: {where} must list one or more strings.")
     if not all(isinstance(v, str) and v.strip() for v in value):
-        raise ScanError(f"{CONFIG_PATH}: {where} must list one or more strings.")
+        raise ScanError(f"{path}: {where} must list one or more strings.")
     return tuple(v.strip() for v in value)
 
 
-def _hosts(value: object, where: str, *, allow_empty: bool = False) -> tuple[str, ...]:
-    hosts = _strings(value, where, allow_empty=allow_empty)
+def _hosts(path: Path, value: object, where: str, *, allow_empty: bool = False) -> tuple[str, ...]:
+    hosts = _strings(path, value, where, allow_empty=allow_empty)
     if any("/" in h or h != h.lower() for h in hosts):
-        raise ScanError(f"{CONFIG_PATH}: {where} must list lowercase host names.")
+        raise ScanError(f"{path}: {where} must list lowercase host names.")
     return hosts
 
 
-def _prefixes(value: object) -> tuple[str, ...]:
-    prefixes = _strings(value, "path_prefixes")
+def _prefixes(path: Path, value: object) -> tuple[str, ...]:
+    prefixes = _strings(path, value, "path_prefixes")
     if any(not p.startswith("/") for p in prefixes):
-        raise ScanError(f"{CONFIG_PATH}: path_prefixes must start with /.")
+        raise ScanError(f"{path}: path_prefixes must start with /.")
     return prefixes
 
 
-def _pace(value: object) -> float:
+def _pace(path: Path, value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or value < PACE_S:
         raise ScanError(
-            f"{CONFIG_PATH}: pace_s must be a number of at least {PACE_S:g} "
-            "(the government-host pace; config may only slow it)."
+            f"{path}: pace_s must be a number of at least {PACE_S:g} "
+            "(the government-host pace; settings may only slow it)."
         )
     return float(value)
 
 
-def _publishers(value: object) -> tuple[tuple[str, str], ...]:
+def _publishers(path: Path, value: object) -> tuple[tuple[str, str], ...]:
     if not isinstance(value, list) or not value:
-        raise ScanError(f"{CONFIG_PATH}: dashboard_publishers must list one or more host and name pairs.")
+        raise ScanError(f"{path}: publishers must list one or more host and name pairs.")
     out: list[tuple[str, str]] = []
     for item in value:
         if not isinstance(item, Mapping) or set(item) != {"host", "name"}:
-            raise ScanError(f"{CONFIG_PATH}: each dashboard_publishers entry needs host and name.")
+            raise ScanError(f"{path}: each publishers entry needs host and name.")
         host, name = item["host"], item["name"]
         if not isinstance(host, str) or not isinstance(name, str) or not host.strip() or not name.strip():
-            raise ScanError(f"{CONFIG_PATH}: each dashboard_publishers entry needs host and name.")
+            raise ScanError(f"{path}: each publishers entry needs host and name.")
         host = host.strip()
-        if "/" in host or host != host.lower() or not host:
-            raise ScanError(f"{CONFIG_PATH}: dashboard_publishers hosts must be lowercase host names.")
+        if "/" in host or host != host.lower():
+            raise ScanError(f"{path}: publishers hosts must be lowercase host names.")
         out.append((host, name.strip()))
     return tuple(out)
 
 
-def _publisher_name(value: object) -> str:
+def _publisher_name(path: Path, value: object) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise ScanError(f"{CONFIG_PATH}: default_dashboard_publisher must be a name.")
+        raise ScanError(f"{path}: default_publisher must be a name.")
     return value.strip()
 
 
 def publisher_for(config: Config, url: str) -> str:
-    """The publisher named in the scan config for this dashboard address's host."""
+    """The publisher named in the settings for this dashboard address's host."""
     host = (urlsplit(url).hostname or "").lower()
     matched = ""
-    name = config.default_dashboard_publisher
-    for listed, publisher in config.dashboard_publishers:
+    name = config.default_publisher
+    for listed, publisher in config.publishers:
         if (host == listed or host.endswith("." + listed)) and len(listed) > len(matched):
             matched = listed
             name = publisher
     return name
 
 
-def _cap(value: object) -> int:
+def _cap(path: Path, value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ScanError(f"{CONFIG_PATH}: max_pages_per_run must be a whole number of at least 1.")
+        raise ScanError(f"{path}: max_pages_per_run must be a whole number of at least 1.")
     return value
 
 
-def load_config(root: Path) -> Config:
-    """The dashboard-scan config, read strictly: a file it can't use stops the run with the reason."""
+def _sitemap(path: Path, item: object, skip: frozenset[str], seen: set[str]) -> Sitemap:
+    if not isinstance(item, Mapping) or set(item) != {"name", "url", "scan"}:
+        raise ScanError(f"{path}: each sitemaps entry needs name, url and scan.")
+    name, url, scan = item["name"], item["url"], item["scan"]
+    if not isinstance(name, str) or not name.strip() or name.strip() != name or " " in name:
+        raise ScanError(f"{path}: each sitemap name must be a short label.")
+    if name in seen:
+        raise ScanError(f"{path}: sitemap name {name!r} is listed twice.")
+    if not isinstance(url, str) or not isinstance(scan, bool):
+        raise ScanError(f"{path}: sitemap {name} needs an https address and scan true or false.")
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host:
+        raise ScanError(f"{path}: sitemap {name} must be an https address.")
+    if host in skip or not is_government_host(host):
+        raise ScanError(f"{path}: sitemap {name} is not on a government host this job may open.")
+    seen.add(name)
+    return Sitemap(name, url.strip(), scan)
+
+
+def _sitemaps(path: Path, value: object, skip: frozenset[str]) -> tuple[Sitemap, ...]:
+    if not isinstance(value, list) or not value:
+        raise ScanError(f"{path}: sitemaps must list one or more entries.")
+    seen: set[str] = set()
+    return tuple(_sitemap(path, item, skip, seen) for item in value)
+
+
+def _open_hosts(path: Path, config: Config) -> None:
+    for where, hosts in (("page_hosts", config.page_hosts), ("tableau_hosts", config.tableau_hosts)):
+        bad = [h for h in hosts if not is_government_host(h)]
+        if bad:
+            raise ScanError(f"{path}: {where} lists {bad[0]}, which is not a government host.")
+    if not config.scan_sitemaps:
+        raise ScanError(f"{path}: at least one sitemap must have scan true.")
+
+
+def load_config(path: Path) -> Config:
+    """The scan settings, read strictly. A missing or unusable file stops the run with the reason."""
     try:
-        doc = load_yaml((root / CONFIG_PATH).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise ScanError(f"{CONFIG_PATH} can't be read ({type(e).__name__}); restore it from main.") from e
+        raw = path.read_bytes()
+    except OSError as e:
+        raise ScanError(f"the scan settings {path} can't be read ({type(e).__name__}).") from e
+    try:
+        doc = load_yaml(raw.decode("utf-8"))
+    except (UnicodeError, ValueError) as e:
+        raise ScanError(f"the scan settings {path} can't be read ({type(e).__name__}).") from e
     if not isinstance(doc, Mapping) or set(doc) != _KEYS or doc.get("version") != 1:
-        raise ScanError(f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}.")
-    skip = _hosts(doc["skip_hosts"], "skip_hosts", allow_empty=True)
-    return Config(
-        sitemap_seeds=_strings(doc["sitemap_seeds"], "sitemap_seeds"),
-        page_hosts=_hosts(doc["page_hosts"], "page_hosts"),
-        path_prefixes=_prefixes(doc["path_prefixes"]),
-        skip_hosts=frozenset(skip),
-        pace_s=_pace(doc["pace_s"]),
-        max_pages_per_run=_cap(doc["max_pages_per_run"]),
-        tableau_hosts=_hosts(doc["tableau_hosts"], "tableau_hosts"),
-        tableau_host_suffixes=_strings(doc["tableau_host_suffixes"], "tableau_host_suffixes"),
-        powerbi_hosts=_hosts(doc["powerbi_hosts"], "powerbi_hosts"),
-        arcgis_hosts=_hosts(doc["arcgis_hosts"], "arcgis_hosts"),
-        arcgis_host_suffixes=_strings(doc["arcgis_host_suffixes"], "arcgis_host_suffixes"),
-        dashboard_publishers=_publishers(doc["dashboard_publishers"]),
-        default_dashboard_publisher=_publisher_name(doc["default_dashboard_publisher"]),
+        raise ScanError(f"{path} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}.")
+    skip = frozenset(_hosts(path, doc["skip_hosts"], "skip_hosts", allow_empty=True))
+    config = Config(
+        sitemaps=_sitemaps(path, doc["sitemaps"], skip),
+        page_hosts=_hosts(path, doc["page_hosts"], "page_hosts"),
+        path_prefixes=_prefixes(path, doc["path_prefixes"]),
+        skip_hosts=skip,
+        pace_s=_pace(path, doc["pace_s"]),
+        max_pages_per_run=_cap(path, doc["max_pages_per_run"]),
+        tableau_hosts=_hosts(path, doc["tableau_hosts"], "tableau_hosts"),
+        tableau_host_suffixes=_strings(path, doc["tableau_host_suffixes"], "tableau_host_suffixes"),
+        powerbi_hosts=_hosts(path, doc["powerbi_hosts"], "powerbi_hosts"),
+        arcgis_hosts=_hosts(path, doc["arcgis_hosts"], "arcgis_hosts"),
+        arcgis_host_suffixes=_strings(path, doc["arcgis_host_suffixes"], "arcgis_host_suffixes"),
+        publishers=_publishers(path, doc["publishers"]),
+        default_publisher=_publisher_name(path, doc["default_publisher"]),
     )
+    _open_hosts(path, config)
+    return config
+
+
+def checked_commit(value: str) -> str:
+    """The dataset commit the settings were read from: 40 lowercase hex characters."""
+    if not _COMMIT.fullmatch(value):
+        raise ScanError("the settings commit must be the dataset's 40-character commit id.")
+    return value
+
+
+def settings_digest(path: Path) -> str:
+    """sha256 of the settings file as read."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def sitemap_copy_path(folder: Path, host: str, seed: str) -> Path:
@@ -220,26 +295,18 @@ def is_health_page(url: str, config: Config) -> bool:
 def health_pages(copies: Mapping[str, Sequence[Page]], config: Config) -> list[ListedPage]:
     """Health pages from the sitemap copies, in seed then address order, each address once."""
     found: dict[str, ListedPage] = {}
-    for seed in config.sitemap_seeds:
-        for page in copies.get(seed, ()):
+    for seed in config.scan_sitemaps:
+        for page in copies.get(seed.name, ()):
             if is_health_page(page.loc, config) and page.loc not in found:
-                found[page.loc] = ListedPage(page.loc, page.lastmod, seed)
+                found[page.loc] = ListedPage(page.loc, page.lastmod, seed.name)
     return [found[k] for k in sorted(found)]
 
 
 def page_list(folder: Path, config: Config) -> list[ListedPage]:
     """The health-page list from a local copy of the sitemap dataset. A missing seed copy stops the scan."""
-    from health_data_registry.sitemaps import SEEDS
-
-    by_name = {s.name: s for s in SEEDS}
     copies: dict[str, list[Page]] = {}
-    for seed in config.sitemap_seeds:
-        known = by_name.get(seed)
-        if known is None:
-            raise ScanError(
-                f"{CONFIG_PATH}: sitemap_seeds names {seed!r}, which the sitemap job does not copy"
-            )
-        copies[seed] = read_sitemap_copy(sitemap_copy_path(folder, known.host, seed))
+    for seed in config.scan_sitemaps:
+        copies[seed.name] = read_sitemap_copy(sitemap_copy_path(folder, seed.host, seed.name))
     return health_pages(copies, config)
 
 
@@ -442,7 +509,12 @@ def _may_open(
     host = _host(page.loc)
     if host in stopped:
         return "not opened: the host refused an earlier request this run"
-    if host not in allowed_hosts or host in config.skip_hosts:
+    if (
+        urlsplit(page.loc).scheme != "https"
+        or host not in allowed_hosts
+        or host in config.skip_hosts
+        or not is_government_host(host)
+    ):
         return f"{host} is not a host this scan may open"
     return None
 
@@ -554,13 +626,10 @@ def _write_run_files(folder: Path, found: Sequence[FoundDashboard], failures: Se
     )
 
 
-def allowed_scan_hosts(config: Config, *, registry: Any = None) -> frozenset[str]:
-    """Page hosts and Tableau tab hosts that a catalog entry or ADR 0013 already allows."""
-    from health_data_registry.sitemaps import ADR_0013_HOSTS, catalogued_hosts
-
-    allowed = catalogued_hosts(registry) | ADR_0013_HOSTS
+def allowed_scan_hosts(config: Config) -> frozenset[str]:
+    """Page hosts and Tableau tab hosts the settings name, when each is a government host and not skipped."""
     wanted = frozenset(config.page_hosts) | frozenset(config.tableau_hosts)
-    return frozenset(h for h in wanted if h in allowed)
+    return frozenset(h for h in wanted if h not in config.skip_hosts and is_government_host(h))
 
 
 def browser_fetch_page(allowed_hosts: frozenset[str]) -> FetchPage:
@@ -595,7 +664,9 @@ INDEX_FIELDS: Final = (
     "platform",
     "first_seen",
     "held_by",
+    "publisher",
 )
+SETTINGS_USED: Final = INDEX_DIR / "latest" / "settings.json"
 _TABLEAU_BOOK: Final = re.compile(r"^(https://[^/]+(?:/t/[^/]+)?/views/[^/?#]+)", re.I)
 
 
@@ -607,6 +678,7 @@ class IndexRecord:
     platform: str
     first_seen: str
     held_by: str
+    publisher: str
 
 
 def bare_url(url: str) -> str:
@@ -678,6 +750,7 @@ def read_index_csv(path: Path) -> list[IndexRecord]:
                 platform=str(row.get("platform") or ""),
                 first_seen=str(row.get("first_seen") or ""),
                 held_by=str(row.get("held_by") or ""),
+                publisher=str(row.get("publisher") or ""),
             )
         )
     return out
@@ -689,8 +762,9 @@ def merge_index(
     *,
     today: str,
     registry: Any,
+    config: Config,
 ) -> list[IndexRecord]:
-    """Keep first_seen from the last run; mark dashboards the catalog already holds."""
+    """Keep first_seen from the last run; mark dashboards the catalog already holds; name the publisher."""
     by_url = {r.dashboard_url: r for r in previous}
     for item in found:
         url = recorded_url(item.dashboard_url, item.platform)
@@ -702,6 +776,7 @@ def merge_index(
             platform=item.platform,
             first_seen=old.first_seen if old and old.first_seen else today,
             held_by=catalog_holder(url, registry),
+            publisher=publisher_for(config, url),
         )
     for url, old in list(by_url.items()):
         by_url[url] = IndexRecord(
@@ -711,6 +786,7 @@ def merge_index(
             old.platform,
             old.first_seen,
             catalog_holder(url, registry),
+            publisher_for(config, url),
         )
     return [by_url[k] for k in sorted(by_url)]
 
@@ -786,9 +862,24 @@ def list_tableau_tabs(
     return extra
 
 
+def record_settings(out: Path, settings: Path, commit: str) -> str:
+    """Write and return the settings identity: the dataset commit and the file's sha256."""
+    digest = settings_digest(settings)
+    folder = out / INDEX_DIR / "latest"
+    folder.mkdir(parents=True, exist_ok=True)
+    (out / SETTINGS_USED).write_text(
+        json.dumps({"dataset_commit": commit, "sha256": digest}, indent=1) + "\n", encoding="utf-8"
+    )
+    print(f"settings commit {commit}")
+    print(f"settings sha256 {digest}")
+    return digest
+
+
 def weekly_run(
     *,
     root: Path,
+    settings: Path,
+    settings_commit: str,
     sitemaps: Path,
     out: Path,
     previous: Path | None = None,
@@ -803,9 +894,10 @@ def weekly_run(
         from health_data_registry.registry import load_registry
 
         registry = load_registry(root)
-    config = load_config(root)
+    commit = checked_commit(settings_commit)
+    config = load_config(settings)
     pages = page_list(sitemaps, config)
-    allowed = allowed_scan_hosts(config, registry=registry)
+    allowed = allowed_scan_hosts(config)
     paced = pace or Pace(config.pace_s)
     opener = fetch or browser_fetch_page(allowed)
     policy = robots
@@ -842,31 +934,45 @@ def weekly_run(
         out=out,
     )
     day = (today or datetime.now(UTC).date()).isoformat()
-    records = merge_index(prior, [*result.found, *tabs], today=day, registry=registry)
+    records = merge_index(prior, [*result.found, *tabs], today=day, registry=registry, config=config)
     write_checkpoint(out / INDEX_DIR, result.checkpoint)
     write_index(out, records, run.failures)
+    record_settings(out, settings, commit)
     return records
 
 
 def add_arguments(p: Any) -> None:
+    p.add_argument(
+        "--settings", type=Path, required=True, help="scan settings downloaded from the private dataset"
+    )
+    p.add_argument("--settings-commit", required=True, help="dataset commit the settings file was read from")
     p.add_argument("--sitemaps", type=Path, required=True, help="local copy of the private sitemaps dataset")
     p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
     p.add_argument("--previous", type=Path, default=None, help="last run's source-index folder, for resume")
 
 
 def command(
-    root: Path, sitemaps: Path, out: Path, previous: Path | None, error: Callable[[str], None]
+    root: Path,
+    settings: Path,
+    settings_commit: str,
+    sitemaps: Path,
+    out: Path,
+    previous: Path | None,
+    error: Callable[[str], None],
 ) -> int:
     try:
         from health_data_registry.registry import load_registry
 
         registry = load_registry(root)
-        config = load_config(root)
-        allowed = allowed_scan_hosts(config, registry=registry)
+        commit = checked_commit(settings_commit)
+        config = load_config(settings)
+        allowed = allowed_scan_hosts(config)
         paced = Pace(config.pace_s)
         fetch = browser_fetch_page(allowed)
         weekly_run(
             root=root,
+            settings=settings,
+            settings_commit=commit,
             sitemaps=sitemaps,
             out=out,
             previous=previous,

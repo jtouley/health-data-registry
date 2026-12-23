@@ -52,10 +52,11 @@ recorded. A 401, 403 or 429 for the page still stops it.
 After a block, the only other route is a maintainer downloading the file in their own browser and uploading it
 with `sitemaps snapshot --from-file`.
 
-**Hosts.** Hard rule 6 still holds: a host is fetched only when a catalog entry names it. The two sitemap seed
-hosts, `www.michigan.gov` and `www.kentcountymi.gov`, are recorded here as an exception until the Michigan
-catalog entries (PR #19) name them. They are listed once, in `sitemaps.ADR_0013_HOSTS`, and adding any other
-host to that list needs an amendment to this record. Child sitemaps must be HTTPS on the seed's own host.
+**Hosts.** The sitemap seeds are named in the private settings file, not in this repository. A seed is fetched
+only over HTTPS, and only when its host passes the government-host check. A host in the settings' skip list is
+never opened. Settings may tighten these limits and never loosen them. Child sitemaps must be HTTPS on the
+seed's own host. The earlier exception that listed two seed hosts in the code ended with the maintainer's
+decision of 23 Dec 2026: the addresses moved to the private dataset.
 
 ## Consequences
 

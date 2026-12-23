@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import dashboard_scan, discovered, discovery, tools
+from health_data_registry import discovered, discovery, tools
 from health_data_registry.registry import Registry, load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,47 +178,59 @@ def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registr
     with (folder / "dashboards.csv").open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(
             f,
-            fieldnames=["page_url", "page_title", "dashboard_url", "platform", "first_seen", "held_by"],
+            fieldnames=[
+                "page_url",
+                "page_title",
+                "dashboard_url",
+                "platform",
+                "first_seen",
+                "held_by",
+                "publisher",
+            ],
         )
         w.writeheader()
         w.writerow(
             {
-                "page_url": "https://www.michigan.gov/mdhhs/toy",
+                "page_url": "https://www.example.gov/health/toy",
                 "page_title": "Toy immunizations dashboard",
-                "dashboard_url": "https://mdhhstableau-public.michigan.gov/views/ToyDashboard/Main",
+                "dashboard_url": "https://tableau.example.gov/views/ToyDashboard/Main",
                 "platform": "tableau",
                 "first_seen": "2026-12-16",
                 "held_by": "",
+                "publisher": "Example state health department",
             }
         )
         w.writerow(
             {
-                "page_url": "https://www.michigan.gov/mdhhs/measles",
-                "page_title": "Measles Tracking Dashboard",
-                "dashboard_url": "https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap",
+                "page_url": "https://www.example.gov/health/held",
+                "page_title": "Held dashboard",
+                "dashboard_url": "https://tableau.example.gov/views/Held/Main",
                 "platform": "tableau",
                 "first_seen": "2026-12-16",
-                "held_by": "mdhhs_measles_county",
+                "held_by": "held_dashboard",
+                "publisher": "Example state health department",
             }
         )
         w.writerow(
             {
-                "page_url": "https://www.michigan.gov/mdhhs/toy-detroit",
-                "page_title": "Toy Detroit dashboard",
-                "dashboard_url": "https://codtableau.detroitmi.gov/t/DHD/views/Toy/Main",
+                "page_url": "https://www.example.gov/health/toy-city",
+                "page_title": "Toy city dashboard",
+                "dashboard_url": "https://dash.city.example.gov/views/Toy/Main",
                 "platform": "tableau",
                 "first_seen": "2026-12-16",
                 "held_by": "",
+                "publisher": "Example city health department",
             }
         )
         w.writerow(
             {
-                "page_url": "https://www.michigan.gov/mdhhs/toy-path",
+                "page_url": "https://www.example.gov/health/toy-path",
                 "page_title": "Toy path dashboard",
-                "dashboard_url": "https://example.invalid/detroitmi.gov/views/Toy/Main",
+                "dashboard_url": "https://example.invalid/city.example.gov/views/Toy/Main",
                 "platform": "tableau",
                 "first_seen": "2026-12-16",
                 "held_by": "",
+                "publisher": "Example state health department",
             }
         )
     rows = {
@@ -227,15 +239,11 @@ def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registr
     toy = rows["Toy immunizations dashboard"]
     assert toy["loaded_here"] == "No."
     assert toy["link"].endswith("/views/ToyDashboard/Main")
-    assert toy["published_by"] == "Michigan Department of Health and Human Services"
-    assert "weekly check of michigan.gov" in toy["automated_suggestion"]
-    scan = dashboard_scan.load_config(ROOT)
-    detroit = "https://codtableau.detroitmi.gov/t/DHD/views/Toy/Main"
-    path_only = "https://example.invalid/detroitmi.gov/views/Toy/Main"
-    assert rows["Toy Detroit dashboard"]["published_by"] == dashboard_scan.publisher_for(scan, detroit)
-    assert rows["Toy path dashboard"]["published_by"] == dashboard_scan.publisher_for(scan, path_only)
-    assert dashboard_scan.publisher_for(scan, detroit) != dashboard_scan.publisher_for(scan, path_only)
-    assert "Measles Tracking Dashboard" not in rows
+    assert toy["published_by"] == "Example state health department"
+    assert "weekly dashboard scan" in toy["automated_suggestion"]
+    assert rows["Toy city dashboard"]["published_by"] == "Example city health department"
+    assert rows["Toy path dashboard"]["published_by"] == "Example state health department"
+    assert "Held dashboard" not in rows
     text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
     assert isinstance(text, str) and "failures.json" not in text and "held_by" not in text
 
