@@ -112,7 +112,7 @@ inputPorts:
     tags: [michigan, pdf]
     customProperties:
       - property: description
-        value: MDHHS HIV Trends Report tables (one PDF an edition, read in a browser), kept in the source's own private store and never published (michigan.gov's terms forbid copying without written permission).
+        value: MDHHS HIV Trends Report and STI trends tables (one PDF an edition, read in a browser), each kept in its source's own private store and never published (michigan.gov's terms forbid copying without written permission).
       - property: license
         value: michigan-gov-policies
     authoritativeDefinitions:

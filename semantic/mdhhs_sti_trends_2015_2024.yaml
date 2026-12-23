@@ -1,0 +1,414 @@
+# 0.1.0: first draft. MDHHS's printed figures of the 2015-2024 edition, read as published and never added up.
+# The other edition is a source of its own, so no series mixes the two.
+dataset: mdhhs_sti_trends_2015_2024
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: true
+  non_additive_reason: Michigan holds the health departments
+  description: Michigan, or a local health department's area.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: Year of diagnosis, 2015 to 2024.
+- name: condition
+  column: condition
+  type: categorical
+  non_additive: true
+  non_additive_reason: different infections and stages
+  description: The infection, and for syphilis the stage.
+- name: sex
+  column: sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the others
+  description: Female or Male on the race and sex and exposure rows; All otherwise.
+- name: race
+  column: race_sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the groups, and people of unknown race are in none
+  description: MDHHS's race and sex group ('By Race/Sex' tables); All otherwise.
+- name: age_group
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the groups
+  description: All, or one of MDHHS's age groups.
+- name: exposure
+  column: exposure
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the groups
+  description: All, or MDHHS's exposure group (syphilis).
+- name: statistic
+  column: statistic
+  type: categorical
+  non_additive: true
+  non_additive_reason: counts and rates are different measures
+  description: count or rate.
+measures:
+- name: cases
+  column: value
+  kind: count
+  unit: persons
+  description: People newly diagnosed in the year.
+- name: rate
+  column: value
+  kind: rate
+  unit: per 100,000 population
+  description: MDHHS's new diagnosis rate per 100,000 people in the group.
+metrics:
+- name: diagnoses
+  description: People newly diagnosed in the year in one place or group, as printed; never added up.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'count'
+  uncertainty: none
+  uncertainty_reason: MDHHS prints no interval for a year's figure; its 95% intervals are for the change over the years.
+- name: diagnosis_rate
+  description: MDHHS's rate of new diagnoses per 100,000 people, as printed.
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'rate'
+  uncertainty: none
+  uncertainty_reason: MDHHS prints no interval for a year's figure; its 95% intervals are for the change over the years.
+series:
+- condition: Chlamydia
+  label: Chlamydia, new diagnoses (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Chlamydia
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id001
+  - 2015-2024 edition
+  - earlier edition
+  - previous edition
+  - older edition
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Chlamydia
+  label: Chlamydia, new diagnoses per 100,000, MDHHS's own rate (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    condition: Chlamydia
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Gonorrhea
+  label: Gonorrhea, new diagnoses (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Gonorrhea
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Gonorrhea
+  label: Gonorrhea, new diagnoses per 100,000, MDHHS's own rate (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    condition: Gonorrhea
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Primary and secondary syphilis
+  label: Primary and secondary syphilis, new diagnoses (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Primary and secondary syphilis
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Primary and secondary syphilis
+  label: Primary and secondary syphilis, new diagnoses per 100,000, MDHHS's own rate (MDHHS STI Trends report, 2015-2024
+    edition)
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    condition: Primary and secondary syphilis
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Latent syphilis
+  label: Latent syphilis, new diagnoses (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Latent syphilis
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: Latent syphilis
+  label: Latent syphilis, new diagnoses per 100,000, MDHHS's own rate (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    condition: Latent syphilis
+    sex:
+    - All
+    - Female
+    - Male
+    race:
+    - All
+    age_group: All
+    exposure: All
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+- condition: 'Primary and secondary syphilis: men who have sex with men'
+  label: Primary and secondary syphilis, new diagnoses among men who have sex with men (MDHHS STI Trends report, 2015-2024
+    edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Primary and secondary syphilis
+    sex: Male
+    race:
+    - All
+    age_group: All
+    exposure: MSM (Men who have sex with men)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: men who have sex with men
+- condition: 'Primary and secondary syphilis: heterosexual men'
+  label: Primary and secondary syphilis, new diagnoses among heterosexual men (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Primary and secondary syphilis
+    sex: Male
+    race:
+    - All
+    age_group: All
+    exposure: Het Male (Men who have sex with women only)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: heterosexual men
+- condition: 'Primary and secondary syphilis: heterosexual women'
+  label: Primary and secondary syphilis, new diagnoses among heterosexual women (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Primary and secondary syphilis
+    sex: Female
+    race:
+    - All
+    age_group: All
+    exposure: Het Female (Women who have sex with men)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: heterosexual women
+- condition: 'Primary and secondary syphilis: people who inject drugs'
+  label: Primary and secondary syphilis, new diagnoses among people who inject drugs (MDHHS STI Trends report, 2015-2024
+    edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Primary and secondary syphilis
+    sex: All
+    race:
+    - All
+    age_group: All
+    exposure: PWID (People who inject drugs)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: people who inject drugs
+- condition: 'Latent syphilis: men who have sex with men'
+  label: Latent syphilis, new diagnoses among men who have sex with men (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Latent syphilis
+    sex: Male
+    race:
+    - All
+    age_group: All
+    exposure: MSM (Men who have sex with men)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: men who have sex with men
+- condition: 'Latent syphilis: heterosexual men'
+  label: Latent syphilis, new diagnoses among heterosexual men (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Latent syphilis
+    sex: Male
+    race:
+    - All
+    age_group: All
+    exposure: Het Male (Men who have sex with women only)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: heterosexual men
+- condition: 'Latent syphilis: heterosexual women'
+  label: Latent syphilis, new diagnoses among heterosexual women (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Latent syphilis
+    sex: Female
+    race:
+    - All
+    age_group: All
+    exposure: Het Female (Women who have sex with men)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: heterosexual women
+- condition: 'Latent syphilis: people who inject drugs'
+  label: Latent syphilis, new diagnoses among people who inject drugs (MDHHS STI Trends report, 2015-2024 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    condition: Latent syphilis
+    sex: All
+    race:
+    - All
+    age_group: All
+    exposure: PWID (People who inject drugs)
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+  offered_when_pinned: true
+  no_gbd_measure: MDHHS counts diagnoses made in the year; GBD's incidence is new infections, so the two are not the same
+    figure.
+  count_of_group: people who inject drugs
+breakdowns:
+- by: sex
+  dimension: sex
+  label: '{label}, {value}'
+  source: MDHHS's race and sex rows
+  note: 'The report prints no total by sex: figures by sex are for one race group at a time. mdhhs_sti_county has Michigan
+    and county totals by sex.'
+- by: race_ethnicity
+  dimension: race
+  label: '{label}, {value}'
+  source: MDHHS's 'By Race/Sex' tables, each group given by sex
+  label_groups:
+    Am Indian/AN Female: american indian or alaska native
+    Am Indian/AN Male: american indian or alaska native
+    Black Female: black
+    Black Male: black
+    Hispanic Female: hispanic
+    Hispanic Male: hispanic
+    White Female: white
+    White Male: white
+  note: MDHHS prints each race group by sex, statewide only. Cases with unknown race are in no group, so the groups don't
+    add up to the total.
+- by: age_group
+  dimension: age_group
+  label: '{label}, ages {value}'
+  source: MDHHS's 'By Age' tables
+  note: Statewide only. Cases with unknown age are in no group, so the ages don't add up to the total.

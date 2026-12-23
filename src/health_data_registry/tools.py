@@ -3503,6 +3503,19 @@ def _span_held(ds: Dataset) -> str:
     return f"{start} onward" if end is None else _year_span([start, end])
 
 
+def _covering_a_place(registry: Registry, listing: list[str], q: Asked) -> list[str]:
+    """The listed sources whose groups can stand for the question's. One that covers none of the places asked about
+    can't split its figures for them (a Michigan-only race table says nothing about Ohio by race), unless none of
+    the listed sources covers one, when they are all kept."""
+    keys = [k for _, k in q.named]
+    placed = [
+        sid
+        for sid in listing
+        if not keys or any(coverage.declared_coverage(registry.get(sid)).holds(k) is not False for k in keys)
+    ]
+    return placed or listing
+
+
 def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]:
     """Which parts of the question the declarations can answer, each with one status (FEASIBILITY) and its reason
     in plain words. Read only from what suggest_datasets already found and the sources' declared coverage: nothing
@@ -3647,9 +3660,10 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
                 "row's own status (period_status)",
             )
         )
+    placed = _covering_a_place(registry, listing, q)
     for kind in q.subgroups:
         said = breakdown_words(kind)
-        why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in listing}
+        why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in placed}
         publishes = [sid for sid, (reason, _) in why.items() if not reason]
         if able := [sid for sid in publishes if sid in direct]:
             out.append(

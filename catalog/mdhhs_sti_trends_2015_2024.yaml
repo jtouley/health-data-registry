@@ -1,0 +1,348 @@
+# MDHHS's Annual Review of STI Trends tables, 2015-2024 edition: one PDF, read with a browser.
+id: mdhhs_sti_trends_2015_2024
+title: 'STIs in Michigan, 2015-2024: MDHHS Annual Review of STI Trends tables (earlier edition)'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS), Bureau of HIV and STI Programs
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- stis
+years:
+  start: 2015
+  end: 2024
+geography:
+- state
+- county
+- city
+shape: surveillance_series
+grain: 'One row is one printed figure of the report''s tables: one condition, one place or statewide group (everyone, an
+  age group, a race and sex, or an exposure group), one measure (count or rate) and one year from 2015 to 2024.'
+refresh: annual
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,
+    by the maintainer's decision, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. Annual Review of STI Trends
+  in Michigan, 2015-2024, data as of July 15, 2025. https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary.pdf
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+  publisher: Michigan Department of Health and Human Services
+source:
+  type: pdf_table
+  host: www.michigan.gov
+  dataset: 2015-2024-sti-trends-in-michigan-tables-summary
+  landing_url: https://www.michigan.gov/mdhhs/keep-mi-healthy/chronicdiseases/hivsti/data-and-statistics
+  api_url: https://www.michigan.gov/mdhhs/keep-mi-healthy/chronicdiseases/hivsti/data-and-statistics/hiv-and-sti-trends-in-michigan
+  government_host: true
+  browser: true
+  min_interval_s: 10
+  scope_paths:
+  - /mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary\.pdf
+  pdf_table:
+    index_link_pattern: /mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary\.pdf
+    max_documents: 1
+    layout: long
+    table:
+      cells: lines
+      lines:
+        title: Annual Review of STI Trends in Michigan, \d{4} - \d{4} - (Chlamydia|Gonorrhea|P&S Syphilis|Latent Syphilis).*
+        column_pattern: \d{4}
+        measures: count|rate
+        first_measure: count
+        label_below: \(.*\)
+        skip_white_text: true
+        char_spacing: true
+  extensions:
+  - name: printed_line
+    hook: parse
+    args:
+      fields:
+        edition: STI Diagnoses in Michigan, ([0-9]{4} - [0-9]{4})
+        data_as_of: All data as of ([A-Z][a-z]+ [0-9]{1,2}, [0-9]{4})
+        change_years: ([0-9]{4}-[0-9]{2,4}) Avg\. Annual Change
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        condition:
+        - when:
+            table_title: .* - Chlamydia.*
+          then: Chlamydia
+        - when:
+            table_title: .* - Gonorrhea.*
+          then: Gonorrhea
+        - when:
+            table_title: .* - P&S Syphilis.*
+          then: Primary and secondary syphilis
+        - when:
+            table_title: .* - Latent Syphilis.*
+          then: Latent syphilis
+        place:
+        - when:
+            row_label: 'Michigan Total|Less\ than\ 15\ years|15\-19\ years|20\-24\ years|25\-29\ years|30\-39\ years|40\-49\
+              years|50\-59\ years|60\+\ years|(?:Am\ Indian/AN|Asian/NH/PI|Black|Hispanic|Multi/Other|White) (?:Female|Male)(?:
+              Multi/Other Female)?|MSM\ \(Men\ who\ have\ sex\ with\ men\)|Het\ Male\ \(Men\ who\ have\ sex\ with\ women\
+              only\)|Het\ Female\ \(Women\ who\ have\ sex\ with\ men\)|PWID\ \(People\ who\ inject\ drugs\)'
+          then: Michigan
+        - when:
+            row_label: Detroit City[0-9]? Detroit City
+          then: Detroit Health Department jurisdiction
+        - when:
+            row_label: Wayne County[0-9]?
+          then: Wayne County outside the Detroit Health Department jurisdiction
+        - when:
+            row_label: Central Michigan District[0-9]?
+          then: Central Michigan health department
+        - when:
+            row_label: District 24 District 2
+          then: District 2 health department
+        - when:
+            row_label: District 45
+          then: District 4 health department
+        - when:
+            row_label: District 106 District 10
+          then: District 10 health department
+        - when:
+            row_label: Mid-Michigan District[0-9]?
+          then: Mid-Michigan health department
+        - when:
+            row_label: Northwest MI Com Hlth Agency[0-9]?
+          then: Northwest Michigan health department
+        - when:
+            row_label: Western UP District10 Western UP District
+          then: Western Upper Peninsula health department
+        - when:
+            row_label: St Clair County
+          then: St. Clair County
+        - when:
+            row_label: (Barry\-Eaton|Benzie\-Leelanau|Branch\-Hillsdale\-St\.\ Joseph|Delta\-Menominee|Dickinson\-Iron|Luce\-Mack\-Alger\-School|Van\
+              Buren\-Cass)
+          from: row_label
+          then: \1 health department
+        - when:
+            row_label: ((?:Allegan|Bay|Berrien|Calhoun|Chippewa|Genesee|Grand Traverse|Huron|Ingham|Ionia|Jackson|Kalamazoo|Kent|Lapeer|Lenawee|Livingston|Macomb|Marquette|Midland|Monroe|Muskegon|Oakland|Ottawa|Saginaw|Sanilac|Shiawassee|Tuscola|Washtenaw)
+              County)
+          from: row_label
+          then: \1
+        place_kind:
+        - when:
+            row_label: 'Michigan Total|Less\ than\ 15\ years|15\-19\ years|20\-24\ years|25\-29\ years|30\-39\ years|40\-49\
+              years|50\-59\ years|60\+\ years|(?:Am\ Indian/AN|Asian/NH/PI|Black|Hispanic|Multi/Other|White) (?:Female|Male)(?:
+              Multi/Other Female)?|MSM\ \(Men\ who\ have\ sex\ with\ men\)|Het\ Male\ \(Men\ who\ have\ sex\ with\ women\
+              only\)|Het\ Female\ \(Women\ who\ have\ sex\ with\ men\)|PWID\ \(People\ who\ inject\ drugs\)'
+          then: state
+        - then: health department
+        sex:
+        - when:
+            row_label: '(?:Am\ Indian/AN|Asian/NH/PI|Black|Hispanic|Multi/Other|White) (Female|Male)(?: Multi/Other Female)?'
+          from: row_label
+          then: \1
+        - when:
+            row_label: MSM\ \(Men\ who\ have\ sex\ with\ men\)
+          then: Male
+        - when:
+            row_label: Het\ Male\ \(Men\ who\ have\ sex\ with\ women\ only\)
+          then: Male
+        - when:
+            row_label: Het\ Female\ \(Women\ who\ have\ sex\ with\ men\)
+          then: Female
+        - then: All
+        race:
+        - when:
+            row_label: '(Am\ Indian/AN|Asian/NH/PI|Black|Hispanic|Multi/Other|White) (?:Female|Male)(?: Multi/Other Female)?'
+          from: row_label
+          then: \1
+        - then: All
+        race_sex:
+        - when:
+            row_label: '((?:Am\ Indian/AN|Asian/NH/PI|Black|Hispanic|Multi/Other|White) (?:Female|Male))(?: Multi/Other
+              Female)?'
+          from: row_label
+          then: \1
+        - then: All
+        age_group:
+        - when:
+            row_label: (Less\ than\ 15\ years|15\-19\ years|20\-24\ years|25\-29\ years|30\-39\ years|40\-49\ years|50\-59\
+              years|60\+\ years)
+          from: row_label
+          then: \1
+        - then: All
+        exposure:
+        - when:
+            row_label: (MSM\ \(Men\ who\ have\ sex\ with\ men\)|Het\ Male\ \(Men\ who\ have\ sex\ with\ women\ only\)|Het\
+              Female\ \(Women\ who\ have\ sex\ with\ men\)|PWID\ \(People\ who\ inject\ drugs\))
+          from: row_label
+          then: \1
+        - then: All
+        statistic:
+        - when:
+            measure: (count|rate)
+          from: measure
+          then: \1
+        mdhhs_change:
+        - when:
+            row_note: .*?(-?[0-9]+(?:\.[0-9]+)?% ?\(-?[0-9]+(?:\.[0-9]+)?%, ?-?[0-9]+(?:\.[0-9]+)?%\)).*
+          from: row_note
+          then: 'MDHHS''s 2021-2024 average annual percent change in the rate (95% CI): \1'
+        - when:
+            row_note: .*No significant change.*
+          then: 'MDHHS''s 2021-2024 average annual percent change in the rate (95% CI): No significant change'
+        - when:
+            row_note: .*--.*
+          then: 'MDHHS''s 2021-2024 average annual percent change in the rate (95% CI): ''--'' is printed'
+        figure_note:
+        - when:
+            table_title: .* - Gonorrhea.*
+            row_label: White Female
+            measure: rate
+            column_header: 201[5-9]|202[0-4]
+          then: 'MDHHS''s rate looks too low for its count: the two imply a population about that of all White residents,
+            not White women. Shown as printed.'
+        - when:
+            table_title: .* - Gonorrhea.*
+            row_label: Grand Traverse County
+            column_header: '2018'
+          then: This figure looks mistaken (the next edition prints a far larger one for the same year). Shown as printed.
+        - when:
+            row_label: Detroit City[0-9]? Detroit City
+          then: 'MDHHS''s ''Detroit'' here is the Detroit health department''s area: the city of Detroit with Hamtramck,
+            Highland Park, Harper Woods and the Grosse Pointes, not the city alone.'
+        - when:
+            row_label: Wayne County[0-9]?
+          then: 'Wayne County without the City of Detroit (MDHHS''s footnotes: ''Excludes the City of Detroit''; ''Wayne
+            LHD covers Western Wayne County for STIs'').'
+        - when:
+            row_label: Central Michigan District[0-9]?
+          then: A district health department that serves Arenac, Clare, Gladwin, Isabella, Osceola and Roscommon counties.
+        - when:
+            row_label: District 24 District 2
+          then: A district health department that serves Alcona, Iosco, Oscoda and Ogemaw counties.
+        - when:
+            row_label: District 45
+          then: A district health department that serves Alpena, Cheboygan, Montmorency and Presque Isle counties.
+        - when:
+            row_label: District 106 District 10
+          then: A district health department that serves Crawford, Kalkaska, Lake, Manistee, Mason, Mecosta, Missaukee,
+            Newaygo, Oceana and Wexford counties.
+        - when:
+            row_label: Mid-Michigan District[0-9]?
+          then: A district health department that serves Clinton, Gratiot and Montcalm counties.
+        - when:
+            row_label: Northwest MI Com Hlth Agency[0-9]?
+          then: A district health department that serves Antrim, Charlevoix, Emmet and Otsego counties.
+        - when:
+            row_label: Western UP District10 Western UP District
+          then: A district health department that serves Baraga, Gogebic, Houghton, Keweenaw and Ontonagon counties.
+codebook_url: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary.pdf
+caveats:
+- Counts are people newly diagnosed in the year, and rates are diagnoses per 100,000 people (MDHHS's own). Undiagnosed infections
+  aren't counted, so these are not incidence or prevalence.
+- Cases with a missing age, race, sex or exposure are left out of that breakdown, so the groups don't add up to the total.
+- '''Detroit'' in the report is the Detroit health department''s area: the city of Detroit with Hamtramck, Highland Park,
+  Harper Woods and the Grosse Pointes. Wayne County is printed without the City of Detroit.'
+- District health departments cover several counties; MDHHS's counties list for each is shown with its figures.
+- Exposure groups (men who have sex with men, heterosexual men and women, people who inject drugs) are printed for syphilis
+  only, as counts. The report gives no population for them, so no rate is worked out. The groups are based on sex assigned
+  at birth.
+- The report has no congenital syphilis table, and no sex total without race. For Michigan and county totals by sex, use
+  mdhhs_sti_county, a separate MDHHS source never added to these.
+- MDHHS's average annual percent change covers 2021-2024, is printed only where MDHHS found it significant, and is MDHHS's
+  own statement, not a trend worked out here.
+- The report doesn't say whether its race groups include Hispanic people. The population its Multi/Other rates imply rises
+  sharply from 2019 to 2020, so compare Multi/Other rates across those years with care.
+- MDHHS's printed gonorrhea rates for White women, 2015-2024, look about half of what the counts and the other tables' populations
+  give. Shown as printed.
+- These figures are from the 2015-2024 edition, data as of July 15, 2025. MDHHS revises earlier years and updates populations
+  between editions, so figures of the other edition (source mdhhs_sti_trends) are never merged or averaged with these.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. The maintainer decided on 11
+  Dec 2026, knowing this, to keep MDHHS''s tables in a private copy used only to answer questions here: never published,
+  never in a public release, and the terms are shown with every answer.'
+gbd:
+  location_column: place
+  causes:
+  - condition: Chlamydia
+    cause: Chlamydial infection
+    pathogen: null
+  - condition: Gonorrhea
+    cause: Gonococcal infection
+    pathogen: null
+  - condition: Primary and secondary syphilis
+    cause: Syphilis
+    pathogen: null
+  - condition: Latent syphilis
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Primary and secondary syphilis: men who have sex with men'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Primary and secondary syphilis: heterosexual men'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Primary and secondary syphilis: heterosexual women'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Primary and secondary syphilis: people who inject drugs'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Latent syphilis: men who have sex with men'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Latent syphilis: heterosexual men'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Latent syphilis: heterosexual women'
+    cause: Syphilis
+    pathogen: null
+  - condition: 'Latent syphilis: people who inject drugs'
+    cause: Syphilis
+    pathogen: null
+conditions:
+  dimension: condition
+  source: The titles of the report's tables (2015-2024), and its Key Definitions (read 2026-12-23).
+  labels:
+  - Chlamydia
+  - Gonorrhea
+  - Primary and secondary syphilis
+  - Latent syphilis
+  aliases: []
+hosting: private
+private_store: records
+contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
+semantic_model: semantic/mdhhs_sti_trends_2015_2024.yaml
+status: draft
+condition_caveats:
+  Primary and secondary syphilis:
+  - 'MDHHS''s definition: primary and secondary syphilis are the earliest stages of infection, tracked as a proxy for new
+    (incident) infection. Latent syphilis is counted apart.'
+  Latent syphilis:
+  - 'MDHHS''s definition: latent syphilis combines early latent, late latent and syphilis of unknown duration. Primary and
+    secondary syphilis are counted apart.'
+  'Primary and secondary syphilis: men who have sex with men':
+  - 'MDHHS''s definition: primary and secondary syphilis are the earliest stages of infection, tracked as a proxy for new
+    (incident) infection. Latent syphilis is counted apart.'
+  'Primary and secondary syphilis: heterosexual men':
+  - 'MDHHS''s definition: primary and secondary syphilis are the earliest stages of infection, tracked as a proxy for new
+    (incident) infection. Latent syphilis is counted apart.'
+  'Primary and secondary syphilis: heterosexual women':
+  - 'MDHHS''s definition: primary and secondary syphilis are the earliest stages of infection, tracked as a proxy for new
+    (incident) infection. Latent syphilis is counted apart.'
+  'Primary and secondary syphilis: people who inject drugs':
+  - 'MDHHS''s definition: primary and secondary syphilis are the earliest stages of infection, tracked as a proxy for new
+    (incident) infection. Latent syphilis is counted apart.'
+  'Latent syphilis: men who have sex with men':
+  - 'MDHHS''s definition: latent syphilis combines early latent, late latent and syphilis of unknown duration. Primary and
+    secondary syphilis are counted apart.'
+  'Latent syphilis: heterosexual men':
+  - 'MDHHS''s definition: latent syphilis combines early latent, late latent and syphilis of unknown duration. Primary and
+    secondary syphilis are counted apart.'
+  'Latent syphilis: heterosexual women':
+  - 'MDHHS''s definition: latent syphilis combines early latent, late latent and syphilis of unknown duration. Primary and
+    secondary syphilis are counted apart.'
+  'Latent syphilis: people who inject drugs':
+  - 'MDHHS''s definition: latent syphilis combines early latent, late latent and syphilis of unknown duration. Primary and
+    secondary syphilis are counted apart.'

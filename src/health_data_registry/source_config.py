@@ -1297,14 +1297,23 @@ class PdfLines(Strict):
     ``strata_heading`` inside a block, where the measure column is empty, and read as "<heading>: <measure>"."""
 
     title: str  # the line naming the table; words above the first one are not read
-    measure_header: str = Field(min_length=1)  # the word heading the measure column
+    # the word heading the measure column; None where no word does, and a line of column headers alone heads a table
+    measure_header: str | None = Field(default=None, min_length=1)
     column_pattern: str  # each value column's header
     measures: str
     first_measure: str = Field(min_length=1)
     strata_heading: str | None = None
     strata: str | None = None
+    # add the PDF's character spacing after every glyph (pdf_tables.read_pdf): for a report that spaces a row of
+    # figures out to its columns that way, which otherwise reads as one number
+    char_spacing: bool = False
+    # don't read characters painted white (pdf_tables.read_pdf): for a report that hides leftover text that way
+    skip_white_text: bool = False
+    # a line of words that finishes the label of the block above it (a label's explanation in parentheses, printed
+    # under its one line of values), where it would otherwise head the block below
+    label_below: str | None = None
 
-    @field_validator("title", "column_pattern", "measures", "strata_heading", "strata")
+    @field_validator("title", "column_pattern", "measures", "strata_heading", "strata", "label_below")
     @classmethod
     def _patterns(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)

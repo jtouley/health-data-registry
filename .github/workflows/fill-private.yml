@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024]
+        source: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024, mdhhs_sti_trends, mdhhs_sti_trends_2015_2024]
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"
