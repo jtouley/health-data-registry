@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_rsv_adult_coverage
 name: "Fact - RSV vaccination coverage and intent among older and high-risk adults (NIS-FRVM)"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -111,7 +111,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 is about 41%) although CDC's column is labelled %, never rescaled (open question 'Scale' in the source contract). Empty where CDC suppressed it, never zero."
+        description: "Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 would be about 41%, not confirmed by CDC) although CDC's column is labelled %, never rescaled (open question 'Scale' in the source contract). Empty where CDC suppressed it, never zero."
         customProperties:
           - {property: role, value: measure}
           - {property: unit, value: "proportion of adults (0 to 1) as published; the column is labelled %"}

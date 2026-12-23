@@ -3,5 +3,6 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  'may be revised: the publisher says of the whole dataset "NORS is a dynamic system, and reports can be modified when new information is available, even months or years after data have been closed out."' AS "period_status"
 from {{ ref('stg_cdc_nors_outbreaks') }} as stg

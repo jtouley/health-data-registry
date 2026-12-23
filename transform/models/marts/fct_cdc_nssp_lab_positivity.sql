@@ -11,6 +11,7 @@ select
   "positive_count" as "positive_tests",
   "percent_pos" as "percent_positive",
   case when "percent_pos" is not null then 'published' when "test_count" = 0 then '0 tests published (nothing to divide by)' when "test_count" is null then 'suppressed by CDC (fewer than 10 tests or 10 positives)' when "positive_count" is null then 'suppressed by CDC (fewer than 10 tests or 10 positives)' else 'not published' end as "value_status",
+  "period_status" as "period_status",
   "_snapshot_id" as "_snapshot_id",
   "_raw_sha256" as "_raw_sha256"
 from {{ ref('int_cdc_nssp_lab_positivity') }}
