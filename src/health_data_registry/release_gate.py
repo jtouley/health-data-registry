@@ -705,6 +705,11 @@ def golive_summary(registry: Any) -> dict[str, Any]:
     }
 
 
+def _failed_names(build: Build) -> dict[str, list[str]]:
+    """The data checks a release carries as failed, for its serving-log rows: absent when none did."""
+    return {"data_failures": [f["test"] for f in build.data_failures]} if build.data_failures else {}
+
+
 def decide(
     ops: Path,
     build: Build,
@@ -734,7 +739,7 @@ def decide(
     if build.servable:
         row = {"at": at, "action": "pass", "build_id": build.build_id, "serving": kept,
                "warnings": len(build.warnings), "invocation_id": build.invocation_id,
-               "run_date": run_date}  # fmt: skip
+               "run_date": run_date, **_failed_names(build)}  # fmt: skip
     else:
         row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
     if golive is not None:
@@ -780,7 +785,7 @@ def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None =
     previous = serving(ops)
     row = {"at": at, "action": "serve", "release_ref": release_ref, "build_id": build.build_id,
            "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings),
-           **({"data_failures": [f["test"] for f in build.data_failures]} if build.data_failures else {})}  # fmt: skip
+           **_failed_names(build)}  # fmt: skip
     ops.mkdir(parents=True, exist_ok=True)
     tmp = ops / f".{SERVING}.{os.getpid()}.tmp"
     tmp.write_text(
