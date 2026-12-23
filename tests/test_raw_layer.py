@@ -82,6 +82,7 @@ STORED = (
     "census_state_pop_age",
     "cms_hai_national",
     "cms_hai_state",
+    "hhs_hospital_capacity_facility",
     "nchs_covid_deaths_age_state",
     "nchs_covid_deaths_week_state",
     "nchs_resp_deaths_pct",
