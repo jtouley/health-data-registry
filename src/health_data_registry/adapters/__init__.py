@@ -52,6 +52,14 @@ class Page:
     tables: tuple[GuardTable, ...] = ()
     # Provenance beyond the fetched URL: the member read inside an archive and its own sha256 (manifest notes).
     provenance: dict[str, str] = field(default_factory=dict)
+    # Records that couldn't be read, each as {"text", "reason"}: kept beside the load, never dropped silently.
+    rejected: tuple[dict[str, str], ...] = ()
+
+
+def not_objects(values: list[Any]) -> tuple[dict[str, str], ...]:
+    """The entries of a JSON row array that aren't objects, as rejected records."""
+    reason = "not a JSON object"
+    return tuple({"text": json.dumps(v), "reason": reason} for v in values if not isinstance(v, dict))
 
 
 @dataclass(frozen=True)

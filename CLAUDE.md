@@ -155,7 +155,7 @@ These hold for every change:
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, discover, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
                   and one command per data and analysis tool

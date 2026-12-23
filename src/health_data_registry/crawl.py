@@ -1097,6 +1097,7 @@ def _refresh(
     with tempfile.TemporaryDirectory() as tmp:
         fetches, files = [], []
         last: RawFetch | None = None
+        rejected: list[dict[str, str]] = []
         layouts: dict[str, str] = {}
         provenance: dict[str, str] = {}
         fields = sorted({c.source_field for c in ds.contract.columns})
@@ -1107,6 +1108,7 @@ def _refresh(
                 )  # at the first page that clashes, before its bytes land
                 write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
                 layouts.update(page.layout)
+                rejected.extend(page.rejected)
                 provenance.update(page.provenance)
                 if page.fetch is not last:  # a file parsed in chunks is one fetch behind several pages
                     fetches.append(without_bytes(page.fetch))
@@ -1126,6 +1128,7 @@ def _refresh(
                 notes=override_notes(get),
                 provenance=provenance,
                 robots_overrides=list(getattr(get, "overridden", []) or []),
+                rejected=rejected,
                 rebuilt_from=rebuilt_from,
             )
         except Exception as e:

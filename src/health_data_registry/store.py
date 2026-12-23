@@ -441,6 +441,7 @@ def build_snapshot(
     provenance: dict[str, str] | None = None,
     robots_overrides: Sequence[str] = (),
     rebuilt_from: str | None = None,
+    rejected: Sequence[Mapping[str, str]] = (),
 ) -> Manifest:
     """Normalise newline-delimited JSON record files (publisher field names, raw values) into a snapshot.
 
@@ -469,7 +470,10 @@ def build_snapshot(
     def keep() -> None:
         if not partial and ds.entry.licence.redistribution:
             meta = load_metadata(ds, snapshot_id, fetches, robots_overrides=robots_overrides)
-            keep_raw_records(lake, ds, snapshot_id, records_files, meta)
+            kept = keep_raw_records(lake, ds, snapshot_id, records_files, meta)
+            if rejected:  # beside the load, and no *.ndjson, so it is never read as one
+                lines = "".join(json.dumps(dict(r)) + "\n" for r in rejected)
+                kept.with_name(f"{snapshot_id}.rejected.jsonl").write_text(lines, encoding="utf-8")
 
     if (out / "manifest.json").is_file():  # the same inputs were snapshotted already: never overwrite
         keep()  # a load kept before its metadata was recorded gets it now
@@ -521,7 +525,7 @@ def build_snapshot(
             layouts=dict(layouts or {}),
             method=method,
             rebuilt_from=rebuilt_from,
-            notes=[*notes, *staged.notes()],
+            notes=[*notes, *_rejected_note(rejected), *staged.notes()],
             quality=staged.quality.as_dict(),
             silver=staged.staging.as_dict(),
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
@@ -537,6 +541,15 @@ def build_snapshot(
     _promote(lake, ds, manifest)
 
     return manifest
+
+
+def _rejected_note(rejected: Sequence[Mapping[str, str]]) -> list[str]:
+    if not rejected:
+        return []
+    return [
+        f"{len(rejected):,} record(s) the publisher sent couldn't be read and aren't in these figures; "
+        f"each is kept with its text and why."
+    ]
 
 
 def load_metadata(

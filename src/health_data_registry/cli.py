@@ -50,6 +50,25 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
     return 1 if failed else 0
 
 
+def parse(registry: Registry, dataset_id: str, *, lake: Path) -> int:
+    from health_data_registry.crawl import parse_landed
+
+    try:
+        m = parse_landed(registry.get(dataset_id), lake)
+    except Exception as e:
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: {m.row_count} rows, snapshot {m.snapshot_id}")
+    return 0
+
+
+# The commands that work on one named source: fetch it, or read its saved responses again.
+ONE_SOURCE: dict[str, Callable[[Registry, argparse.Namespace, Path], int]] = {
+    "fetch": lambda registry, a, lake: refresh(registry, [a.source], max_rows=a.max_rows, lake=lake),
+    "parse": lambda registry, a, lake: parse(registry, a.source, lake=lake),
+}
+
+
 def discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None = None) -> int:
     from health_data_registry import private_settings
 
@@ -1054,6 +1073,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     fe.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
     )
+    pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
+    pa.add_argument("source")
     fp = sub.add_parser(
         "fill-private",
         help="the maintainer's fill: read a private-store source's pages into its own private store (never public)",
@@ -1455,8 +1476,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return discover(registry, a.out, a.previous, a.settings)
     if a.cmd == "fill-private":
         return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
-    if a.cmd == "fetch":
-        return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
+    if a.cmd in ONE_SOURCE:
+        return ONE_SOURCE[a.cmd](registry, a, lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)
     if not ids:
         p.error("name datasets to refresh, or --all")

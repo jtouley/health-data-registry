@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from health_data_registry.adapters import Fetcher, LayoutError, Page
+from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 
@@ -103,15 +103,14 @@ def pages(
         records = _load_json(raw.content, entry.id, raw.url)
         if not isinstance(records, list):
             raise LayoutError(f"{entry.id}: expected a JSON array from {raw.url}")
-        yield Page(fetch=raw, records=[_flat(r, entry.id, raw.url) for r in records])
+        rows = [_flat(r) for r in records if isinstance(r, dict)]
+        yield Page(fetch=raw, records=rows, rejected=not_objects(records))
         if len(records) < limit:
             return
         offset += len(records)
 
 
-def _flat(record: Any, source_id: str = "", url: str = "") -> dict[str, Any]:
-    if not isinstance(record, dict):
-        raise LayoutError(f"{source_id}: expected JSON object rows from {url}")
+def _flat(record: dict[str, Any]) -> dict[str, Any]:
     # Socrata returns nested objects for location/url columns; keep them as JSON text, unchanged.
     return {
         k: (json.dumps(v, sort_keys=True) if isinstance(v, dict | list) else v) for k, v in record.items()

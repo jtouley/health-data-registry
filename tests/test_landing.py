@@ -12,11 +12,18 @@ import pytest
 from health_data_registry import fetch, landing
 from health_data_registry.adapters import https_csv, pages
 from health_data_registry.crawl import CantRebuild, parse_landed, refresh_dataset
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import RawFetch
 from tests.conftest import RECORDS, raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def wide_file(ds: Dataset, values: list[str]) -> bytes:
+    """A made-up wide file of the source's columns, one line per value, repeated across the line."""
+    spec = ds.entry.source.reshape.wide_to_long  # type: ignore[union-attr]
+    header = [*spec.keep, *(f"{stub}{year}" for stub in spec.stubs for year in spec.expected_keys)]
+    return "\n".join([",".join(header), *(",".join(v for _ in header) for v in values)]).encode("utf-8")
 
 
 def manifest(lake: Path) -> dict:  # type: ignore[type-arg]
@@ -87,10 +94,7 @@ def test_a_large_csv_is_parsed_from_disk_in_chunks(
     tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ds = load_registry().get("census_county_pop")
-    spec = ds.entry.source.reshape.wide_to_long  # type: ignore[union-attr]
-    header = [*spec.keep, *(f"{stub}{year}" for stub in spec.stubs for year in spec.expected_keys)]
-    rows = [",".join(str(n) for _ in header) for n in range(1, 6)]
-    data = "\n".join([",".join(header), *rows]).encode("utf-8")
+    data = wide_file(ds, [str(n) for n in range(1, 6)])
     (tmp_path / "big").write_bytes(data)
     on_disk = RawFetch(
         ds.entry.source.api_url, b"", hashlib.sha256(data).hexdigest(), raw_fetch("u", []).retrieved_at,
@@ -114,3 +118,22 @@ def test_a_failed_fetch_leaves_a_manifest_of_what_did_arrive(tmp_path: Path, reg
     doc = manifest(tmp_path)
     assert (doc["got"], doc["fetched_all"]) == (0, False) and "no" in doc["problem"]
     assert json.dumps(doc)
+
+
+def test_a_record_that_cant_be_read_is_kept_with_its_text_and_why(tmp_path: Path, registry: Registry) -> None:
+    def with_a_bad_row(url: str) -> RawFetch:
+        return raw_fetch(url, [*RECORDS, "stray"] if "offset=0" in url else [])
+
+    m = refresh_dataset(registry.get("toy_cases"), tmp_path, with_a_bad_row)
+    kept = tmp_path / "raw_records" / "toy_cases" / f"{m.snapshot_id}.rejected.jsonl"
+    assert json.loads(kept.read_text()) == {"text": '"stray"', "reason": "not a JSON object"}
+    assert m.row_count == len(RECORDS)
+    assert any("couldn't be read" in n for n in m.notes)
+
+
+def test_a_ragged_csv_line_is_set_aside_and_the_rest_read() -> None:
+    ds = load_registry().get("census_county_pop")
+    data = wide_file(ds, ["1"]) + b"\n1,2"
+    fetched = RawFetch(ds.entry.source.api_url, data, "0" * 64, raw_fetch("u", []).retrieved_at)
+    (page,) = pages(ds.entry, lambda _url: fetched)
+    assert page.records and [r["text"] for r in page.rejected] == ['["1", "2"]']
