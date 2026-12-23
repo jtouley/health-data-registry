@@ -52,9 +52,10 @@ dev = [
     "hypothesis>=6.100",
     "mutmut>=3.3",
     "mypy>=1.13",
-    # Pinned to the Chromium build (revision 1243) the development containers ship in PLAYWRIGHT_BROWSERS_PATH;
-    # tests/test_playwright_pin.py fails when the installed driver names another revision (#361).
-    "playwright==1.63.0",
+    # Pinned to the Chromium build (revision 1255) that Playwright's own v1.65.3 image ships; the browser jobs run
+    # in that image (tests/test_playwright_image.py), and tests/test_playwright_pin.py fails when the installed
+    # driver names another revision (#361).
+    "playwright==1.65.3",
     "pre-commit>=4.7.0",
     "pytest>=8",
     "pytest-cov>=5",

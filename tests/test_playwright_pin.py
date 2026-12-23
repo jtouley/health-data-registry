@@ -1,9 +1,10 @@
-"""The Playwright pin and the Chromium build the development containers ship (#361).
+"""The Playwright pin and the Chromium build its comment names (#361).
 
-pyproject.toml pins Playwright to the Chromium revision the containers ship in PLAYWRIGHT_BROWSERS_PATH, and names that
-revision in the pin's comment. The browser fetcher (tests/test_browser_fetch.py) runs against a fake, so a bump to a
-Playwright whose driver wants another revision would only fail at run time, in a container that lacks it. This test
-reads the installed driver's own browsers.json and fails the bump in CI instead.
+pyproject.toml's comment on the Playwright pin names the Chromium revision the browser jobs get from Playwright's own
+image (tests/test_playwright_image.py keeps that image's tag equal to the pin). The browser fetcher
+(tests/test_browser_fetch.py) runs against a fake, so a bump whose driver wants another revision than the comment
+names would go unnoticed until run time. This test reads the installed driver's own browsers.json and fails the bump
+in CI instead, so the comment never names a revision the pin does not use.
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ def test_the_drivers_chromium_revision_is_the_one_the_pin_names() -> None:
     }
     want = _pinned_revision()
     assert revisions and set(revisions.values()) == {want}, (
-        f"Playwright {_pinned_version()}'s driver wants Chromium {revisions}, but pyproject.toml and the development"
-        f" containers name revision {want}: pin a Playwright whose driver names {want}, or update the containers"
-        " and the comment together."
+        f"Playwright {_pinned_version()}'s driver wants Chromium {revisions}, but pyproject.toml's comment names"
+        f" revision {want}: update the comment with the pin, and the browser jobs' image with both"
+        " (tests/test_playwright_image.py)."
     )
