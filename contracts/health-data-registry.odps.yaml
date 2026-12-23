@@ -376,6 +376,27 @@ outputPorts:
     contractId: cdc_nssp_ed_demographics
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nwss_measles
+    description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_measles
+    customProperties:
+      - {property: hosted, value: false}
+  - name: cdc_nwss_h5
+    description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_h5
+    customProperties:
+      - {property: hosted, value: false}
+  - name: cdc_nwss_mpox
+    description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_mpox
+    customProperties:
+      - {property: hosted, value: false}
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables

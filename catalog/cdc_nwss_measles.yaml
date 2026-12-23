@@ -1,0 +1,59 @@
+id: cdc_nwss_measles
+title: CDC Wastewater Data for Measles
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [vaccine_preventable]
+years:
+  start: 2024
+  end: null
+geography: [state, sewershed]
+shape: surveillance_series
+grain: One row is one wastewater sample result for wild-type measles virus at one sampling site, with whether it was detected,
+  its concentration and units, the state, counties and people the site serves and who produced the result.
+refresh: weekly
+licence:
+  id: CDC-NWSS-with-WastewaterSCAN-CC-BY-NC-4.0
+  redistribution: false
+  terms_url: https://data.wastewaterscan.org/about/
+  name: CDC NWSS data that includes WastewaterSCAN results under Stanford's CC BY-NC 4.0 (non-commercial) terms
+citation: Centers for Disease Control and Prevention, National Wastewater Surveillance System. CDC Wastewater Data for
+  Measles. https://data.cdc.gov/d/akvg-8vrb (accessed <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: National Wastewater Surveillance System
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: akvg-8vrb
+  landing_url: https://data.cdc.gov/d/akvg-8vrb
+  api_url: https://data.cdc.gov/resource/akvg-8vrb.json
+  socrata:
+    page_size: 30000
+codebook_url: https://data.cdc.gov/api/views/akvg-8vrb.json
+caveats:
+- 'CDC advises against comparing wastewater concentrations across sampling locations: sites sample at different frequencies
+  with different laboratory methods.'
+- 'Sampling sites only: there is no state or national figure, and samples are never added or averaged. A state question
+  lists each sample from its sites, and a state with no rows has no published sample here, not proof of no virus.'
+- 'A wastewater result counts no cases: it is the target measured in sewage, and can include people who never sought care.'
+- 'Units differ: copies per litre of wastewater or per gram of dry sludge. Read the units beside every figure.'
+- Some results come from WastewaterSCAN, which CDC says are experimental and not for diagnosing or treating disease, under
+  Stanford's CC BY-NC 4.0 (non-commercial) terms, with research use to be agreed with its team. So this source is read
+  live and never republished.
+- CDC says data may be revised as new data arrives or methods change; each read is of the current table.
+gbd:
+  location_column: null
+  causes: []
+conditions:
+  dimension: target
+  source: The pcr_target values published in the table on 23 Dec 2026 and named in the NWSS data dictionary attached to
+    it.
+  labels:
+  - mev_wt
+contract: contracts/cdc_nwss_measles.odcs.yaml
+semantic_model: semantic/cdc_nwss_measles.yaml
+status: draft
+hosting: private

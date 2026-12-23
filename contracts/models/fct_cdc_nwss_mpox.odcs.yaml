@@ -1,0 +1,294 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nwss_mpox
+name: Fact - CDC Wastewater Data for Mpox
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of cdc_nwss_mpox as one fact per sample, site, collection date and PCR target (gene targets apart),
+    with clinical column names.
+  usage: Read one sample at one site as published, or a site's samples over time. Never add or average concentrations,
+    and never compare them across sites (CDC's advice).
+  limitations: Samples, not people; only sites that report; mixed units and laboratory methods; some results non-commercial.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nwss_mpox.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nwss_mpox
+  physicalName: fct_cdc_nwss_mpox
+  physicalType: table
+  logicalType: object
+  description: 'One row per sample, site, collection date and PCR target (gene targets apart): every row of int_cdc_nwss_mpox,
+    none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        none: Each row is one sampling site's sample, not a whole place; state names where the plant is.
+      condition:
+        column: pcr_target
+        keyedBy: label
+      time:
+        column: sample_collect_date
+        grain: day
+  - property: source
+    value: cdc_nwss_mpox
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: site
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Anonymous, stable identifier for one wastewater treatment plant (column description) (site in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: site
+  - name: state_territory
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: State, DC or territory of the treatment plant, as a two-letter abbreviation, as published (lower case)
+      (column description) (state_territory in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: state_territory
+  - name: source
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Who produced the sample result: State_Territory, CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN,
+      an academic partner group (column description) (source in the source).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: source
+  - name: county_fips
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 5-digit FIPS codes of all counties and county equivalents the site serves, comma-separated (column description)
+      (county_fips in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: county_fips
+  - name: counties_served
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Names of the counties matching county_fips (column description) (counties_served in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counties_served
+  - name: population_served
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Estimated number of people the site serves (column description); not a count of people tested or ill.
+      Never added across sites, whose areas can overlap (population_served in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: population_served
+  - name: sample_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: Anonymised identifier of the wastewater sample; targets measured in one sample share it (column description).
+      It can repeat across collection dates (sample_id in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sample_id
+  - name: sample_collect_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: Sample collection date (column description) (sample_collect_date in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sample_collect_date
+  - name: sample_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Grab or composite sample, and the composite's duration and kind (column description) (sample_type in
+      the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sample_type
+  - name: sample_matrix
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Wastewater matrix the sample came from (column description) (sample_matrix in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sample_matrix
+  - name: sample_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the sample was collected: ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column
+      description) (sample_location in the source).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sample_location
+  - name: major_lab_method
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Number distinguishing major laboratory methods within a reporting jurisdiction; concentrations measured
+      by different methods may not be comparable, and the number is never compared across sites (column description) (major_lab_method
+      in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: major_lab_method
+  - name: pcr_target
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    description: The PCR target measured, as published (mpox virus and non-variola orthopoxvirus); NWSS data dictionary
+      value set vs_pcr_target (pcr_target in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pcr_target
+  - name: pcr_gene_target_agg
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 5
+    description: PCR gene target(s) used to quantify the target (column description) (pcr_gene_target_agg in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: pcr_gene_target_agg
+  - name: pcr_target_avg_conc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Concentration of the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification
+      occurred (column description). The units are in pcr_target_units (pcr_target_avg_conc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pcr_target_avg_conc
+  - name: pcr_target_units
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Units of the concentration: copies per litre of wastewater or per gram of dry sludge (column description
+      and value set) (pcr_target_units in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pcr_target_units
+  - name: lod_sewage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Lowest concentration the assay can reliably detect, back-calculated to the unconcentrated sample (column
+      description) (lod_sewage in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: lod_sewage
+  - name: pcr_target_detect
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation
+      (column description) (pcr_target_detect in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pcr_target_detect
+  - name: date_updated
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The 'as of' time of the CDC processing run the table was posted from (column description), as sent (date_updated
+      in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: date_updated
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final CDC says the row is: its statement for the whole dataset, "Data may be revised as new data
+      becomes available or data processing methods are updated.", quoted on every row. It qualifies the row and removes
+      nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address,
+      retrieval time and dataset version.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the
+      exact bytes the publisher sent.'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s rules apply, and every row is kept with its value as published.'

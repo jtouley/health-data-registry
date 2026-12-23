@@ -17,6 +17,9 @@ pytestmark = pytest.mark.network
 # Each source and the column that orders its rows by date.
 SOURCES = {
     "cdc_nssp_ed_demographics": "week_end",
+    "cdc_nwss_h5": "sample_collect_date",
+    "cdc_nwss_measles": "sample_collect_date",
+    "cdc_nwss_mpox": "sample_collect_date",
 }
 
 

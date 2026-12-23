@@ -12,7 +12,7 @@ from typing import Any
 from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.store import Manifest, build_snapshot, write_ndjson
+from health_data_registry.store import Manifest, RawFetch, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 from tests.registry_cache import REPO
 from tests.release_blockers_helpers import rows
@@ -40,6 +40,18 @@ def built(
     fetched = raw_fetch(f"https://data.cdc.gov/resource/{dataset_id}.json", rows_sent)
     manifest = build_snapshot(tmp_path / "held", registry().get(dataset_id), [fetched], [part])
     return Engine(registry=registry(), lake=tmp_path / "held", hub=None, fetch_at_run_time=False), manifest
+
+
+def live_engine(tmp_path: Path, dataset_id: str, records: list[dict[str, Any]] | None = None) -> Engine:
+    """An engine for a source read live: the publisher's answer is the fixture records (or `records`), never stored."""
+    rows_sent = fixture_records(dataset_id) if records is None else records
+    url = f"https://data.cdc.gov/resource/{dataset_id}.json"
+
+    def get(asked: str) -> RawFetch:
+        assert asked.startswith("https://data.cdc.gov/resource/"), asked
+        return raw_fetch(url, rows_sent)
+
+    return Engine(registry=registry(), lake=tmp_path / "none", hub=None, fetch_at_run_time=True, getter=get)
 
 
 def series(engine: Engine, **ask: Any) -> list[dict[str, Any]]:

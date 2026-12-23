@@ -6487,6 +6487,372 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nwss_h5
+    description: 'Raw records of CDC Wastewater Data for Avian Influenza A (H5) as the adapter hands them on, every
+      value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
+      (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on
+      each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
+      var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nwss_h5.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - counties_served
+      - county_fips
+      - date_updated
+      - lod_sewage
+      - major_lab_method
+      - pcr_gene_target_agg
+      - pcr_target
+      - pcr_target_avg_conc
+      - pcr_target_detect
+      - pcr_target_units
+      - population_served
+      - sample_collect_date
+      - sample_id
+      - sample_location
+      - sample_matrix
+      - sample_type
+      - site
+      - source
+      - state_territory
+      live_only: true
+    columns:
+    - name: counties_served
+      data_type: varchar
+      description: Publisher field counties_served, as text; read into counties_served (Names of the counties matching
+        county_fips (column description).)
+    - name: county_fips
+      data_type: varchar
+      description: Publisher field county_fips, as text; read into county_fips (5-digit FIPS codes of all counties
+        and county equivalents the site serves, comma-separated (column description).)
+    - name: date_updated
+      data_type: varchar
+      description: Publisher field date_updated, as text; read into date_updated (The 'as of' time of the CDC processing
+        run the table was posted from (column description), as sent.)
+    - name: lod_sewage
+      data_type: varchar
+      description: Publisher field lod_sewage, as text; read into lod_sewage (Lowest concentration the assay can
+        reliably detect, back-calculated to the unconcentrated sample (column description).)
+    - name: major_lab_method
+      data_type: varchar
+      description: Publisher field major_lab_method, as text; read into major_lab_method (Number distinguishing
+        major laboratory methods within a reporting jurisdiction; concentrations measured by different methods may
+        not be comparable, and the number is never compared across sites (column description).)
+    - name: pcr_gene_target_agg
+      data_type: varchar
+      description: Publisher field pcr_gene_target_agg, as text; read into pcr_gene_target_agg (PCR gene target(s)
+        used to quantify the target (column description).)
+    - name: pcr_target
+      data_type: varchar
+      description: Publisher field pcr_target, as text; read into pcr_target (The PCR target measured, as published
+        (avian influenza A(H5)); NWSS data dictionary value set vs_pcr_target.)
+    - name: pcr_target_avg_conc
+      data_type: varchar
+      description: Publisher field pcr_target_avg_conc, as text; read into pcr_target_avg_conc (Concentration of
+        the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification occurred (column
+        description). The units are in pcr_target_units.)
+    - name: pcr_target_detect
+      data_type: varchar
+      description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+    - name: pcr_target_units
+      data_type: varchar
+      description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
+        copies per litre of wastewater or per gram of dry sludge (column description and value set).)'
+    - name: population_served
+      data_type: varchar
+      description: Publisher field population_served, as text; read into population_served (Estimated number of
+        people the site serves (column description); not a count of people tested or ill. Never added across sites,
+        whose areas can overlap.)
+    - name: sample_collect_date
+      data_type: varchar
+      description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
+        date (column description).)
+    - name: sample_id
+      data_type: varchar
+      description: Publisher field sample_id, as text; read into sample_id (Anonymised identifier of the wastewater
+        sample; targets measured in one sample share it (column description). It can repeat across collection dates.)
+    - name: sample_location
+      data_type: varchar
+      description: 'Publisher field sample_location, as text; read into sample_location (Where the sample was collected:
+        ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column description).)'
+    - name: sample_matrix
+      data_type: varchar
+      description: Publisher field sample_matrix, as text; read into sample_matrix (Wastewater matrix the sample
+        came from (column description).)
+    - name: sample_type
+      data_type: varchar
+      description: Publisher field sample_type, as text; read into sample_type (Grab or composite sample, and the
+        composite's duration and kind (column description).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (Anonymous, stable identifier for one wastewater
+        treatment plant (column description).)
+    - name: source
+      data_type: varchar
+      description: 'Publisher field source, as text; read into source (Who produced the sample result: State_Territory,
+        CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN, an academic partner group (column description).)'
+    - name: state_territory
+      data_type: varchar
+      description: Publisher field state_territory, as text; read into state_territory (State, DC or territory of
+        the treatment plant, as a two-letter abbreviation, as published (lower case) (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nwss_measles
+    description: 'Raw records of CDC Wastewater Data for Measles as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nwss_measles.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - counties_served
+      - county_fips
+      - date_updated
+      - lod_sewage
+      - major_lab_method
+      - pcr_gene_target_agg
+      - pcr_target
+      - pcr_target_avg_conc
+      - pcr_target_detect
+      - pcr_target_units
+      - population_served
+      - sample_collect_date
+      - sample_id
+      - sample_location
+      - sample_matrix
+      - sample_type
+      - site
+      - source
+      - state_territory
+      live_only: true
+    columns:
+    - name: counties_served
+      data_type: varchar
+      description: Publisher field counties_served, as text; read into counties_served (Names of the counties matching
+        county_fips (column description).)
+    - name: county_fips
+      data_type: varchar
+      description: Publisher field county_fips, as text; read into county_fips (5-digit FIPS codes of all counties
+        and county equivalents the site serves, comma-separated (column description).)
+    - name: date_updated
+      data_type: varchar
+      description: Publisher field date_updated, as text; read into date_updated (The 'as of' time of the CDC processing
+        run the table was posted from (column description), as sent.)
+    - name: lod_sewage
+      data_type: varchar
+      description: Publisher field lod_sewage, as text; read into lod_sewage (Lowest concentration the assay can
+        reliably detect, back-calculated to the unconcentrated sample (column description).)
+    - name: major_lab_method
+      data_type: varchar
+      description: Publisher field major_lab_method, as text; read into major_lab_method (Number distinguishing
+        major laboratory methods within a reporting jurisdiction; concentrations measured by different methods may
+        not be comparable, and the number is never compared across sites (column description).)
+    - name: pcr_gene_target_agg
+      data_type: varchar
+      description: Publisher field pcr_gene_target_agg, as text; read into pcr_gene_target_agg (PCR gene target(s)
+        used to quantify the target (column description).)
+    - name: pcr_target
+      data_type: varchar
+      description: Publisher field pcr_target, as text; read into pcr_target (The PCR target measured, as published
+        (wild-type measles virus); NWSS data dictionary value set vs_pcr_target.)
+    - name: pcr_target_avg_conc
+      data_type: varchar
+      description: Publisher field pcr_target_avg_conc, as text; read into pcr_target_avg_conc (Concentration of
+        the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification occurred (column
+        description). The units are in pcr_target_units.)
+    - name: pcr_target_detect
+      data_type: varchar
+      description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+    - name: pcr_target_units
+      data_type: varchar
+      description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
+        copies per litre of wastewater or per gram of dry sludge (column description and value set).)'
+    - name: population_served
+      data_type: varchar
+      description: Publisher field population_served, as text; read into population_served (Estimated number of
+        people the site serves (column description); not a count of people tested or ill. Never added across sites,
+        whose areas can overlap.)
+    - name: sample_collect_date
+      data_type: varchar
+      description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
+        date (column description).)
+    - name: sample_id
+      data_type: varchar
+      description: Publisher field sample_id, as text; read into sample_id (Anonymised identifier of the wastewater
+        sample; targets measured in one sample share it (column description). It can repeat across collection dates.)
+    - name: sample_location
+      data_type: varchar
+      description: 'Publisher field sample_location, as text; read into sample_location (Where the sample was collected:
+        ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column description).)'
+    - name: sample_matrix
+      data_type: varchar
+      description: Publisher field sample_matrix, as text; read into sample_matrix (Wastewater matrix the sample
+        came from (column description).)
+    - name: sample_type
+      data_type: varchar
+      description: Publisher field sample_type, as text; read into sample_type (Grab or composite sample, and the
+        composite's duration and kind (column description).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (Anonymous, stable identifier for one wastewater
+        treatment plant (column description).)
+    - name: source
+      data_type: varchar
+      description: 'Publisher field source, as text; read into source (Who produced the sample result: State_Territory,
+        CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN, an academic partner group (column description).)'
+    - name: state_territory
+      data_type: varchar
+      description: Publisher field state_territory, as text; read into state_territory (State, DC or territory of
+        the treatment plant, as a two-letter abbreviation, as published (lower case) (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nwss_mpox
+    description: 'Raw records of CDC Wastewater Data for Mpox as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nwss_mpox.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - counties_served
+      - county_fips
+      - date_updated
+      - lod_sewage
+      - major_lab_method
+      - pcr_gene_target_agg
+      - pcr_target
+      - pcr_target_avg_conc
+      - pcr_target_detect
+      - pcr_target_units
+      - population_served
+      - sample_collect_date
+      - sample_id
+      - sample_location
+      - sample_matrix
+      - sample_type
+      - site
+      - source
+      - state_territory
+      live_only: true
+    columns:
+    - name: counties_served
+      data_type: varchar
+      description: Publisher field counties_served, as text; read into counties_served (Names of the counties matching
+        county_fips (column description).)
+    - name: county_fips
+      data_type: varchar
+      description: Publisher field county_fips, as text; read into county_fips (5-digit FIPS codes of all counties
+        and county equivalents the site serves, comma-separated (column description).)
+    - name: date_updated
+      data_type: varchar
+      description: Publisher field date_updated, as text; read into date_updated (The 'as of' time of the CDC processing
+        run the table was posted from (column description), as sent.)
+    - name: lod_sewage
+      data_type: varchar
+      description: Publisher field lod_sewage, as text; read into lod_sewage (Lowest concentration the assay can
+        reliably detect, back-calculated to the unconcentrated sample (column description).)
+    - name: major_lab_method
+      data_type: varchar
+      description: Publisher field major_lab_method, as text; read into major_lab_method (Number distinguishing
+        major laboratory methods within a reporting jurisdiction; concentrations measured by different methods may
+        not be comparable, and the number is never compared across sites (column description).)
+    - name: pcr_gene_target_agg
+      data_type: varchar
+      description: Publisher field pcr_gene_target_agg, as text; read into pcr_gene_target_agg (PCR gene target(s)
+        used to quantify the target (column description).)
+    - name: pcr_target
+      data_type: varchar
+      description: Publisher field pcr_target, as text; read into pcr_target (The PCR target measured, as published
+        (mpox virus and non-variola orthopoxvirus); NWSS data dictionary value set vs_pcr_target.)
+    - name: pcr_target_avg_conc
+      data_type: varchar
+      description: Publisher field pcr_target_avg_conc, as text; read into pcr_target_avg_conc (Concentration of
+        the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification occurred (column
+        description). The units are in pcr_target_units.)
+    - name: pcr_target_detect
+      data_type: varchar
+      description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+    - name: pcr_target_units
+      data_type: varchar
+      description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
+        copies per litre of wastewater or per gram of dry sludge (column description and value set).)'
+    - name: population_served
+      data_type: varchar
+      description: Publisher field population_served, as text; read into population_served (Estimated number of
+        people the site serves (column description); not a count of people tested or ill. Never added across sites,
+        whose areas can overlap.)
+    - name: sample_collect_date
+      data_type: varchar
+      description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
+        date (column description).)
+    - name: sample_id
+      data_type: varchar
+      description: Publisher field sample_id, as text; read into sample_id (Anonymised identifier of the wastewater
+        sample; targets measured in one sample share it (column description). It can repeat across collection dates.)
+    - name: sample_location
+      data_type: varchar
+      description: 'Publisher field sample_location, as text; read into sample_location (Where the sample was collected:
+        ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column description).)'
+    - name: sample_matrix
+      data_type: varchar
+      description: Publisher field sample_matrix, as text; read into sample_matrix (Wastewater matrix the sample
+        came from (column description).)
+    - name: sample_type
+      data_type: varchar
+      description: Publisher field sample_type, as text; read into sample_type (Grab or composite sample, and the
+        composite's duration and kind (column description).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (Anonymous, stable identifier for one wastewater
+        treatment plant (column description).)
+    - name: source
+      data_type: varchar
+      description: 'Publisher field source, as text; read into source (Who produced the sample result: State_Territory,
+        CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN, an academic partner group (column description).)'
+    - name: state_territory
+      data_type: varchar
+      description: Publisher field state_territory, as text; read into state_territory (State, DC or territory of
+        the treatment plant, as a two-letter abbreviation, as published (lower case) (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nwss_wval
     description: 'Raw records of CDC Wastewater Viral Activity Level for SARS-CoV-2, Influenza A and RSV as the
       adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s

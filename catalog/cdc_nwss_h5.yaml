@@ -1,0 +1,59 @@
+id: cdc_nwss_h5
+title: CDC Wastewater Data for Avian Influenza A (H5)
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years:
+  start: 2021
+  end: null
+geography: [state, sewershed]
+shape: surveillance_series
+grain: One row is one wastewater sample result for avian influenza A(H5) at one sampling site, with whether it was detected,
+  its concentration and units, the state, counties and people the site serves and who produced the result.
+refresh: weekly
+licence:
+  id: CDC-NWSS-with-WastewaterSCAN-CC-BY-NC-4.0
+  redistribution: false
+  terms_url: https://data.wastewaterscan.org/about/
+  name: CDC NWSS data that includes WastewaterSCAN results under Stanford's CC BY-NC 4.0 (non-commercial) terms
+citation: Centers for Disease Control and Prevention, National Wastewater Surveillance System. CDC Wastewater Data for
+  Avian Influenza A (H5). https://data.cdc.gov/d/mtpu-urpp (accessed <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: National Wastewater Surveillance System
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: mtpu-urpp
+  landing_url: https://data.cdc.gov/d/mtpu-urpp
+  api_url: https://data.cdc.gov/resource/mtpu-urpp.json
+  socrata:
+    page_size: 30000
+codebook_url: https://data.cdc.gov/api/views/mtpu-urpp.json
+caveats:
+- 'CDC advises against comparing wastewater concentrations across sampling locations: sites sample at different frequencies
+  with different laboratory methods.'
+- 'Sampling sites only: there is no state or national figure, and samples are never added or averaged. A state question
+  lists each sample from its sites, and a state with no rows has no published sample here, not proof of no virus.'
+- 'A wastewater result counts no cases: it is the target measured in sewage, and can include people who never sought care.'
+- 'Units differ: copies per litre of wastewater or per gram of dry sludge. Read the units beside every figure.'
+- Some results come from WastewaterSCAN, which CDC says are experimental and not for diagnosing or treating disease, under
+  Stanford's CC BY-NC 4.0 (non-commercial) terms, with research use to be agreed with its team. So this source is read
+  live and never republished.
+- CDC says data may be revised as new data arrives or methods change; each read is of the current table.
+gbd:
+  location_column: null
+  causes: []
+conditions:
+  dimension: target
+  source: The pcr_target values published in the table on 23 Dec 2026 and named in the NWSS data dictionary attached to
+    it.
+  labels:
+  - fluav a h5
+contract: contracts/cdc_nwss_h5.odcs.yaml
+semantic_model: semantic/cdc_nwss_h5.yaml
+status: draft
+hosting: private
