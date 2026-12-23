@@ -64,6 +64,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://www.census.gov/programs-surveys/popest.html
         description: Census Bureau Population Estimates Program.
+  - name: api-delphi-cmu-edu
+    tags: [hhs, copy, csv]
+    customProperties:
+      - property: description
+        value: Carnegie Mellon University's Delphi Epidata API, read over HTTPS for its copy of HHS's hospital-level COVID-19 data, which HHS took offline; to be replaced by HHS's own file once it can be read (ADR 0002's one exception).
+      - property: license
+        value: public-domain-us-federal
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://cmu-delphi.github.io/delphi-epidata/api/covid_hosp_facility.html
+        description: Delphi's documentation of its copy.
   - name: who-gho
     tags: [who, odata]
     customProperties:
@@ -97,6 +108,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp
         description: MDHHS STI trend tables.
+  - name: www-michigan-gov
+    tags: [michigan, pdf]
+    customProperties:
+      - property: description
+        value: MDHHS HIV Trends Report tables (one PDF an edition, read in a browser), kept in the source's own private store and never published (michigan.gov's terms forbid copying without written permission).
+      - property: license
+        value: michigan-gov-policies
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://www.michigan.gov/mdhhs/keep-mi-healthy/chronicdiseases/hivsti/data-and-statistics
+        description: MDHHS HIV and STI data and statistics.
   - name: mdhhstableau-public-michigan-gov
     tags: [michigan, tableau]
     customProperties:
@@ -294,14 +316,14 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.7.0
+    version: 0.7.1
     contractId: cdc_nndss_weekly
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_nndss_annual_tables
     customProperties:
       - {property: hosted, value: true}
@@ -331,6 +353,13 @@ outputPorts:
     type: tables
     version: 0.2.0
     contractId: cdc_nwss_wval
+    customProperties:
+      - {property: hosted, value: true}
+  - name: hhs_hospital_capacity_facility
+    description: HHS weekly beds, COVID-19 and influenza patients and admissions for each Michigan hospital, 2020 to 2024, read from Carnegie Mellon University's copy of HHS's file.
+    type: tables
+    version: 0.1.0
+    contractId: hhs_hospital_capacity_facility
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_respnet
@@ -515,6 +544,22 @@ outputPorts:
     type: tables
     version: 0.2.0
     contractId: detroit_dhd_covid_archive_daily
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: detroit_dhd_covid_deaths_daily
+    description: Detroit Health Department COVID-19 Archived Dashboard, daily deaths by date of death, 2020-2026. Private tier, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_covid_deaths_daily
+    customProperties:
+      - {property: hosted, value: false}
+      - {property: tier, value: private}
+  - name: detroit_dhd_covid_demographics
+    description: Detroit Health Department COVID-19 Archived Dashboard, all-time cases and deaths by age, sex, race and ethnicity, 2020-2026. Private tier, not hosted (no terms of reuse stated).
+    type: tables
+    version: 0.1.0
+    contractId: detroit_dhd_covid_demographics
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}

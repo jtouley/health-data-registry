@@ -7,6 +7,7 @@ select
   "reporting_area_partial_note" as "partial_place_note",
   "is_total_row" as "is_total_row",
   "condition" as "condition_key",
+  case when trim(cast("condition_key" as varchar)) in ('Influenza-​associated pediatric mortality', 'Varicella mortality') then 'deaths' else 'cases' end as "counts_what",
   "table_year" as "table_year",
   'year' as "period_grain",
   "cases" as "finalized_cases",

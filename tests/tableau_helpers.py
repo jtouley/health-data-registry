@@ -10,7 +10,10 @@ from health_data_registry.store import RawFetch
 
 
 def entry(
-    worksheets: dict[str, str], views: tuple[str, ...] = ("TB",), suppressed_by: dict[str, str] | None = None
+    worksheets: dict[str, str],
+    views: tuple[str, ...] = ("TB",),
+    suppressed_by: dict[str, str] | None = None,
+    period: str | None = None,
 ) -> CatalogEntry:
     return CatalogEntry.model_validate({
         "id": "toy_dashboard", "title": "Toy dashboard", "agency": "City", "publisher": "City health department",
@@ -22,7 +25,7 @@ def entry(
                    "browser": True, "landing_url": "https://dash.example.gov/views/Toy/Main",
                    "api_url": "https://dash.example.gov/views/Toy",
                    "tableau": {"views": [{"view": v, "worksheets": worksheets,
-                                          "suppressed_by": suppressed_by or {}} for v in views]}},
+                                          "suppressed_by": suppressed_by or {}, "period": period} for v in views]}},
         "contract": "contracts/toy_dashboard.odcs.yaml", "semantic_model": "semantic/toy_dashboard.yaml",
         "status": "draft",
     })  # fmt: skip

@@ -1857,7 +1857,13 @@ def quality_tests(ds: Dataset) -> list[dict[str, Any]]:
                     ),
                 },
                 "config": {
-                    "severity": r.severity,
+                    # The synthetic fixtures hold a few made-up rows, never a whole load (LIVE_VAR is set only
+                    # by `make transform`): there a whole-load rule still runs, as a warning.
+                    "severity": (
+                        f"{{{{ 'warn' if var('{LIVE_VAR}', false) else '{r.severity}' }}}}"
+                        if r.whole_load
+                        else r.severity
+                    ),
                     "meta": {
                         "dimension": r.dimension,
                         "rule": r.id,

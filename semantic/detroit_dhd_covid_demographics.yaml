@@ -1,0 +1,227 @@
+dataset: detroit_dhd_covid_demographics
+# 0.1.0: first draft. Every figure is read from its one published mark, never added: each chart counts the same people
+# again. The totals are series; the age, sex and race charts are their breakdowns, each pinned to its own chart.
+# Ethnicity is a chart of its own beside race, so its groups are series, never merged into the race groups.
+version: 0.1.0
+dimensions:
+  - {name: chart, column: worksheet, type: categorical, non_additive: true, non_additive_reason: "each chart counts the same people again, split another way", description: "The dashboard's chart: what is counted and how it is split."}
+  - {name: period, column: period, type: time, non_additive: true, non_additive_reason: "each figure already covers the whole period", description: "The period each figure covers: 'All Time' (2020 to the archive in 2026), never one year."}
+  - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "the all-ages total sits beside its groups", description: "Age group in years, as the dashboard labels it."}
+  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "the total for both sexes sits beside its groups", description: "Female, Male or Unknown."}
+  - {name: race, column: race, type: categorical, non_additive: true, non_additive_reason: "the total for all races sits beside its groups", description: "Race as the dashboard labels it: Black/African American, Caucasian, Other or Unknown."}
+  - {name: ethnicity, column: ethnicity, type: categorical, non_additive: true, non_additive_reason: "the total sits beside its groups, and ethnicity splits the same people as race", description: "Hispanic or Latino, Not Hispanic or Latino, or Unknown."}
+measures:
+  - {name: confirmed_cases, column: total_records, kind: count, unit: "cases", description: "Confirmed COVID-19 cases, on the case charts."}
+  - {name: confirmed_deaths, column: deaths, kind: count, unit: "deaths", description: "Confirmed COVID-19 deaths."}
+  - {name: probable_cases, column: probable_records, kind: count, unit: "cases", description: "Probable COVID-19 cases, on the probable cases chart."}
+  - {name: probable_deaths, column: probable_deaths, kind: count, unit: "deaths", description: "Probable COVID-19 deaths."}
+metrics:
+  - name: all_time_cases
+    description: "Confirmed COVID-19 cases in Detroit over the whole period, the dashboard's own total."
+    measure: confirmed_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["worksheet = 'Cases'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases or deaths; the dashboard gives no interval for it."
+  - name: all_time_cases_by_group
+    description: "Confirmed COVID-19 cases in Detroit over the whole period in one group on one chart."
+    measure: confirmed_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["worksheet IN ('Cases Age bars', 'Sex Donut', 'Race Case Donut', 'Ethnicity Donut')"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases or deaths; the dashboard gives no interval for it."
+  - name: all_time_deaths
+    description: "Confirmed COVID-19 deaths in Detroit over the whole period, the dashboard's own total."
+    measure: confirmed_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["worksheet = 'Deaths'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases or deaths; the dashboard gives no interval for it."
+  - name: all_time_deaths_by_group
+    description: "Confirmed COVID-19 deaths in Detroit over the whole period in one group on one chart."
+    measure: confirmed_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["worksheet IN ('Deaths Age Bars', 'Sex Donut of Death', 'Race Death Donut', 'Ethnicity Donut of Death')"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases or deaths; the dashboard gives no interval for it."
+  - name: all_time_probable_cases
+    description: "Probable COVID-19 cases in Detroit over the whole period, the dashboard's own total, never added to confirmed cases here."
+    measure: probable_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["worksheet = 'Cases (probable) (2)'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases or deaths; the dashboard gives no interval for it."
+  - name: all_time_probable_deaths
+    description: "Probable COVID-19 deaths in Detroit over the whole period, the dashboard's own total, never added to confirmed deaths here."
+    measure: probable_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["worksheet = 'Deaths (probable) (3)'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases or deaths; the dashboard gives no interval for it."
+series:
+  - condition: covid19
+    label: "COVID-19 deaths in Detroit, confirmed, all-time total (Detroit Health Department, archived dashboard)"
+    metric: all_time_deaths
+    measure: deaths
+    filters: {chart: "Deaths"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["death", "deaths", "died", "die", "mortality", "fatal", "fatalities"]
+  - condition: covid19
+    label: "COVID-19 cases in Detroit, confirmed, all-time total (Detroit Health Department, archived dashboard)"
+    metric: all_time_cases
+    measure: cases
+    filters: {chart: "Cases"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+  - condition: covid19
+    label: "COVID-19 deaths in Detroit, probable, all-time total (Detroit Health Department, archived dashboard)"
+    metric: all_time_probable_deaths
+    measure: deaths
+    filters: {chart: "Deaths (probable) (3)"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "probable"
+    asked_with: ["probable"]
+  - condition: covid19
+    label: "COVID-19 cases in Detroit, probable, all-time total (Detroit Health Department, archived dashboard)"
+    metric: all_time_probable_cases
+    measure: cases
+    filters: {chart: "Cases (probable) (2)"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "probable"
+    asked_with: ["probable"]
+  - condition: covid19
+    label: "COVID-19 deaths in Detroit, confirmed, all-time total, Hispanic or Latino people (Detroit Health Department, archived dashboard)"
+    metric: all_time_deaths_by_group
+    measure: deaths
+    filters: {chart: "Ethnicity Donut of Death", ethnicity: "Hispanic or Latino"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["hispanic", "latino", "latina", "ethnicity", "ethnic"]
+  - condition: covid19
+    label: "COVID-19 cases in Detroit, confirmed, all-time total, Hispanic or Latino people (Detroit Health Department, archived dashboard)"
+    metric: all_time_cases_by_group
+    measure: cases
+    filters: {chart: "Ethnicity Donut", ethnicity: "Hispanic or Latino"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["hispanic", "latino", "latina", "ethnicity", "ethnic"]
+  - condition: covid19
+    label: "COVID-19 deaths in Detroit, confirmed, all-time total, people who are not Hispanic or Latino (Detroit Health Department, archived dashboard)"
+    metric: all_time_deaths_by_group
+    measure: deaths
+    filters: {chart: "Ethnicity Donut of Death", ethnicity: "Not Hispanic or Latino"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["hispanic", "latino", "latina", "ethnicity", "ethnic"]
+  - condition: covid19
+    label: "COVID-19 cases in Detroit, confirmed, all-time total, people who are not Hispanic or Latino (Detroit Health Department, archived dashboard)"
+    metric: all_time_cases_by_group
+    measure: cases
+    filters: {chart: "Ethnicity Donut", ethnicity: "Not Hispanic or Latino"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["hispanic", "latino", "latina", "ethnicity", "ethnic"]
+  - condition: covid19
+    label: "COVID-19 deaths in Detroit, confirmed, all-time total, people whose ethnicity is unknown (Detroit Health Department, archived dashboard)"
+    metric: all_time_deaths_by_group
+    measure: deaths
+    filters: {chart: "Ethnicity Donut of Death", ethnicity: "Unknown"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["hispanic", "latino", "latina", "ethnicity", "ethnic"]
+  - condition: covid19
+    label: "COVID-19 cases in Detroit, confirmed, all-time total, people whose ethnicity is unknown (Detroit Health Department, archived dashboard)"
+    metric: all_time_cases_by_group
+    measure: cases
+    filters: {chart: "Ethnicity Donut", ethnicity: "Unknown"}
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: period
+    case_status: "confirmed"
+    asked_with: ["hispanic", "latino", "latina", "ethnicity", "ethnic"]
+# The groups are the dashboard's own marks: each breakdown reads one chart.
+breakdowns:
+  - by: sex
+    dimension: sex
+    filters: {chart: "Sex Donut of Death"}
+    metrics: {all_time_deaths: all_time_deaths_by_group}
+    label: "{label}, {value}"
+    source: "the dashboard's 'Sex Donut of Death' chart"
+  - by: sex
+    dimension: sex
+    filters: {chart: "Sex Donut"}
+    metrics: {all_time_cases: all_time_cases_by_group}
+    label: "{label}, {value}"
+    source: "the dashboard's 'Sex Donut' chart"
+  - by: age_group
+    dimension: age
+    filters: {chart: "Deaths Age Bars"}
+    metrics: {all_time_deaths: all_time_deaths_by_group}
+    label: "{label}, ages {value}"
+    source: "the dashboard's 'Deaths Age Bars' chart"
+  - by: age_group
+    dimension: age
+    filters: {chart: "Cases Age bars"}
+    metrics: {all_time_cases: all_time_cases_by_group}
+    label: "{label}, ages {value}"
+    source: "the dashboard's 'Cases Age bars' chart"
+    note: "61 confirmed cases are in the total but in no age group (read 2026-12-22)."
+  - by: race_ethnicity
+    dimension: race
+    filters: {chart: "Race Death Donut"}
+    metrics: {all_time_deaths: all_time_deaths_by_group}
+    label: "{label}, race {value}"
+    # DHD's label names both words for one group, so either word reads it. "Caucasian" stays unmapped (open question).
+    label_groups: {"Black/African American": "black"}
+    source: "the dashboard's 'Race Death Donut' chart"
+    note: "Race is unknown for some people (24% of the confirmed cases and 1% of the confirmed deaths, read 2026-12-22), so each known group's number is too low by an unknown amount. Each race group can include Hispanic people."
+  - by: race_ethnicity
+    dimension: race
+    filters: {chart: "Race Case Donut"}
+    metrics: {all_time_cases: all_time_cases_by_group}
+    label: "{label}, race {value}"
+    # DHD's label names both words for one group, so either word reads it. "Caucasian" stays unmapped (open question).
+    label_groups: {"Black/African American": "black"}
+    source: "the dashboard's 'Race Case Donut' chart"
+    note: "Race is unknown for some people (24% of the confirmed cases and 1% of the confirmed deaths, read 2026-12-22), so each known group's number is too low by an unknown amount. Each race group can include Hispanic people."
+  - by: race_ethnicity
+    dimension: ethnicity
+    filters: {chart: "Ethnicity Donut of Death"}
+    metrics: {all_time_deaths_by_group: all_time_deaths_by_group}
+    label: "COVID-19 deaths in Detroit, confirmed, all-time total, ethnicity {value}"
+    label_groups: {"Hispanic or Latino": "hispanic"}
+    source: "the dashboard's 'Ethnicity Donut of Death' chart"
+    note: "Ethnicity is unknown for some people (34% of the confirmed cases and 4% of the confirmed deaths, read 2026-12-22), so each known group's number is too low by an unknown amount."
+  - by: race_ethnicity
+    dimension: ethnicity
+    filters: {chart: "Ethnicity Donut"}
+    metrics: {all_time_cases_by_group: all_time_cases_by_group}
+    label: "COVID-19 cases in Detroit, confirmed, all-time total, ethnicity {value}"
+    label_groups: {"Hispanic or Latino": "hispanic"}
+    source: "the dashboard's 'Ethnicity Donut' chart"
+    note: "Ethnicity is unknown for some people (34% of the confirmed cases and 4% of the confirmed deaths, read 2026-12-22), so each known group's number is too low by an unknown amount."

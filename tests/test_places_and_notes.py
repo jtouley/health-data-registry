@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -453,3 +454,45 @@ def test_a_range_whose_level_the_publisher_doesnt_state_is_never_called_its_95_p
     hiv, tb = reg.get("who_gho_hiv_incidence"), reg.get("who_gho_tb_incidence")
     assert "level isn't stated" in published.interval_note(hiv, hiv.semantic.series[0])
     assert published.interval_note(tb, tb.semantic.series[0]) == "the publisher's own 95% interval"
+
+
+def test_a_note_for_a_figure_is_said_beside_it_with_any_flag() -> None:
+    note = SimpleNamespace(name="figure_note")
+    flag = SimpleNamespace(name="flag")
+    for given, want in (((None, None), ["fell"]), ((flag, None), ["*; fell"])):
+        said = _cell_flag_sql("n", cast(Any, given[0]), None, said=cast(Any, note))
+        rows = duckdb.sql(f"SELECT {said} FROM (VALUES (5, '*', 'fell')) t(n, flag, figure_note)").fetchall()
+        assert [r[0] for r in rows] == want
+
+
+def test_a_place_in_a_one_state_source_is_matched_with_or_without_the_state_and_by_its_other_names() -> None:
+    col = load_registry().get("mdhhs_sti_county").contract.column("place")
+    michigan, ohio = geo.place("Michigan"), geo.place("Ohio")
+    named = replace(col, asked_as=(("Harbour HD", "Harbour health department"),))
+    key = tools._place_key(named, michigan)
+    assert key("Flint, Michigan") == key("Flint, MI") == key("flint") == "flint"
+    assert key("Wayne County, Michigan") == key("Wayne County")
+    assert key("Harbour HD") == key("harbour hd, MI") == key("Harbour health department")
+    assert (
+        key("Flint, Ohio") != key("Flint") and key("Michigan") == "Michigan"
+    )  # another state's place never matches
+    assert tools._place_key(named, ohio)("Flint, Michigan") != "flint"
+    assert (
+        tools._place_key(named)("Flint, Michigan") != "flint"
+    )  # a source of many states needs the state said
+
+
+def test_only_a_source_that_declares_one_state_drops_the_state_from_a_place() -> None:
+    reg = load_registry()
+    assert tools._only_state(reg.get("mdhhs_sti_county")) == geo.place("Michigan")
+    assert tools._only_state(reg.get("cdc_hiv_surveillance_report")) is None
+
+
+def test_note_for_names_another_column(tmp_path: Path) -> None:
+    bad = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: noteFor, value: nothing}]",
+    )
+    write_registry(tmp_path, contract=bad)
+    with pytest.raises(RegistryError, match="noteFor"):
+        load_registry(tmp_path)
