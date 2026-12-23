@@ -1,0 +1,68 @@
+id: mdhhs_resp_imm_summary_places
+title: Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS)
+summary: "Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying)."
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: county
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2026
+  end: null
+geography:
+- county
+- city
+shape: rate_table
+grain: 'One row is one place on one Summary map: 83 Michigan counties and Detroit, for COVID-19 or influenza.'
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
+  by place, Summary maps. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Summary
+      worksheets:
+        Map summary_C: 9f8bc4a8c4bb38ed949899b5bea9e37b5260fccc6baeb1ba495f63bae785a9d3
+        Map summary_F2: 9f8bc4a8c4bb38ed949899b5bea9e37b5260fccc6baeb1ba495f63bae785a9d3
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
+- 'Each map row is one place: a county plain name, or Detroit.'
+- Map outlines are not read.
+- Coverage is never added across places.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_summary_places.yaml
+status: draft

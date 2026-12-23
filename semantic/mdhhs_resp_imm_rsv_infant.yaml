@@ -1,0 +1,54 @@
+dataset: mdhhs_resp_imm_rsv_infant
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: County plain name on the map.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Statewide trend or county map.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date.
+  grain: week
+- name: season
+  column: season
+  type: categorical
+  description: Season label.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: percent (0 to 100), as the dashboard shows it
+  description: Statewide infant RSV antibody coverage.
+- name: map_coverage
+  column: map_coverage
+  kind: percent
+  unit: percent (0 to 100), as the dashboard shows it
+  description: County infant RSV antibody coverage.
+metrics:
+- name: weekly_coverage
+  description: Statewide infant RSV antibody coverage for one week.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'mAb Covg - All'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: RSV
+  label: Infant RSV antibody coverage in Michigan by week
+  metric: weekly_coverage
+  measure: percent
+  filters: {}
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

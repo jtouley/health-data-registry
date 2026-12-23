@@ -302,12 +302,48 @@ def test_the_words_that_name_one_city(asked: str, same: bool) -> None:
 def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
     """The Detroit Health Department's sources have one figure, for Detroit, as their contracts declare."""
     reg = load_registry()
-    for source in ("detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily"):
+    for source in (
+        "detroit_dhd_resp_ed_weekly",
+        "detroit_dhd_covid_archive_daily",
+        "detroit_dhd_resp_ed_demographics",
+        "detroit_dhd_resp_immunization",
+        "detroit_dhd_measles_cases",
+        "detroit_dhd_measles_vaccination",
+        "detroit_dhd_covid_zip",
+        "detroit_dhd_covid_vax_age",
+        "detroit_dhd_covid_vax_sex",
+        "detroit_dhd_covid_hospital",
+        "detroit_dhd_ehe",
+        "detroit_dhd_ryan_white",
+    ):
         ds = reg.get(source)
         assert {p.key for p in ds.contract.conformed_places} == {"US-26163/detroit"}
         for s in ds.semantic.series:
             assert not tools.not_by_place(s, ["Detroit"]) and tools.not_by_place(s, ["Michigan"])
             assert tools.elsewhere(s, ["Detroit", "Michigan"]) == ["Michigan"]
+
+
+def test_a_figure_for_michigan_answers_for_it_and_no_other_place() -> None:
+    """MDHHS statewide dashboard sources have one figure, for Michigan, as their contracts declare."""
+    reg = load_registry()
+    for source in (
+        "mdhhs_resp_imm_summary",
+        "mdhhs_resp_imm_covid_state_coverage",
+        "mdhhs_resp_imm_flu_state_coverage",
+        "mdhhs_resp_admissions",
+        "mdhhs_resp_ed_overall",
+    ):
+        ds = reg.get(source)
+        assert {p.key for p in ds.contract.conformed_places} == {"US-26"}
+        for s in ds.semantic.series:
+            assert not tools.not_by_place(s, ["Michigan"]) and tools.not_by_place(s, ["Ohio"])
+            assert tools.elsewhere(s, ["Michigan", "Ohio"]) == ["Ohio"]
+
+
+@pytest.mark.parametrize("source", ["mdhhs_resp_imm_rsv_infant", "mdhhs_resp_imm_rsv_older"])
+def test_a_source_with_county_maps_declares_the_state_and_each_county(source: str) -> None:
+    keys = {p.key for p in load_registry().get(source).contract.conformed_places}
+    assert {"US-26", "US-26163"} <= keys
 
 
 def test_detroit_asked_with_another_place_still_gets_its_figure() -> None:

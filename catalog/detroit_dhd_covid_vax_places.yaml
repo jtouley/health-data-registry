@@ -1,0 +1,76 @@
+id: detroit_dhd_covid_vax_places
+title: COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health
+  Department COVID-19 Dashboard)
+summary: "COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2020
+  end: null
+geography:
+- city
+- county
+shape: rate_table
+grain: 'One row is one place chart on the Citywide Stats tab: initiation or completion, ages 5 and older
+  or 65 and older, for Detroit or a named county.'
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+citation: City of Detroit Health Department. COVID-19 vaccination initiation and completion for Detroit
+  and nearby counties (Detroit Health Department COVID-19 Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: CitywideStats
+      worksheets:
+        Detroit Initiation Citywide 5+: 02b747e7a3675748b796643398c88ef1784f7479a260de2c421baa0b59cfe9c7
+        'Detroit Completion Citywide  5+ ': adf7a300d4e3aa0af740b9eb8d541f0a997b8410623062cac84960669c13a62e
+        'Detroit Initiation Citywide 65+ ': f41ec7c63b70fbf4d725e8a8a5533f4a2763ba37809a87380c02970d60870364
+        'Detroit Completion Citywide 65+ ': 7f9871b99c79a8d60e06f6777bb4f914a1edfe5a75725694c411143e77ba7906
+        Wayne Initiation Citywide: 02b747e7a3675748b796643398c88ef1784f7479a260de2c421baa0b59cfe9c7
+        Oakland Initiation Citywide: 02b747e7a3675748b796643398c88ef1784f7479a260de2c421baa0b59cfe9c7
+        Macomb Initiation Citywide: 02b747e7a3675748b796643398c88ef1784f7479a260de2c421baa0b59cfe9c7
+        Washtenaw Initiation Citywide: 02b747e7a3675748b796643398c88ef1784f7479a260de2c421baa0b59cfe9c7
+        Oakland Completion: adf7a300d4e3aa0af740b9eb8d541f0a997b8410623062cac84960669c13a62e
+        Macomb Completion: adf7a300d4e3aa0af740b9eb8d541f0a997b8410623062cac84960669c13a62e
+        Washtenaw Completion: adf7a300d4e3aa0af740b9eb8d541f0a997b8410623062cac84960669c13a62e
+        Outer Wayne Completion: adf7a300d4e3aa0af740b9eb8d541f0a997b8410623062cac84960669c13a62e
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+caveats:
+- The as-of date on this tab is shown without a year. That year is not guessed.
+- Wayne on the completion chart comes from the worksheet named Outer Wayne Completion; whether that figure
+  includes Detroit is not stated.
+- Michigan's own initiation and completion charts use different field names and are detroit_dhd_covid_vax_michigan.
+- Percentages are never added across places.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: covid19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_vax_places.yaml
+status: draft

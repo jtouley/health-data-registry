@@ -94,13 +94,16 @@ def catalog(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_every_source_pulled_meets_the_target(slo: ModuleType, catalog: Path) -> None:
-    hub = Hub(
+def all_good() -> Hub:
+    return Hub(
         weekly=[run(1, Fetch_one="success", Publish="success")],
         daily=[run(2, hour=14, Read_two="success")],
         check=[run(3, day=18, c="success")],
     )
-    text = slo.report(hub, CONFIG, catalog, AT)
+
+
+def test_every_source_pulled_meets_the_target(slo: ModuleType, catalog: Path) -> None:
+    text = slo.report(all_good(), CONFIG, catalog, AT)
     assert "**Met:** 2 of 2 scheduled sources were pulled on time (100.0%" in text
     assert "100% left" in text and "Not pulled" not in text and "`check.yml`: passed" in text
     assert "kept: live." in text  # catalogued, and no workflow pulls it
@@ -122,6 +125,14 @@ def test_a_miss_gives_the_jobs_own_reason_and_spends_the_budget(slo: ModuleType,
     )
     assert '**two_x** (`daily.yml`): `the step "Get the page" failed`' in text
     assert '`check.yml`: **failed**, `the step "Get the page" failed`' in text
+
+
+def test_a_source_the_catalog_marks_blocked_is_a_miss_with_its_reason(slo: ModuleType, catalog: Path) -> None:
+    (catalog / "two_x.yaml").write_text(
+        "id: two_x\nhosting: private\nhistory: {blocked: its dashboard sends no data}\n", encoding="utf-8"
+    )
+    text = slo.report(all_good(), CONFIG, catalog, AT)
+    assert "1 of 2" in text and "**two_x** (`daily.yml`): `its dashboard sends no data`" in text
 
 
 def test_a_source_fetched_but_not_kept_or_never_started_is_a_miss(slo: ModuleType) -> None:
@@ -269,8 +280,12 @@ def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleT
     rules = yaml.safe_load(slo.CONFIG.read_text(encoding="utf-8"))["workflows"]
     for name, value in (("crawl-croi.yml", {"source.host": "www.croiconference.org"}),
                         ("crawl-doi.yml", {"source.portal": "doi"}),
-                        ("fill-private.yml", {"private_store": "records"})):  # fmt: skip
+                        ):  # fmt: skip
         assert sorted(slo.pulled(rules[name], catalog)) == slo.pulled({"sources": value}, catalog), name
+    # fill-private.yml fills the stores of records with no dated reads; fill-dashboards.yml fills the others.
+    stores = slo.pulled({"sources": {"private_store": "records"}}, catalog)
+    dated = {e["id"] for e in slo.entries(catalog) if "history" in e}
+    assert sorted(slo.pulled(rules["fill-private.yml"], catalog)) == [s for s in stores if s not in dated]
     doi = yaml.safe_load((flows / "crawl-doi.yml").read_text(encoding="utf-8"))
     held = {e["source"]["conference"] for e in slo.entries(catalog) if e["source"].get("portal") == "doi"}
     assert set(doi[True]["workflow_dispatch"]["inputs"]["source"]["options"]) == held | {"all"}
@@ -281,7 +296,7 @@ def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleT
 def test_the_private_fill_reads_its_sources_from_the_catalog() -> None:
     fill = yaml.safe_load((ROOT / ".github" / "workflows" / "fill-private.yml").read_text(encoding="utf-8"))
     listing = fill["jobs"]["plan"]["steps"][-1]["run"]
-    assert 'for ds in load_registry() if ds.entry.private_store == "records"' in listing
+    assert 'if ds.entry.private_store == "records" and ds.entry.history is None' in listing
     # GitHub fails a job with an empty matrix: with no private store to fill, the job is skipped.
     assert fill["jobs"]["fill"]["if"] == "needs.plan.outputs.sources != '[]'"
     assert (
@@ -298,7 +313,15 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     for name, rule in config["workflows"].items():
         jobs = yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values()
         names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
+        # GitHub adds the matrix value to a matrix job's literal name.
+        names |= {
+            f"{j['name']} ({{source}})"
+            for j in jobs
+            if "source" in j.get("strategy", {}).get("matrix", {}) and "${{" not in j["name"]
+        }
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT
-    assert [w for w in config["workflows"] if slo.daily(w)] == ["crawl-croi.yml"]
+    # A daily workflow resumes by itself, so it is never retried: CROI's slices, and the dashboard reads.
+    resumed = {w for w in config["workflows"] if slo.daily(w)}
+    assert {"crawl-croi.yml"} <= resumed <= {"crawl-croi.yml", "fill-dashboards.yml"}

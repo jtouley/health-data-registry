@@ -47,3 +47,8 @@ class PageScopeRefused(ValueError):
 
     code = "page_not_declared"
     next_step = "Ask for a place, condition or year this source lists; describe_dataset shows what it covers."
+
+    def __init__(self, message: str, next_step: str | None = None) -> None:
+        super().__init__(message)
+        if next_step is not None:
+            self.next_step = next_step

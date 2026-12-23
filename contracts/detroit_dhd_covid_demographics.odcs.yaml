@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_demographics
 name: COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "All-time COVID-19 cases and deaths in the City of Detroit, in total and by age, sex, race and ethnicity, as the Detroit Health Department's archived public COVID-19 dashboard shows them on its Demographic Cases tab."
-  usage: "Read one total, or one group on one chart. Never add groups from two charts: each chart counts the same people again. Read live from the city; never stored."
+  usage: "Read one total, or one group on one chart. Never add groups from two charts: each chart counts the same people again. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
   limitations: "An archived dashboard, not a dataset: totals for the whole pandemic only, with race or ethnicity unknown for many cases. The layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard", description: "Dashboard view read (fetched 2026-12-22)"}
@@ -239,6 +239,23 @@ schema:
           - {property: role, value: attribute}
           - {property: sourceField, value: "AVG(Cumulative death rate race) (alias)"}
           - {property: thousandsSeparator, value: ","}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
     quality:
       - id: headline_totals_present
         dimension: completeness
@@ -301,6 +318,9 @@ schema:
 customProperties:
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
   - {property: citation, value: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Demographic Cases. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard"}
   - {property: refresh, value: irregular}
   - {property: geographyBasis, value: "unresolved: the dashboard does not say whether deaths and cases are counted by residence in Detroit"}
@@ -330,4 +350,4 @@ customProperties:
       - "Is a person counted by residence in Detroit? (geographyBasis is unresolved until then.)"
       - "What makes a death a COVID-19 death here: a death certificate, a positive test before death, or both? The dashboard data do not say."
       - "Archive: the timestamp reads 'Wednesday, May 27'. Is the dashboard frozen, and is there a final DHD statement of the archive date?"
-      - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
+      - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."

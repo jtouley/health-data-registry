@@ -1,0 +1,81 @@
+id: mdhhs_resp_ed_overall
+title: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS)
+summary: "Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying)."
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+years:
+  start: 2025
+  end: null
+geography:
+- state
+shape: surveillance_series
+grain: One row is one illness and one week on one overall chart.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan emergency-visit share by week. https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: RespiratoryVirusDashboardV2
+  landing_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
+  api_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: SOverall
+      worksheets:
+        S Sum: e47d4691fa9028903f0d32e0357276b1d5d5f81bb9d85a2d3ea184741b3adb75
+codebook_url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
+caveats:
+- Shares are never added across illnesses or weeks.
+- The shown percent text is kept beside the chart figure.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+  - condition: COVID-19 share
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza share
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV share
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
+semantic_model: semantic/mdhhs_resp_ed_overall.yaml
+status: draft
+conditions:
+  dimension: illness
+  source: Measure Names on S Sum, read 2026-12-23
+  labels:
+  - COVID-19
+  - Influenza
+  - RSV
+  - Combined

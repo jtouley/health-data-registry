@@ -1,0 +1,36 @@
+dataset: detroit_dhd_covid_zip
+version: 0.1.0
+dimensions:
+- name: zip_code
+  column: zip_code
+  type: categorical
+  description: ZIP code.
+measures:
+- name: cases
+  column: cases
+  kind: count
+  unit: cases
+  description: Cases in the ZIP.
+- name: case_rate
+  column: case_rate
+  kind: rate
+  unit: as published
+  description: The ZIP rate.
+metrics:
+- name: zip_cases
+  description: Cases in one ZIP code, never added across ZIP codes.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no interval.
+- name: zip_rate
+  description: The published ZIP rate, never added.
+  measure: case_rate
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no interval.
+series: []
