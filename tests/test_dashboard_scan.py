@@ -59,9 +59,9 @@ def _write_copy(
 def test_the_committed_config_loads() -> None:
     config = ds.load_config(ROOT)
     assert "/mdhhs/" in config.path_prefixes and "/emergingdiseases/" in config.path_prefixes
-    assert "detroitmi.gov" in config.skip_hosts
-    assert "codtableau.detroitmi.gov" in config.tableau_hosts
-    assert "app.powerbigov.us" in config.powerbi_hosts
+    assert any(host == "detroitmi.gov" for host in config.skip_hosts)
+    assert any(host == "codtableau.detroitmi.gov" for host in config.tableau_hosts)
+    assert any(host == "app.powerbigov.us" for host in config.powerbi_hosts)
     assert config.pace_s >= 10
     assert config.max_pages_per_run >= 1
 
@@ -311,9 +311,9 @@ def test_a_failed_page_is_opened_again_on_the_next_run(tmp_path: Path) -> None:
 def test_allowed_scan_hosts_are_catalogued_or_the_adr_exception() -> None:
     config = ds.load_config(ROOT)
     hosts = ds.allowed_scan_hosts(config)
-    assert "www.michigan.gov" in hosts
-    assert "mdhhstableau-public.michigan.gov" in hosts
-    assert "detroitmi.gov" not in hosts
+    assert any(host == "www.michigan.gov" for host in hosts)
+    assert any(host == "mdhhstableau-public.michigan.gov" for host in hosts)
+    assert not any(host == "detroitmi.gov" for host in hosts)
     assert callable(ds.browser_fetch_page(hosts))
 
 

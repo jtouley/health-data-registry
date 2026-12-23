@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from health_data_registry import deadline, discovery, naming, private
 
@@ -485,7 +486,8 @@ def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) 
 
 
 def _dashboard_who(url: str) -> str:
-    if "detroitmi.gov" in url.lower():
+    host = (urlsplit(url).hostname or "").lower()
+    if host == "detroitmi.gov" or host.endswith(".detroitmi.gov"):
         return "City of Detroit Health Department"
     return "Michigan Department of Health and Human Services"
 

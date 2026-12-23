@@ -201,13 +201,36 @@ def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registr
                 "held_by": "mdhhs_measles_county",
             }
         )
+        w.writerow(
+            {
+                "page_url": "https://www.michigan.gov/mdhhs/toy-detroit",
+                "page_title": "Toy Detroit dashboard",
+                "dashboard_url": "https://codtableau.detroitmi.gov/t/DHD/views/Toy/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "",
+            }
+        )
+        w.writerow(
+            {
+                "page_url": "https://www.michigan.gov/mdhhs/toy-path",
+                "page_title": "Toy path dashboard",
+                "dashboard_url": "https://example.invalid/detroitmi.gov/views/Toy/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "",
+            }
+        )
     rows = {
         r["source"]: r for r in _rows(tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY))
     }
     toy = rows["Toy immunizations dashboard"]
     assert toy["loaded_here"] == "No."
     assert toy["link"].endswith("/views/ToyDashboard/Main")
+    assert toy["published_by"] == "Michigan Department of Health and Human Services"
     assert "weekly check of michigan.gov" in toy["automated_suggestion"]
+    assert rows["Toy Detroit dashboard"]["published_by"] == "City of Detroit Health Department"
+    assert rows["Toy path dashboard"]["published_by"] == "Michigan Department of Health and Human Services"
     assert "Measles Tracking Dashboard" not in rows
     text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
     assert isinstance(text, str) and "failures.json" not in text and "held_by" not in text
