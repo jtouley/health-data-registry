@@ -218,6 +218,7 @@ def line_spec(cfg: PdfTableConfig, declared: PdfLines) -> LineSpec:
         strata_heading=compile_pattern(declared.strata_heading) if declared.strata_heading else None,
         strata=compile_pattern(declared.strata) if declared.strata else None,
         marks=frozenset(cfg.table.suppression_marks),
+        label_below=compile_pattern(declared.label_below) if declared.label_below else None,
     )
 
 
@@ -225,12 +226,18 @@ def _read_lines(
     cfg: PdfTableConfig, declared: PdfLines, content: bytes, uses: Sequence[ExtensionUse], url: str
 ) -> Document:
     """A report whose tables print one measure to a line: a record per printed value, with what is printed about it."""
-    geometry = read_pdf(content, max_bytes=cfg.max_pdf_bytes, max_pages=cfg.max_pdf_pages)
+    geometry = read_pdf(
+        content,
+        max_bytes=cfg.max_pdf_bytes,
+        max_pages=cfg.max_pdf_pages,
+        char_spacing=declared.char_spacing,
+        skip_white_text=declared.skip_white_text,
+    )
     rows = parse_lines(geometry, line_spec(cfg, declared))
     if not rows:
         raise LayoutError(
-            f"the report has no table with a {declared.measure_header!r} column under a title the catalog declares; "
-            "its layout changed"
+            "the report has no table the catalog declares, under a title it declares and with "
+            f"{declared.measure_header or 'column'!r} headers; its layout changed"
         )
     facts = _facts(uses, geometry, url)
     _no_clash(facts, {*LINE_FIELDS, *LONG_FIELDS})

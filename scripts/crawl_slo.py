@@ -49,6 +49,8 @@ NARROWED = " only)"  # how a run of chosen years ends its title (run-name in cra
 Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
 REASON_CHARS = 300
+# The job of a refresh that saves each source's own notes (source_notes.py), and the title of its annotations.
+NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
 @dataclass(frozen=True)
@@ -300,6 +302,36 @@ def _plain(text: str) -> str:
     return "`" + text.replace("`", "'") + "`"
 
 
+def notes_lines(get: Get, since: datetime, at: datetime) -> list[str]:
+    """What every refresh since then said of the publishers' notes, from that job's annotations. All of them are
+    given, because a change is said once, and a job that failed is said as a failure."""
+    lines: list[str] = []
+    for run in finished(runs(get, NOTES_FLOW, since, at)):
+        job = jobs(get, run).get(NOTES_JOB)
+        if job is None or job["conclusion"] == "skipped":
+            continue
+        said = [
+            n["message"] for n in get(f"check-runs/{job['id']}/annotations") if n.get("title") == NOTES_TITLE
+        ]
+        found = [f"- {_plain(' '.join(m.split()))}" for m in said]
+        if job["conclusion"] != "success":
+            failed = (
+                f"- **The notes job failed, so its copies may not have been kept:** {_plain(why(get, job))}"
+            )
+            found.insert(0, failed)
+        new = [x for x in found if x not in lines]
+        lines += [*new, f"- [run]({run['html_url']})"] if new else []
+    return lines or ["- No refresh since it was due said anything about them, so nothing is known."]
+
+
+def notes_section(get: Get, config: Mapping[str, Any], at: datetime) -> list[str]:
+    """The report's lines on the publishers' notes, when the refresh is one of the crawls it reports."""
+    if NOTES_FLOW not in config["workflows"]:
+        return []
+    since = last_due(NOTES_FLOW, at - timedelta(days=config["grace_days"]))
+    return ["", "### Publishers' notes", "", *notes_lines(get, since, at)]
+
+
 def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> str:
     weeks = [measure(get, config, catalog, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
     now, grace = weeks[0], timedelta(days=config["grace_days"])
@@ -331,6 +363,7 @@ def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> 
         "",
         *(check_line(get, w, last_due(w, at - grace), at) for w in config["checks"]),
     ]
+    lines += notes_section(get, config, at)
     if counts := [(w, r["counts"]) for w, r in config["workflows"].items() if "counts" in r]:
         lines += ["", "### What a pull means here", "", *(f"- `{w}`: {said}." for w, said in counts)]
     scheduled = {p.source for p in now}

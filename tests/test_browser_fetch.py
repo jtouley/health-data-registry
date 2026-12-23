@@ -540,6 +540,20 @@ def test_the_operators_egress_proxy_is_used_when_set(monkeypatch: pytest.MonkeyP
     assert _but_env(rec2) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
 
 
+def test_only_host_lets_no_other_name_resolve(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HDR_HTTPS_PROXY", raising=False)
+    rec: dict[str, Any] = {}
+    run(Script(responses=[Resp(VIEW)]), rec, only_host=True)
+    assert _but_env(rec) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC},MAP * ~NOTFOUND"]}
+
+
+def test_only_host_is_refused_under_an_egress_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_HTTPS_PROXY", "http://127.0.0.1:3128")
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW)]), {}, only_host=True)
+    assert e.value.code == "only_host_unavailable"
+
+
 def _but_env(rec: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in rec["launch"].items() if k != "env"}
 
