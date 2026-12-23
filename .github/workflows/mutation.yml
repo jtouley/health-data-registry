@@ -61,6 +61,7 @@ jobs:
       # differs from the one listed here.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
       - name: Base (the last green run's commit)
         id: base
@@ -96,6 +97,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
@@ -128,6 +130,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked

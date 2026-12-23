@@ -9,8 +9,9 @@ open an issue first to agree the change.
   when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
   for the type and area. An issue opened from the website or the API without all three gets `needs-triage`
   ([`issue-triage.yml`](.github/workflows/issue-triage.yml)) until the maintainer labels it. Issues that the
-  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it: GitHub
-  starts no workflow for them.
+  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it, because
+  GitHub starts no workflow for them, so each workflow gives its issues a type, an area and a priority (or
+  `needs-triage`) itself.
 - **Vulnerabilities:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Conduct:** see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 

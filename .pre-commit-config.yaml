@@ -38,8 +38,11 @@ repos:
     hooks:
       # Workflow lint, with shellcheck on every `run:` block (catches SC2015 and friends before CI does). Both
       # tools come from the locked dev environment: actionlint-py and shellcheck-py are pinned by version and
-      # sha256 in uv.lock, so nothing is downloaded outside the lockfile. `uv run` puts the environment's
-      # shellcheck on PATH, wherever uv keeps it (a worktree, Windows, UV_PROJECT_ENVIRONMENT).
+      # sha256 in uv.lock. One thing is not: actionlint-py is an sdist, and uv builds it with its build
+      # requirements (setuptools, wheel, requests, semver), which are resolved at build time, not locked. The
+      # actionlint binary that build downloads is pinned by sha256 in the sdist's own checksums.cfg (#364).
+      # `uv run` puts the environment's shellcheck on PATH, wherever uv keeps it (a worktree, Windows,
+      # UV_PROJECT_ENVIRONMENT).
       - id: actionlint
         name: actionlint (uv run, pinned in uv.lock)
         entry: uv run --frozen actionlint
