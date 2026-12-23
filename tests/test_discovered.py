@@ -172,6 +172,97 @@ def test_a_possibly_person_level_dataset_shows_its_name_and_columns_only(
     assert case["small_counts"] == "" and case["link"] == "" and case["possibly_person_level"] is True
 
 
+def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registry, lake: Path) -> None:
+    folder = lake / discovered.LOCAL_DIR / "dashboards" / "latest"
+    folder.mkdir(parents=True)
+    with (folder / "dashboards.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(
+            f,
+            fieldnames=[
+                "page_url",
+                "page_title",
+                "dashboard_url",
+                "platform",
+                "first_seen",
+                "held_by",
+                "publisher",
+            ],
+        )
+        w.writeheader()
+        w.writerow(
+            {
+                "page_url": "https://www.example.gov/health/toy",
+                "page_title": "Toy immunizations dashboard",
+                "dashboard_url": "https://tableau.example.gov/views/ToyDashboard/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "",
+                "publisher": "Example state health department",
+            }
+        )
+        w.writerow(
+            {
+                "page_url": "https://www.example.gov/health/held",
+                "page_title": "Held dashboard",
+                "dashboard_url": "https://tableau.example.gov/views/Held/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "held_dashboard",
+                "publisher": "Example state health department",
+            }
+        )
+        w.writerow(
+            {
+                "page_url": "https://www.example.gov/health/toy-city",
+                "page_title": "Toy city dashboard",
+                "dashboard_url": "https://dash.city.example.gov/views/Toy/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "",
+                "publisher": "Example city health department",
+            }
+        )
+        w.writerow(
+            {
+                "page_url": "https://www.example.gov/health/toy-path",
+                "page_title": "Toy path dashboard",
+                "dashboard_url": "https://example.invalid/city.example.gov/views/Toy/Main",
+                "platform": "tableau",
+                "first_seen": "2026-12-16",
+                "held_by": "",
+                "publisher": "Example state health department",
+            }
+        )
+    rows = {
+        r["source"]: r for r in _rows(tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY))
+    }
+    toy = rows["Toy immunizations dashboard"]
+    assert toy["loaded_here"] == "No."
+    assert toy["link"].endswith("/views/ToyDashboard/Main")
+    assert toy["published_by"] == "Example state health department"
+    assert "weekly dashboard scan" in toy["automated_suggestion"]
+    assert rows["Toy city dashboard"]["published_by"] == "Example city health department"
+    assert toy["last_updated"] is None and toy["first_seen"] == "2026-12-16"
+    assert toy["how_current"].startswith("Not known")
+    assert "Held dashboard" not in rows
+    text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
+    assert isinstance(text, str) and "failures.json" not in text and "held_by" not in text
+
+
+def test_the_views_of_one_workbook_are_one_row_with_its_tabs(registry: Registry, lake: Path) -> None:
+    folder = lake / discovered.LOCAL_DIR / "dashboards" / "latest"
+    folder.mkdir(parents=True)
+    book = "https://tableau.example.gov/views/ToyDashboard"
+    with (folder / "dashboards.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["page_title", "dashboard_url", "platform", "workbook", "tabs"])
+        w.writeheader()
+        for view in ("Main", "Notes"):
+            row = {"page_title": "Toy", "dashboard_url": f"{book}/{view}", "platform": "tableau"}
+            w.writerow(row | {"workbook": book, "tabs": "Main; Zoonoses"})
+    [row] = _rows(tools.find_unloaded_data(registry, topic="zoonoses", fmt="json", lake=lake, today=TODAY))
+    assert "Its tabs: Main; Zoonoses." in row["what_it_is"] and "2 views" in row["what_it_is"]
+
+
 def test_the_michigan_list_is_labelled_as_the_maintainers(registry: Registry, lake: Path) -> None:
     out = tools.find_unloaded_data(registry, topic="measles", fmt="json", lake=lake, today=TODAY)
     rows = _rows(out)

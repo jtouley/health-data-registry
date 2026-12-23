@@ -1,5 +1,5 @@
 """Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, digest-build, gate,
+publication-outlook, choose-output-format, sitemaps snapshot, dashboard-scan, harvest-doi, crawl-listing, pin-build, digest-build, gate,
 decide, caps-report, and the analysis tools."""
 
 from __future__ import annotations
@@ -1013,6 +1013,26 @@ def _git_dirty(root: Path, path: Path) -> bool:
         return True
 
 
+def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | None:
+    """Commands that read copies already kept, not the registry."""
+    if a.cmd == "sitemaps":
+        from health_data_registry import sitemaps
+
+        return sitemaps.snapshot(a, error=error)
+    if a.cmd == "dashboard-scan":
+        from health_data_registry import dashboard_scan
+        from health_data_registry.registry import default_root
+
+        return dashboard_scan.command(
+            default_root().resolve(),
+            a.settings,
+            a.sitemaps,
+            a.out,
+            a.previous,
+        )
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="health-data-registry", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1159,6 +1179,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "snapshot", help="take this week's copy of each seed sitemap and upload it to the private ops dataset"
     )
     sitemaps.add_arguments(snap)
+    from health_data_registry import dashboard_scan
+
+    ds_scan = sub.add_parser(
+        "dashboard-scan",
+        help="open this week's health pages named in the private settings and record Tableau, Power BI and ArcGIS dashboards "
+        "in the private source index; finding a dashboard never loads it",
+    )
+    dashboard_scan.add_arguments(ds_scan)
     g = sub.add_parser(
         "gate", help="serve a hub release only if its transform build passed every error-severity test"
     )
@@ -1361,8 +1389,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         a.cmd == "access-audit"
     ):  # offline: a reviewer's tables and the fetch log, never the registry or a fetch
         return access_audit.run(a.folder, a.lake, a.as_of)
-    if a.cmd == "sitemaps":  # reads only the seed list, not the registry
-        return sitemaps.snapshot(a, error=snap.error)
+    early = _sitemap_or_dashboard_scan(a, snap.error)
+    if early is not None:
+        return early
     if a.cmd == "decide" and a.decide_cmd == "export":  # rewrites a damaged export, so never loads it first
         from health_data_registry.registry import default_root
 
