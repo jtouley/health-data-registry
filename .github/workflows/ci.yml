@@ -7,7 +7,10 @@ name: CI
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job passed. Time never decides it: no job here
 # measures time. The nightly .github/workflows/ci-time.yml compares main's run times with main's own recent runs and
-# files a regression as an issue.
+# files a regression as an issue. A run by hand on a branch other than main (how golive-eval.yml starts CI on its bot
+# pull request, which GITHUB_TOKEN opens and so starts no pull_request run) also reads main's merge base, so a
+# dispatched run can't stand in for a pull request's run without the merge-base checks; the branch is tested as it
+# stands, not merged with main as a pull request's run is.
 on:
   pull_request:
   push:
@@ -33,7 +36,7 @@ concurrency:
 # literally, so every check name is known before the run; the Tests job fails when the two disagree, and CI result
 # requires this many shards' coverage.
 env:
-  TEST_SHARDS: "10"
+  TEST_SHARDS: "6"
 
 jobs:
   # Seconds: the merge base a pull request's checks compare with. No project install.
@@ -50,15 +53,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # A pull request compares with its base branch; fail if the base was not fetched (fetch-depth 0 above). Any
-      # other event has no merge base on purpose, and the checks that read one say so.
+      # A pull request compares with its base branch, and a run by hand on any branch but main with main; fail if the
+      # base was not fetched (fetch-depth 0 above). Any other event has no merge base on purpose, and the checks that
+      # read one say so.
       - name: The merge base
         id: base
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref || 'main' }}
+          REF: ${{ github.ref }}
         run: |
-          if [ "${EVENT}" = "pull_request" ]; then
+          if [ "${EVENT}" = "pull_request" ] || { [ "${EVENT}" = "workflow_dispatch" ] && [ "${REF}" != "refs/heads/main" ]; }; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "No merge base with origin/${BASE_REF}, so what changed is unknown. Failing."
               exit 1
@@ -94,7 +99,8 @@ jobs:
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
       # health_data_registry.contract_check). Any run that is not a pull request (a push to
-      # main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
+      # main, nightly, by hand on main) has no merge base on purpose, and --allow-no-base says so; a run by hand on
+      # another branch (the go-live eval's bot pull request) has main's.
       - name: Contract versions bumped
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
@@ -152,7 +158,7 @@ jobs:
   # files). Every run runs every test with coverage, and CI result combines the shards' coverage and checks the
   # floor on the whole suite. The matrix is literal so every check name is known before the run.
   test:
-    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
+    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 6)
     runs-on: ubuntu-latest
     # A backstop for a hung job only, never a time budget (2 Dec 2026, #345; see the Checks job). Tests used to be
     # cancelled at 15 minutes while the same commit passed on another attempt (#489); 45 is three times the slowest
@@ -162,7 +168,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.13"]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -194,6 +200,25 @@ jobs:
           # A shard whose share is empty (fewer test files than shards) passes; see tests/conftest.py.
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
           mv .coverage "coverage-${PY}-${SHARD}.db"
+      # A property of the whole test suite, not of a shard's share: every fixture some test requests
+      # (scripts/check_sprawl.py dead-fixtures, pytest-deadfixtures), against .sprawl-baseline.json. It collects the
+      # whole suite, about 45 seconds, so one shard runs it. Its own step, so PYTEST_ADDOPTS (--shard, --cov) is not
+      # set. Every shard must be one of 1..TEST_SHARDS (and the Tests step checks there are TEST_SHARDS jobs), so a
+      # renumbered matrix fails here instead of leaving no shard to run it.
+      - name: No dead fixtures (shard 1)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ env.TEST_SHARDS }}
+        run: |
+          if ! [ "${SHARD}" -ge 1 ] 2>/dev/null || [ "${SHARD}" -gt "${SHARDS}" ]; then
+            echo "Shard ${SHARD} is not one of 1..${SHARDS}, so shard 1 may not exist to check fixtures. Failing."
+            exit 1
+          fi
+          if [ "${SHARD}" = "1" ]; then
+            uv run python scripts/check_sprawl.py --only dead-fixtures
+          else
+            echo "Shard 1 checks the whole suite's fixtures."
+          fi
       # The shard's coverage data only (no timing), for CI result to combine. Kept as long as the kit, so
       # re-running CI result alone days later still finds it; overwrite for a re-run of every job.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -232,7 +257,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

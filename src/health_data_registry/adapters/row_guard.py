@@ -129,11 +129,6 @@ def person_kind(field: str) -> str | None:
     return next((kind for kind, p in _PERSON_KINDS if p.search(n) and not (bounded and kind == "age")), None)
 
 
-def is_person_field(field: str) -> bool:
-    """A field that describes one person (an exact age, sex, onset date, home town ...), not a group of people."""
-    return person_kind(field) is not None
-
-
 def is_measure_field(field: str) -> bool:
     """A field that counts or rates a group (Cases, Rate per 100,000, SUM(Number of Records))."""
     return bool(_AGGREGATED.match(str(field))) or bool(_MEASURE.search(_norm(field)))

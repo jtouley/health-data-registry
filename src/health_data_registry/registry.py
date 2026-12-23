@@ -89,6 +89,10 @@ def standing_notes(ds: Dataset) -> list[str]:
     ]
 
 
+# A deployment's off switch: the ids of the sources it doesn't serve (Registry.switched).
+SOURCES_OFF_ENV: Final = "HDR_SOURCES_OFF"
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
@@ -781,6 +785,43 @@ class Discontinued(_Strict):
 Hosting = Literal["public", "private"]
 
 
+class ApiColumns(_Strict):
+    """The columns that record the answer an enriching API gave a row (hard rule 8)."""
+
+    source_url: str
+    raw_sha256: str
+    retrieved_at: str
+
+
+class ResearchColumns(_Strict):
+    """Which column of a research-index source (conference abstracts) holds each role the harvester and the
+    publish checks read, declared in its catalog entry rather than written in code (hard rule 16, #1066). Every
+    column named here must be one of the contract's columns (cross-checked at load)."""
+
+    text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
+    text_tier: str | None = None  # public, private or link_only, kept with the text
+    text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    ids: list[str] = Field(
+        default_factory=list
+    )  # PubMed ids an enriching API gave, kept when it can't be read
+    attribution: Attribution | None = (
+        None  # the attribution fields a public (CC BY or CC0) abstract must carry
+    )
+    provenance: dict[str, ApiColumns] = Field(default_factory=dict)  # by enriching API
+    # The columns every research-index row shares with the other conferences' rows, so all land in one index.
+    index: list[str] = Field(default_factory=list)
+
+    def named(self) -> list[str]:
+        """Every column named here."""
+        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        if self.attribution is not None:
+            out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
+        out += [
+            c for api in self.provenance.values() for c in (api.source_url, api.raw_sha256, api.retrieved_at)
+        ]
+        return [c for c in out if c is not None]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -819,6 +860,8 @@ class CatalogEntry(_Strict):
     # the public lake or a release, and it says what that store holds (PrivateStore: records or rows). Needs
     # `hosting: private` and a licence that forbids redistribution.
     private_store: PrivateStore | None = None
+    # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
+    research_columns: ResearchColumns | None = None
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -1097,6 +1140,12 @@ class Column:
     unit: str | None = None
     missing_codes: tuple[str, ...] = ()
     flag_for: str | None = None
+    # customProperties.displayFor: the numeric column whose figure this text column prints as the publisher shows it
+    # (WHO: '<0.01 [<0.01 - <0.1]' for 0.01). Where that text says the figure is a limit, the answer says so.
+    display_for: str | None = None
+    # customProperties.printedBeside: the figure this number is printed beside, where the publisher doesn't say what
+    # it is (MDHHS's "618.2 ± 10.7"): shown with the figure in those words, never as an interval.
+    printed_beside: str | None = None
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases").
     flag_codes: tuple[tuple[str, str], ...] = ()
     # Place labels that cover only part of the place they are named after: (label, note); "*" means every label.
@@ -1201,16 +1250,24 @@ class Column:
         notes = {label_key(k): v for k, v in self.partial_places}
         return notes.get(label_key(label), notes.get("*"))
 
+    # The places the contract's conformedDimensions map this column's labels to (match: label), by dim_place name:
+    # ("Detroit Case Rate", "Detroit"). Such a label is asked for, matched and shown as its place.
+    place_names: tuple[tuple[str, str], ...] = ()
+
+    def place_name(self, label: str) -> str | None:
+        """The place the contract says this label stands for, or None when it maps none."""
+        return {label_key(a): b for a, b in self.place_names}.get(label_key(label))
+
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
-        k = label_key(label)
+        k = label_key(self.place_name(label) or label)
         return {label_key(a): label_key(b) for a, b in self.renamed_labels}.get(k, k)
 
     def display_label(self, label: str) -> str:
         """The label to show: both names of a renamed area show as the contract's earlier label, so every year
         of that area reads the same; any other label shows as published."""
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
-        return names.get(label_key(label), str(label))
+        return self.place_name(label) or names.get(label_key(label), str(label))
 
 
 # The edge characters label_key trims, in Python and in SQL alike: space, tab, newline, vertical tab, form feed,
@@ -1768,6 +1825,14 @@ class Contract:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
 
+    def margin_column(self, column: str) -> Column | None:
+        """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
+        return next((c for c in self.columns if c.printed_beside == column), None)
+
+    def display_column(self, column: str) -> Column | None:
+        """The column holding the publisher's own printed text for a measure column, if the contract declares one."""
+        return next((c for c in self.columns if c.display_for == column), None)
+
     @property
     def stored_columns(self) -> dict[str, str]:
         """For a store of contract rows (private.write_rows, each column under its own name): each source field
@@ -2073,6 +2138,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 unit=None if cp.get("unit") is None else str(cp.get("unit")),
                 missing_codes=tuple(str(m) for m in missing),
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
+                display_for=_text(cp.get("displayFor")),
+                printed_beside=_text(cp.get("printedBeside")),
                 flag_codes=pairs["flagCodes"],
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -2144,6 +2211,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         if top_custom.get("coverage") is not None
         else None
     )
+    cols = _with_place_names(cols, conformed)
     total_s = str(total).strip()
     return Contract(
         id=expected_id,
@@ -2171,6 +2239,16 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
     )
+
+
+def _with_place_names(cols: list[Column], conformed: ConformedDimensions | None) -> list[Column]:
+    """The columns, the place label column with the names of the places its contract maps its labels to."""
+    if conformed is None or conformed.match != "label":
+        return cols
+    from health_data_registry import geo  # geo loads the registry's places
+
+    names = tuple((p.label, geo.name_of(p.key)) for p in conformed.places if p.label and p.key)
+    return [replace(c, place_names=names) if c.name == conformed.column else c for c in cols]
 
 
 def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
@@ -2413,6 +2491,9 @@ class Entity(_Strict):
 class Uncertainty(_Strict):
     lower: str
     upper: str
+    # False where the publisher doesn't say what level its range is (an open question in the contract). A range is
+    # then named as published, and an interval worked out from it says 95% was assumed (hard rules 1 and 2).
+    level_stated: bool = True
 
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
@@ -2645,6 +2726,9 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
+    # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
+    place_is: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -2664,6 +2748,20 @@ class Series(_Strict):
                 f"place_unconfirmed names places geo can't read (a US state or the nation): {unknown}"
             )
         return v
+
+    @model_validator(mode="after")
+    def _place_is_one_known_place(self) -> Series:
+        if self.place_is is None:
+            return self
+        from health_data_registry import geo  # as below
+
+        if self.location_dimension is not None or self.place_unconfirmed:
+            raise ValueError(
+                "place_is goes only on a series with no location_dimension and no place_unconfirmed"
+            )
+        if geo.key_for(self.place_is) is None or self.place_is not in (self.place_coverage or ""):
+            raise ValueError("place_is must name a place dim_place lists, and place_coverage must mention it")
+        return self
 
     @model_validator(mode="after")
     def _unconfirmed_places_need_one_figure(self) -> Series:
@@ -3468,6 +3566,22 @@ class Registry:
 
         return ConditionDim(self)
 
+    def switched(self, off: str | None = None) -> Registry:
+        """This registry without the sources a deployment has switched off: SOURCES_OFF_ENV's ids, separated by
+        commas or spaces. Every source is served unless it is named there (ADR 0027), and to every tool a source
+        switched off is one the registry doesn't have. Only a server applies it: validate, refresh and publishing
+        always see every source."""
+        ids = set((os.environ.get(SOURCES_OFF_ENV, "") if off is None else off).replace(",", " ").split())
+        if unknown := sorted(ids - set(self.datasets)):
+            # Refused, never passed over: a mistyped id would leave on a source someone believes is off.
+            raise RegistryError(
+                f"{SOURCES_OFF_ENV} names no catalogued source: {', '.join(unknown)}. Write each id as "
+                "list_sources gives it, separated by commas, with no quotes or brackets."
+            )
+        if not ids:
+            return self
+        return replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids})
+
     @functools.cached_property
     def gbd_scopes(self) -> ScopeDim:
         """dim_gbd_scope for this registry (gbd_scope.py): each crosswalk's declared scope, built once on first use."""
@@ -3510,6 +3624,12 @@ class QuestionWords(_Strict):
     positivity_words: list[str] = Field(default_factory=list)
     # Words that ask for positivity only beside a percent word (measures.percent); alone they ask for a count.
     positive_words: list[str] = Field(default_factory=list)
+    # Phrasings that ask for a rate without the word "rate" ("per 100,000", "how common"): suggest_datasets names a
+    # population as the denominator for them (#925). Their own key, so they never rank a source as measures.rate do.
+    rate_phrases: list[str] = Field(default_factory=list)
+    # Words for people as a rate's base ("per 100,000 people", "population"): a declared unit per anything else
+    # ("per 100,000 live births") is a rate a Census population is never the denominator of (#1067).
+    people_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:
@@ -3752,9 +3872,23 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
 
 
+def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
+    """Which place a figure is for is the contract's fact (conformedDimensions.place); a series only names it."""
+    from health_data_registry import geo  # geo loads the registry's places
+
+    known = {p.key for p in contract.conformed_places}
+    if odd := sorted(
+        {s.place_is for s in semantic.series if s.place_is and geo.key_for(s.place_is) not in known}
+    ):
+        raise RegistryError(
+            f"{entry.id}: place_is {odd} is no place the contract's conformedDimensions declares; declare it there"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
+    _check_place_is(entry, contract, semantic)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}
@@ -3786,6 +3920,12 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: caseStatusByCondition names {', '.join(map(repr, stray))}, which is no condition label "
             "of the catalog or the semantic model"
+        )
+    if entry.research_columns is not None and (
+        stray := sorted(set(entry.research_columns.named()) - contract.column_names)
+    ):
+        raise RegistryError(
+            f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
@@ -3900,6 +4040,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
+    _check_display_columns(entry.id, contract)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -3923,28 +4064,11 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 raise RegistryError(
                     f"{entry.id}: labelCrosswalk names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
-        for prop, by_label in (("notIncidence", c.not_incidence), ("countsDeaths", c.counts_deaths)):
-            if not by_label:
-                continue
-            label_col = dims[cond.dimension].column if cond.dimension in dims else None
-            if c.name != label_col:
-                raise RegistryError(
-                    f"{entry.id}: {c.name} declares {prop}, which belongs on the condition column "
-                    f"({label_col or 'none: the catalog names no conditions.dimension'})"
-                )
-            unknown = [label for label, _ in by_label if label not in cond.labels]
-            if unknown:
-                raise RegistryError(
-                    f"{entry.id}: {prop} names {unknown[0]!r}, which is not in the catalog's conditions.labels"
-                )
+        _check_label_properties(entry.id, c, cond, dims)
 
     # After every column's own checks, so a misplaced notIncidence is named first.
     for c in contract.columns:
-        aged = [label for label, _ in c.counts_deaths_ages if label not in dict(c.counts_deaths)]
-        if aged:
-            raise RegistryError(
-                f"{entry.id}: countsDeathsAges names {aged[0]!r}, which countsDeaths on the same column doesn't declare"
-            )
+        _check_label_property_pairs(entry.id, c)
         undeclared = [label for label, _ in c.not_incidence_label if label not in dict(c.not_incidence)]
         if undeclared:
             raise RegistryError(
@@ -3979,6 +4103,31 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                         )
 
 
+def _check_label_properties(dataset: str, c: Column, cond: Conditions, dims: Mapping[str, Dimension]) -> None:
+    label_col = dims[cond.dimension].column if cond.dimension is not None and cond.dimension in dims else None
+    for prop, by_label in (("notIncidence", c.not_incidence), ("countsDeaths", c.counts_deaths)):
+        if not by_label:
+            continue
+        if c.name != label_col:
+            raise RegistryError(
+                f"{dataset}: {c.name} declares {prop}, which belongs on the condition column "
+                f"({label_col or 'none: the catalog names no conditions.dimension'})"
+            )
+        unknown = [label for label, _ in by_label if label not in cond.labels]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: {prop} names {unknown[0]!r}, which is not in the catalog's conditions.labels"
+            )
+
+
+def _check_label_property_pairs(dataset: str, c: Column) -> None:
+    aged = [label for label, _ in c.counts_deaths_ages if label not in dict(c.counts_deaths)]
+    if aged:
+        raise RegistryError(
+            f"{dataset}: countsDeathsAges names {aged[0]!r}, which countsDeaths on the same column doesn't declare"
+        )
+
+
 def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
     """A declared interval lies inside the catalog's years: coverage never claims a year the source doesn't have."""
     for p in contract.coverage.places if contract.coverage else ():
@@ -3992,6 +4141,18 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
 COVARIATE = "covariate"
+
+
+def _check_display_columns(where: str, contract: Contract) -> None:
+    for c in contract.columns:
+        if c.printed_beside is not None and c.printed_beside not in contract.column_names:
+            raise RegistryError(f"{where}: {c.name} is printed beside unknown column {c.printed_beside}")
+        if c.display_for is None:
+            continue
+        if c.physical_type != "VARCHAR" or c.display_for not in contract.column_names:
+            raise RegistryError(
+                f"{where}: {c.name} must be a text column that displays a declared one, not {c.display_for}"
+            )
 
 
 def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:

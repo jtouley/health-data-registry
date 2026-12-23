@@ -532,7 +532,9 @@ def test_only_the_tables_a_query_reads_go_to_the_child(lake: Path, registry: Reg
     eng._sources.append(Source("live", "broken_elsewhere"))  # would fail build_connection if it were sent
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis", "year": 2023})
     assert out["rows"] == [[710, 0]]
-    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[6]]
+    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [
+        [6, 5]
+    ]  # and without the total row
     assert eng.distinct_values("toy_cases", "year") == [2022, 2023, 2024]
     assert eng.loaded_values("toy_cases", "year") == [2022, 2023, 2024]
     assert [[s.dataset_id for s in j.sources] for j in jobs] == [["toy_cases"]] * 4
@@ -600,7 +602,7 @@ def test_overhead_of_a_child_per_query_is_small(lake: Path, registry: Registry) 
 def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: Path) -> None:
     """A live source (never stored) reaches the child as records over the pipe, never as a file."""
     from health_data_registry.registry import load_registry
-    from tests.test_michigan_models import COVID_ROWS, ROOT, engine
+    from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
 
     reg = load_registry(ROOT)
     dataset = "detroit_dhd_covid_archive_daily"

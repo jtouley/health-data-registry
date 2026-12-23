@@ -13,28 +13,10 @@ from health_data_registry import helpers
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from health_data_registry.server import build_server
+from tests.workflows_helpers import asks_for_patient_details, frontmatter
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_KEYS = {"name", "description", "argument-hint"}
-PATIENT_TERMS = re.compile(
-    r"patient|\bmrn\b|medical record|date of birth|\bdob\b|\bchart\b|your case|the case\b", re.I
-)
-NEGATION = re.compile(r"\bnever\b|\bno\b|\bnot\b|n't\b|outside this chat|\bstop\b", re.I)
-
-
-def asks_for_patient_details(text: str) -> list[str]:
-    """Sentences that mention a patient or a case without saying it stays out of the chat."""
-    sentences = re.split(r"(?<=[.!?])\s+|\n", text)
-    return [s for s in sentences if PATIENT_TERMS.search(s) and not NEGATION.search(s)]
-
-
-def frontmatter(text: str) -> tuple[dict[str, object], str]:
-    assert text.startswith("---\n"), "frontmatter must open on the first line"
-    head, sep, body = text[4:].partition("\n---\n")
-    assert sep, "frontmatter is not closed"
-    data = yaml.safe_load(head)
-    assert isinstance(data, dict)
-    return data, body
 
 
 def test_generated_files_match_the_workflows() -> None:
@@ -256,3 +238,21 @@ def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run(
     assert {"fuzz/**", ".clusterfuzzlite/**", ".dockerignore", ".github/workflows/cflite_pr.yml"} <= set(
         paths
     )
+
+
+def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
+    """cflite_batch.yml: a failed run on main opens or comments on one issue (#1047), and only that job may write
+    issues; the fuzzing itself keeps its read-only token."""
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "cflite_batch.yml").read_text(encoding="utf-8")
+    )
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert "issues" not in jobs["fuzz"]["permissions"]
+    report = jobs["report"]
+    assert report["needs"] == "fuzz"
+    assert report["if"] == "${{ failure() && github.ref == 'refs/heads/main' }}"
+    assert report["permissions"] == {"actions": "read", "issues": "write"}
+    (step,) = report["steps"]
+    assert step["env"]["TITLE"] == "Weekly fuzzing failed"
+    assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
