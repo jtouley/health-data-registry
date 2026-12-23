@@ -1,0 +1,151 @@
+"""Dated reads of a dashboard the publisher overwrites (catalog ``history``), and what an answer reads from them.
+
+A private store of such a source holds one partition per read that found something different: the publisher's
+records exactly as read, never rewritten by a later read. A read that found the same records is noted in the
+newest partition's manifest (``checked``) and stored once. This module turns those dated reads into the rows the
+source's models read, adding two declared metadata fields (hard rule 15) and never changing a value:
+
+- ``hdr_read_date``: the date (UTC) of the stored read the row comes from;
+- ``hdr_revised_after``: the date of the last earlier read that showed something else for the same row (empty when
+  no read did).
+
+``History.keep`` says which rows are served: ``latest_of_each`` (for each row's key, the newest read that had it,
+so a week that drops off a dashboard stays), ``latest_read`` (only the newest read: a table replaced whole) or
+``every_read`` (every read's rows: a running total, where each read is an observation). Pure functions: no file,
+network or clock is read here.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Final
+
+from health_data_registry.registry import History
+
+READ_DATE: Final = "hdr_read_date"
+REVISED_AFTER: Final = "hdr_revised_after"
+METADATA: Final = frozenset({READ_DATE, REVISED_AFTER})
+
+Record = Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Read:
+    """One stored read: its date and records, and the later dates a read found them unchanged."""
+
+    read_date: str  # YYYY-MM-DD
+    records: Sequence[Record]
+    checked: Sequence[str] = ()
+
+
+def body(records: Sequence[Record]) -> list[str]:
+    """The records as sorted canonical lines: two reads that hold the same rows, in any order, give the same."""
+    return sorted(json.dumps(dict(r), ensure_ascii=False, sort_keys=True) for r in records)
+
+
+def _keyed(rule: History, records: Sequence[Record]) -> dict[tuple[str, int], Record]:
+    """Each record under its declared key. Rows that share a key are numbered in the order of their content, so
+    none is ever lost to another (hard rule 2)."""
+    out: dict[tuple[str, int], Record] = {}
+    seen: Counter[str] = Counter()
+    for line in body(records):
+        record = json.loads(line)
+        key = json.dumps([record.get(f) for f in rule.key], ensure_ascii=False)
+        out[key, seen[key]] = record
+        seen[key] += 1
+    return out
+
+
+def _row(record: Record, read_date: str, revised_after: str | None) -> dict[str, Any]:
+    return {**record, READ_DATE: read_date, REVISED_AFTER: revised_after}
+
+
+def last_checked(reads: Sequence[Read]) -> str | None:
+    """The newest date any read was made, whether or not it was stored."""
+    return max((d for r in reads for d in (r.read_date, *r.checked)), default=None)
+
+
+def is_due(rule: History, checked: str | None, today: date) -> bool:
+    """Is the next read due? Never read, or the last one is at least the declared number of days old (so a missed
+    or failed run is made up the next day)."""
+    return checked is None or (today - date.fromisoformat(checked)).days >= rule.read_every_days
+
+
+@dataclass(frozen=True)
+class Served:
+    rows: list[dict[str, Any]]
+    dropped: int = 0  # rows served that the newest read no longer showed
+    revised: int = 0  # rows served that an earlier read showed differently
+
+
+def serve(rule: History, reads: Sequence[Read]) -> Served:
+    """The rows an answer reads from dated reads, oldest first by date."""
+    ordered = sorted(reads, key=lambda r: r.read_date)
+    return _observations(rule, ordered) if rule.keep == "every_read" else _latest(rule, ordered)
+
+
+def _observations(rule: History, ordered: Sequence[Read]) -> Served:
+    """Every read date is an observation of its own, saying when it differs from the one before."""
+    # One observation a day: a second changed read on the same date is that date's figure.
+    daily = list({r.read_date: r for r in ordered}.values())
+    before: dict[tuple[str, int], tuple[Record, str]] = {}
+    rows: list[dict[str, Any]] = []
+    for read in daily:
+        for key, record in _keyed(rule, read.records).items():
+            was = before.get(key)
+            changed = was[1] if was is not None and was[0] != record else None
+            rows.append(_row(record, read.read_date, changed))
+            before[key] = (record, read.read_date)
+    return Served(rows, revised=sum(1 for r in rows if r[REVISED_AFTER] is not None))
+
+
+def _latest(rule: History, ordered: Sequence[Read]) -> Served:
+    """The newest value of each key (of the newest read's keys only, when a table is replaced whole)."""
+    held: dict[tuple[str, int], tuple[Record, str, str | None]] = {}  # record, read date, revised after
+    newest: set[tuple[str, int]] = set()
+    for read in ordered:
+        now = _keyed(rule, read.records)
+        newest = set(now)
+        for key, record in now.items():
+            was = held.get(key)
+            revised_after = None if was is None else (was[1] if was[0] != record else was[2])
+            held[key] = (record, read.read_date, revised_after)
+    keys = [k for k in held if rule.keep == "latest_of_each" or k in newest]
+    rows = [_row(*held[k]) for k in keys]
+    return Served(
+        rows,
+        dropped=sum(1 for k in keys if k not in newest),
+        revised=sum(1 for r in rows if r[REVISED_AFTER] is not None),
+    )
+
+
+def notes(rule: History, reads: Sequence[Read], served: Served, *, publisher: str, today: date) -> list[str]:
+    """What an answer over stored reads says about their dates, in plain words."""
+    if not reads:
+        return []
+    dates = sorted(r.read_date for r in reads)
+    checked = str(last_checked(reads))
+    out = [
+        f"Read from a private copy of {publisher}'s dashboard: {len(dates)} dated "
+        f"read{'s' if len(dates) != 1 else ''} stored, from {dates[0]} to {dates[-1]}; last checked {checked}"
+        + (f", when it was unchanged since {dates[-1]}." if checked > dates[-1] else ".")
+    ]
+    if (today - date.fromisoformat(checked)).days > 2 * rule.read_every_days:
+        out.append(
+            f"The copy hasn't been checked since {checked}, so {publisher}'s dashboard may have changed since."
+        )
+    if served.dropped:
+        out.append(
+            f"{served.dropped} row{'s' if served.dropped != 1 else ''} come from an earlier read: the dashboard no "
+            "longer showed them at the latest one. The read_date column says which read each row is from."
+        )
+    if served.revised and rule.keep != "every_read":
+        out.append(
+            f"{publisher} revised {served.revised} row{'s' if served.revised != 1 else ''} between reads; the "
+            "newest figure is shown, and revised_after is the date of the last read that showed the earlier one."
+        )
+    return out

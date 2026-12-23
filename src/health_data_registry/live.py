@@ -32,6 +32,7 @@ from typing import Any, Final
 
 import duckdb
 
+from health_data_registry import history
 from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
@@ -216,6 +217,9 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
     if not fetches:
         raise ValueError(f"{ds.id}: the publisher returned nothing")
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
+    if ds.entry.history is not None:  # one dated read, as the private store would hold it (history.py)
+        read = history.Read(retrieved.date().isoformat(), records)
+        records = history.serve(ds.entry.history, [read]).rows
     digest = hashlib.sha256("".join(f.sha256 for f in fetches).encode()).hexdigest()[:12]
     m = Manifest(
         dataset=ds.id,

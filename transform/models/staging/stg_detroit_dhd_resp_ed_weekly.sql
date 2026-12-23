@@ -10,6 +10,8 @@ select
   CAST(CAST(NULLIF(trim("WeekEnding Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
   CAST(NULLIF(trim("SUM(Percent)"), '') AS DOUBLE) AS "share_of_ed_visits",
   "SUM(Percent) flag" AS "share_flag",
+  CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+  CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'detroit_dhd_resp_ed_weekly') }}

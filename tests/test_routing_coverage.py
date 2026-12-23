@@ -645,6 +645,7 @@ def test_a_detroit_read_with_no_suppressed_count_loads(reg: Registry) -> None:
     ds = reg.get("detroit_dhd_epi_annual")
     rows = [
         {"view": "TB", "worksheet": "TByear", "Location (alias)": place, "YEAR(Year)": "2024",
+         "hdr_read_date": "2026-11-24",
          "SUM(Cases) (alias)": cases, "SUM(Rate)": rate}
         for place, cases, rate in (("Detroit Case Rate", "44", "6.8"), ("Michigan Case Rate", "150", "1.5"))
     ]  # fmt: skip
@@ -722,6 +723,7 @@ def test_an_mdhhs_read_with_no_suppressed_county_loads(reg: Registry) -> None:
     rows = [
         {"view": "CaseMap", "worksheet": "Case By Cty Map", "County (alias)": county,
          "c_Case Indicator (alias)": "Reported Case(s)", "SUM(c_Total Cases Reported) (alias)": total,
+         "hdr_read_date": "2026-11-24",
          "SUM(c_Outbreak Cases) (alias)": outbreak}
         for county, total, outbreak in (("Wayne", "3", "2"), ("Kent", "1", "0"))
     ]  # fmt: skip

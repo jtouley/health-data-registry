@@ -15,7 +15,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
-BROWSER_JOBS = [("drift-check.yml", "drift"), ("sitemaps.yml", "snapshot")]
+BROWSER_JOBS = [("drift-check.yml", "drift"), ("sitemaps.yml", "snapshot"), ("fill-dashboards.yml", "fill")]
 IMAGE = re.compile(r"mcr\.microsoft\.com/playwright/python:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}")
 
 

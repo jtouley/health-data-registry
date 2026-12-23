@@ -671,12 +671,14 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
     - Case Status (alias)
     - Confirmed & Probably Disease Date
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -695,6 +697,8 @@ datasets:
           "Case Status (alias)" AS "case_status",
           CASE WHEN CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in cases that has a fraction, so it isn''t a whole count') END AS "cases",
           "AGG(Confirmed & Probable Case Count) flag" AS "cases_flag",
+          CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_detroit_dhd_covid_archive_daily"
@@ -724,6 +728,8 @@ datasets:
           "case_status" as "case_status",
           "cases" as "cases",
           "cases_flag" as "cases_flag",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           "cases_flag_meaning" as "cases_flag_meaning",
           case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "cases_flag_meaning" is not null then 'not published: ' || "cases_flag_meaning" else 'not published: the publisher wrote ''' || "cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cases_status",
@@ -755,6 +761,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: cases
+      - id: fct_detroit_dhd_covid_archive_daily_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_covid_archive_daily_is_total_row_not_null
         severity: error
         test: not_null
@@ -773,12 +783,14 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_deaths_daily:
     contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     raw_fields:
     - AGG(Confirmed & Probable Death Count ZN)
     - AGG(Confirmed & Probable Death Count ZN) flag
     - Confirmed & Probable Date of Death
     - Confirmed & Probably Case Status (alias)
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -797,6 +809,8 @@ datasets:
           "Confirmed & Probably Case Status (alias)" AS "case_status",
           CASE WHEN CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in deaths that has a fraction, so it isn''t a whole count') END AS "deaths",
           "AGG(Confirmed & Probable Death Count ZN) flag" AS "deaths_flag",
+          CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_detroit_dhd_covid_deaths_daily"
@@ -826,6 +840,8 @@ datasets:
           "case_status" as "case_status",
           "deaths" as "deaths",
           "deaths_flag" as "deaths_flag",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           "deaths_flag_meaning" as "deaths_flag_meaning",
           case when "deaths" is not null then 'published' when nullif(trim(cast("deaths_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "deaths_flag_meaning" is not null then 'not published: ' || "deaths_flag_meaning" else 'not published: the publisher wrote ''' || "deaths_flag" || ''' in its place, a code the contract quotes no meaning for' end as "deaths_status",
@@ -857,6 +873,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: deaths
+      - id: fct_detroit_dhd_covid_deaths_daily_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_covid_deaths_daily_is_total_row_not_null
         severity: error
         test: not_null
@@ -875,7 +895,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_demographics:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     raw_fields:
     - AGG(Tot Rec Prob Suppressed) (alias)
     - AGG(Tot Rec Prob Suppressed) flag
@@ -893,6 +913,8 @@ datasets:
     - Hispanic_Ethnicity (group) (alias)
     - Patient Sex (alias)
     - Patient_Race (group) (alias)
+    - hdr_read_date
+    - hdr_revised_after
     - period
     - view
     - worksheet
@@ -925,6 +947,8 @@ datasets:
           CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Cumulative death rate sex (Sheet 121)) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Cumulative death rate sex (Sheet 121)) (alias)", ',', '') ELSE "AVG(Cumulative death rate sex (Sheet 121)) (alias)" END), '') AS DOUBLE) AS "death_rate_sex",
           CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Cumulative case rate race) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Cumulative case rate race) (alias)", ',', '') ELSE "AVG(Cumulative case rate race) (alias)" END), '') AS DOUBLE) AS "case_rate_race",
           CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Cumulative death rate race) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Cumulative death rate race) (alias)", ',', '') ELSE "AVG(Cumulative death rate race) (alias)" END), '') AS DOUBLE) AS "death_rate_race",
+          CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_detroit_dhd_covid_demographics"
@@ -970,6 +994,8 @@ datasets:
           "death_rate_sex" as "death_rate_sex",
           "case_rate_race" as "case_rate_race",
           "death_rate_race" as "death_rate_race",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           "total_records_flag_meaning" as "total_records_flag_meaning",
           "deaths_flag_meaning" as "deaths_flag_meaning",
@@ -1047,6 +1073,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: death_rate_race
+      - id: fct_detroit_dhd_covid_demographics_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_covid_demographics_is_total_row_not_null
         severity: error
         test: not_null
@@ -1077,13 +1107,15 @@ datasets:
         column: raw_sha256
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
     - SUM(Cases) flag
     - SUM(Rate)
     - YEAR(Year)
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -1103,6 +1135,8 @@ datasets:
           CASE WHEN CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in cases that has a fraction, so it isn''t a whole count') END AS "cases",
           CAST(NULLIF(trim("SUM(Rate)"), '') AS DOUBLE) AS "rate",
           "SUM(Cases) flag" AS "cases_flag",
+          CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_detroit_dhd_epi_annual"
@@ -1133,6 +1167,8 @@ datasets:
           "cases" as "cases",
           "rate" as "rate",
           "cases_flag" as "cases_flag",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           "cases_flag_meaning" as "cases_flag_meaning",
           case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "cases_flag_meaning" is not null then 'not published: ' || "cases_flag_meaning" else 'not published: the publisher wrote ''' || "cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cases_status",
@@ -1169,6 +1205,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: rate
+      - id: fct_detroit_dhd_epi_annual_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_epi_annual_is_total_row_not_null
         severity: error
         test: not_null
@@ -1198,12 +1238,14 @@ datasets:
         column: raw_sha256
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - Diagnosis1
     - SUM(Percent)
     - SUM(Percent) flag
     - WeekEnding Date
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -1222,6 +1264,8 @@ datasets:
           CAST(CAST(NULLIF(trim("WeekEnding Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
           CAST(NULLIF(trim("SUM(Percent)"), '') AS DOUBLE) AS "share_of_ed_visits",
           "SUM(Percent) flag" AS "share_flag",
+          CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_detroit_dhd_resp_ed_weekly"
@@ -1250,6 +1294,8 @@ datasets:
           "week_ending" as "week_ending",
           "share_of_ed_visits" as "share_of_ed_visits",
           "share_flag" as "share_flag",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           case when "share_of_ed_visits" is not null then 'published' when nullif(trim(cast("share_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "share_flag" || ''' in its place, a code the contract quotes no meaning for' end as "share_of_ed_visits_status",
           "_snapshot_id" as "snapshot_id",
@@ -1280,6 +1326,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: share_of_ed_visits
+      - id: fct_detroit_dhd_resp_ed_weekly_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_resp_ed_weekly_is_total_row_not_null
         severity: error
         test: not_null
@@ -1298,7 +1348,7 @@ datasets:
         column: raw_sha256
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)
@@ -1306,6 +1356,8 @@ datasets:
     - SUM(c_Total Cases Reported) (alias)
     - SUM(c_Total Cases Reported) flag
     - c_Case Indicator (alias)
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -1326,6 +1378,8 @@ datasets:
           CASE WHEN CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in outbreak_cases that has a fraction, so it isn''t a whole count') END AS "outbreak_cases",
           "SUM(c_Total Cases Reported) flag" AS "total_cases_flag",
           "SUM(c_Outbreak Cases) flag" AS "outbreak_cases_flag",
+          CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_mdhhs_measles_county"
@@ -1356,6 +1410,8 @@ datasets:
           "outbreak_cases" as "outbreak_cases",
           "total_cases_flag" as "total_cases_flag",
           "outbreak_cases_flag" as "outbreak_cases_flag",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           case when "total_cases" is not null then 'published' when nullif(trim(cast("total_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "total_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "total_cases_status",
           case when "outbreak_cases" is not null then 'published' when nullif(trim(cast("outbreak_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "outbreak_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "outbreak_cases_status",
@@ -1391,6 +1447,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: outbreak_cases
+      - id: fct_mdhhs_measles_county_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_mdhhs_measles_county_is_total_row_not_null
         severity: error
         test: not_null

@@ -1,0 +1,361 @@
+"""Dated reads of a dashboard the publisher overwrites (catalog `history`): what is stored, what is never stored,
+and what answers read. Synthetic records and pages only; every store is a temporary folder and nothing is fetched."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from health_data_registry import history, private, tools
+from health_data_registry.adapters import tableau as tb
+from health_data_registry.private_fill import PersistedPace, fill
+from health_data_registry.query import Engine
+from health_data_registry.registry import Dataset, History, Registry, load_registry
+from health_data_registry.store import RawFetch
+from tests.tableau_helpers import boot, col, pane, raw
+
+ROOT = Path(__file__).resolve().parents[1]
+ED, COVID, MEASLES = "detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily", "mdhhs_measles_county"
+SIX = {
+    COVID: 7,
+    "detroit_dhd_covid_deaths_daily": 7,
+    "detroit_dhd_covid_demographics": 7,
+    "detroit_dhd_epi_annual": 7,
+    ED: 7,
+    MEASLES: 1,
+}
+
+
+@pytest.fixture(scope="module")
+def dashboards() -> Registry:
+    return load_registry(ROOT)
+
+
+def week(ending: str, share: str, diagnosis: str = "COVID") -> dict[str, Any]:
+    return {"view": "Illness", "worksheet": "Diagnoses by Week", "Diagnosis1": diagnosis,
+            "WeekEnding Date": f"{ending} 00:00:00", "SUM(Percent)": share}  # fmt: skip
+
+
+def county(name: str, total: int) -> dict[str, Any]:
+    return {"view": "CaseMap", "worksheet": "Case By Cty Map", "County (alias)": name,
+            "c_Case Indicator (alias)": "Cases", "SUM(c_Total Cases Reported) (alias)": str(total),
+            "SUM(c_Outbreak Cases) (alias)": "0"}  # fmt: skip
+
+
+def fetched(day: str) -> list[RawFetch]:
+    f = raw("https://codtableau.detroitmi.gov/x", f"answer of {day}".encode())
+    return [
+        dataclasses.replace(f, retrieved_at=datetime.fromisoformat(f"{day}T09:00:00").replace(tzinfo=UTC))
+    ]
+
+
+def store(lake: Path, reg: Registry, dataset: str, day: str, records: list[dict[str, Any]]) -> int:
+    return private.write_history(lake, reg.get(dataset), records, fetched(day))
+
+
+def served(lake: Path, reg: Registry, dataset: str) -> private.PrivateRows:
+    got = private.read_rows(lake, reg.get(dataset))
+    assert got is not None
+    return got
+
+
+def files(lake: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(lake)): p.read_bytes() for p in lake.rglob("*") if p.is_file()}
+
+
+# ------------------------------------------------------------------------------------------------ the catalog
+
+
+def test_the_six_dashboards_keep_dated_reads_privately_on_their_declared_schedule(
+    dashboards: Registry,
+) -> None:
+    reg = dashboards
+    got = {d.id: d.entry.history.read_every_days for d in reg if d.entry.history is not None}
+    assert got == SIX
+    for ds_id in SIX:
+        e = reg.get(ds_id).entry
+        assert e.tier == "private" and e.private_store == "records" and e.hosting == "private"
+        assert not private.keeps_raw(reg.get(ds_id))
+        names = reg.get(ds_id).contract.column_names
+        assert {"read_date", "revised_after"} <= names
+        said = " ".join(private.notes(reg.get(ds_id)))
+        assert "Licence:" in said and "never published" in said
+
+
+def test_history_needs_a_private_store_of_records(dashboards: Registry) -> None:
+    reg = dashboards
+    entry = reg.get("idweek_abstracts").entry
+    with pytest.raises(ValueError, match="private_store: records"):
+        type(entry).model_validate(
+            {**entry.model_dump(), "history": {"read_every_days": 1, "key": ["a"], "keep": "every_read"}}
+        )
+
+
+# ------------------------------------------------------------------------------------------------ what is served
+
+
+def test_a_week_that_drops_off_stays_and_a_revised_week_shows_the_newest(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    reg = dashboards
+    assert (
+        store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.001"), week("2026-11-28", "0.002")])
+        == 2
+    )
+    first = files(tmp_path)
+    assert (
+        store(tmp_path, reg, ED, "2026-12-14", [week("2026-11-28", "0.0025"), week("2026-12-05", "0.003")])
+        == 2
+    )
+    # A later read never rewrites an earlier one.
+    assert all(files(tmp_path)[name] == body for name, body in first.items())
+    got = served(tmp_path, reg, ED)
+    by_week = {r["WeekEnding Date"][:10]: r for r in got.rows}
+    assert {
+        k: (v["SUM(Percent)"], v["hdr_read_date"], v["hdr_revised_after"]) for k, v in by_week.items()
+    } == {
+        "2026-11-21": ("0.001", "2026-12-07", None),
+        "2026-11-28": ("0.0025", "2026-12-14", "2026-12-07"),
+        "2026-12-05": ("0.003", "2026-12-14", None),
+    }
+    said = " ".join(got.history_notes)
+    assert "1 row come from an earlier read" in said and "revised 1 row between reads" in said
+
+
+def test_an_unchanged_read_is_recorded_as_checked_and_not_stored_again(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    reg = dashboards
+    rows = [week("2026-11-28", "0.002"), week("2026-11-28", "0.004", "RSV")]
+    store(tmp_path, reg, ED, "2026-12-07", rows)
+    data = {k: v for k, v in files(tmp_path).items() if k.endswith(".jsonl")}
+    assert store(tmp_path, reg, ED, "2026-12-14", list(reversed(rows))) == 0  # the same rows in another order
+    assert {k: v for k, v in files(tmp_path).items() if k.endswith(".jsonl")} == data
+    reads, manifests, _ = private.history_reads(private.area(tmp_path, ED), reg.get(ED))
+    assert [m["checked"] for m in manifests] == [["2026-12-14"]]
+    assert history.last_checked(reads) == "2026-12-14"
+    assert "unchanged since 2026-12-07" in " ".join(served(tmp_path, reg, ED).history_notes)
+
+
+def test_a_value_that_goes_back_is_stored_again(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    for day, share in (("2026-12-01", "0.1"), ("2026-12-08", "0.2"), ("2026-12-15", "0.1")):
+        assert store(tmp_path, reg, ED, day, [week("2026-11-28", share)]) == 1
+    (row,) = served(tmp_path, reg, ED).rows
+    assert (row["SUM(Percent)"], row["hdr_revised_after"]) == ("0.1", "2026-12-08")
+
+
+def test_a_falling_measles_total_is_two_dated_observations(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    store(tmp_path, reg, MEASLES, "2026-12-01", [county("Wayne", 9), county("Kent", 1)])
+    # 2026-12-02 was missed; the next read finds Wayne revised down.
+    store(tmp_path, reg, MEASLES, "2026-12-03", [county("Wayne", 7), county("Kent", 1)])
+    got = [
+        (
+            r["County (alias)"],
+            r["hdr_read_date"],
+            r["SUM(c_Total Cases Reported) (alias)"],
+            r["hdr_revised_after"],
+        )
+        for r in served(tmp_path, reg, MEASLES).rows
+    ]
+    assert sorted(got) == [
+        ("Kent", "2026-12-01", "1", None),
+        ("Kent", "2026-12-03", "1", None),
+        ("Wayne", "2026-12-01", "9", None),
+        ("Wayne", "2026-12-03", "7", "2026-12-01"),
+    ]
+
+
+def test_two_changed_reads_on_one_day_are_one_observation() -> None:
+    rule = History(read_every_days=1, key=["c"], keep="every_read")
+    reads = [
+        history.Read("2026-12-01", [{"c": "a", "n": "1"}]),
+        history.Read("2026-12-01", [{"c": "a", "n": "2"}]),
+    ]
+    assert [r["n"] for r in history.serve(rule, reads).rows] == ["2"]
+
+
+def test_a_table_replaced_whole_serves_only_the_newest_read() -> None:
+    rule = History(read_every_days=7, key=["g"], keep="latest_read")
+    reads = [
+        history.Read("2026-12-01", [{"g": "old label", "n": "3"}, {"g": "all", "n": "9"}]),
+        history.Read("2026-12-08", [{"g": "new label", "n": "3"}, {"g": "all", "n": "10"}]),
+    ]
+    got = {r["g"]: (r["n"], r["hdr_revised_after"]) for r in history.serve(rule, reads).rows}
+    assert got == {"new label": ("3", None), "all": ("10", "2026-12-01")}
+
+
+def test_rows_sharing_a_key_are_never_lost() -> None:
+    rule = History(read_every_days=7, key=["g"], keep="latest_of_each")
+    reads = [history.Read("2026-12-01", [{"g": "a", "n": "1"}, {"g": "a", "n": "2"}])]
+    assert sorted(r["n"] for r in history.serve(rule, reads).rows) == ["1", "2"]
+
+
+def test_a_read_is_due_after_its_days_so_a_missed_one_is_made_up() -> None:
+    weekly = History(read_every_days=7, key=["g"], keep="latest_of_each")
+    assert history.is_due(weekly, None, date(2026, 12, 23))
+    assert not history.is_due(weekly, "2026-12-17", date(2026, 12, 23))
+    assert history.is_due(weekly, "2026-12-16", date(2026, 12, 23))
+    assert history.is_due(weekly, "2026-12-01", date(2026, 12, 23))
+
+
+def test_an_old_copy_says_it_has_not_been_checked(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    store(tmp_path, reg, ED, "2026-01-05", [week("2025-12-27", "0.1")])
+    assert "hasn't been checked since 2026-01-05" in " ".join(served(tmp_path, reg, ED).history_notes)
+
+
+def test_a_new_contract_version_keeps_the_earlier_reads(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-28", "0.002")])
+    ds = reg.get(ED)
+    later = dataclasses.replace(ds, contract=dataclasses.replace(ds.contract, version="9.0.0"))
+    got = private.read_rows(tmp_path, later)
+    assert got is not None and len(got.rows) == 1 and not got.skipped
+
+
+def test_an_empty_read_and_an_undeclared_field_are_refused(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    with pytest.raises(private.PrivateRefused, match="no rows"):
+        store(tmp_path, reg, ED, "2026-12-07", [])
+    with pytest.raises(private.PrivateRefused, match="never stored"):
+        store(tmp_path, reg, ED, "2026-12-07", [{**week("2026-11-28", "0.1"), "street address": "1 Main St"}])
+    assert not files(tmp_path)
+
+
+# ------------------------------------------------------------------------------------------------ never stored
+
+
+HIDDEN = 987654321  # a made-up number behind a day the dashboard shows as "<16"
+
+
+def covid_answer() -> bytes:
+    sheet = {
+        "vizDataColumns": [
+            col("Confirmed & Probably Disease Date", "date", [0], [0]),
+            col("Case Status", "cstring", [0], [1]),
+            col("AGG(Confirmed & Probable Case Count)", "integer", [0], [2]),
+            col("AGG(Tooltip Number of Records)", "cstring", [0], [3]),
+        ],
+        "paneColumnsList": [pane(([0, 1], []), ([], [2, 2]), ([0, 1], []), ([], [3, 4]))],
+    }
+    data = {"date": ["2021-01-04 00:00:00", "2021-01-05 00:00:00"], "integer": [20, HIDDEN],
+            "cstring": ["x", "y", "Confirmed", "20", "<16"]}  # fmt: skip
+    return boot({"Epi Curve Cases by Combined": sheet}, data)
+
+
+def as_synthetic(ds: Dataset, body: bytes) -> Dataset:
+    """The source with the synthetic worksheet's layout in place of the live one."""
+    spec = ds.entry.source.tableau
+    assert spec is not None
+    sheets = tb.read_worksheets(body)
+    views = [
+        v.model_copy(update={"worksheets": {n: sheets[n].layout_hash for n in v.worksheets}})
+        for v in spec.views
+    ]
+    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
+    return dataclasses.replace(ds, entry=ds.entry.model_copy(update={"source": source}))
+
+
+def test_a_hidden_number_reaches_no_stored_file(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    body = covid_answer()
+    assert str(HIDDEN).encode() in body  # the dashboard's answer carries it
+    ds = as_synthetic(reg.get(COVID), body)
+    summary = fill(tmp_path, ds, lambda url: raw(url, body), hold_host=False, sleep=lambda s: None)
+    assert summary.failed is None and summary.rows == 2
+    stored = files(tmp_path)
+    assert stored and not any(str(HIDDEN).encode() in content for content in stored.values())
+    assert not any("/raw/" in name for name in stored)
+    records = [
+        json.loads(line) for name, c in stored.items() if name.endswith(".jsonl") for line in c.splitlines()
+    ]
+    assert [r["AGG(Confirmed & Probable Case Count) flag"] for r in records if "2021-01-05" in str(r)] == [
+        "<16"
+    ]
+    (manifest,) = [json.loads(c) for name, c in stored.items() if name.endswith(".manifest.json")]
+    assert manifest["pages"][0]["sha256"] == raw("u", body).sha256
+
+
+def test_a_read_that_is_not_due_fetches_nothing(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    body = covid_answer()
+    ds = as_synthetic(reg.get(COVID), body)
+    asked: list[str] = []
+
+    def get(url: str) -> RawFetch:
+        asked.append(url)
+        return dataclasses.replace(raw(url, body), retrieved_at=datetime.now(UTC))
+
+    fill(tmp_path, ds, get, hold_host=False, if_due=True, sleep=lambda s: None)
+    again = fill(tmp_path, ds, get, hold_host=False, if_due=True, sleep=lambda s: None)
+    assert len(asked) == 1 and again.not_due == datetime.now(UTC).date().isoformat()
+
+
+def test_a_getter_bound_to_a_source_keeps_the_persisted_pace(tmp_path: Path) -> None:
+    now = [1000.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    class Getter:
+        def for_source(self, source: Any) -> Any:
+            return lambda url: raw(url, b"x")
+
+    paced = PersistedPace(Getter(), tmp_path, 10.0, clock=lambda: now[0], sleep=sleep)  # type: ignore[arg-type]
+    bound = paced.for_source(None)
+    bound("https://dash.example.gov/a")
+    bound("https://dash.example.gov/b")
+    assert slept == [10.0]
+
+
+# ------------------------------------------------------------------------------------------------ answers
+
+
+def engine(reg: Registry, lake: Path, **kw: Any) -> Engine:
+    return Engine(registry=reg, lake=lake, hub=None, **kw)
+
+
+def test_get_series_reads_measles_totals_by_read_date(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    counties = [county(f"County {i:02d}", 1 if i else 9) for i in range(83)]
+    store(tmp_path, reg, MEASLES, "2026-12-01", counties)
+    store(tmp_path, reg, MEASLES, "2026-12-03", [county("County 00", 7), *counties[1:]])
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    out = tools.get_series(
+        reg, eng, condition="measles", source_id=MEASLES, locations=["County 00"], fmt="json"
+    )
+    assert [(str(r[1]), r[2]) for r in out["rows"]] == [("2026-12-01", 9), ("2026-12-03", 7)]
+    totals = eng.query_metric(MEASLES, "measles_cases_reported", group_by=["read_date"])
+    assert [r[1] for r in totals["rows"]] == [91, 89]  # never added across the two reads
+    m = eng.manifest(MEASLES)
+    assert m.origin == "private" and any("2 dated reads" in n for n in m.notes)
+
+
+def test_get_series_keeps_a_dropped_week(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.001")])
+    store(tmp_path, reg, ED, "2026-12-14", [week("2026-11-28", "0.002")])
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    out = tools.get_series(reg, eng, condition="COVID", source_id=ED, fmt="json")
+    assert [str(r[1]) for r in out["rows"]] == ["2026-11-21", "2026-11-28"]
+
+
+def test_with_no_store_to_read_the_dashboard_is_read_live(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    body = covid_answer()
+    ds = as_synthetic(reg.get(COVID), body)
+    patched = dataclasses.replace(reg, datasets={**reg.datasets, COVID: ds})
+    eng = engine(patched, tmp_path, fetch_at_run_time=True)
+    eng.getter = lambda url: raw(url, body)
+    m = eng.manifest(COVID)
+    assert m.origin == "publisher" and any("not the history" in n for n in m.notes)
+    assert not files(tmp_path)

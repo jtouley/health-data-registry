@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_measles_county
 name: Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Measles cases MDHHS reports for each Michigan county on its Measles Tracking Dashboard (Case Map), with the outbreak-associated subset."
-  usage: "Read one county's count, or add counties for Michigan; never add outbreak-associated cases to reported cases. Read live from MDHHS; never stored."
+  usage: "Read one county's count, or add counties for Michigan; never add outbreak-associated cases to reported cases. Read from this source's private copy of dated reads of the dashboard, read once a day and never published; when the copy can't be read, the dashboard is read live for that answer."
   limitations: "A dashboard, not a dataset: the period and case definition are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap", description: "Dashboard view read (fetched 2026-11-24)"}
@@ -23,8 +23,8 @@ schema:
     physicalName: mdhhs_measles_county
     physicalType: table
     logicalType: object
-    description: "One row per Michigan county."
-    dataGranularityDescription: "county (all 83 Michigan counties, zero included)"
+    description: "One row per Michigan county and stored read date."
+    dataGranularityDescription: "county (all 83 Michigan counties, zero included) x read date"
     customProperties:
       - property: totalRows
         value: none
@@ -112,20 +112,37 @@ schema:
           - {property: sourceField, value: "SUM(c_Outbreak Cases) flag"}
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed county carries none of it."}
           - {property: flagFor, value: outbreak_cases}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "For a county whose totals differ from the read before: the date of that earlier read. The change is between two read dates, not cases by date of onset. Empty when the totals are the same or there is no earlier read."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
     quality:
       - id: every_county_once
         dimension: coverage
         severity: error
-        type: library
-        metric: rowCount
-        description: "One row for each of Michigan's 83 counties, zero-case counties included (83 rows on 2026-11-24)."
-        mustBeBetween: [83, 83]
+        type: sql
+        description: "One row for each of Michigan's 83 counties, zero-case counties included, on every read date (83 rows on 2026-11-24)."
+        query: "SELECT COUNT(*) FROM (SELECT read_date FROM {object} GROUP BY read_date HAVING COUNT(*) <> 83)"
+        mustBe: 0
       - id: one_row_per_county
         dimension: uniqueness
         severity: error
         type: sql
-        description: "Grain: each county appears once."
-        query: "SELECT COUNT(*) FROM (SELECT county FROM {object} GROUP BY county HAVING COUNT(*) > 1)"
+        description: "Grain: each county appears once on each read date."
+        query: "SELECT COUNT(*) FROM (SELECT county, read_date FROM {object} GROUP BY county, read_date HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: some_counts_present
         dimension: completeness
@@ -165,6 +182,9 @@ customProperties:
           declaredAt: "2026-11-27"
   - {property: licence, value: michigan-gov-policies}
   - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'michigan.gov''s policies forbid copying without the State''s written permission; the maintainer decided on 23 Dec 2026 to keep a private copy anyway, never published'}
+  - {property: attribution, value: 'Data from the Michigan Department of Health and Human Services (MDHHS), Measles Tracking Dashboard, under michigan.gov''s terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State''s written permission; kept privately by the maintainer''s decision.'}
   - {property: citation, value: "Michigan Department of Health and Human Services. Measles Tracking Dashboard, Case Map. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap"}
   - {property: refresh, value: irregular}
   - {property: geographyBasis, value: "unresolved: the dashboard does not say whether a case's county is the county of residence"}
@@ -184,10 +204,10 @@ customProperties:
         read: "Exposure Map: worksheets MI and MI (2) (84 and 86 rows, exposure-site counts by county), MI Site Table and MI County Site Table (exposure sites with street address, date and time). The site tables are refused by the row-level guard (an address field) and are not catalogued."
   - property: openQuestions
     value:
-      - "Period: the worksheet has no date or year. Is the count the 2026 calendar year to date, or since the start of the current outbreak? Until a maintainer confirms it from MDHHS, no time series is defined and the semantic model has no series."
+      - "Period: the worksheet has no date or year. Is the count the 2026 calendar year to date, or since the start of the current outbreak? Until a maintainer confirms it from MDHHS, the only series is by read date: the total as the dashboard showed it on each stored date, never cases by date."
       - "Case definition and status: does 'Total Cases Reported' count confirmed cases only, or confirmed and probable? Not stated on the dashboard."
       - "Is the county the county of residence or the county of the local health department that reported the case? (geographyBasis is unresolved until then)."
-      - "Licence: michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11) forbid copying the State's web content without its prior written permission, so the source stays live-only and unstored (0.3.0 corrects 'no-terms-stated'). Maintainer to confirm that live, unstored reads with attribution are acceptable under those terms, and whether MDHHS's written permission should be sought for anything more."
+      - "Licence: michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11) forbid copying the State's web content without its prior written permission (0.3.0 corrects 'no-terms-stated'). Storage: decided: maintainer, 23 Dec 2026, knowing this: dated reads are kept in this source's own private store, never published. MDHHS's written permission has not been sought."
       - "The 'Cases by Age', 'Cases by Vx' and 'Cases by Travel' worksheets (statewide counts by age band, vaccination status and travel history) are aggregate and could be catalogued as further tables after review."
       - "Detroit appears in MDHHS data as part of Wayne County here; the City of Detroit is its own local health jurisdiction. Confirm how MDHHS attributes Detroit's cases."
       - "The dashboard's <view>.csv export was not tried; the bootstrapSession read is the only path used."

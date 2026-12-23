@@ -93,7 +93,9 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
     return 0
 
 
-def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path) -> int:
+def fill_private(
+    registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path, if_due: bool = False
+) -> int:
     """Read a private-store source's pages into its own private store, a partition at a time (private_fill)."""
     from health_data_registry.access import CrawlStopped
     from health_data_registry.private import PrivateRefused
@@ -101,10 +103,14 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
 
     try:
         ds = registry.get(dataset_id)
-        summary = fill(lake, ds, _fetcher(registry, FetchLog(lake, ds.id)), only=only or None)
+        get = _fetcher(registry, FetchLog(lake, ds.id))
+        summary = fill(lake, ds, get, only=only or None, if_due=if_due)
     except (PrivateRefused, CrawlStopped, ValueError) as e:  # CrawlStopped: another crawler holds the host
         print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
         return 1
+    if summary.not_due is not None:
+        print(f"ok   {dataset_id}: last read {summary.not_due}, so no read is due yet; nothing was fetched")
+        return 0
     print(f"ok   {dataset_id}: {len(summary.written)} partitions stored, {summary.rows} records")
     if only:  # private.read_rows reads a local store before the hub's, whatever it holds
         print(
@@ -1033,6 +1039,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     fp.add_argument("dataset")
     fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
+    fp.add_argument(
+        "--if-due",
+        action="store_true",
+        help="for a source with dated reads (catalog history): read only when its declared days have passed",
+    )
     dc = sub.add_parser(
         "discover",
         help="the weekly discovery job: list the portals in control_plane/discovery.yaml, mark what the catalog holds "
@@ -1412,7 +1423,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "discover":
         return discover(registry, registry.root, a.out, a.previous)
     if a.cmd == "fill-private":
-        return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
+        return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
     if a.cmd == "fetch":
         return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)

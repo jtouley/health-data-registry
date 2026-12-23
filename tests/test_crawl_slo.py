@@ -267,8 +267,12 @@ def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleT
     rules = yaml.safe_load(slo.CONFIG.read_text(encoding="utf-8"))["workflows"]
     for name, value in (("crawl-croi.yml", {"source.host": "www.croiconference.org"}),
                         ("crawl-doi.yml", {"source.portal": "doi"}),
-                        ("fill-private.yml", {"private_store": "records"})):  # fmt: skip
+                        ):  # fmt: skip
         assert sorted(slo.pulled(rules[name], catalog)) == slo.pulled({"sources": value}, catalog), name
+    # fill-private.yml fills the stores of records with no dated reads; fill-dashboards.yml fills the others.
+    stores = slo.pulled({"sources": {"private_store": "records"}}, catalog)
+    dated = {e["id"] for e in slo.entries(catalog) if "history" in e}
+    assert sorted(slo.pulled(rules["fill-private.yml"], catalog)) == [s for s in stores if s not in dated]
     doi = yaml.safe_load((flows / "crawl-doi.yml").read_text(encoding="utf-8"))
     held = {e["source"]["conference"] for e in slo.entries(catalog) if e["source"].get("portal") == "doi"}
     assert set(doi[True]["workflow_dispatch"]["inputs"]["source"]["options"]) == held | {"all"}
@@ -279,7 +283,7 @@ def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleT
 def test_the_private_fill_reads_its_sources_from_the_catalog() -> None:
     fill = yaml.safe_load((ROOT / ".github" / "workflows" / "fill-private.yml").read_text(encoding="utf-8"))
     listing = fill["jobs"]["plan"]["steps"][-1]["run"]
-    assert 'for ds in load_registry() if ds.entry.private_store == "records"' in listing
+    assert 'if ds.entry.private_store == "records" and ds.entry.history is None' in listing
     assert (
         fill["jobs"]["fill"]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
     )
@@ -297,4 +301,6 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT
-    assert [w for w in config["workflows"] if slo.daily(w)] == ["crawl-croi.yml"]
+    # A daily workflow resumes by itself, so it is never retried: CROI's slices, and the dashboard reads.
+    resumed = {w for w in config["workflows"] if slo.daily(w)}
+    assert {"crawl-croi.yml"} <= resumed <= {"crawl-croi.yml", "fill-dashboards.yml"}

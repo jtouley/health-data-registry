@@ -2098,6 +2098,14 @@ class Engine:
         try:
             held = self._read_private(ds)
         except QueryRefused as e:
+            if ds.entry.history is not None:
+                # A dashboard read live before it had a store: whatever stops the store being read, the publisher
+                # still answers, without the earlier reads.
+                return (
+                    f"The private copy of {ds.entry.title}, which holds earlier reads, couldn't be read, so this "
+                    f"answer read {ds.entry.publisher}'s dashboard live, in memory only: it shows today's figures, "
+                    "not the history, and nothing was kept."
+                )
             if e.code != "private_store_unavailable" or asked_places() is None:
                 raise
             return (
@@ -2124,8 +2132,11 @@ class Engine:
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
         times = sorted(str(pg.get("retrieved_at") or "") for pg in stored if pg.get("retrieved_at"))
         when = times[0] if times else ""  # the oldest page: never a newer date than some of the figures carry
-        notes = private.notes(ds)
-        if times and times[0][:10] != times[-1][:10]:
+        notes = [*got.history_notes, *private.notes(ds)]
+        if e.history is not None:
+            # Dated reads of one dashboard: each row says which read it is from, and the notes give the dates.
+            when = times[-1] if times else ""
+        elif times and times[0][:10] != times[-1][:10]:
             notes.insert(
                 0,
                 f"The private copy's pages were read from {e.publisher} at different times, between {times[0][:10]} "
@@ -2133,7 +2144,11 @@ class Engine:
             )
         for partition, why in got.skipped:
             notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
-        missing = missing_places(ds, [str(m.get("partition")) for m in got.manifests])
+        missing = (
+            []
+            if e.history is not None
+            else missing_places(ds, [str(m.get("partition")) for m in got.manifests])
+        )
         if missing:
             shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
             notes.insert(

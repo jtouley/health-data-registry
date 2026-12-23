@@ -22,6 +22,8 @@ select
   "death_rate_sex" as "death_rate_sex",
   "case_rate_race" as "case_rate_race",
   "death_rate_race" as "death_rate_race",
+  "read_date" as "read_date",
+  "revised_after" as "revised_after",
   "is_total_row" as "is_total_row",
   "total_records_flag_meaning" as "total_records_flag_meaning",
   "deaths_flag_meaning" as "deaths_flag_meaning",

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_weekly
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -108,6 +108,31 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: share_flag
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: revised_after
       unit: null
       codes: []
       missing_codes: []

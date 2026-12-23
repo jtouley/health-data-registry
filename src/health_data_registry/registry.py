@@ -857,6 +857,18 @@ class ResearchColumns(_Strict):
         return [c for c in out if c is not None]
 
 
+class History(_Strict):
+    """How a dashboard the publisher overwrites accumulates in its private store (history.py)."""
+
+    # How often the source is read (days between reads): the fill workflow runs daily and reads a source when due.
+    read_every_days: int = Field(ge=1)
+    # The publisher fields that identify one figure across reads (e.g. the week and the diagnosis).
+    key: list[str] = Field(min_length=1)
+    # Which stored rows answers read: for each key the newest read that had it (a week that drops off stays), only
+    # the newest read (a table replaced whole), or every read (a running total: each read is an observation).
+    keep: Literal["latest_of_each", "latest_read", "every_read"]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -898,6 +910,9 @@ class CatalogEntry(_Strict):
     # the public lake or a release, and it says what that store holds (PrivateStore: records or rows). Needs
     # `hosting: private` and a licence that forbids redistribution.
     private_store: PrivateStore | None = None
+    # A private store of records for a dashboard the publisher overwrites: every changed read is kept, dated
+    # (History, history.py), and the source is read on the declared schedule.
+    history: History | None = None
     # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
     research_columns: ResearchColumns | None = None
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
@@ -970,6 +985,14 @@ class CatalogEntry(_Strict):
                 "private_store: records is read through the source's compiled models in memory on each read, so it "
                 "has all three dbt models (no dbt_models) and no models: entry; a store whose models aren't ready "
                 "is private_store: rows"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _history_is_a_store_of_records(self) -> CatalogEntry:
+        if self.history is not None and self.private_store != "records":
+            raise ValueError(
+                "history keeps dated reads in a private store of the publisher's records (private_store: records)"
             )
         return self
 

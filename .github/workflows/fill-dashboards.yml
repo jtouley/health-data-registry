@@ -1,0 +1,151 @@
+# Dated reads of the dashboards the publisher overwrites (the catalog entries with `history`; the maintainer's
+# decision of 23 Dec 2026): each is kept in its own PRIVATE Hugging Face dataset, never in a public release, the
+# public lake or git.
+#
+# The job runs every day and `fill-private --if-due` reads only a source whose catalog cadence
+# (`history.read_every_days`) has passed since its last stored read, so a missed or failed day is made up the next.
+# The earlier reads are downloaded first: a read that changed nothing is noted as checked, not stored again, and a
+# later read never rewrites an earlier one. One source at a time (max-parallel), one page at a time at the catalog's
+# pace. Only the rows after the dashboard's suppression is applied are stored, with each page's sha256; the raw
+# answer, which can hold a hidden number, is never written.
+#
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN, set only on the steps that
+# download and upload, never while the fill reads the publisher.
+name: Dashboard fill
+
+on:
+  schedule:
+    # Every day, 09:23 UTC (04:23 Eastern): outside the hours clinicians use the hosted server.
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: List the dashboards to read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List the catalog's dated private stores
+        id: list
+        run: |
+          uv run --no-sync python - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          from health_data_registry.registry import load_registry
+
+          found = [ds.id for ds in load_registry() if ds.entry.history is not None]
+          print(f"sources={json.dumps(found)}")
+          PY
+
+  fill:
+    name: Fill ${{ matrix.source }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Playwright's image for the version uv.lock pins, by digest (tests/test_playwright_image.py).
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      options: --shm-size=1g
+    concurrency:
+      group: fill-dashboards-${{ matrix.source }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      # One page load at a time: several of these are on one host.
+      max-parallel: 1
+      matrix:
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+      SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the token
+        env:
+          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            msg="No HF_CRAWL_TOKEN or HF_TOKEN secret, so a read of $SOURCE could not be kept and nothing was read. Add the HF_CRAWL_TOKEN repository secret (read and write on the private datasets, docs/dev/naming.md) and run this workflow again."
+            echo "::error::$msg"
+            echo "### $SOURCE: nothing filled" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          # Inside the container the workspace has its own path, so the lake is named here.
+          echo "HDR_LAKE=$GITHUB_WORKSPACE/lake" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+
+      - name: Install dependencies (locked) with the browser extra
+        run: uv sync --locked --no-dev --extra browser
+
+      # Without the earlier reads a read could not be compared with them, so a failed download fails the job.
+      - name: Get the earlier reads
+        if: github.ref == 'refs/heads/main'
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming private "$SOURCE") \
+            || { echo "::error::$SOURCE is not a catalog source id"; exit 1; }
+          if ! uv run --no-sync python -m health_data_registry.naming assert-private "$repo" 2> assert.err; then
+            cat assert.err >&2
+            echo "**Not read:** $(sed 's/^::error:://' assert.err | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          uv run --no-sync hf download "$repo" --repo-type dataset --local-dir "$HDR_LAKE/private/$SOURCE" \
+            --include "*.jsonl" --include "*.manifest.json"
+
+      # A run started by hand reads every dashboard; a scheduled one only those that are due.
+      - name: Read ${{ matrix.source }}
+        timeout-minutes: 20
+        env:
+          DUE: ${{ github.event_name == 'schedule' && '--if-due' || '' }}
+        run: uv run --no-sync health-data-registry fill-private "$SOURCE" ${DUE:+"$DUE"}
+
+      # Only the governed private name is accepted. Only main's code writes the copy the hosted server serves.
+      - name: Upload to the source's private dataset
+        if: github.ref == 'refs/heads/main'
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming private "$SOURCE") \
+            || { echo "::error::$SOURCE is not a catalog source id"; exit 1; }
+          folder="$HDR_LAKE/private/$SOURCE"
+          if [ ! -d "$folder" ] || ! ls "$folder"/*.jsonl > /dev/null 2>&1; then
+            echo "::notice::Nothing stored for $SOURCE; nothing uploaded."
+            exit 0
+          fi
+          # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
+          if ! uv run --no-sync python -m health_data_registry.naming assert-private "$repo" 2> assert.err; then
+            cat assert.err >&2
+            echo "**Not uploaded:** $(sed 's/^::error:://' assert.err | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          uv run --no-sync hf upload "$repo" "$folder" . --repo-type dataset --private \
+            --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
+            --commit-message "Dashboard read ${SOURCE}, run ${GITHUB_RUN_ID}"

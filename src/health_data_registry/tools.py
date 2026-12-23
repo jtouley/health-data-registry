@@ -32,6 +32,7 @@ from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import row_status
+from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -4141,7 +4142,8 @@ def _dataset_notes(
     # A live read's first note (WHO's terms and attribution) is already in the method.
     notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
-    notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
+    said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
+    notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]
     notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
     notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
     if m.partial:

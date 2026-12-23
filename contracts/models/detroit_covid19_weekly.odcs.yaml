@@ -1,0 +1,143 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_covid19_weekly
+name: Detroit COVID-19 cases and deaths by MMWR week (from the daily dashboard reads)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly totals of the daily COVID-19 cases and deaths the Detroit Health Department's archived dashboard shows,
+    by MMWR week, computed from the stored daily rows.
+  usage: 'Read one measure (cases or deaths) and week, always with days_without_number: the total is the sum of the days
+    that have a number. Detroit Health Department states no terms of reuse; private, never published.'
+  limitations: A day the dashboard shows as '<16' has no number and is never counted as 0, so a week with any such day has
+    a total that is at least this figure; a day with no row is not known, so days_listed below 7 means the week may be short.
+    Deaths are almost all '<16' by day.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/models/fct_detroit_dhd_covid_archive_daily.odcs.yaml
+    description: A source mart this model reads
+  - type: businessDefinition
+    url: contracts/models/fct_detroit_dhd_covid_deaths_daily.odcs.yaml
+    description: A source mart this model reads
+schema:
+- name: detroit_covid19_weekly
+  physicalName: detroit_covid19_weekly
+  physicalType: table
+  logicalType: object
+  description: One row per measure and MMWR week that has at least one daily row.
+  dataGranularityDescription: measure x MMWR week
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    value:
+      place:
+        none: Both source marts cover the City of Detroit only.
+      condition:
+        none: COVID-19 only.
+      time:
+        column: week_end
+        grain: week
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'What is counted: ''cases'' (by disease date) or ''deaths'' (by date of death).'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: MMWR (epidemiologic) year of the week.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: MMWR week number within that year.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: week_start
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Sunday the MMWR week starts.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Saturday the MMWR week ends.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: total
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Sum of the days in the week that have a number; empty when none has one. Days shown as '<16' are not in
+      it.
+    customProperties:
+    - property: role
+      value: measure
+  - name: days_with_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Days of the week the dashboard gave a number for.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: days_without_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Days of the week the dashboard listed with no number (shown as '<16').
+    customProperties:
+    - property: role
+      value: attribute
+  - name: days_listed
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Days of the week that have a row at all; fewer than 7 means some days are missing from the dashboard or
+      outside its period.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: latest_read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The newest stored read any of the week’s days comes from.
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contracts hold what is suppressed.'

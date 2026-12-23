@@ -15,27 +15,7 @@ from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import TableauView
 from health_data_registry.store import RawFetch
-from tests.tableau_helpers import entry, raw
-
-DATA = {
-    "integer": [2019, 2020, 120, 95, 40, 3],
-    "real": [1500.5, 1484.25, 505.75],
-    "cstring": ["Detroit", "Michigan", "<6", "12", "Feb 10, 2026"],
-}
-
-
-def col(caption: str | None, dtype: str | None, panes: list[int], cols: list[int]) -> dict[str, Any]:
-    c: dict[str, Any] = {"paneIndices": panes, "columnIndices": cols, "fn": "[x]"}
-    if caption is not None:
-        c["fieldCaption"] = caption
-    if dtype is not None:
-        c["dataType"] = dtype
-    return c
-
-
-def pane(*columns: tuple[list[int], list[int]]) -> dict[str, Any]:
-    return {"vizPaneColumns": [{"valueIndices": v, "aliasIndices": a} for v, a in columns]}
-
+from tests.tableau_helpers import DATA, boot, col, entry, pane, raw
 
 YEARLY = {
     "vizDataColumns": [
@@ -70,31 +50,6 @@ PERSONS = {
     "vizDataColumns": [col("Age", "integer", [0], [0]), col("Sex", "cstring", [0], [1])],
     "paneColumnsList": [pane(([2, 3], []), ([], [0, 1]))],
 }
-
-
-def boot(
-    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
-) -> bytes:
-    first = {
-        "sheetName": "TB",
-        "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
-            "zones": {str(i): {"worksheet": z} for i, z in enumerate(zones)} | {"99": {"name": "a text zone"}}
-        }}}},
-    }  # fmt: skip
-    data = DATA if data is None else data
-    second = {"secondaryInfo": {"presModelMap": {
-        "dataDictionary": {"presModelHolder": {"genDataDictionaryPresModel": {"dataSegments": {
-            "0": {"dataColumns": [{"dataType": k, "dataValues": v} for k, v in data.items()]}
-        }}}},
-        "vizData": {"presModelHolder": {"genPresModelMapPresModel": {"presModelMap": {
-            name: {"presModelHolder": {"genVizDataPresModel": {"paneColumnsData": cd}}} for name, cd in sheets.items()
-        }}}},
-    }}}  # fmt: skip
-    out = ""
-    for chunk in (first, second):
-        text = json.dumps(chunk)
-        out += f"{len(text)};{text}"
-    return out.encode()
 
 
 def test_yearly_worksheet_is_read_as_published() -> None:

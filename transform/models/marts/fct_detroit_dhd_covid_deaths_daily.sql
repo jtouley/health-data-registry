@@ -9,6 +9,8 @@ select
   "case_status" as "case_status",
   "deaths" as "deaths",
   "deaths_flag" as "deaths_flag",
+  "read_date" as "read_date",
+  "revised_after" as "revised_after",
   "is_total_row" as "is_total_row",
   "deaths_flag_meaning" as "deaths_flag_meaning",
   case when "deaths" is not null then 'published' when nullif(trim(cast("deaths_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "deaths_flag_meaning" is not null then 'not published: ' || "deaths_flag_meaning" else 'not published: the publisher wrote ''' || "deaths_flag" || ''' in its place, a code the contract quotes no meaning for' end as "deaths_status",

@@ -12,6 +12,7 @@
 # step, never while the fill reads the publisher. With neither secret the job fails with a note in its summary, so a
 # run never reports success when nothing could be kept.
 #
+# The dashboards read in dated snapshots (catalog `history`) are filled by fill-dashboards.yml.
 # The DOI conference abstracts (IDWeek, SHEA, APIC, ICID) are not filled here: crawl-doi.yml harvests them.
 name: Private-store fill
 
@@ -51,7 +52,11 @@ jobs:
           import json
           from health_data_registry.registry import load_registry
 
-          found = [ds.id for ds in load_registry() if ds.entry.private_store == "records"]
+          found = [
+              ds.id
+              for ds in load_registry()
+              if ds.entry.private_store == "records" and ds.entry.history is None
+          ]
           print(f"sources={json.dumps(found)}")
           PY
 

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import UTC, datetime
+from typing import Any
 
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.store import RawFetch
@@ -34,3 +36,48 @@ def entry(
 def raw(url: str, body: bytes) -> RawFetch:
     return RawFetch(url=url, content=body, sha256=hashlib.sha256(body).hexdigest(),
                     retrieved_at=datetime(2026, 11, 24, tzinfo=UTC))  # fmt: skip
+
+
+DATA = {
+    "integer": [2019, 2020, 120, 95, 40, 3],
+    "real": [1500.5, 1484.25, 505.75],
+    "cstring": ["Detroit", "Michigan", "<6", "12", "Feb 10, 2026"],
+}
+
+
+def col(caption: str | None, dtype: str | None, panes: list[int], cols: list[int]) -> dict[str, Any]:
+    c: dict[str, Any] = {"paneIndices": panes, "columnIndices": cols, "fn": "[x]"}
+    if caption is not None:
+        c["fieldCaption"] = caption
+    if dtype is not None:
+        c["dataType"] = dtype
+    return c
+
+
+def pane(*columns: tuple[list[int], list[int]]) -> dict[str, Any]:
+    return {"vizPaneColumns": [{"valueIndices": v, "aliasIndices": a} for v, a in columns]}
+
+
+def boot(
+    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
+) -> bytes:
+    first = {
+        "sheetName": "TB",
+        "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
+            "zones": {str(i): {"worksheet": z} for i, z in enumerate(zones)} | {"99": {"name": "a text zone"}}
+        }}}},
+    }  # fmt: skip
+    data = DATA if data is None else data
+    second = {"secondaryInfo": {"presModelMap": {
+        "dataDictionary": {"presModelHolder": {"genDataDictionaryPresModel": {"dataSegments": {
+            "0": {"dataColumns": [{"dataType": k, "dataValues": v} for k, v in data.items()]}
+        }}}},
+        "vizData": {"presModelHolder": {"genPresModelMapPresModel": {"presModelMap": {
+            name: {"presModelHolder": {"genVizDataPresModel": {"paneColumnsData": cd}}} for name, cd in sheets.items()
+        }}}},
+    }}}  # fmt: skip
+    out = ""
+    for chunk in (first, second):
+        text = json.dumps(chunk)
+        out += f"{len(text)};{text}"
+    return out.encode()

@@ -7693,11 +7693,13 @@ sources:
   - name: detroit_dhd_covid_archive_daily
     description: 'Raw records of Daily COVID-19 cases in Detroit by date of illness, March 2020 to May 2026 (Detroit
       Health Department COVID-19 Archived Dashboard) as the adapter hands them on, every value as text: the publisher''s
-      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only
-      (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
-      in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Private
+      store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server reads the
+      publisher''s records from this source''s own private copy, or from the publisher for a place the copy doesn''t
+      hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -7708,6 +7710,8 @@ sources:
       - AGG(Confirmed & Probable Case Count) flag
       - Case Status (alias)
       - Confirmed & Probably Disease Date
+      - hdr_read_date
+      - hdr_revised_after
       - view
       - worksheet
       live_only: true
@@ -7729,6 +7733,16 @@ sources:
       data_type: varchar
       description: Publisher field Confirmed & Probably Disease Date, as text; read into disease_date (The day the
         cases are placed on, which the dashboard calls the disease date (2020-03-01 to 2026-05-23 on 2026-11-24).)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read
+        showed it differently.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from (TimelineCasesDashboard);
@@ -7749,11 +7763,12 @@ sources:
     description: 'Raw records of Daily COVID-19 deaths in Detroit by date of death, March 2020 to February 2026
       (Detroit Health Department COVID-19 Archived Dashboard) as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
-      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
-      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
-      set.'
+      model). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server
+      reads the publisher''s records from this source''s own private copy, or from the publisher for a place the
+      copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
+      with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -7764,6 +7779,8 @@ sources:
       - AGG(Confirmed & Probable Death Count ZN) flag
       - Confirmed & Probable Date of Death
       - Confirmed & Probably Case Status (alias)
+      - hdr_read_date
+      - hdr_revised_after
       - view
       - worksheet
       live_only: true
@@ -7787,6 +7804,16 @@ sources:
       description: Publisher field Confirmed & Probably Case Status (alias), as text; read into case_status (The
         case status label on the daily bars ('Confirmed' on every bar on 2026-12-22); empty on the rows of the 7-day
         average line.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read
+        showed it differently.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from (TimelineCasesDashboard);
@@ -7807,11 +7834,13 @@ sources:
     description: 'Raw records of COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity, all-time
       totals 2020 to 2026 (Detroit Health Department COVID-19 Archived Dashboard) as the adapter hands them on,
       every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
-      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
-      the var live_only_models set.'
+      of them (see the staging model). Private store (ADR 0009, the maintainer''s decision): never in the lake or
+      a public release. The server reads the publisher''s records from this source''s own private copy, or from
+      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
+      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
+      source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -7834,6 +7863,8 @@ sources:
       - Hispanic_Ethnicity (group) (alias)
       - Patient Sex (alias)
       - Patient_Race (group) (alias)
+      - hdr_read_date
+      - hdr_revised_after
       - period
       - view
       - worksheet
@@ -7920,6 +7951,16 @@ sources:
       data_type: varchar
       description: Publisher field Patient_Race (group) (alias), as text; read into race (The person's race as the
         race charts label it (Black/African American, Caucasian, Other or Unknown); empty on the other charts.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read
+        showed it differently.)'
     - name: period
       data_type: varchar
       description: 'Publisher field period, as text; read into period (The period every figure covers, in the words
@@ -7947,11 +7988,12 @@ sources:
     description: 'Raw records of Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and
       syphilis (Detroit Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
-      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
-      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
-      set.'
+      model). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server
+      reads the publisher''s records from this source''s own private copy, or from the publisher for a place the
+      copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
+      with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -7963,6 +8005,8 @@ sources:
       - SUM(Cases) flag
       - SUM(Rate)
       - YEAR(Year)
+      - hdr_read_date
+      - hdr_revised_after
       - view
       - worksheet
       live_only: true
@@ -7990,6 +8034,16 @@ sources:
     - name: YEAR(Year)
       data_type: varchar
       description: Publisher field YEAR(Year), as text; read into year (Calendar year the cases are counted in.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read
+        showed it differently.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from (TB, Chlamydia,
@@ -8011,11 +8065,13 @@ sources:
     description: 'Raw records of Share of Detroit emergency department visits diagnosed as COVID-19, influenza or
       RSV, by week (Detroit Health Department Respiratory Virus Dashboard) as the adapter hands them on, every value
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
-      the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each
-      question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
-      live_only_models set.'
+      the staging model). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release.
+      The server reads the publisher''s records from this source''s own private copy, or from the publisher for
+      a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture
+      lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
+      in memory).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -8026,6 +8082,8 @@ sources:
       - SUM(Percent)
       - SUM(Percent) flag
       - WeekEnding Date
+      - hdr_read_date
+      - hdr_revised_after
       - view
       - worksheet
       live_only: true
@@ -8051,6 +8109,16 @@ sources:
       data_type: varchar
       description: 'Publisher field WeekEnding Date, as text; read into week_ending (The last day of the week the
         visits are counted in (the dashboard''s weeks end on a Saturday: 2026-10-03 to 2026-11-14 on 2026-11-24).)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read
+        showed it differently.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from (Illness);
@@ -8412,11 +8480,13 @@ sources:
   - name: mdhhs_measles_county
     description: 'Raw records of Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
       as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
-      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
-      synthetic fixture lake, with the var live_only_models set.'
+      structural reshaping of them (see the staging model). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -8429,6 +8499,8 @@ sources:
       - SUM(c_Total Cases Reported) (alias)
       - SUM(c_Total Cases Reported) flag
       - c_Case Indicator (alias)
+      - hdr_read_date
+      - hdr_revised_after
       - view
       - worksheet
       live_only: true
@@ -8459,6 +8531,16 @@ sources:
       data_type: varchar
       description: 'Publisher field c_Case Indicator (alias), as text; read into case_indicator (The map''s colour
         key for the county: whether it has outbreak-associated cases, other reported cases, or none.)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a county whose totals
+        differ from the read before: the date of that earlier read. The change is between two read dates, not cases
+        by date of onset. Empty when the totals are the same or there is no earlier read.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard view the row was read from (CaseMap);
