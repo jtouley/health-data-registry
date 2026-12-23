@@ -42,6 +42,9 @@ it isn't. Raw is never served and isn't downloadable.
   still refuses, and a refused load's bytes are removed.
 - What the guard never saw stays in private raw: a response that couldn't be parsed, and one saved by a run that
   was killed before the guard read it. Saving first makes both possible; masking on read is what will cover them.
+- A private fill sends its saved responses to its private dataset during a long run. When the guard then refuses a
+  place, those already sent are deleted from the dataset's latest commit; the dataset's git history still has them
+  until it is squashed, which is the maintainer's to do.
 - One workflow file. Four keep their own schedules and job names, which `control_plane/crawl_slo.yaml` names; that
   file changes in a pull request of its own, and merging the files goes with it.
 - The DOI harvest writes its rows itself (`doi_harvest.py`), not through the paged adapters.
