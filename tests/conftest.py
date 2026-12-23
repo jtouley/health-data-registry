@@ -7,6 +7,7 @@ import json
 import textwrap
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -282,6 +283,14 @@ def write_registry(
         rules.read_text(encoding="utf-8"), encoding="utf-8"
     )
     return root
+
+
+def without_whole_load(reg: Registry, dataset_id: str) -> Registry:
+    """A few synthetic rows are never a publisher's whole load: the contract's wholeLoad rules are set aside."""
+    ds = reg.get(dataset_id)
+    quality = tuple(r for r in ds.contract.quality if not r.whole_load)
+    held = replace(ds, contract=replace(ds.contract, quality=quality))
+    return replace(reg, datasets={**reg.datasets, dataset_id: held})
 
 
 def raw_fetch(url: str, payload: object, when: datetime | None = None) -> RawFetch:

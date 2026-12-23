@@ -34,6 +34,8 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
 
 from __future__ import annotations
 
+import base64
+import functools
 import hashlib
 import ipaddress
 import logging
@@ -136,14 +138,74 @@ def _content_length_too_large(headers: Any, max_bytes: int) -> bool:
     return len(raw) > 20 or int(raw) > max_bytes
 
 
-def _read_response_body(resp: Any, max_bytes: int, host: str) -> bytes | None:
+def _is_data(url: str, capture: Sequence[str]) -> bool:
+    """Whether an address is one of the data answers the caller asked to keep."""
+    path = urlsplit(url).path
+    return any(c in path for c in capture)
+
+
+def _wait_for_data(
+    page: Any,
+    capture: Sequence[str],
+    sent: list[str],
+    failed: list[str],
+    kept: Sequence[list[Any]],
+    first: float,
+    until: float,
+) -> None:
+    """Let the page run until one of ``kept`` holds an answer, never past ``until`` (time.monotonic): the end of the
+    one budget the page load and this wait share. The page has ``first`` seconds to ask for its data; once that
+    request is in ``sent`` (and has not failed), a slow server or a large answer gets all that is left."""
+    start = time.monotonic()
+    while capture and not any(kept):
+        now = time.monotonic()
+        asked = sum(_is_data(u, capture) for u in sent) > sum(_is_data(u, capture) for u in failed)
+        left = until - now if asked else min(until - now, start + first - now)
+        if left <= 0:
+            return
+        page.wait_for_timeout(min(500.0, left * 1000))
+
+
+class _LargeBodies:
+    """The data answers the browser's own short-lived cache is too small for.
+
+    Chromium drops an answer of some megabytes before Playwright can read it ("evicted from inspector cache"): a
+    state map on a Tableau dashboard is 30 MB. A second DevTools session on the same page, with room for one answer
+    of ``max_bytes``, still holds it. The browser makes no further request for it.
+    """
+
+    def __init__(self, context: Any, page: Any, capture: Sequence[str], max_bytes: int) -> None:
+        self._ids: dict[str, set[str]] = {}
+        self._capture = capture
+        self._session = context.new_cdp_session(page)
+        self._session.on("Network.responseReceived", self._seen)
+        self._session.send(
+            "Network.enable", {"maxResourceBufferSize": max_bytes, "maxTotalBufferSize": 2 * max_bytes}
+        )
+
+    def _seen(self, event: Any) -> None:
+        url = str(event["response"]["url"])
+        if _is_data(url, self._capture):
+            self._ids.setdefault(url, set()).add(event["requestId"])
+
+    def read(self, url: str) -> bytes:
+        # An address asked twice (a retry, a polled endpoint) has two answers and no way to tell them apart here,
+        # so neither is read: another answer's bytes are never stored as this one.
+        (request_id,) = self._ids[url]
+        got = self._session.send("Network.getResponseBody", {"requestId": request_id})
+        return base64.b64decode(got["body"]) if got["base64Encoded"] else got["body"].encode("utf-8")
+
+
+def _read_response_body(resp: Any, max_bytes: int, host: str, large: _LargeBodies | None) -> bytes | None:
     if _content_length_too_large(resp.headers, max_bytes):
         return None
-    try:
-        body: bytes = resp.body()
-    except Exception:  # noqa: BLE001 - Playwright raises its own error types when a body is gone
-        body = b""
-        logger.info("browser fetch: a response from %s had no readable body", host)
+    body = b""
+    for read in (resp.body, *([functools.partial(large.read, resp.url)] if large else [])):
+        try:
+            body = read()
+            break
+        except Exception:  # noqa: BLE001 - Playwright raises its own error types when a body is gone
+            logger.info("browser fetch: a response from %s had no readable body", host)
     return None if len(body) > max_bytes else body
 
 
@@ -190,9 +252,10 @@ def browser_fetch(
         url: the catalogued page.
         allowed_hosts: hosts the page and its requests may reach; everything else is aborted.
         capture: substrings of response paths whose bodies are kept (e.g. "/bootstrapSession/").
-        timeout: deadline for loading the page, in seconds.
+        timeout: the budget, in seconds, for loading the page and waiting for its data, both together.
         max_bytes: cap on each kept body.
-        capture_wait: how long to wait, after the page settles, for a captured response that has not come yet.
+        capture_wait: how long to wait, after the page settles, for the page to ask for its data; once it has, the
+            answer gets what is left of ``timeout``.
         allow: a further check on each request the page makes (crawl.py: robots.txt); False aborts it.
         resolve: checks a host's addresses and returns them, raising FetchRefused when one isn't public
             (default ``fetch.public_addresses``; tests pass a fake).
@@ -226,6 +289,9 @@ def browser_fetch(
     strays: list[str] = []
     oversized: list[str] = []
     popups: list[Any] = []
+    large: _LargeBodies | None = None
+    sent: list[str] = []  # the requests the page was allowed to make
+    failed: list[str] = []  # those that failed with no answer
 
     def route(r: Any) -> None:
         req = r.request
@@ -238,6 +304,7 @@ def browser_fetch(
             refused_by_policy.append(req.url)
             r.abort()
         else:
+            sent.append(req.url)
             r.continue_()
 
     def reached(address: str) -> bool:
@@ -262,10 +329,9 @@ def browser_fetch(
             and request.is_navigation_request()
             and request.frame.parent_frame is None  # the page itself, not an embedded frame
         )
-        path = urlsplit(resp.url).path
-        if not is_document and not any(c in path for c in capture):
+        if not is_document and not _is_data(resp.url, capture):
             return
-        body = _read_response_body(resp, max_bytes, host)
+        body = _read_response_body(resp, max_bytes, host, large)
         if body is None:
             oversized.append(resp.url)  # raised after the load: an event handler can't stop the page
             return
@@ -301,7 +367,10 @@ def browser_fetch(
             context.route_web_socket("**/*", lambda ws: ws.close())
             context.on("page", on_page)
             page = context.new_page()
+            large = _LargeBodies(context, page, capture, max_bytes) if capture else None
             page.on("response", on_response)
+            page.on("requestfailed", lambda request: failed.append(request.url))
+            until = time.monotonic() + timeout
             try:
                 response = page.goto(url, wait_until=LOADED_AT[bool(capture)], timeout=timeout * 1000)
             except FetchRefused:
@@ -312,9 +381,7 @@ def browser_fetch(
                 raise FetchRefused(
                     "connect_failed", f"The browser could not load the page from {host}."
                 ) from e
-            deadline = time.monotonic() + min(timeout, capture_wait)
-            while capture and not captured and time.monotonic() < deadline:
-                page.wait_for_timeout(500)  # the data request can follow the page by a few seconds
+            _wait_for_data(page, capture, sent, failed, (captured, oversized), capture_wait, until)
             walked = _run_after_load(after_load, page, captured)
         finally:
             browser.close()

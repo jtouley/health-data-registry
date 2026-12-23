@@ -338,7 +338,8 @@ def build_server(
         last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
         named once in the notes. geography_level:
         nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
-        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
+        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place),
+        hospital (one hospital building, not the place its patients live in)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(

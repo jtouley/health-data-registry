@@ -105,8 +105,8 @@ def tabdoc_place(place: str, cases: int) -> bytes:
 HASH = tb.read_worksheets(boot_place("Alcona", 3))["Cases"].layout_hash
 
 
-def walked_entry() -> Any:
-    return entry({"Cases": HASH}, walk_filter="County", walk_place_field="Location")
+def walked_entry(*, period: str | None = None) -> Any:
+    return entry({"Cases": HASH}, walk_filter="County", walk_place_field="Location", period=period)
 
 
 def serve_walk(
@@ -132,7 +132,7 @@ def test_tabdoc_reads_the_same_layout_as_bootstrap() -> None:
 
 
 def test_a_walked_view_keeps_every_chosen_place() -> None:
-    e = walked_entry()
+    e = walked_entry(period="All Time")
     get = serve_walk(
         ("Alcona", "Alger"),
         (b"", tabdoc_place("Alger", 4)),
@@ -141,6 +141,8 @@ def test_a_walked_view_keeps_every_chosen_place() -> None:
     (page,) = tb.pages(e, get)
     places = [(r["filter_value"], r["Location (alias)"], r["SUM(Cases)"]) for r in page.records]
     assert places == [("Alcona", "Alcona", 3), ("Alger", "Alger", 4)]
+    assert {r["period"] for r in page.records} == {"All Time"}
+    assert "period" in tb.publisher_fields(e, get)
 
 
 def test_a_listed_place_missing_from_the_answers_stops_the_read() -> None:

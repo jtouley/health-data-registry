@@ -15,6 +15,7 @@ def entry(
     suppressed_by: dict[str, str] | None = None,
     walk_filter: str | None = None,
     walk_place_field: str | None = None,
+    period: str | None = None,
 ) -> CatalogEntry:
     views_cfg = []
     for v in views:
@@ -22,6 +23,8 @@ def entry(
         if walk_filter:
             item["walk_filter"] = walk_filter
             item["walk_place_field"] = walk_place_field
+        if period:
+            item["period"] = period
         views_cfg.append(item)
     return CatalogEntry.model_validate({
         "id": "toy_dashboard", "title": "Toy dashboard", "agency": "City", "publisher": "City health department",
