@@ -512,6 +512,27 @@ def test_stage_keeps_and_flags_what_it_cant_read(tmp_path: Path) -> None:
     assert any("2 row(s) have no usable value in cases" in n for n in report.notes())
 
 
+@pytest.mark.parametrize(("sent", "listed"), [("many", ["many"]), ("2", [])])
+def test_the_dbt_review_test_lists_exactly_what_staging_left_empty(
+    tmp_path: Path, sent: str, listed: list[str]
+) -> None:
+    """The warning test `make contracts` writes, run over a load with one unreadable value and over a clean one."""
+    ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
+    (text,) = tg.review_tests(ds).values()
+    query = re.sub(r"\{\{ source\([^}]*\) \}\}", "raw", text).replace("{{ config(severity='warn') }}", "")
+    assert "{{" not in query
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE raw AS SELECT * FROM (VALUES ('A', '2023', 'L', ?, '1')) t(states, year, label, m1, m2)",
+        [sent],
+    )
+    con.execute("ALTER TABLE raw ADD COLUMN _snapshot_id VARCHAR")
+    con.execute("ALTER TABLE raw ADD COLUMN _raw_sha256 VARCHAR")
+    rows = con.execute(query)
+    at = [d[0] for d in rows.description].index("value_as_sent")
+    assert [r[at] for r in rows.fetchall()] == listed
+
+
 def test_stage_reports_a_declared_field_no_record_carries(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect()
