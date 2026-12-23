@@ -10,8 +10,8 @@ select
   "area_type" AS "area_type",
   "area_code" AS "area_code",
   "statistic" AS "statistic",
-  CASE WHEN CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in table_row that has a fraction, so it isn''t a whole count') END AS "table_row",
-  CASE WHEN CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "table_row",
+  CASE WHEN TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   "area_heading" AS "area_heading",
   "area_name" AS "place",
   "section" AS "section",
@@ -22,7 +22,7 @@ select
   CASE WHEN nullif(trim("cell_margin"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("cell_margin", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "cell_margin" END), '') AS DOUBLE)) IS NULL THEN trim("cell_margin") END AS "value_margin_flag",
   "document_url" AS "document_url",
   "document_sha256" AS "document_sha256",
-  CAST(CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
+  TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"
 from (FROM (SELECT * FROM (SELECT * FROM {{ source('raw', 'mdhhs_sti_county') }}) UNPIVOT INCLUDE NULLS (("cell") FOR "Year" IN (("2001") AS '2001', ("2002") AS '2002', ("2003") AS '2003', ("2004") AS '2004', ("2005") AS '2005', ("2006") AS '2006', ("2007") AS '2007', ("2008") AS '2008', ("2009") AS '2009', ("2010") AS '2010', ("2011") AS '2011', ("2012") AS '2012', ("2013") AS '2013', ("2014") AS '2014', ("2015") AS '2015', ("2016") AS '2016', ("2017") AS '2017', ("2018") AS '2018', ("2019") AS '2019', ("2020") AS '2020', ("2021") AS '2021', ("2022") AS '2022', ("2023") AS '2023', ("2024") AS '2024'))) SELECT * EXCLUDE ("cell"), CASE WHEN (length("cell") - length(replace("cell", '�', ''))) // length('�') > 1 THEN error('a value in cell has ''�'' more than once, so it can''t be split in two') ELSE split_part("cell", '�', 1) END AS "cell", CASE WHEN strpos("cell", '�') > 0 THEN split_part("cell", '�', 2) END AS "cell_margin")

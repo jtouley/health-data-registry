@@ -6,10 +6,10 @@
 select
   "view" AS "view",
   "worksheet" AS "worksheet",
-  CASE WHEN CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   "Measure Names (alias)" AS "category",
-  CASE WHEN CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in total_deaths that has a fraction, so it isn''t a whole count') END AS "total_deaths",
-  CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "line_value",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
+  TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "line_value",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_deaths_by_year') }}

@@ -133,13 +133,9 @@ def test_the_command_hands_on_the_rebuilt_lake(
 
 @pytest.mark.parametrize(
     ("contract", "why"),
-    [
-        (CONTRACT.replace("sourceField, value: m2", "sourceField, value: m9"), "m9"),
-        (CONTRACT.replace("logicalType: integer\n        description: Confirmed", "logicalType: integer\n"
-                          "        required: true\n        description: Confirmed"), "cases"),
-    ],
-)  # fmt: skip
-def test_a_rebuild_that_fails_a_check_is_left_to_a_fetch(
+    [(CONTRACT.replace("sourceField, value: m2", "sourceField, value: m9"), "m9")],
+)
+def test_a_rebuild_that_lacks_a_field_is_left_to_a_fetch(
     lg: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

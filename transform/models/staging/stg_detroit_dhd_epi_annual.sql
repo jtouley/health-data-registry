@@ -7,12 +7,12 @@ select
   "view" AS "view",
   "worksheet" AS "worksheet",
   "Location (alias)" AS "location_label",
-  CASE WHEN CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
-  CASE WHEN CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in cases that has a fraction, so it isn''t a whole count') END AS "cases",
-  CAST(NULLIF(trim("SUM(Rate)"), '') AS DOUBLE) AS "rate",
+  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
+  TRY_CAST(NULLIF(trim("SUM(Rate)"), '') AS DOUBLE) AS "rate",
   "SUM(Cases) flag" AS "cases_flag",
-  CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
-  CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
+  TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+  TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'detroit_dhd_epi_annual') }}

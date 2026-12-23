@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -746,17 +747,43 @@ def test_cli_refresh_skips_restricted(tmp_path: Path, monkeypatch: Any, capsys: 
     assert not (tmp_path / "lake" / "datasets" / "toy_listed").exists()
 
 
+def _staging_fails_on(monkeypatch: pytest.MonkeyPatch, year: str) -> None:
+    """Make staging itself fail on a table holding ``year``: a bad value alone is flagged, never a failure."""
+    from health_data_registry import live
+
+    real = live.stage_entry
+
+    def staged(con: duckdb.DuckDBPyConnection, entry: Any, contract: Any, source: str, **kwargs: Any) -> Any:
+        if con.execute(f"SELECT count(*) FROM {source} WHERE year = ?", [year]).fetchone() != (0,):
+            raise duckdb.ConversionException("made to fail")
+        return real(con, entry, contract, source, **kwargs)
+
+    monkeypatch.setattr(live, "stage_entry", staged)
+
+
+@pytest.fixture
+def one_bad_read(
+    tmp_path: Path, reg: Registry, released: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[int], tuple[Engine, list[str]]]:
+    """An engine whose n-th read of the publisher gives a table staging fails on; and the reads it made."""
+    _staging_fails_on(monkeypatch, "not a year")
+
+    def build(n: int) -> tuple[Engine, list[str]]:
+        calls: list[str] = []
+
+        def get(url: str) -> Any:
+            calls.append(url)
+            return raw_fetch(url, [{**RECORDS[0], "year": "not a year"}] if len(calls) == n else RECORDS)
+
+        return engine(reg, tmp_path, released, fetch_at_run_time=True, getter=get), calls
+
+    return build
+
+
 def test_a_bad_live_table_is_refused_for_that_source_only(
-    tmp_path: Path, reg: Registry, released: Path
+    one_bad_read: Callable[[int], tuple[Engine, list[str]]],
 ) -> None:
-    bad = [{**RECORDS[0], "year": "not a year"}]
-    calls: list[str] = []
-
-    def get(url: str) -> Any:
-        calls.append(url)
-        return raw_fetch(url, bad if len(calls) == 1 else RECORDS)
-
-    eng = engine(reg, tmp_path, released, fetch_at_run_time=True, getter=get)
+    eng, calls = one_bad_read(1)
     with pytest.raises(QueryRefused) as e:
         eng.manifest("toy_listed")
     assert e.value.code == "publisher_bad_table" and "Other sources are not affected" in str(e.value)
@@ -816,17 +843,10 @@ def test_a_live_table_whose_checks_did_not_all_run_is_refused(
 
 
 def test_a_clean_reload_clears_an_older_unchecked_refusal(
-    tmp_path: Path, reg: Registry, released: Path
+    one_bad_read: Callable[[int], tuple[Engine, list[str]]],
 ) -> None:
     """A refusal recorded for a table that later loads cleanly never answers a later, different failure."""
-    bad = [{**RECORDS[0], "year": "not a year"}]
-    calls: list[str] = []
-
-    def get(url: str) -> Any:
-        calls.append(url)
-        return raw_fetch(url, bad if len(calls) == 2 else RECORDS)
-
-    eng = engine(reg, tmp_path, released, fetch_at_run_time=True, getter=get)
+    eng, _calls = one_bad_read(2)
     eng._unchecked["toy_listed"] = "an older refusal"
     assert eng.manifest("toy_listed").origin == "publisher"
     assert "toy_listed" not in eng._unchecked
@@ -874,8 +894,10 @@ def test_live_tables_are_never_loaded_into_a_file(tmp_path: Path, reg: Registry)
     with pytest.raises(ValueError, match="never written to disk"):
         load_live(con, reg.get("toy_listed"), RECORDS)
     mem = duckdb.connect(":memory:")
-    with pytest.raises(duckdb.Error):
-        load_live(mem, reg.get("toy_listed"), [{**RECORDS[0], "year": "x"}], provenance=("live-x", "0" * 64))
+    with pytest.raises(ValueError, match="text or NULL"):
+        load_live(
+            mem, reg.get("toy_listed"), [{**RECORDS[0], "year": object()}], provenance=("live-x", "0" * 64)
+        )
     tables = mem.execute("SELECT table_name FROM duckdb_tables()").fetchall()
     assert tables == []  # nothing half-loaded is left behind
 

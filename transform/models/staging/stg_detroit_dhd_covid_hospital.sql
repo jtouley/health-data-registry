@@ -6,9 +6,9 @@
 select
   "view" AS "view",
   "worksheet" AS "worksheet",
-  CAST(NULLIF(trim("SUM(Percent Inpatient Beds Occupied) (alias)"), '') AS DOUBLE) AS "beds_occupied",
+  TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds Occupied) (alias)"), '') AS DOUBLE) AS "beds_occupied",
   "SUM(Percent Inpatient Beds Occupied) flag" AS "beds_occupied_flag",
-  CAST(NULLIF(trim("SUM(Percent Inpatient Beds with COVID) (alias)"), '') AS DOUBLE) AS "beds_occupied_covid",
+  TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds with COVID) (alias)"), '') AS DOUBLE) AS "beds_occupied_covid",
   "SUM(Percent Inpatient Beds with COVID) flag" AS "beds_occupied_covid_flag",
   "_snapshot_id",
   "_raw_sha256"

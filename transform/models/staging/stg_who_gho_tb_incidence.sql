@@ -4,17 +4,17 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  CASE WHEN CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in id that has a fraction, so it isn''t a whole count') END AS "id",
+  CASE WHEN TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "id",
   "IndicatorCode" AS "indicator_code",
   "SpatialDimType" AS "spatial_dim_type",
   "SpatialDim" AS "spatial_dim",
   "ParentLocationCode" AS "parent_location_code",
   "ParentLocation" AS "parent_location",
-  CASE WHEN CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in time_dim that has a fraction, so it isn''t a whole count') END AS "time_dim",
+  CASE WHEN TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "time_dim",
   "Value" AS "value_text",
-  CAST(NULLIF(trim("NumericValue"), '') AS DOUBLE) AS "numeric_value",
-  CAST(NULLIF(trim("Low"), '') AS DOUBLE) AS "low",
-  CAST(NULLIF(trim("High"), '') AS DOUBLE) AS "high",
+  TRY_CAST(NULLIF(trim("NumericValue"), '') AS DOUBLE) AS "numeric_value",
+  TRY_CAST(NULLIF(trim("Low"), '') AS DOUBLE) AS "low",
+  TRY_CAST(NULLIF(trim("High"), '') AS DOUBLE) AS "high",
   "Comments" AS "comments",
   "Date" AS "date",
   "_snapshot_id",

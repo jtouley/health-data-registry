@@ -94,6 +94,7 @@ from health_data_registry.registry import (
     spelling_key,
 )
 from health_data_registry.staging import (
+    problem_select,
     raw_fields,
     raw_rows_where,
     silver_schema,
@@ -498,6 +499,20 @@ def staging_sql(ds: Dataset) -> str:
         f"select\n  {typed_select(ds.contract)},\n  {provenance}\n"
         f"from {sql}\n"
     )
+
+
+def review_tests(ds: Dataset) -> dict[Path, str]:
+    """The dbt side of the review queue (staging.problem_select): a warning test listing every value of the pinned
+    load that staging left empty. It warns, never fails the build. A live-only or private-tier source has none."""
+    if is_live_only(ds) or is_private(ds):
+        return {}
+    sql, _fields, _rows = staged_source(ds.entry, f"{{{{ source('raw', '{ds.id}') }}}}", None)
+    select = problem_select(ds.contract, sql)
+    if select is None:
+        return {}
+    path = MODELS_DIR.parent / "tests" / f"{ds.id}_values_are_read.sql"
+    head = f"-- {HEADER.format(src=ds.entry.contract)}\n{{{{ config(severity='warn') }}}}\n"
+    return {path: f"{head}{select}\n"}
 
 
 def _live_config(ds: Dataset) -> str:
@@ -3561,6 +3576,7 @@ def generate(registry: Registry) -> dict[Path, str]:
     for ds in modelled(registry):
         out[STAGING_DIR / f"stg_{ds.id}.sql"] = staging_sql(ds)
         out[STAGING_DIR / f"stg_{ds.id}.yml"] = staging_yml(ds)
+        out.update(review_tests(ds))
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
         out.update(period_models(ds))

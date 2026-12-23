@@ -8,10 +8,10 @@ select
   "worksheet" AS "worksheet",
   "Vaccine Type" AS "vaccine",
   "Demographic" AS "age_group",
-  CAST(CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
+  TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
+  TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
-  CASE WHEN CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in doses that has a fraction, so it isn''t a whole count') END AS "doses",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
   "SUM(Doses) flag" AS "doses_flag",
   "_snapshot_id",
   "_raw_sha256"

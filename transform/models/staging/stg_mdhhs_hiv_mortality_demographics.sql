@@ -6,12 +6,12 @@
 select
   "view" AS "view",
   "worksheet" AS "worksheet",
-  CASE WHEN CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   "Category (alias)" AS "category",
   "ATTR(Variable) (alias)" AS "variable",
   "Demographic (alias)" AS "group_label",
-  CASE WHEN CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in deaths that has a fraction, so it isn''t a whole count') END AS "deaths",
-  CAST(NULLIF(trim("AGG(Rate (figure)) (alias)"), '') AS DOUBLE) AS "rate",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
+  TRY_CAST(NULLIF(trim("AGG(Rate (figure)) (alias)"), '') AS DOUBLE) AS "rate",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_mortality_demographics') }}

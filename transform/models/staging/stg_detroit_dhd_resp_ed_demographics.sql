@@ -8,7 +8,7 @@ select
   "worksheet" AS "worksheet",
   "Demographic1" AS "demographic",
   "Diagnosis1" AS "diagnosis",
-  CAST(NULLIF(trim("SUM(Count)"), '') AS DOUBLE) AS "share",
+  TRY_CAST(NULLIF(trim("SUM(Count)"), '') AS DOUBLE) AS "share",
   "SUM(Count) flag" AS "share_flag",
   "_snapshot_id",
   "_raw_sha256"

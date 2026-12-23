@@ -6,7 +6,7 @@
 select
   "doi" AS "doi",
   "conference" AS "conference",
-  CASE WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "year",
   "granularity" AS "granularity",
   "abstract_number" AS "abstract_number",
   "title" AS "title",

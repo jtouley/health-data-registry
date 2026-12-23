@@ -12,8 +12,9 @@ import pytest
 from health_data_registry import fetch, landing
 from health_data_registry.adapters import https_csv, pages
 from health_data_registry.crawl import CantRebuild, parse_landed, refresh_dataset
+from health_data_registry.quality import QualityBlocked
 from health_data_registry.registry import Dataset, Registry, load_registry
-from health_data_registry.store import RawFetch
+from health_data_registry.store import RawFetch, latest_snapshot
 from tests.conftest import RECORDS, raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,3 +138,28 @@ def test_a_ragged_csv_line_is_set_aside_and_the_rest_read() -> None:
     fetched = RawFetch(ds.entry.source.api_url, data, "0" * 64, raw_fetch("u", []).retrieved_at)
     (page,) = pages(ds.entry, lambda _url: fetched)
     assert page.records and [r["text"] for r in page.rejected] == ['["1", "2"]']
+
+
+def test_a_response_with_no_row_in_it_is_kept_and_never_typed(tmp_path: Path, registry: Registry) -> None:
+    def not_rows(url: str) -> RawFetch:
+        return raw_fetch(url, [1, 2] if "offset=0" in url else [])
+
+    with pytest.raises(QualityBlocked):
+        refresh_dataset(registry.get("toy_cases"), tmp_path, not_rows)
+    listed = manifest(tmp_path)["fetches"]
+    assert listed and all((tmp_path / "raw" / f["sha256"]).is_file() for f in listed)
+    (kept,) = (tmp_path / "raw_records" / "toy_cases").glob("*.rejected.jsonl")
+    assert [json.loads(line)["reason"] for line in kept.read_text().splitlines()] == ["not a JSON object"] * 2
+    assert latest_snapshot(tmp_path, "toy_cases") is None
+
+
+def test_a_copy_that_lost_most_rows_or_gained_a_field_says_so(tmp_path: Path, registry: Registry) -> None:
+    ds = registry.get("toy_cases")
+    refresh_dataset(ds, tmp_path, serve)
+
+    def fewer(url: str) -> RawFetch:
+        return raw_fetch(url, [{**RECORDS[0], "extra": "1"}] if "offset=0" in url else [])
+
+    notes = " ".join(refresh_dataset(ds, tmp_path, fewer).notes)
+    assert f"This copy has 1 rows; the one before it had {len(RECORDS)}" in notes
+    assert "The publisher now also sends: extra" in notes

@@ -26,9 +26,6 @@ from health_data_registry.registry import (
 )
 from health_data_registry.staging import (
     SILVER_METADATA_KEY,
-    ContractLayoutRefused,
-    PublisherDataRefused,
-    StagingRefused,
     StagingReport,
     silver_schema,
     stage,
@@ -500,55 +497,34 @@ def _tables(con: duckdb.DuckDBPyConnection) -> list[str]:
     return [r[0] for r in con.execute("SELECT table_name FROM duckdb_tables() ORDER BY 1").fetchall()]
 
 
-def test_stage_refuses_an_empty_required_value_and_keeps_no_table(tmp_path: Path) -> None:
+def test_stage_keeps_and_flags_what_it_cant_read(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect()
-    con.execute("CREATE TABLE raw AS SELECT * FROM (VALUES (NULL::VARCHAR, '2023', 'L', '1', '1'), (NULL, '2024', 'L', '1', '1')) "
+    con.execute("CREATE TABLE raw AS SELECT * FROM (VALUES (NULL::VARCHAR, '2023', 'L', '2.5', '1'), ('X', '2024', 'L', 'many', '1')) "
                 "t(states, year, label, m1, m2)")  # fmt: skip
-    with pytest.raises(
-        PublisherDataRefused,
-        match="^toy_cases: the publisher's data has 2 empty values in reporting_area, which the contract requires$",
-    ):
-        stage(con, ds.contract, "raw", table="toy_cases")
-    assert _tables(con) == ["raw"]
-    con.execute("UPDATE raw SET states = 'X' WHERE year = '2024'")
-    with pytest.raises(PublisherDataRefused, match="has 1 empty value in reporting_area,"):
-        stage(con, ds.contract, "raw", table="toy_cases", temp=True)
-    assert _tables(con) == ["raw"]
-    con.execute("UPDATE raw SET states = 'X', m1 = '2.5'")
-    with pytest.raises(
-        PublisherDataRefused,
-        match="^toy_cases: the publisher's data has a value in cases that has a fraction",
-    ):
-        stage(con, ds.contract, "raw", table="toy_cases")
-    assert _tables(con) == ["raw"]
-    with pytest.raises(duckdb.Error) as err:  # any other failure is raised as it is
-        stage(con, ds.contract, "no_such_table", table="toy_cases")
-    assert not isinstance(err.value, StagingRefused)
-    assert issubclass(PublisherDataRefused, StagingRefused) and issubclass(
-        ContractLayoutRefused, StagingRefused
+    report = stage(con, ds.contract, "raw", table="toy_cases")
+    assert report.row_count == 2
+    assert con.execute("SELECT cases FROM toy_cases").fetchall() == [(None,), (None,)]
+    assert report.problems == (
+        ("cases", "not a bigint value", 2),
+        ("reporting_area", "required, but empty or unreadable", 1),
     )
-    assert issubclass(StagingRefused, ValueError)
+    kept = con.execute("SELECT value_as_sent FROM review_queue WHERE column_name = 'cases' ORDER BY 1")
+    assert kept.fetchall() == [("2.5",), ("many",)]  # beside the empty cell, as sent
+    assert any("2 row(s) have no usable value in cases" in n for n in report.notes())
 
 
-def test_stage_refuses_a_declared_field_no_record_carries(tmp_path: Path) -> None:
+def test_stage_reports_a_declared_field_no_record_carries(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect()
     con.execute(
         "CREATE TABLE raw AS SELECT * FROM (VALUES ('A', '2023', 'L', '1', '1')) t(states, year, label, m1, m2)"
     )
     seen = {"states", "year", "label", "m1", "m2"}
-    assert stage(con, ds.contract, "raw", table="t1", present=seen).row_count == 1
-    assert stage(con, ds.contract, "raw", table="t2", present=None).row_count == 1  # not known: not checked
-    with pytest.raises(
-        ContractLayoutRefused,
-        match="^toy_cases: the publisher's records no longer have the field m2, which the contract reads; the "
-        "publisher may have renamed it, so check the contract$",
-    ):
-        stage(con, ds.contract, "raw", table="t3", present=seen - {"m2"} | {"m2_renamed"})
-    with pytest.raises(ContractLayoutRefused, match="no longer have the fields m1, m2, .* renamed them,"):
-        stage(con, ds.contract, "raw", table="t3", present={"states", "year", "label"})
-    assert "t3" not in _tables(con)
+    assert stage(con, ds.contract, "raw", table="t1", present=seen).absent == ()
+    assert stage(con, ds.contract, "raw", table="t2", present=None).absent == ()  # not known: not checked
+    renamed = stage(con, ds.contract, "raw", table="t3", present=seen - {"m2"} | {"m2_renamed"})
+    assert renamed.absent == ("m2",) and any("no longer have the field 'm2'" in n for n in renamed.notes())
     # A column the contract marks mayBeEmpty may be absent from a whole load.
     optional = CONTRACT.replace(
         "{property: sourceField, value: m2}",
@@ -591,22 +567,21 @@ def test_registry_refuses_a_may_be_empty_that_isnt_a_boolean(tmp_path: Path) -> 
         load_registry(write_registry(tmp_path / "reg", contract=bad))
 
 
-def test_live_load_refusals_leave_nothing_in_memory(tmp_path: Path) -> None:
-    """Live sources are checked like stored ones: a refused table never stays on the shared connection."""
+def test_a_live_load_keeps_and_flags_what_it_cant_read(tmp_path: Path) -> None:
+    """Live sources are checked like stored ones."""
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect(":memory:")
     good = [dict(r) for r in RECORDS]
     report = load_live(con, ds, good)
-    assert report.staging.row_count == len(RECORDS)
-    assert con.execute("SELECT count(*) FROM toy_cases").fetchone() == (len(RECORDS),)
+    assert report.staging.row_count == len(RECORDS) and report.staging.problems == ()
     con.execute("DROP TABLE toy_cases")
-    with pytest.raises(PublisherDataRefused, match="empty value in reporting_area"):
-        load_live(con, ds, [*good, {**good[0], "states": None}])
-    assert _tables(con) == []
-    with pytest.raises(ContractLayoutRefused, match="no longer have the field m2,"):
-        load_live(con, ds, [{k: v for k, v in r.items() if k != "m2"} for r in good])
-    assert _tables(con) == []
-    assert load_live(con, ds, []).staging.row_count == 0  # no records: nothing to check fields against
+    flagged = load_live(con, ds, [*good, {**good[0], "states": None}])
+    assert flagged.staging.row_count == len(RECORDS) + 1
+    assert flagged.staging.problems == (("reporting_area", "required, but empty or unreadable", 1),)
+    assert "review_queue" not in _tables(con)  # a live read stores nothing
+    con.execute("DROP TABLE toy_cases")
+    renamed = load_live(con, ds, [{k: v for k, v in r.items() if k != "m2"} for r in good])
+    assert renamed.staging.absent == ("m2",)
 
 
 def test_full_loads_keep_their_raw_records_and_partial_loads_do_not(tmp_path: Path) -> None:
@@ -619,7 +594,12 @@ def test_full_loads_keep_their_raw_records_and_partial_loads_do_not(tmp_path: Pa
     m = build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/a.json", RECORDS)], [page])
     kept = lake / "raw_records" / "toy_cases" / f"{m.snapshot_id}.ndjson"
     assert kept.read_bytes() == page.read_bytes()
-    assert m.silver == {"layout_version": "1", "row_count": len(RECORDS), "unlisted_codes": {}}
+    assert m.silver == {
+        "layout_version": "1",
+        "row_count": len(RECORDS),
+        "unlisted_codes": {},
+        "fields": sorted(RECORDS[0]),
+    }
     p = build_snapshot(
         lake, ds, [raw_fetch("https://data.cdc.gov/resource/b.json", RECORDS)], [page], partial=True
     )
@@ -689,7 +669,7 @@ def test_a_failed_raw_records_copy_leaves_no_temporary_file(tmp_path: Path) -> N
     assert list(folder.iterdir()) == []
 
 
-def test_a_full_load_missing_a_declared_field_is_refused_and_a_partial_one_is_not(tmp_path: Path) -> None:
+def test_a_full_load_missing_a_declared_field_says_so_and_is_kept(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     renamed = [{("m2_new" if k == "m2" else k): v for k, v in r.items()} for r in RECORDS]
     page = tmp_path / "p.ndjson"
@@ -697,11 +677,9 @@ def test_a_full_load_missing_a_declared_field_is_refused_and_a_partial_one_is_no
     lake = tmp_path / "lake"
     lake.mkdir()
     fetch = raw_fetch("https://data.cdc.gov/resource/a.json", renamed)
-    with pytest.raises(
-        ContractLayoutRefused, match="^toy_cases: the publisher's records no longer have the field m2,"
-    ):
-        build_snapshot(lake, ds, [fetch], [page])
-    assert latest_snapshot(lake, "toy_cases") is None and not (lake / "raw_records").exists()
+    full = build_snapshot(lake, ds, [fetch], [page])
+    assert full.silver["absent"] == ["m2"] and any("no longer have the field 'm2'" in n for n in full.notes)
+    assert (lake / "raw_records" / "toy_cases").is_dir()
     m = build_snapshot(lake, ds, [fetch], [page], partial=True)
     assert m.partial and m.row_count == len(RECORDS)
 

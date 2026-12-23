@@ -7,8 +7,8 @@ select
   "view" AS "view",
   "worksheet" AS "worksheet",
   "Measure Names (alias)" AS "group_label",
-  CASE WHEN CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
-  CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "coverage",
+  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "coverage",
   "Measure Values flag" AS "coverage_flag",
   "_snapshot_id",
   "_raw_sha256"

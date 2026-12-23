@@ -37,7 +37,8 @@ def test_a_new_dataset_needs_only_its_three_files(root: Path) -> None:
     after = tg.generate(load_registry(root))
 
     assert {p.name for p in after.keys() - before.keys()} == {
-        f"{layer}_toy_cases.{kind}" for layer in ("stg", "int") for kind in ("sql", "yml")
+        "toy_cases_values_are_read.sql",
+        *(f"{layer}_toy_cases.{kind}" for layer in ("stg", "int") for kind in ("sql", "yml")),
     }
     changed = {p for p, text in before.items() if after[p] != text}
     assert {product.PRODUCT_FILE, tg.SOURCES_FILE, tg.UNMAPPED_LABELS, tg.DIM_CONDITION} <= changed

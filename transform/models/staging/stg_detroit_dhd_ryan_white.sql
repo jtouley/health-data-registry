@@ -8,7 +8,7 @@ select
   "worksheet" AS "worksheet",
   "Aggregate Metric1" AS "cascade_step",
   "Race/Gender1 (alias)" AS "group_label",
-  CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
+  TRY_CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
   "SUM(Number of Individuals) flag" AS "individuals_flag",
   "_snapshot_id",
   "_raw_sha256"

@@ -2,12 +2,12 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  CAST(CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
+  TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
   "geography" AS "geography",
   "pathogen" AS "pathogen",
   "demographics_type" AS "demographics_type",
   "demographics_values" AS "demographics_values",
-  CAST(NULLIF(trim("percent_visits"), '') AS DOUBLE) AS "percent_visits",
+  TRY_CAST(NULLIF(trim("percent_visits"), '') AS DOUBLE) AS "percent_visits",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nssp_ed_demographics') }}

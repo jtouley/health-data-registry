@@ -7,13 +7,13 @@ select
   "geography" AS "geography",
   "fips" AS "fips",
   "year_season" AS "year_season",
-  CASE WHEN CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS INTEGER) ELSE error('the publisher''s data has a value in through_month that has a fraction, so it isn''t a whole count') END AS "through_month",
+  CASE WHEN TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "through_month",
   "dimension_type" AS "dimension_type",
   "dimension" AS "dimension",
   TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("coverage_estimate", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
   CASE WHEN nullif(trim("coverage_estimate"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("coverage_estimate", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "coverage_estimate" END), '') AS DOUBLE)) IS NULL THEN trim("coverage_estimate") END AS "estimate_flag",
   "_95_ci" AS "ci_95",
-  CASE WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in sample_size that has a fraction, so it isn''t a whole count') END AS "sample_size",
+  CASE WHEN TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "sample_size",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_fluvaxview_coverage') }}

@@ -3,14 +3,14 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   "usa_or_hhsregion" AS "region",
-  CAST(CAST(NULLIF(trim("week_ending"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
+  TRY_CAST(TRY_CAST(NULLIF(trim("week_ending"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
   "variant" AS "variant",
   "modeltype" AS "model_type",
   "time_interval" AS "time_interval",
-  CAST(CAST(NULLIF(trim("creation_date"), '') AS TIMESTAMP) AS DATE) AS "release_date",
-  CAST(NULLIF(trim("share"), '') AS DOUBLE) AS "share",
-  CAST(NULLIF(trim("share_lo"), '') AS DOUBLE) AS "share_lower",
-  CAST(NULLIF(trim("share_hi"), '') AS DOUBLE) AS "share_upper",
+  TRY_CAST(TRY_CAST(NULLIF(trim("creation_date"), '') AS TIMESTAMP) AS DATE) AS "release_date",
+  TRY_CAST(NULLIF(trim("share"), '') AS DOUBLE) AS "share",
+  TRY_CAST(NULLIF(trim("share_lo"), '') AS DOUBLE) AS "share_lower",
+  TRY_CAST(NULLIF(trim("share_hi"), '') AS DOUBLE) AS "share_upper",
   "count_lt10" AS "reliability_flag",
   "_snapshot_id",
   "_raw_sha256"

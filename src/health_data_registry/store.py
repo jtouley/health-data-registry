@@ -60,7 +60,7 @@ from health_data_registry.quality import (
     expected_ids,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
-from health_data_registry.staging import Staged, check_snapshot, write_parquet
+from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
 # Manifest fields the read path fills from a hub release; a snapshot's own manifest.json never carries them.
@@ -495,14 +495,8 @@ def build_snapshot(
             raw = f"read_json({files}, format='newline_delimited', columns={cols})"
             # A full load must carry every declared field: read_json fills a missing one with NULL, so a renamed
             # publisher field would otherwise load as an all-empty column. A partial sample is not checked.
-            report = stage_entry(
-                con,
-                ds.entry,
-                ds.contract,
-                raw,
-                table=ds.id,
-                present=None if partial else fields_in(con, files),
-            )
+            present = None if partial else fields_in(con, files)
+            report = stage_entry(con, ds.entry, ds.contract, raw, table=ds.id, present=present)
             write_parquet(con, ds.contract, ds.id, str(tmp / "data.parquet"))
         finally:
             con.close()
@@ -525,9 +519,9 @@ def build_snapshot(
             layouts=dict(layouts or {}),
             method=method,
             rebuilt_from=rebuilt_from,
-            notes=[*notes, *_rejected_note(rejected), *staged.notes()],
+            notes=[*notes, *_rejected_note(rejected), *_changes(lake, ds, report, present), *staged.notes()],
             quality=staged.quality.as_dict(),
-            silver=staged.staging.as_dict(),
+            silver={**staged.staging.as_dict(), **({"fields": sorted(present)} if present else {})},
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
         )
         stored = {k: v for k, v in asdict(manifest).items() if k not in READ_PATH_ONLY}
@@ -550,6 +544,29 @@ def _rejected_note(rejected: Sequence[Mapping[str, str]]) -> list[str]:
         f"{len(rejected):,} record(s) the publisher sent couldn't be read and aren't in these figures; "
         f"each is kept with its text and why."
     ]
+
+
+def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
+    """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
+    or a field the publisher didn't send then."""
+    from health_data_registry.landing import ingestion
+    from health_data_registry.registry import default_root
+
+    before = latest_snapshot(lake, ds.id)
+    if before is None or present is None:
+        return []
+    old = before[1]
+    notes = []
+    config = ingestion(default_root())
+    if config is not None and report.row_count < old.row_count * (1 - config.row_drop_warn_fraction):
+        notes.append(
+            f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "
+            "missing."
+        )
+    fields = old.silver.get("fields")
+    if fields and (new := sorted(present - set(fields))):
+        notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
+    return notes
 
 
 def load_metadata(

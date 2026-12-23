@@ -4,14 +4,14 @@
 select
   "site" AS "site",
   "pathogen_target" AS "pathogen_target",
-  CAST(CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
+  TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
   "state_territory" AS "state_territory",
   "counties_served" AS "counties_served",
-  CASE WHEN CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population_served that has a fraction, so it isn''t a whole count') END AS "population_served",
+  CASE WHEN TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_served",
   "source" AS "source",
-  CAST(NULLIF(trim("site_wval"), '') AS DOUBLE) AS "site_wval",
+  TRY_CAST(NULLIF(trim("site_wval"), '') AS DOUBLE) AS "site_wval",
   "site_wval_category" AS "site_wval_category",
-  CAST(CAST(NULLIF(trim("date_included_in_wval"), '') AS TIMESTAMP) AS DATE) AS "date_included_in_wval",
+  TRY_CAST(TRY_CAST(NULLIF(trim("date_included_in_wval"), '') AS TIMESTAMP) AS DATE) AS "date_included_in_wval",
   "date_updated" AS "date_updated",
   "_snapshot_id",
   "_raw_sha256"

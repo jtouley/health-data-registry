@@ -1036,6 +1036,8 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     new = _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None, rebuilt_from=old.snapshot_id)
     if new.raw_sha256 != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: reading it again does not use the same saved files as the kept load did")
+    if absent := new.silver.get("absent"):  # a field the contract now reads: only a new pull can have it
+        raise CantRebuild(f"{ds.id}: its kept load has no {', '.join(absent)}, which the contract now reads")
     if sha256_file(out / "raw_records" / ds.id / f"{new.snapshot_id}.ndjson") != sha256_file(records):
         raise CantRebuild(f"{ds.id}: its raw records come out differently from the kept load's")
     return new

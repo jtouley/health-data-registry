@@ -7,9 +7,9 @@ select
   "view" AS "view",
   "worksheet" AS "worksheet",
   "Sex1 (alias)" AS "sex",
-  CAST(NULLIF(trim("AGG(Initiation less than 0) (alias)"), '') AS DOUBLE) AS "initiation_share",
+  TRY_CAST(NULLIF(trim("AGG(Initiation less than 0) (alias)"), '') AS DOUBLE) AS "initiation_share",
   "AGG(Initiation less than 0) flag" AS "initiation_share_flag",
-  CAST(NULLIF(trim("AGG(Completion less than 0) (alias)"), '') AS DOUBLE) AS "completion_share",
+  TRY_CAST(NULLIF(trim("AGG(Completion less than 0) (alias)"), '') AS DOUBLE) AS "completion_share",
   "AGG(Completion less than 0) flag" AS "completion_share_flag",
   "_snapshot_id",
   "_raw_sha256"

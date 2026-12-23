@@ -9,8 +9,8 @@ select
   "COUNTY" AS "county_fips",
   "STNAME" AS "state_name",
   "CTYNAME" AS "county_name",
-  CASE WHEN CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
-  CASE WHEN CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
+  CASE WHEN TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'census_county_pop') }}

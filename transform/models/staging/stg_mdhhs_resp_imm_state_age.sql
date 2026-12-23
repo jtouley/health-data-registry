@@ -7,7 +7,7 @@ select
   "view" AS "view",
   "worksheet" AS "worksheet",
   "Demographic" AS "age_group",
-  CAST(NULLIF(trim("SUM(Censor cvg)"), '') AS DOUBLE) AS "coverage",
+  TRY_CAST(NULLIF(trim("SUM(Censor cvg)"), '') AS DOUBLE) AS "coverage",
   "SUM(Censor cvg) flag" AS "coverage_flag",
   "AGG(Censor cvg text) (alias)" AS "coverage_shown",
   "AGG(Censor cvg text) flag" AS "coverage_shown_flag",

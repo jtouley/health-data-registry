@@ -9,10 +9,10 @@ select
   "year_season" AS "year_season",
   "dimension_type" AS "dimension_type",
   "dimension" AS "dimension",
-  CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
+  TRY_CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
   "coverage_estimate" AS "estimate_as_published",
   "_95_ci" AS "ci_95",
-  CASE WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population_sample_size that has a fraction, so it isn''t a whole count') END AS "population_sample_size",
+  CASE WHEN TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_sample_size",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nis_teen_coverage') }}

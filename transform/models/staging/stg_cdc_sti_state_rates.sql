@@ -3,7 +3,7 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   "STI" AS "condition",
-  CASE WHEN CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   "State Name" AS "state_name",
   "State USPS" AS "state_usps",
   "State FIPS" AS "state_fips",
@@ -12,7 +12,7 @@ select
   "Rate Category" AS "rate_category",
   "document_url" AS "document_url",
   "document_sha256" AS "document_sha256",
-  CAST(CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
+  TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_sti_state_rates') }}

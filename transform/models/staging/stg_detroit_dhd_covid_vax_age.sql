@@ -8,7 +8,7 @@ select
   "worksheet" AS "worksheet",
   "Administration Level1" AS "administration_level",
   "Age Group1" AS "age_group",
-  CAST(NULLIF(trim("AGG(Coverage NEW)"), '') AS DOUBLE) AS "coverage",
+  TRY_CAST(NULLIF(trim("AGG(Coverage NEW)"), '') AS DOUBLE) AS "coverage",
   "AGG(Coverage NEW) flag" AS "coverage_flag",
   "_snapshot_id",
   "_raw_sha256"

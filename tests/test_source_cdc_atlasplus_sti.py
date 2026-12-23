@@ -15,7 +15,7 @@ import pytest
 from health_data_registry import quality, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.staging import StagingRefused
+from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -212,7 +212,7 @@ def test_a_codebook_that_lists_a_code_twice_stops_the_load(tmp_path: Path) -> No
     write_ndjson(f, twice)
     lake = tmp_path / "lake"
     lake.mkdir()
-    with pytest.raises(StagingRefused, match="rows from"):
+    with pytest.raises(ContractLayoutRefused, match="rows from"):
         build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, twice)], [f])
 
 
@@ -226,7 +226,7 @@ def test_a_record_of_another_kind_stops_the_load(tmp_path: Path, kind: str | Non
     write_ndjson(f, other)
     lake = tmp_path / "lake"
     lake.mkdir()
-    with pytest.raises(StagingRefused, match="neither a data row"):
+    with pytest.raises(ContractLayoutRefused, match="neither a data row"):
         build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, other)], [f])
 
 
@@ -239,7 +239,7 @@ def test_data_rows_without_a_codebook_stop_the_load(tmp_path: Path) -> None:
     write_ndjson(f, rows)
     lake = tmp_path / "lake"
     lake.mkdir()
-    with pytest.raises(StagingRefused, match="no CDC codebook records"):
+    with pytest.raises(ContractLayoutRefused, match="no CDC codebook records"):
         build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, rows)], [f])
 
 

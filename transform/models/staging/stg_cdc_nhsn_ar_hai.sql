@@ -3,7 +3,7 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
   "source" AS "source",
-  CASE WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   "geography" AS "geography",
   "event_type" AS "event_type",
   "phenotype" AS "phenotype",
@@ -14,13 +14,13 @@ select
   "facility" AS "facility",
   "procedure" AS "procedure",
   "location" AS "location",
-  CASE WHEN CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in isolates_tested that has a fraction, so it isn''t a whole count') END AS "isolates_tested",
-  CASE WHEN CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in resistant_isolates that has a fraction, so it isn''t a whole count') END AS "resistant_isolates",
-  CAST(NULLIF(trim("percent_resistant"), '') AS DOUBLE) AS "percent_resistant",
+  CASE WHEN TRY_CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "isolates_tested",
+  CASE WHEN TRY_CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "resistant_isolates",
+  TRY_CAST(NULLIF(trim("percent_resistant"), '') AS DOUBLE) AS "percent_resistant",
   CASE lower(trim("suppressed")) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END AS "suppressed",
   "display_tested" AS "display_tested",
-  CAST(NULLIF(trim("lower_confidence_interval"), '') AS DOUBLE) AS "lower_confidence_interval",
-  CAST(NULLIF(trim("upper_confidence_interval"), '') AS DOUBLE) AS "upper_confidence_interval",
+  TRY_CAST(NULLIF(trim("lower_confidence_interval"), '') AS DOUBLE) AS "lower_confidence_interval",
+  TRY_CAST(NULLIF(trim("upper_confidence_interval"), '') AS DOUBLE) AS "upper_confidence_interval",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nhsn_ar_hai') }}

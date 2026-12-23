@@ -5,13 +5,13 @@ select
   "State" AS "state",
   "Measure ID" AS "measure_id",
   "Measure Name" AS "measure_name",
-  CAST(NULLIF(trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END), '') AS DOUBLE) AS "score",
+  TRY_CAST(NULLIF(trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END), '') AS DOUBLE) AS "score",
   "Footnote" AS "footnote",
-  CAST(strptime(NULLIF(trim("Start Date"), ''), '%m/%d/%Y') AS DATE) AS "start_date",
-  CAST(strptime(NULLIF(trim("End Date"), ''), '%m/%d/%Y') AS DATE) AS "end_date",
+  TRY_CAST(try_strptime(NULLIF(trim("Start Date"), ''), '%m/%d/%Y') AS DATE) AS "start_date",
+  TRY_CAST(try_strptime(NULLIF(trim("End Date"), ''), '%m/%d/%Y') AS DATE) AS "end_date",
   "document_url" AS "document_url",
   "document_sha256" AS "document_sha256",
-  CAST(CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
+  TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cms_hai_state') }}

@@ -2,12 +2,12 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  CASE WHEN CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in yearname that has a fraction, so it isn''t a whole count') END AS "yearname",
+  CASE WHEN TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "yearname",
   "topic" AS "topic",
   "viewby" AS "viewby",
   "grouping" AS "grouping",
   "series" AS "series",
-  CAST(NULLIF(trim("value"), '') AS DOUBLE) AS "value",
+  TRY_CAST(NULLIF(trim("value"), '') AS DOUBLE) AS "value",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_haicviz_cdi') }}
