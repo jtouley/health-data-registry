@@ -37,8 +37,8 @@ from eval.scorer import (
     structured_fields,
 )
 from health_data_registry.registry import DRAFT_NOTE, load_registry
+from tests.offline_helpers import NetworkBlocked
 from tests.smoke import client
-from tests.smoke.conftest import NetworkBlocked
 from tests.smoke.fixtures import (
     CENSUS,
     NNDSS,

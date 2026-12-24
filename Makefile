@@ -117,7 +117,7 @@ transform-fixtures: # part of transform: everything built, then the checks on th
 	$(UV) run python scripts/live_mart_parity.py
 	$(UV) run python scripts/dbt_corrupt_raw.py
 
-transform-gate: # part of transform: the release gate passes the build the weekly refresh makes
+transform-gate: # part of transform: the release gate passes the build the weekly refresh makes; the ingest smoke test
 	$(UV) run python scripts/gate_normal_build.py
 
 check-contracts: ## Check every source against its ODCS contract

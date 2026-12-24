@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, derived_marts, history, private, tools
-from health_data_registry.adapters import tableau as tb
 from health_data_registry.isolation import Isolation
 from health_data_registry.private_fill import PersistedPace, fill
 from health_data_registry.query import Engine, QueryRefused
@@ -25,7 +24,7 @@ from health_data_registry.registry import (
     load_registry,
 )
 from health_data_registry.store import RawFetch
-from tests.tableau_helpers import boot, col, pane, raw
+from tests.tableau_helpers import as_synthetic, boot, col, pane, raw
 
 ROOT = Path(__file__).resolve().parents[1]
 ED, COVID, MEASLES = "detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily", "mdhhs_measles_county"
@@ -310,19 +309,6 @@ def covid_answer() -> bytes:
     data = {"date": ["2021-01-04 00:00:00", "2021-01-05 00:00:00"], "integer": [20, NOT_SHOWN],
             "cstring": ["x", "y", "Confirmed", "20", "<16"]}  # fmt: skip
     return boot({"Epi Curve Cases by Combined": sheet}, data)
-
-
-def as_synthetic(ds: Dataset, body: bytes) -> Dataset:
-    """The source with the synthetic worksheet's layout in place of the live one."""
-    spec = ds.entry.source.tableau
-    assert spec is not None
-    sheets = tb.read_worksheets(body)
-    views = [
-        v.model_copy(update={"worksheets": {n: sheets[n].layout_hash for n in v.worksheets}})
-        for v in spec.views
-    ]
-    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
-    return dataclasses.replace(ds, entry=ds.entry.model_copy(update={"source": source}))
 
 
 def test_a_made_up_number_not_shown_reaches_no_stored_file(dashboards: Registry, tmp_path: Path) -> None:

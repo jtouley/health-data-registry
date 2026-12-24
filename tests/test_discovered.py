@@ -15,6 +15,7 @@ import pytest
 
 from health_data_registry import discovered, discovery, tools
 from health_data_registry.registry import Registry, load_registry
+from tests.discovered_helpers import MICHIGAN, candidate, scored_row, write_index
 
 ROOT = Path(__file__).resolve().parents[1]
 TODAY = date(2026, 12, 17)
@@ -30,72 +31,24 @@ def config() -> discovery.Config:
     return discovery.load_config()
 
 
-def _candidate(
-    i: str, name: str, description: str = "Weekly counts by state.", **over: Any
-) -> dict[str, Any]:
-    return {"domain": "data.cdc.gov", "id": i, "name": name, "description": description,
-            "columns": over.get("columns", ["state", "week", "cases"]), "updated": over.get("updated", "2026-12-10T00:00:00.000Z"),
-            "category": "Surveillance", "license": "Public Domain", "link": f"https://data.cdc.gov/d/{i}"}  # fmt: skip
-
-
-def _scored(config: discovery.Config, i: str, name: str, **over: Any) -> dict[str, Any]:
-    row = {
-        "id": i, "domain": "data.cdc.gov", "name": name, "infectious": "0.99", "role": "surveillance",
-        "role_p": "0.9", "population_level": "0.98", "suppression": "0.8", "usefulness": "3.5",
-        "updated": "2026-12-10T00:00:00.000Z", "link": f"https://data.cdc.gov/d/{i}", "known": "false",
-        "description_cut": "false", "screened_at": "2026-12-17T03:50:00+00:00", "model": config.model,
-        "screen_version": config.screen_version,
-    }  # fmt: skip
-    return row | over
-
-
-def _write(folder: Path, config: discovery.Config, scored: list[dict[str, Any]], cands: list[dict[str, Any]],
-           michigan: list[dict[str, str]] | None = None) -> None:  # fmt: skip
-    latest = folder / "discovery" / "latest"
-    latest.mkdir(parents=True)
-    with (latest / "scored.csv").open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=config.columns(), extrasaction="ignore")
-        w.writeheader()
-        w.writerows(scored)
-    (latest / "candidates.json").write_text(json.dumps(cands), encoding="utf-8")
-    (latest / "run.json").write_text(
-        json.dumps({"started_at": "2026-12-17T03:41:00+00:00"}), encoding="utf-8"
-    )
-    if michigan is not None:
-        (folder / "latest").mkdir()
-        with (folder / "latest" / "sources.csv").open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(michigan[0]))
-            w.writeheader()
-            w.writerows(michigan)
-
-
-MICHIGAN = [
-    {"jurisdiction": "Detroit", "level": "city", "publisher": "Detroit Health Department",
-     "name": "Measles Dashboard", "url": "https://example.detroitmi.gov/measles", "platform": "tableau",
-     "topics": "measles; MMR coverage", "geography": "City of Detroit", "years": "2019-2026",
-     "update_cadence": "monthly", "access": "browser_only", "export_route": "", "suppression_notes": "'<6' cells",
-     "terms_or_licence_as_stated": "none stated", "priority": "1"},
-]  # fmt: skip
-
-
 @pytest.fixture
 def lake(tmp_path: Path, config: discovery.Config) -> Path:
     scored = [
-        _scored(config, "aaaa-0001", "Weekly influenza hospital admissions"),
-        _scored(config, "aaaa-0002", "NNDSS weekly", known="true"),
-        _scored(config, "aaaa-0003", "COVID-19 Case Surveillance Public Use Data", population_level="0.9"),
-        _scored(config, "aaaa-0004", "Hospital respiratory data (preliminary)", overlap_source="cdc_nhsn_hrd",
+        scored_row(config, "aaaa-0001", "Weekly influenza hospital admissions"),
+        scored_row(config, "aaaa-0002", "NNDSS weekly", known="true"),
+        scored_row(config, "aaaa-0003", "COVID-19 Case Surveillance Public Use Data", population_level="0.9"),
+        scored_row(config, "aaaa-0004", "Hospital respiratory data (preliminary)", overlap_source="cdc_nhsn_hrd",
                 overlap_shared="322", overlap_of="322", usefulness="3.6"),
-        _scored(config, "aaaa-0005", "Old salmonella table", screen_version="older", updated="2019-01-02T00:00:00.000Z"),
+        scored_row(config, "aaaa-0005", "Old salmonella table", screen_version="older", updated="2019-01-02T00:00:00.000Z"),
     ]  # fmt: skip
     cands = [
-        _candidate("aaaa-0001", "Weekly influenza hospital admissions", "Influenza admissions by state; counts under 10 suppressed."),
-        _candidate("aaaa-0002", "NNDSS weekly"),
-        _candidate("aaaa-0003", "COVID-19 Case Surveillance Public Use Data", "One row per case.", columns=["case_id", "sex"]),
-        _candidate("aaaa-0004", "Hospital respiratory data (preliminary)", "Respiratory admissions."),
-        _candidate("aaaa-0005", "Old salmonella table", "Salmonellosis.", updated="2019-01-02T00:00:00.000Z"),
+        candidate("aaaa-0001", "Weekly influenza hospital admissions", "Influenza admissions by state; counts under 10 suppressed."),
+        candidate("aaaa-0002", "NNDSS weekly"),
+        candidate("aaaa-0003", "COVID-19 Case Surveillance Public Use Data", "One row per case.", columns=["case_id", "sex"]),
+        candidate("aaaa-0004", "Hospital respiratory data (preliminary)", "Respiratory admissions."),
+        candidate("aaaa-0005", "Old salmonella table", "Salmonellosis.", updated="2019-01-02T00:00:00.000Z"),
     ]  # fmt: skip
-    _write(tmp_path / discovered.LOCAL_DIR, config, scored, cands, MICHIGAN)
+    write_index(tmp_path / discovered.LOCAL_DIR, config, scored, cands, MICHIGAN)
     return tmp_path
 
 
@@ -323,11 +276,11 @@ def test_the_hub_copy_is_read_when_there_is_no_local_one(
 
     def download(repo: str, token: str, local: Path) -> None:
         calls.append(repo)
-        _write(
+        write_index(
             local,
             config,
-            [_scored(config, "bbbb-0001", "Hub dataset")],
-            [_candidate("bbbb-0001", "Hub dataset")],
+            [scored_row(config, "bbbb-0001", "Hub dataset")],
+            [candidate("bbbb-0001", "Hub dataset")],
         )
 
     _forget_hub()
@@ -349,11 +302,11 @@ def test_a_hub_that_cant_be_read_gives_no_index(tmp_path: Path, monkeypatch: pyt
 
 def _hub_lake(tmp_path: Path, config: discovery.Config) -> Callable[[str, str, Path], None]:
     def download(repo: str, token: str, local: Path) -> None:
-        _write(
+        write_index(
             local,
             config,
-            [_scored(config, "bbbb-0001", "Hub dataset")],
-            [_candidate("bbbb-0001", "Hub dataset")],
+            [scored_row(config, "bbbb-0001", "Hub dataset")],
+            [candidate("bbbb-0001", "Hub dataset")],
         )
 
     return download
@@ -488,9 +441,9 @@ def test_a_slow_hub_read_stops_at_the_calls_deadline(tmp_path: Path, monkeypatch
 def test_a_short_topic_still_narrows_the_list(
     registry: Registry, tmp_path: Path, config: discovery.Config
 ) -> None:
-    _write(tmp_path / discovered.LOCAL_DIR, config,
-           [_scored(config, "cccc-0001", "TB cases by state"), _scored(config, "cccc-0002", "Influenza admissions")],
-           [_candidate("cccc-0001", "TB cases by state"), _candidate("cccc-0002", "Influenza admissions")])  # fmt: skip
+    write_index(tmp_path / discovered.LOCAL_DIR, config,
+           [scored_row(config, "cccc-0001", "TB cases by state"), scored_row(config, "cccc-0002", "Influenza admissions")],
+           [candidate("cccc-0001", "TB cases by state"), candidate("cccc-0002", "Influenza admissions")])  # fmt: skip
     rows = _rows(tools.find_unloaded_data(registry, topic="TB", fmt="json", lake=tmp_path, today=TODAY))
     assert [r["source"] for r in rows] == ["TB cases by state"]
     out = tools.find_unloaded_data(registry, topic="measles", fmt="json", lake=tmp_path, today=TODAY)
@@ -502,7 +455,7 @@ def test_a_short_topic_still_narrows_the_list(
 def test_both_lists_rank_on_their_own_scale(registry: Registry, lake: Path, config: discovery.Config) -> None:
     rows = _rows(tools.find_unloaded_data(registry, limit=2, fmt="json", lake=lake, today=TODAY))
     assert rows[1]["source"] == "Measles Dashboard"  # the best of each list, side by side
-    index = discovered.Index(scored=[_scored(config, "dddd-0001", "Not useful", usefulness="0")])
+    index = discovered.Index(scored=[scored_row(config, "dddd-0001", "Not useful", usefulness="0")])
     (row,) = discovered.discovered_rows(index, config, topic=None, today=TODAY, agencies={}, titles={})
     assert row.rank == 0.0 and row.codes["usefulness"] == 0.0  # a real 0 is a score, not "no score"
 
@@ -511,9 +464,9 @@ def test_rows_kept_from_an_earlier_run_say_so_and_fail_closed(
     registry: Registry, tmp_path: Path, config: discovery.Config
 ) -> None:
     folder = tmp_path / discovered.LOCAL_DIR
-    _write(folder, config,
-           [_scored(config, "eeee-0001", "Kept, cleared before", possibly_person_level="False"),
-            _scored(config, "eeee-0002", "Kept, never cleared")], [])  # fmt: skip
+    write_index(folder, config,
+           [scored_row(config, "eeee-0001", "Kept, cleared before", possibly_person_level="False"),
+            scored_row(config, "eeee-0002", "Kept, never cleared")], [])  # fmt: skip
     (folder / discovered.RUN).write_text(
         json.dumps(
             {"started_at": "2026-12-17T03:41:00+00:00", "listings_failed": {"data.cdc.gov": "timed out"}}
