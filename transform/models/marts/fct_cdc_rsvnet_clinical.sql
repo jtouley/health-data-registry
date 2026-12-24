@@ -15,5 +15,6 @@ select
   "estimate" as "estimate",
   "period_status" as "period_status",
   "_snapshot_id" as "_snapshot_id",
-  "_raw_sha256" as "_raw_sha256"
-from {{ ref('int_cdc_rsvnet_clinical') }}
+  "_raw_sha256" as "_raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_rsvnet_clinical') }} as src left join {{ ref('int_cdc_rsvnet_clinical_place_keys') }} as pk on pk."state" = src."state") as base

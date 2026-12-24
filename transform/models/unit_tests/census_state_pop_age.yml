@@ -25,6 +25,8 @@ unit_tests:
 - name: dim_census_state_pop_age_keeps_every_row_and_labels_its_age_group
   model: dim_census_state_pop_age
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-11}, {place_key: US-26}]
   - input: ref('int_census_state_pop_age')
     rows:
     - {sumlev: "040", region: "2", division: "3", state_fips: "26", state_name: Michigan, sex: "0", origin: "0", race: "1", age: 0, year: 2021, population: 70000, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
@@ -42,6 +44,6 @@ unit_tests:
     - {year: 2021, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '2', hispanic_origin: '2', race: '3', age: 4, age_group: 1-4 years, population: 300, is_total_row: false, place_key: US-26, period_grain: year, snapshot_id: s1, raw_sha256: h1}
     - {year: 2025, state_fips: '11', state_name: District of Columbia, census_region: '3', census_division: '5', sex: '0', hispanic_origin: '0', race: '4', age: 84, age_group: 75-84 years, population: 500, is_total_row: true, place_key: US-11, period_grain: year, snapshot_id: s2, raw_sha256: h2}
     - {year: 2025, state_fips: '11', state_name: District of Columbia, census_region: '3', census_division: '5', sex: '0', hispanic_origin: '0', race: '6', age: 85, age_group: 85 years and over, population: 0, is_total_row: true, place_key: US-11, period_grain: year, snapshot_id: s2, raw_sha256: h2}
-    - {year: 2020, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '0', hispanic_origin: '0', race: '5', age: 14, age_group: 5-14 years, population: 12, is_total_row: true, place_key: not keyed (summary level 050), period_grain: year, snapshot_id: s3, raw_sha256: h3}
+    - {year: 2020, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '0', hispanic_origin: '0', race: '5', age: 14, age_group: 5-14 years, population: 12, is_total_row: true, place_key: null, period_grain: year, snapshot_id: s3, raw_sha256: h3}
     - {year: 2022, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '1', hispanic_origin: '1', race: '1', age: 90, age_group: 85 years and over, population: 7, is_total_row: false, place_key: US-26, period_grain: year, snapshot_id: s4, raw_sha256: h4}
     - {year: 2022, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '1', hispanic_origin: '1', race: '1', age: -1, age_group: not in a declared group, population: 3, is_total_row: false, place_key: US-26, period_grain: year, snapshot_id: s4, raw_sha256: h4}

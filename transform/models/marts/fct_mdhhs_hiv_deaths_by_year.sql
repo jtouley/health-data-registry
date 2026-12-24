@@ -13,5 +13,6 @@ select
   case when "total_deaths" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "total_deaths_status",
   case when "line_value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "line_value_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26' as "place_key"
 from {{ ref('int_mdhhs_hiv_deaths_by_year') }}

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_dataset_place_year_coverage.odcs.yaml
     contract_id: fct_dataset_place_year_coverage
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - dataset_id
@@ -51,6 +51,11 @@ models:
     data_tests:
     - not_null:
         name: fct_dataset_place_year_coverage_place_key_not_null
+    - relationships:
+        name: fct_dataset_place_year_coverage_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: year
     data_type: bigint
     description: The year (or season's first year), in the declaration's time unit.

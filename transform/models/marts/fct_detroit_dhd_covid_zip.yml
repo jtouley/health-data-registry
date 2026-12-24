@@ -14,12 +14,13 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_covid_zip.odcs.yaml
     contract_id: fct_detroit_dhd_covid_zip
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
-        none: The dashboard covers the City of Detroit only, with no place column.
+        none: 'One row per ZIP code: a ZIP is part of the City of Detroit, and a key is the row''s own place, never
+          one it is part of. dim_place has no ZIP codes.'
       condition:
         none: The table is one condition, named by the catalog, with no condition column.
       time:

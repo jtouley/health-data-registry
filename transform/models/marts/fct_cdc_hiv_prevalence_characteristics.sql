@@ -18,5 +18,6 @@ select
   "is_total_row" as "is_total_row",
   "sheet_row" as "sheet_row",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_hiv_prevalence_characteristics') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_hiv_prevalence_characteristics') }} as src left join {{ ref('int_cdc_hiv_prevalence_characteristics_place_keys') }} as pk on pk."area" = src."area") as base

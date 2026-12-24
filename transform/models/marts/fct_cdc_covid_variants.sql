@@ -21,5 +21,6 @@ select
   "reliability_flag" as "reliability_flag",
   case when "share" is null then 'not published: the publisher''s cell is empty' when trim(cast("reliability_flag" as varchar)) = '1' then 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' when trim(cast("reliability_flag" as varchar)) = '1.0' then 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' when trim(cast("reliability_flag" as varchar)) = '0' then 'published' when trim(cast("reliability_flag" as varchar)) = '0.0' then 'published' else 'published; CDC gives no reliability flag' end as "value_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from (select src.*, cal."mmwr_year" as "calendar.mmwr_year", cal."mmwr_week" as "calendar.mmwr_week" from {{ ref('int_cdc_covid_variants') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."week_end" = src."week_ending") as base
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, cal."mmwr_year" as "calendar.mmwr_year", cal."mmwr_week" as "calendar.mmwr_week", pk."place_key" as "_place_key" from {{ ref('int_cdc_covid_variants') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."week_end" = src."week_ending" left join {{ ref('int_cdc_covid_variants_place_keys') }} as pk on pk."region" = src."region") as base

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_condition
 name: Conditions - every name a question may use for a publisher's condition label
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,8 @@ schema:
     description: "One row per source, name and publisher label the name reads as."
     customProperties:
       - {property: layer, value: marts}
+      - property: noPlaceKey
+        value: 'A condition has no place.'
       - {property: totalRows, value: none}
       - {property: tableShape, value: registry}
     properties:

@@ -16,5 +16,6 @@ select
   case when "initiation_share" is not null then 'published' when nullif(trim(cast("initiation_share_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "initiation_share_flag_meaning" is not null then 'not published: ' || "initiation_share_flag_meaning" else 'not published: the publisher wrote ''' || "initiation_share_flag" || ''' in its place, a code the contract quotes no meaning for' end as "initiation_share_status",
   case when "completion_share" is not null then 'published' when nullif(trim(cast("completion_share_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "completion_share_flag_meaning" is not null then 'not published: ' || "completion_share_flag_meaning" else 'not published: the publisher wrote ''' || "completion_share_flag" || ''' in its place, a code the contract quotes no meaning for' end as "completion_share_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_covid_vax_sex') }}

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_hiv_trends_2015_2024
 name: "Fact - New HIV diagnoses in Michigan, 2015-2024: MDHHS HIV Trends Report tables (earlier edition)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -299,11 +299,14 @@ schema:
         value: HIV
       description: The report counts one condition.
   - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
     physicalType: VARCHAR
     logicalType: string
-    required: true
+    required: false
     description: "The conformed place key (dim_place's grammar, ADR 0020): Michigan, the city of Detroit, and each county\
-      \ that is one health department's whole area; 'not keyed' for the other areas and cities."
+      \ that is one health department's whole area; 'not keyed' for the other areas and cities. That is the live read; the dbt build keeps only a key dim_place has, and leaves the rest empty."
     customProperties:
     - property: role
       value: dimension

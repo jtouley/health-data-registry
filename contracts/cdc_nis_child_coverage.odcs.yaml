@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nis_child_coverage
 name: Vaccination Coverage among Young Children (0-35 Months)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -42,7 +42,9 @@ schema:
             column: geography
             places:
               'United States': {key: USA, level: nation}
-        description: "The place the estimate is for. United States is the nation; HHS regions and local areas without a key are queued."
+              'District of Columbia': {key: US-11, level: state}
+              Guam: {key: US-66, level: state}
+        description: "The place the estimate is for. United States is the nation. District of Columbia and Guam are each also a county-equivalent of the same name in dim_place; here they are DC and the territory, because a local area is always written with its state's postal code (the geography column's description). HHS regions and local areas without a key are queued."
       - property: idDimensions
         value:
           condition: vaccine

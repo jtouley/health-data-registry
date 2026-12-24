@@ -17,5 +17,6 @@ select
   "is_total_row" as "is_total_row",
   case when regexp_full_match(cast("year_season" as varchar), '[0-9]{4}') then 'birth_year' else 'birth_cohort' end as "period_grain",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_nis_child_coverage') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nis_child_coverage') }} as src left join {{ ref('int_cdc_nis_child_coverage_place_keys') }} as pk on pk."geography" = src."geography") as base

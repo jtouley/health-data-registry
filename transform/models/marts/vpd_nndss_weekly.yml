@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/vpd_nndss_weekly.odcs.yaml
     contract_id: vpd_nndss_weekly
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -95,7 +95,7 @@ models:
     description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York
       City, a territory, US territories combined, or non-US residents. A case is counted in the reporting jurisdiction
       that sends it to CDC, by country of usual residence (the geographyBasis of the source contract). Upper case
-      through 2024 and title case from 2025, so match places on place_key.'
+      through 2024 and title case from 2025, so match places on place_label_key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -106,7 +106,7 @@ models:
     data_tests:
     - not_null:
         name: vpd_nndss_weekly_reporting_area_not_null
-  - name: place_key
+  - name: place_label_key
     data_type: varchar
     description: 'The reporting area in upper case without dots, with the Northern Mariana Islands under one name
       in every year: the same place keeps the same key across CDC''s changes of spelling. Use it to match a place;
@@ -114,13 +114,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_key
+      source_field: place_label_key
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_null:
-        name: vpd_nndss_weekly_place_key_not_null
+        name: vpd_nndss_weekly_place_label_key_not_null
   - name: place_label
     data_type: varchar
     description: 'The reporting area under one name across years: CDC''s own name, except that the 2025 title ''Commonwealth
@@ -696,3 +696,27 @@ models:
     data_tests:
     - not_null:
         name: vpd_nndss_weekly_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: vpd_nndss_weekly_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: vpd_nndss_weekly_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

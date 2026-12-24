@@ -81,6 +81,8 @@ unit_tests:
 - name: fct_nchs_resp_deaths_pct_keeps_every_row_and_says_why_a_value_is_empty
   model: fct_nchs_resp_deaths_pct
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: USA}]
   - input: ref('int_nchs_resp_deaths_pct')
     rows:
     - state: United States
@@ -273,7 +275,7 @@ unit_tests:
       value_status: not published
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - place_key: 'not keyed: jurisdiction Michigan is not the nation'
+    - place_key: null
       week_end: 2026-01-03
       week_start: 2025-12-28
       cause: Influenza

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_covid_adult_coverage.odcs.yaml
     contract_id: fct_cdc_covid_adult_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - place
@@ -315,3 +315,27 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_covid_adult_coverage__raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_covid_adult_coverage_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_covid_adult_coverage_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

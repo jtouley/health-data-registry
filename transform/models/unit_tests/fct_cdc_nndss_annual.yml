@@ -6,6 +6,8 @@ unit_tests:
 - name: fct_cdc_nndss_annual_counts_what_marks_mortality_rows_as_deaths
   model: fct_cdc_nndss_annual
   given:
+  - input: ref('int_cdc_nndss_weekly_place_keys')
+    rows: []
   - input: ref('int_cdc_nndss_weekly_by_mmwr_year')
     rows:
     - {reporting_area_key: MICHIGAN, reporting_area: MICHIGAN, reporting_area_partial_note: null, reporting_area_printed_under: EAST NORTH CENTRAL, condition_key: 'COVID-19-associated pediatric mortality', condition: 'COVID-19-associated pediatric mortality', mmwr_year: 2024, period_grain: year, is_total_row: false}

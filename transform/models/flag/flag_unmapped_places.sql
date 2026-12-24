@@ -2,1061 +2,361 @@
 -- Review queue (contracts/models/flag_unmapped_places.odcs.yaml): a published place label that does not
 -- reach dim_place. The source row stays; nothing is guessed into a key.
 with unmatched as (
-select 'cdc_adult_vax_coverage' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_adult_vax_coverage') }} as src
-where src."geography" is not null
+select 'cdc_fluvaxview_coverage' as dataset, cast(concat_ws(' ', src."fips", src."place") as varchar) as label, count(*) as row_count from {{ ref('fct_cdc_fluvaxview_coverage') }} as src
+where src."fips" is not null and src."place_key" is null
+group by concat_ws(' ', src."fips", src."place")
+union all
+select 'cdc_adult_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_adult_vax_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
 group by src."geography"
 union all
-select 'cdc_arbonet_eee' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arbonet_eee') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_arbonet_eee' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arbonet_eee_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_arbonet_jcv' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arbonet_jcv') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_arbonet_jcv' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arbonet_jcv_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_arbonet_lac' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arbonet_lac') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_arbonet_lac' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arbonet_lac_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_arbonet_pow' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arbonet_pow') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_arbonet_pow' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arbonet_pow_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_arbonet_sle' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arbonet_sle') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_arbonet_sle' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arbonet_sle_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_arbonet_wnv' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arbonet_wnv') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_arbonet_wnv' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arbonet_wnv_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_arln_cauris' as dataset, cast(src."state_abbreviation" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_arln_cauris') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('US')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('US')
-            union select 'US', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state_abbreviation" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state_abbreviation" is not null and k.place_key is null
+select 'cdc_arln_cauris' as dataset, cast(src."state_abbreviation" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_arln_cauris_place_keys') }} as src
+where src."state_abbreviation" is not null and src.place_key is null
 group by src."state_abbreviation"
 union all
-select 'cdc_atlasplus_hiv_historic' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_atlasplus_hiv_historic') }} as src
-where src."geography" is not null and regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('US')
+select 'cdc_atlasplus_hiv_historic' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_atlasplus_hiv_historic_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
 group by src."geography"
 union all
-select 'cdc_atlasplus_sti' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_atlasplus_sti') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'GUAM', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'UNITED STATES', 'US VIRGIN ISLANDS')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'GUAM', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'UNITED STATES', 'US VIRGIN ISLANDS')
-            union select 'UNITED STATES', 'USA'
-            union select 'AMERICAN SAMOA', 'US-60'
-            union select 'GUAM', 'US-66'
-            union select 'NORTHERN MARIANA ISLANDS', 'US-69'
-            union select 'PUERTO RICO', 'US-72'
-            union select 'US VIRGIN ISLANDS', 'US-78'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography" is not null and k.place_key is null
+select 'cdc_atlasplus_sti' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_atlasplus_sti_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
 group by src."geography"
 union all
-select 'cdc_beam_report' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_beam_report') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_beam_report' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_beam_report_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'cdc_covid_adult_coverage' as dataset, cast(src."geographic_name" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_covid_adult_coverage') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
-            union select 'NATIONAL', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geographic_name" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geographic_name" is not null and k.place_key is null
+select 'cdc_covid_adult_coverage' as dataset, cast(src."geographic_name" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_covid_adult_coverage_place_keys') }} as src
+where src."geographic_name" is not null and src.place_key is null
 group by src."geographic_name"
 union all
-select 'cdc_covid_variants' as dataset, cast(src."region" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_covid_variants') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."region" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."region" is not null and k.place_key is null
+select 'cdc_covid_variants' as dataset, cast(src."region" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_covid_variants_place_keys') }} as src
+where src."region" is not null and src.place_key is null
 group by src."region"
 union all
-select 'cdc_covidnet_clinical' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_covidnet_clinical') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('surveillance_sites')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('surveillance_sites')
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COVID-NET')
+select 'cdc_covidnet_clinical' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_covidnet_clinical_place_keys') }} as src
+where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COVID-NET')
 group by src."state"
 union all
-select 'cdc_fluvaxview_coverage' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_fluvaxview_coverage') }} as src
-where src."geography" is not null
-group by src."geography"
-union all
-select 'cdc_fluview_ilinet' as dataset, cast(src."region" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_fluview_ilinet') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('X')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('X')
-            union select 'X', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."region" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."region" is not null and k.place_key is null
+select 'cdc_fluview_ilinet' as dataset, cast(src."region" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_fluview_ilinet_place_keys') }} as src
+where src."region" is not null and src.place_key is null
 group by src."region"
 union all
-select 'cdc_foodnet_annual' as dataset, cast(src."site" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_foodnet_annual') }} as src
-where src."site" is not null
+select 'cdc_foodnet_annual' as dataset, cast(src."site" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_foodnet_annual_place_keys') }} as src
+where src."site" is not null and src.place_key is null
 group by src."site"
 union all
-select 'cdc_heptracker' as dataset, cast(src."stratum" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_heptracker') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('TOTAL')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('TOTAL')
-            union select 'TOTAL', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."stratum" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."stratum" is not null and k.place_key is null
+select 'cdc_heptracker' as dataset, cast(src."stratum" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_heptracker_place_keys') }} as src
+where src."stratum" is not null and src.place_key is null
 group by src."stratum"
 union all
-select 'cdc_hiv_diagnoses_characteristics' as dataset, cast(src."area" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_hiv_diagnoses_characteristics') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."area" is not null and k.place_key is null
+select 'cdc_hiv_diagnoses_characteristics' as dataset, cast(src."area" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hiv_diagnoses_characteristics_place_keys') }} as src
+where src."area" is not null and src.place_key is null
 group by src."area"
 union all
-select 'cdc_hiv_prevalence_characteristics' as dataset, cast(src."area" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_hiv_prevalence_characteristics') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."area" is not null and k.place_key is null
+select 'cdc_hiv_prevalence_characteristics' as dataset, cast(src."area" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hiv_prevalence_characteristics_place_keys') }} as src
+where src."area" is not null and src.place_key is null
 group by src."area"
 union all
-select 'cdc_hiv_surveillance_report' as dataset, cast(src."area" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_hiv_surveillance_report') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."area" is not null and k.place_key is null
+select 'cdc_hiv_surveillance_report' as dataset, cast(src."area" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hiv_surveillance_report_place_keys') }} as src
+where src."area" is not null and src.place_key is null
 group by src."area"
 union all
-select 'cdc_lyme_county' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_lyme_county') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
-group by src."state"
-union all
-select 'cdc_lyme_county_1992_2007' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_lyme_county_1992_2007') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
-group by src."state"
-union all
-select 'cdc_lyme_county_2008_2021' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_lyme_county_2008_2021') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
-group by src."state"
-union all
-select 'cdc_nhsn_admission_levels' as dataset, cast(src."jurisdiction" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nhsn_admission_levels') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select 'USA', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."jurisdiction" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."jurisdiction" is not null and k.place_key is null
-group by src."jurisdiction"
-union all
-select 'cdc_nhsn_ar_hai' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nhsn_ar_hai') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography" is not null and k.place_key is null
-group by src."geography"
-union all
-select 'cdc_nhsn_hrd' as dataset, cast(src."jurisdiction" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nhsn_hrd') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select 'USA', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."jurisdiction" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."jurisdiction" is not null and k.place_key is null
-group by src."jurisdiction"
-union all
-select 'cdc_nhsn_nursing_home_resp' as dataset, cast(src."jurisdiction" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nhsn_nursing_home_resp') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select 'USA', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."jurisdiction" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."jurisdiction" is not null and k.place_key is null
-group by src."jurisdiction"
-union all
-select 'cdc_nis_child_coverage' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nis_child_coverage') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography" is not null and k.place_key is null
-group by src."geography"
-union all
-select 'cdc_nis_teen_coverage' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nis_teen_coverage') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography" is not null and k.place_key is null
-group by src."geography"
-union all
-select 'cdc_nndss_annual_tables' as dataset, cast(src."reporting_area" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nndss_annual_tables') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES')
-            union select 'US RESIDENTS, EXCLUDING US TERRITORIES', 'USA'
-            union select 'NEW YORK CITY', 'US-36/nyc'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."reporting_area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."reporting_area" is not null and k.place_key is null
-group by src."reporting_area"
-union all
-select 'cdc_nndss_weekly' as dataset, cast(src."states" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nndss_weekly') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US RESIDENTS', 'US VIRGIN ISLANDS')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US RESIDENTS', 'US VIRGIN ISLANDS')
-            union select 'US RESIDENTS', 'USA'
-            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
-            union select 'US VIRGIN ISLANDS', 'US-78'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."states" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."states" is not null and k.place_key is null
-group by src."states"
-union all
-select 'cdc_nors_outbreaks' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nors_outbreaks') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
-group by src."state"
-union all
-select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nssp_ed_demographics') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography" is not null and k.place_key is null
-group by src."geography"
-union all
-select 'cdc_nssp_ed_trajectories' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nssp_ed_trajectories') }} as src
-where src."fips" is not null
+select 'cdc_lyme_county' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county') }} as src) as src
+where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."fips"
 union all
-select 'cdc_nssp_lab_positivity' as dataset, cast(src."geography_value" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nssp_lab_positivity') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography_value" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography_value" is not null and k.place_key is null
-group by src."geography_value"
+select 'cdc_lyme_county_1992_2007' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county_1992_2007') }} as src) as src
+where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."fips"
 union all
-select 'cdc_nwss_wval' as dataset, cast(src."state_territory" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_nwss_wval') }} as src
-where src."state_territory" is not null
-group by src."state_territory"
+select 'cdc_lyme_county_2008_2021' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county_2008_2021') }} as src) as src
+where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."fips"
 union all
-select 'cdc_respnet' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_respnet') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('OVERALL')
-group by src."state"
+select 'cdc_nhsn_admission_levels' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nhsn_admission_levels_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null
+group by src."jurisdiction"
 union all
-select 'cdc_rsv_adult_coverage' as dataset, cast(src."geography_name" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_rsv_adult_coverage') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'region')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'region')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
-            union select 'NATIONAL', 'USA'
-            union select 'NATION', 'USA'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography_name" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography_name" is not null and k.place_key is null
-group by src."geography_name"
-union all
-select 'cdc_rsvnet_clinical' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_rsvnet_clinical') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('surveillance_sites')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('surveillance_sites')
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('RSV-NET')
-group by src."state"
-union all
-select 'cdc_schoolvaxview_kindergarten' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_schoolvaxview_kindergarten') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NY-CITY OF NEW YORK', 'UNITED STATES')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NY-CITY OF NEW YORK', 'UNITED STATES')
-            union select 'UNITED STATES', 'USA'
-            union select 'NY-CITY OF NEW YORK', 'US-36/nyc'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."geography" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."geography" is not null and k.place_key is null
+select 'cdc_nhsn_ar_hai' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nhsn_ar_hai_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
 group by src."geography"
 union all
-select 'cdc_sti_state_rates' as dataset, cast(src."state_name" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_sti_state_rates') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state_name" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state_name" is not null and k.place_key is null
-group by src."state_name"
+select 'cdc_nhsn_hrd' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nhsn_hrd_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null
+group by src."jurisdiction"
 union all
-select 'cdc_svi_county' as dataset, cast(src."county_fips" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_svi_county') }} as src
-left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."county_fips"
-where regexp_full_match(cast(src."county_fips" as varchar), '[0-9]{5}') and p.place_key is null
-group by src."county_fips"
+select 'cdc_nhsn_nursing_home_resp' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nhsn_nursing_home_resp_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null
+group by src."jurisdiction"
 union all
-select 'cdc_tb_reporting_areas' as dataset, cast(src."reporting_area" as varchar) as label, count(*) as row_count
-from {{ ref('int_cdc_tb_reporting_areas') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state', 'city', 'country')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state', 'city', 'country')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
-            union select 'UNITED STATES1', 'USA'
-            union select 'NEW YORK CITY', 'US-36/nyc'
-            union select 'AMERICAN SAMOA', 'US-60'
-            union select 'GEORGIA', 'US-13'
-            union select 'GUAM', 'US-66'
-            union select 'NORTHERN MARIANA ISLANDS', 'US-69'
-            union select 'PUERTO RICO', 'US-72'
-            union select 'US VIRGIN ISLANDS', 'US-78'
-            union select 'FEDERATED STATES OF MICRONESIA', 'FSM'
-            union select 'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'
-            union select 'REPUBLIC OF PALAU', 'PLW'
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."reporting_area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."reporting_area" is not null and k.place_key is null
+select 'cdc_nis_child_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nis_child_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
+select 'cdc_nis_teen_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nis_teen_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
+select 'cdc_nndss_annual_tables' as dataset, cast(src."reporting_area" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nndss_annual_tables_place_keys') }} as src
+where src."reporting_area" is not null and src.place_key is null and src."reporting_area_partial_note" is null
 group by src."reporting_area"
 union all
-select 'census_ansi_county' as dataset, cast(concat_ws(' ', src."state_fips", src."county_fips") as varchar) as label, count(*) as row_count
-from {{ ref('int_census_ansi_county') }} as src
-left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips" || CASE WHEN src."county_fips" = '000' THEN '' ELSE src."county_fips" END
-where src."state_fips" IS NOT NULL and p.place_key is null
-group by concat_ws(' ', src."state_fips", src."county_fips")
+select 'cdc_nndss_weekly' as dataset, cast(src."states" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nndss_weekly_place_keys') }} as src
+where src."states" is not null and src.place_key is null and src."states_partial_note" is null
+group by src."states"
 union all
-select 'census_ansi_state' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
-from {{ ref('int_census_ansi_state') }} as src
-left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips"
-where src."state_fips" IS NOT NULL and p.place_key is null
-group by src."state_fips"
-union all
-select 'census_county_pop' as dataset, cast(concat_ws(' ', src."state_fips", src."county_fips") as varchar) as label, count(*) as row_count
-from {{ ref('int_census_county_pop') }} as src
-left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips" || CASE WHEN src."county_fips" = '000' THEN '' ELSE src."county_fips" END
-where src."state_fips" IS NOT NULL and p.place_key is null
-group by concat_ws(' ', src."state_fips", src."county_fips")
-union all
-select 'census_state_pop_age' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
-from {{ ref('int_census_state_pop_age') }} as src
-left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips"
-where src."state_fips" IS NOT NULL and p.place_key is null
-group by src."state_fips"
-union all
-select 'cms_hai_state' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_cms_hai_state') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('state')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('state')
-            union select 'NEW YORK STATE', 'US-36'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_nors_outbreaks' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nors_outbreaks_place_keys') }} as src
+where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
 group by src."state"
 union all
-select 'hhs_hospital_capacity_facility' as dataset, cast(src."county_fips" as varchar) as label, count(*) as row_count
-from {{ ref('int_hhs_hospital_capacity_facility') }} as src
+select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
+select 'cdc_nssp_ed_trajectories' as dataset, cast(src."fips" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nssp_ed_trajectories_place_keys') }} as src
+where src."fips" is not null and src.place_key is null
+group by src."fips"
+union all
+select 'cdc_nssp_lab_positivity' as dataset, cast(src."geography_value" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nssp_lab_positivity_place_keys') }} as src
+where src."geography_value" is not null and src.place_key is null
+group by src."geography_value"
+union all
+select 'cdc_nwss_wval' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nwss_wval_place_keys') }} as src
+where src."state_territory" is not null and src.place_key is null
+group by src."state_territory"
+union all
+select 'cdc_respnet' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_respnet_place_keys') }} as src
+where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('OVERALL') and src."state_partial_note" is null
+group by src."state"
+union all
+select 'cdc_rsv_adult_coverage' as dataset, cast(src."geography_name" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_rsv_adult_coverage_place_keys') }} as src
+where src."geography_name" is not null and src.place_key is null
+group by src."geography_name"
+union all
+select 'cdc_rsvnet_clinical' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_rsvnet_clinical_place_keys') }} as src
+where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('RSV-NET')
+group by src."state"
+union all
+select 'cdc_schoolvaxview_kindergarten' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_schoolvaxview_kindergarten_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
+select 'cdc_sti_state_rates' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("state_fips" as varchar), '[0-9]{2}') then 'US-' || "state_fips" else 'not keyed (state FIPS code ' || "state_fips" || ')' end as candidate, src.* from {{ ref('int_cdc_sti_state_rates') }} as src) as src
+where src."state_fips" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."state_fips"
+union all
+select 'cdc_svi_county' as dataset, cast(src."county_fips" as varchar) as label, count(*) as row_count from (select 'US-' || "county_fips" as candidate, src.* from {{ ref('int_cdc_svi_county') }} as src) as src
 where src."county_fips" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."county_fips"
 union all
-select 'nchs_covid_deaths_age_state' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_nchs_covid_deaths_age_state') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state', 'city')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state', 'city')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'cdc_tb_reporting_areas' as dataset, cast(src."reporting_area" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_tb_reporting_areas_place_keys') }} as src
+where src."reporting_area" is not null and src.place_key is null and src."reporting_area_partial_note" is null
+group by src."reporting_area"
+union all
+select 'census_ansi_county' as dataset, cast(concat_ws(' ', src."state_fips", src."county_fips") as varchar) as label, count(*) as row_count from (select 'US-' || "state_fips" || "county_fips" as candidate, src.* from {{ ref('int_census_ansi_county') }} as src) as src
+where src."state_fips" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by concat_ws(' ', src."state_fips", src."county_fips")
+union all
+select 'census_ansi_state' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count from (select 'US-' || "state_fips" as candidate, src.* from {{ ref('int_census_ansi_state') }} as src) as src
+where src."state_fips" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."state_fips"
+union all
+select 'census_county_pop' as dataset, cast(concat_ws(' ', src."sumlev", src."state_fips", src."county_fips") as varchar) as label, count(*) as row_count from (select case when trim(cast("sumlev" as varchar)) = '040' then 'US-' || "state_fips" when trim(cast("sumlev" as varchar)) = '050' then 'US-' || "state_fips" || "county_fips" else 'not keyed (summary level ' || "sumlev" || ')' end as candidate, src.* from {{ ref('int_census_county_pop') }} as src) as src
+where src."sumlev" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by concat_ws(' ', src."sumlev", src."state_fips", src."county_fips")
+union all
+select 'census_state_pop_age' as dataset, cast(concat_ws(' ', src."sumlev", src."state_fips") as varchar) as label, count(*) as row_count from (select case when trim(cast("sumlev" as varchar)) = '040' then 'US-' || "state_fips" else 'not keyed (summary level ' || "sumlev" || ')' end as candidate, src.* from {{ ref('int_census_state_pop_age') }} as src) as src
+where src."sumlev" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by concat_ws(' ', src."sumlev", src."state_fips")
+union all
+select 'cms_hai_state' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cms_hai_state_place_keys') }} as src
+where src."state" is not null and src.place_key is null
 group by src."state"
 union all
-select 'nchs_covid_deaths_week_state' as dataset, cast(src."state" as varchar) as label, count(*) as row_count
-from {{ ref('int_nchs_covid_deaths_week_state') }} as src
-left join (
-        select label_key, min(place_key) as place_key
-        from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where place_level in ('nation', 'state', 'city')
-
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-            from {{ ref('dim_place') }}
-            where postal is not null and place_level in ('nation', 'state', 'city')
-            union select 'NATION', 'USA'
-            union select 'NATIONAL', 'USA'
-            union select 'NEW YORK STATE', 'US-36'
-            union select 'US', 'USA'
-            union select 'US RESIDENTS', 'USA'
-            union select 'UNITED STATES', 'USA'
-            union select 'USA', 'USA'
-        ) as named
-        group by label_key
-        having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+select 'hhs_hospital_capacity_facility' as dataset, cast(src."county_fips" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_hhs_hospital_capacity_facility_place_keys') }} as src
+where src."county_fips" is not null and src.place_key is null
+group by src."county_fips"
+union all
+select 'nchs_covid_deaths_age_state' as dataset, cast(src."state" as varchar) as label, count(*) as row_count from (select case when trim(cast("state" as varchar)) = 'United States' then 'USA' when trim(cast("state" as varchar)) = 'Alabama' then 'US-01' when trim(cast("state" as varchar)) = 'Alaska' then 'US-02' when trim(cast("state" as varchar)) = 'Arizona' then 'US-04' when trim(cast("state" as varchar)) = 'Arkansas' then 'US-05' when trim(cast("state" as varchar)) = 'California' then 'US-06' when trim(cast("state" as varchar)) = 'Colorado' then 'US-08' when trim(cast("state" as varchar)) = 'Connecticut' then 'US-09' when trim(cast("state" as varchar)) = 'Delaware' then 'US-10' when trim(cast("state" as varchar)) = 'District of Columbia' then 'US-11' when trim(cast("state" as varchar)) = 'Florida' then 'US-12' when trim(cast("state" as varchar)) = 'Georgia' then 'US-13' when trim(cast("state" as varchar)) = 'Hawaii' then 'US-15' when trim(cast("state" as varchar)) = 'Idaho' then 'US-16' when trim(cast("state" as varchar)) = 'Illinois' then 'US-17' when trim(cast("state" as varchar)) = 'Indiana' then 'US-18' when trim(cast("state" as varchar)) = 'Iowa' then 'US-19' when trim(cast("state" as varchar)) = 'Kansas' then 'US-20' when trim(cast("state" as varchar)) = 'Kentucky' then 'US-21' when trim(cast("state" as varchar)) = 'Louisiana' then 'US-22' when trim(cast("state" as varchar)) = 'Maine' then 'US-23' when trim(cast("state" as varchar)) = 'Maryland' then 'US-24' when trim(cast("state" as varchar)) = 'Massachusetts' then 'US-25' when trim(cast("state" as varchar)) = 'Michigan' then 'US-26' when trim(cast("state" as varchar)) = 'Minnesota' then 'US-27' when trim(cast("state" as varchar)) = 'Mississippi' then 'US-28' when trim(cast("state" as varchar)) = 'Missouri' then 'US-29' when trim(cast("state" as varchar)) = 'Montana' then 'US-30' when trim(cast("state" as varchar)) = 'Nebraska' then 'US-31' when trim(cast("state" as varchar)) = 'Nevada' then 'US-32' when trim(cast("state" as varchar)) = 'New Hampshire' then 'US-33' when trim(cast("state" as varchar)) = 'New Jersey' then 'US-34' when trim(cast("state" as varchar)) = 'New Mexico' then 'US-35' when trim(cast("state" as varchar)) = 'New York City' then 'US-36/nyc' when trim(cast("state" as varchar)) = 'North Carolina' then 'US-37' when trim(cast("state" as varchar)) = 'North Dakota' then 'US-38' when trim(cast("state" as varchar)) = 'Ohio' then 'US-39' when trim(cast("state" as varchar)) = 'Oklahoma' then 'US-40' when trim(cast("state" as varchar)) = 'Oregon' then 'US-41' when trim(cast("state" as varchar)) = 'Pennsylvania' then 'US-42' when trim(cast("state" as varchar)) = 'Rhode Island' then 'US-44' when trim(cast("state" as varchar)) = 'South Carolina' then 'US-45' when trim(cast("state" as varchar)) = 'South Dakota' then 'US-46' when trim(cast("state" as varchar)) = 'Tennessee' then 'US-47' when trim(cast("state" as varchar)) = 'Texas' then 'US-48' when trim(cast("state" as varchar)) = 'Utah' then 'US-49' when trim(cast("state" as varchar)) = 'Vermont' then 'US-50' when trim(cast("state" as varchar)) = 'Virginia' then 'US-51' when trim(cast("state" as varchar)) = 'Washington' then 'US-53' when trim(cast("state" as varchar)) = 'West Virginia' then 'US-54' when trim(cast("state" as varchar)) = 'Wisconsin' then 'US-55' when trim(cast("state" as varchar)) = 'Wyoming' then 'US-56' when trim(cast("state" as varchar)) = 'Puerto Rico' then 'US-72' when trim(cast("state" as varchar)) = 'New York' then 'not keyed: New York here is New York State without New York City, not the whole state' else 'not keyed: jurisdiction ' || "state" || ' is not one this fact knows' end as candidate, src.* from {{ ref('int_nchs_covid_deaths_age_state') }} as src) as src
+where src."state" is not null and src."state_partial_note" is null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."state"
+union all
+select 'nchs_covid_deaths_week_state' as dataset, cast(src."state" as varchar) as label, count(*) as row_count from (select case when trim(cast("state" as varchar)) = 'United States' then 'USA' when trim(cast("state" as varchar)) = 'Alabama' then 'US-01' when trim(cast("state" as varchar)) = 'Alaska' then 'US-02' when trim(cast("state" as varchar)) = 'Arizona' then 'US-04' when trim(cast("state" as varchar)) = 'Arkansas' then 'US-05' when trim(cast("state" as varchar)) = 'California' then 'US-06' when trim(cast("state" as varchar)) = 'Colorado' then 'US-08' when trim(cast("state" as varchar)) = 'Connecticut' then 'US-09' when trim(cast("state" as varchar)) = 'Delaware' then 'US-10' when trim(cast("state" as varchar)) = 'District of Columbia' then 'US-11' when trim(cast("state" as varchar)) = 'Florida' then 'US-12' when trim(cast("state" as varchar)) = 'Georgia' then 'US-13' when trim(cast("state" as varchar)) = 'Hawaii' then 'US-15' when trim(cast("state" as varchar)) = 'Idaho' then 'US-16' when trim(cast("state" as varchar)) = 'Illinois' then 'US-17' when trim(cast("state" as varchar)) = 'Indiana' then 'US-18' when trim(cast("state" as varchar)) = 'Iowa' then 'US-19' when trim(cast("state" as varchar)) = 'Kansas' then 'US-20' when trim(cast("state" as varchar)) = 'Kentucky' then 'US-21' when trim(cast("state" as varchar)) = 'Louisiana' then 'US-22' when trim(cast("state" as varchar)) = 'Maine' then 'US-23' when trim(cast("state" as varchar)) = 'Maryland' then 'US-24' when trim(cast("state" as varchar)) = 'Massachusetts' then 'US-25' when trim(cast("state" as varchar)) = 'Michigan' then 'US-26' when trim(cast("state" as varchar)) = 'Minnesota' then 'US-27' when trim(cast("state" as varchar)) = 'Mississippi' then 'US-28' when trim(cast("state" as varchar)) = 'Missouri' then 'US-29' when trim(cast("state" as varchar)) = 'Montana' then 'US-30' when trim(cast("state" as varchar)) = 'Nebraska' then 'US-31' when trim(cast("state" as varchar)) = 'Nevada' then 'US-32' when trim(cast("state" as varchar)) = 'New Hampshire' then 'US-33' when trim(cast("state" as varchar)) = 'New Jersey' then 'US-34' when trim(cast("state" as varchar)) = 'New Mexico' then 'US-35' when trim(cast("state" as varchar)) = 'New York City' then 'US-36/nyc' when trim(cast("state" as varchar)) = 'North Carolina' then 'US-37' when trim(cast("state" as varchar)) = 'North Dakota' then 'US-38' when trim(cast("state" as varchar)) = 'Ohio' then 'US-39' when trim(cast("state" as varchar)) = 'Oklahoma' then 'US-40' when trim(cast("state" as varchar)) = 'Oregon' then 'US-41' when trim(cast("state" as varchar)) = 'Pennsylvania' then 'US-42' when trim(cast("state" as varchar)) = 'Rhode Island' then 'US-44' when trim(cast("state" as varchar)) = 'South Carolina' then 'US-45' when trim(cast("state" as varchar)) = 'South Dakota' then 'US-46' when trim(cast("state" as varchar)) = 'Tennessee' then 'US-47' when trim(cast("state" as varchar)) = 'Texas' then 'US-48' when trim(cast("state" as varchar)) = 'Utah' then 'US-49' when trim(cast("state" as varchar)) = 'Vermont' then 'US-50' when trim(cast("state" as varchar)) = 'Virginia' then 'US-51' when trim(cast("state" as varchar)) = 'Washington' then 'US-53' when trim(cast("state" as varchar)) = 'West Virginia' then 'US-54' when trim(cast("state" as varchar)) = 'Wisconsin' then 'US-55' when trim(cast("state" as varchar)) = 'Wyoming' then 'US-56' when trim(cast("state" as varchar)) = 'Puerto Rico' then 'US-72' when trim(cast("state" as varchar)) = 'New York' then 'not keyed: New York here is New York State without New York City, not the whole state' else 'not keyed: jurisdiction ' || "state" || ' is not one this fact knows' end as candidate, src.* from {{ ref('int_nchs_covid_deaths_week_state') }} as src) as src
+where src."state" is not null and src."state_partial_note" is null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."state"
+{% if var('live_only_models', false) %}
+union all
+select 'ahead_ehe_indicators' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_ahead_ehe_indicators_place_keys') }} as src
+where src."state" is not null and src.place_key is null
+group by src."state"
+union all
+select 'ahead_ehe_jurisdictions' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_ahead_ehe_jurisdictions_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
+union all
+select 'cdc_nwss_h5' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nwss_h5_place_keys') }} as src
+where src."state_territory" is not null and src.place_key is null
+group by src."state_territory"
+union all
+select 'cdc_nwss_measles' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nwss_measles_place_keys') }} as src
+where src."state_territory" is not null and src.place_key is null
+group by src."state_territory"
+union all
+select 'cdc_nwss_mpox' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nwss_mpox_place_keys') }} as src
+where src."state_territory" is not null and src.place_key is null
+group by src."state_territory"
+union all
+select 'detroit_dhd_covid_vax_places' as dataset, cast(src."place_label" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_detroit_dhd_covid_vax_places_place_keys') }} as src
+where src."place_label" is not null and src.place_key is null
+group by src."place_label"
+union all
+select 'detroit_dhd_epi_annual' as dataset, cast(src."location_label" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_detroit_dhd_epi_annual_place_keys') }} as src
+where src."location_label" is not null and src.place_key is null
+group by src."location_label"
+union all
+select 'mdhhs_hiv_trends' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Detroit' then 'US-26163/detroit' when trim(cast("place" as varchar)) = 'Allegan County' then 'US-26005' when trim(cast("place" as varchar)) = 'Berrien County' then 'US-26021' when trim(cast("place" as varchar)) = 'Calhoun County' then 'US-26025' when trim(cast("place" as varchar)) = 'Genesee County' then 'US-26049' when trim(cast("place" as varchar)) = 'Ingham County' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County' then 'US-26067' when trim(cast("place" as varchar)) = 'Jackson County' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County' then 'US-26077' when trim(cast("place" as varchar)) = 'Kent County' then 'US-26081' when trim(cast("place" as varchar)) = 'Lapeer County' then 'US-26087' when trim(cast("place" as varchar)) = 'Lenawee County' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County' then 'US-26093' when trim(cast("place" as varchar)) = 'Macomb County' then 'US-26099' when trim(cast("place" as varchar)) = 'Monroe County' then 'US-26115' when trim(cast("place" as varchar)) = 'Muskegon County' then 'US-26121' when trim(cast("place" as varchar)) = 'Oakland County' then 'US-26125' when trim(cast("place" as varchar)) = 'Ottawa County' then 'US-26139' when trim(cast("place" as varchar)) = 'Saginaw County' then 'US-26145' when trim(cast("place" as varchar)) = 'Shiawassee County' then 'US-26155' when trim(cast("place" as varchar)) = 'St. Clair County' then 'US-26147' when trim(cast("place" as varchar)) = 'Washtenaw County' then 'US-26161' else 'not keyed: an area or city the place dimension doesn''t list' end as candidate, src.* from {{ ref('int_mdhhs_hiv_trends') }} as src) as src
+where src."place" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'mdhhs_hiv_trends_2015_2024' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Detroit' then 'US-26163/detroit' when trim(cast("place" as varchar)) = 'Allegan County' then 'US-26005' when trim(cast("place" as varchar)) = 'Berrien County' then 'US-26021' when trim(cast("place" as varchar)) = 'Calhoun County' then 'US-26025' when trim(cast("place" as varchar)) = 'Genesee County' then 'US-26049' when trim(cast("place" as varchar)) = 'Ingham County' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County' then 'US-26067' when trim(cast("place" as varchar)) = 'Jackson County' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County' then 'US-26077' when trim(cast("place" as varchar)) = 'Kent County' then 'US-26081' when trim(cast("place" as varchar)) = 'Lapeer County' then 'US-26087' when trim(cast("place" as varchar)) = 'Lenawee County' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County' then 'US-26093' when trim(cast("place" as varchar)) = 'Macomb County' then 'US-26099' when trim(cast("place" as varchar)) = 'Monroe County' then 'US-26115' when trim(cast("place" as varchar)) = 'Muskegon County' then 'US-26121' when trim(cast("place" as varchar)) = 'Oakland County' then 'US-26125' when trim(cast("place" as varchar)) = 'Ottawa County' then 'US-26139' when trim(cast("place" as varchar)) = 'Saginaw County' then 'US-26145' when trim(cast("place" as varchar)) = 'Shiawassee County' then 'US-26155' when trim(cast("place" as varchar)) = 'St. Clair County' then 'US-26147' when trim(cast("place" as varchar)) = 'Washtenaw County' then 'US-26161' else 'not keyed: an area or city the place dimension doesn''t list' end as candidate, src.* from {{ ref('int_mdhhs_hiv_trends_2015_2024') }} as src) as src
+where src."place" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'mdhhs_measles_county' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_measles_county_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
+union all
+select 'mdhhs_resp_imm_rsv_infant' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_rsv_infant_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
+select 'mdhhs_resp_imm_rsv_older' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_rsv_older_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
+select 'mdhhs_resp_imm_summary_places' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_summary_places_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
+select 'mdhhs_sti_county' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Alcona County, Michigan' then 'US-26001' when trim(cast("place" as varchar)) = 'Alger County, Michigan' then 'US-26003' when trim(cast("place" as varchar)) = 'Allegan County, Michigan' then 'US-26005' when trim(cast("place" as varchar)) = 'Alpena County, Michigan' then 'US-26007' when trim(cast("place" as varchar)) = 'Antrim County, Michigan' then 'US-26009' when trim(cast("place" as varchar)) = 'Arenac County, Michigan' then 'US-26011' when trim(cast("place" as varchar)) = 'Baraga County, Michigan' then 'US-26013' when trim(cast("place" as varchar)) = 'Barry County, Michigan' then 'US-26015' when trim(cast("place" as varchar)) = 'Bay County, Michigan' then 'US-26017' when trim(cast("place" as varchar)) = 'Benzie County, Michigan' then 'US-26019' when trim(cast("place" as varchar)) = 'Berrien County, Michigan' then 'US-26021' when trim(cast("place" as varchar)) = 'Branch County, Michigan' then 'US-26023' when trim(cast("place" as varchar)) = 'Calhoun County, Michigan' then 'US-26025' when trim(cast("place" as varchar)) = 'Cass County, Michigan' then 'US-26027' when trim(cast("place" as varchar)) = 'Charlevoix County, Michigan' then 'US-26029' when trim(cast("place" as varchar)) = 'Cheboygan County, Michigan' then 'US-26031' when trim(cast("place" as varchar)) = 'Chippewa County, Michigan' then 'US-26033' when trim(cast("place" as varchar)) = 'Clare County, Michigan' then 'US-26035' when trim(cast("place" as varchar)) = 'Clinton County, Michigan' then 'US-26037' when trim(cast("place" as varchar)) = 'Crawford County, Michigan' then 'US-26039' when trim(cast("place" as varchar)) = 'Delta County, Michigan' then 'US-26041' when trim(cast("place" as varchar)) = 'Dickinson County, Michigan' then 'US-26043' when trim(cast("place" as varchar)) = 'Eaton County, Michigan' then 'US-26045' when trim(cast("place" as varchar)) = 'Emmet County, Michigan' then 'US-26047' when trim(cast("place" as varchar)) = 'Genesee County, Michigan' then 'US-26049' when trim(cast("place" as varchar)) = 'Gladwin County, Michigan' then 'US-26051' when trim(cast("place" as varchar)) = 'Gogebic County, Michigan' then 'US-26053' when trim(cast("place" as varchar)) = 'Grand Traverse County, Michigan' then 'US-26055' when trim(cast("place" as varchar)) = 'Gratiot County, Michigan' then 'US-26057' when trim(cast("place" as varchar)) = 'Hillsdale County, Michigan' then 'US-26059' when trim(cast("place" as varchar)) = 'Houghton County, Michigan' then 'US-26061' when trim(cast("place" as varchar)) = 'Huron County, Michigan' then 'US-26063' when trim(cast("place" as varchar)) = 'Ingham County, Michigan' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County, Michigan' then 'US-26067' when trim(cast("place" as varchar)) = 'Iosco County, Michigan' then 'US-26069' when trim(cast("place" as varchar)) = 'Iron County, Michigan' then 'US-26071' when trim(cast("place" as varchar)) = 'Isabella County, Michigan' then 'US-26073' when trim(cast("place" as varchar)) = 'Jackson County, Michigan' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County, Michigan' then 'US-26077' when trim(cast("place" as varchar)) = 'Kalkaska County, Michigan' then 'US-26079' when trim(cast("place" as varchar)) = 'Kent County, Michigan' then 'US-26081' when trim(cast("place" as varchar)) = 'Keweenaw County, Michigan' then 'US-26083' when trim(cast("place" as varchar)) = 'Lake County, Michigan' then 'US-26085' when trim(cast("place" as varchar)) = 'Lapeer County, Michigan' then 'US-26087' when trim(cast("place" as varchar)) = 'Leelanau County, Michigan' then 'US-26089' when trim(cast("place" as varchar)) = 'Lenawee County, Michigan' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County, Michigan' then 'US-26093' when trim(cast("place" as varchar)) = 'Luce County, Michigan' then 'US-26095' when trim(cast("place" as varchar)) = 'Mackinac County, Michigan' then 'US-26097' when trim(cast("place" as varchar)) = 'Macomb County, Michigan' then 'US-26099' when trim(cast("place" as varchar)) = 'Manistee County, Michigan' then 'US-26101' when trim(cast("place" as varchar)) = 'Marquette County, Michigan' then 'US-26103' when trim(cast("place" as varchar)) = 'Mason County, Michigan' then 'US-26105' when trim(cast("place" as varchar)) = 'Mecosta County, Michigan' then 'US-26107' when trim(cast("place" as varchar)) = 'Menominee County, Michigan' then 'US-26109' when trim(cast("place" as varchar)) = 'Midland County, Michigan' then 'US-26111' when trim(cast("place" as varchar)) = 'Missaukee County, Michigan' then 'US-26113' when trim(cast("place" as varchar)) = 'Monroe County, Michigan' then 'US-26115' when trim(cast("place" as varchar)) = 'Montcalm County, Michigan' then 'US-26117' when trim(cast("place" as varchar)) = 'Montmorency County, Michigan' then 'US-26119' when trim(cast("place" as varchar)) = 'Muskegon County, Michigan' then 'US-26121' when trim(cast("place" as varchar)) = 'Newaygo County, Michigan' then 'US-26123' when trim(cast("place" as varchar)) = 'Oakland County, Michigan' then 'US-26125' when trim(cast("place" as varchar)) = 'Oceana County, Michigan' then 'US-26127' when trim(cast("place" as varchar)) = 'Ogemaw County, Michigan' then 'US-26129' when trim(cast("place" as varchar)) = 'Ontonagon County, Michigan' then 'US-26131' when trim(cast("place" as varchar)) = 'Osceola County, Michigan' then 'US-26133' when trim(cast("place" as varchar)) = 'Oscoda County, Michigan' then 'US-26135' when trim(cast("place" as varchar)) = 'Otsego County, Michigan' then 'US-26137' when trim(cast("place" as varchar)) = 'Ottawa County, Michigan' then 'US-26139' when trim(cast("place" as varchar)) = 'Presque Isle County, Michigan' then 'US-26141' when trim(cast("place" as varchar)) = 'Roscommon County, Michigan' then 'US-26143' when trim(cast("place" as varchar)) = 'Saginaw County, Michigan' then 'US-26145' when trim(cast("place" as varchar)) = 'St. Clair County, Michigan' then 'US-26147' when trim(cast("place" as varchar)) = 'St. Joseph County, Michigan' then 'US-26149' when trim(cast("place" as varchar)) = 'Sanilac County, Michigan' then 'US-26151' when trim(cast("place" as varchar)) = 'Schoolcraft County, Michigan' then 'US-26153' when trim(cast("place" as varchar)) = 'Shiawassee County, Michigan' then 'US-26155' when trim(cast("place" as varchar)) = 'Tuscola County, Michigan' then 'US-26157' when trim(cast("place" as varchar)) = 'Van Buren County, Michigan' then 'US-26159' when trim(cast("place" as varchar)) = 'Washtenaw County, Michigan' then 'US-26161' when trim(cast("place" as varchar)) = 'Wayne County, Michigan' then 'US-26163' when trim(cast("place" as varchar)) = 'Wexford County, Michigan' then 'US-26165' else 'not keyed: the page''s heading names no place the contract lists' end as candidate, src.* from {{ ref('int_mdhhs_sti_county') }} as src) as src
+where src."place" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'mdhhs_sti_trends' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Allegan County' then 'US-26005' when trim(cast("place" as varchar)) = 'Bay County' then 'US-26017' when trim(cast("place" as varchar)) = 'Berrien County' then 'US-26021' when trim(cast("place" as varchar)) = 'Calhoun County' then 'US-26025' when trim(cast("place" as varchar)) = 'Chippewa County' then 'US-26033' when trim(cast("place" as varchar)) = 'Genesee County' then 'US-26049' when trim(cast("place" as varchar)) = 'Grand Traverse County' then 'US-26055' when trim(cast("place" as varchar)) = 'Huron County' then 'US-26063' when trim(cast("place" as varchar)) = 'Ingham County' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County' then 'US-26067' when trim(cast("place" as varchar)) = 'Jackson County' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County' then 'US-26077' when trim(cast("place" as varchar)) = 'Kent County' then 'US-26081' when trim(cast("place" as varchar)) = 'Lapeer County' then 'US-26087' when trim(cast("place" as varchar)) = 'Lenawee County' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County' then 'US-26093' when trim(cast("place" as varchar)) = 'Macomb County' then 'US-26099' when trim(cast("place" as varchar)) = 'Marquette County' then 'US-26103' when trim(cast("place" as varchar)) = 'Midland County' then 'US-26111' when trim(cast("place" as varchar)) = 'Monroe County' then 'US-26115' when trim(cast("place" as varchar)) = 'Muskegon County' then 'US-26121' when trim(cast("place" as varchar)) = 'Oakland County' then 'US-26125' when trim(cast("place" as varchar)) = 'Ottawa County' then 'US-26139' when trim(cast("place" as varchar)) = 'Saginaw County' then 'US-26145' when trim(cast("place" as varchar)) = 'St. Clair County' then 'US-26147' when trim(cast("place" as varchar)) = 'Sanilac County' then 'US-26151' when trim(cast("place" as varchar)) = 'Shiawassee County' then 'US-26155' when trim(cast("place" as varchar)) = 'Tuscola County' then 'US-26157' when trim(cast("place" as varchar)) = 'Washtenaw County' then 'US-26161' else 'not keyed: an area the place dimension doesn''t list' end as candidate, src.* from {{ ref('int_mdhhs_sti_trends') }} as src) as src
+where src."place" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'mdhhs_sti_trends_2015_2024' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Allegan County' then 'US-26005' when trim(cast("place" as varchar)) = 'Bay County' then 'US-26017' when trim(cast("place" as varchar)) = 'Berrien County' then 'US-26021' when trim(cast("place" as varchar)) = 'Calhoun County' then 'US-26025' when trim(cast("place" as varchar)) = 'Chippewa County' then 'US-26033' when trim(cast("place" as varchar)) = 'Genesee County' then 'US-26049' when trim(cast("place" as varchar)) = 'Grand Traverse County' then 'US-26055' when trim(cast("place" as varchar)) = 'Huron County' then 'US-26063' when trim(cast("place" as varchar)) = 'Ingham County' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County' then 'US-26067' when trim(cast("place" as varchar)) = 'Jackson County' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County' then 'US-26077' when trim(cast("place" as varchar)) = 'Kent County' then 'US-26081' when trim(cast("place" as varchar)) = 'Lapeer County' then 'US-26087' when trim(cast("place" as varchar)) = 'Lenawee County' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County' then 'US-26093' when trim(cast("place" as varchar)) = 'Macomb County' then 'US-26099' when trim(cast("place" as varchar)) = 'Marquette County' then 'US-26103' when trim(cast("place" as varchar)) = 'Midland County' then 'US-26111' when trim(cast("place" as varchar)) = 'Monroe County' then 'US-26115' when trim(cast("place" as varchar)) = 'Muskegon County' then 'US-26121' when trim(cast("place" as varchar)) = 'Oakland County' then 'US-26125' when trim(cast("place" as varchar)) = 'Ottawa County' then 'US-26139' when trim(cast("place" as varchar)) = 'Saginaw County' then 'US-26145' when trim(cast("place" as varchar)) = 'St. Clair County' then 'US-26147' when trim(cast("place" as varchar)) = 'Sanilac County' then 'US-26151' when trim(cast("place" as varchar)) = 'Shiawassee County' then 'US-26155' when trim(cast("place" as varchar)) = 'Tuscola County' then 'US-26157' when trim(cast("place" as varchar)) = 'Washtenaw County' then 'US-26161' else 'not keyed: an area the place dimension doesn''t list' end as candidate, src.* from {{ ref('int_mdhhs_sti_trends_2015_2024') }} as src) as src
+where src."place" is not null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'who_gho_country' as dataset, cast(src."country_code" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_country_place_keys') }} as src
+where src."country_code" is not null and src.place_key is null
+group by src."country_code"
+union all
+select 'who_gho_hiv_incidence' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_hiv_incidence_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_tb_incidence' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_tb_incidence_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+{% endif %}
 )
 
 select dataset, label, row_count,

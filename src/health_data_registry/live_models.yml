@@ -3885,10 +3885,6 @@ datasets:
         severity: error
         test: not_null
         column: condition
-      - id: fct_mdhhs_hiv_trends_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_hiv_trends_place_key_declared
         severity: error
         test: accepted_values
@@ -3930,6 +3926,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_hiv_trends_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_hiv_trends_2015_2024:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
@@ -4169,10 +4169,6 @@ datasets:
         severity: error
         test: not_null
         column: condition
-      - id: fct_mdhhs_hiv_trends_2015_2024_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_hiv_trends_2015_2024_place_key_declared
         severity: error
         test: accepted_values
@@ -4214,6 +4210,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_hiv_trends_2015_2024_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.5.0
@@ -5786,10 +5786,6 @@ datasets:
         severity: error
         test: not_null
         column: place
-      - id: fct_mdhhs_sti_county_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_county_place_key_declared
         severity: error
         test: accepted_values
@@ -5892,6 +5888,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_county_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_sti_trends:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
     contract_version: 0.1.1
@@ -6135,10 +6135,6 @@ datasets:
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_mdhhs_sti_trends_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_trends_place_key_declared
         severity: error
         test: accepted_values
@@ -6187,6 +6183,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_trends_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_sti_trends_2015_2024:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
@@ -6430,10 +6430,6 @@ datasets:
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_trends_2015_2024_place_key_declared
         severity: error
         test: accepted_values
@@ -6482,6 +6478,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   who_gho_country:
     contract: contracts/who_gho_country.odcs.yaml
     contract_version: 0.1.0
@@ -6905,7 +6905,7 @@ datasets:
         column: raw_sha256
 derived:
   detroit_covid19_weekly:
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     sources:
       detroit_dhd_covid_archive_daily:
       - - view
@@ -7039,7 +7039,7 @@ derived:
       ) as cal on daily.day between cal."week_start" and cal."week_end"
       group by all
   measles_county_read_changes:
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     sources:
       mdhhs_measles_county:
       - - view

@@ -10,5 +10,6 @@ select
   "dimension" as "dimension",
   "parent_dimension" as "parent_dimension",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_who_gho_country') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_who_gho_country') }} as src left join {{ ref('int_who_gho_country_place_keys') }} as pk on pk."country_code" = src."country_code") as base

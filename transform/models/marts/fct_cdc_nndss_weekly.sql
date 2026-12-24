@@ -3,7 +3,7 @@
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
   "states" as "reporting_area",
-  "states_key" as "place_key",
+  "states_key" as "place_label_key",
   "states_label" as "place_label",
   "states_partial_note" as "partial_place_note",
   case when trim(cast("states_key" as varchar)) = 'TOTAL' then 'all reported cases: US residents, territories and non-US residents' when trim(cast("states_key" as varchar)) = 'US RESIDENTS' then 'nation' when trim(cast("states_key" as varchar)) = 'US TERRITORIES' then 'territories combined' when trim(cast("states_key" as varchar)) = 'NON-US RESIDENTS' then 'non-US residents' when "is_total_row" = true then 'census division' when "states_partial_note" is not null then 'part of a state' when trim(cast("states_key" as varchar)) = 'NEW YORK CITY' then 'city' when trim(cast("states_printed_under" as varchar)) = 'US TERRITORIES' then 'territory' when trim(cast("states_printed_under" as varchar)) in ('TOTAL', 'US RESIDENTS', 'NON-US RESIDENTS') then 'not keyed: CDC printed this area under a summary row, not under a census division' when "states_printed_under" is not null then 'state' else 'not keyed: CDC printed this area under no heading row' end as "place_level",
@@ -38,5 +38,6 @@ select
   case when "m4" is not null then 'published' when nullif(trim(cast("m4_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty, with no flag' when "m4_flag_not_reported" = true then 'not reported (the publisher''s ''' || "m4_flag" || '''), never a zero' when "m4_flag_meaning" is not null then 'not published: ' || "m4_flag_meaning" else 'not published: the publisher wrote ''' || "m4_flag" || ''', a code its contract does not list' end as "prior_year_ytd_cases_status",
   "sort_order" as "publisher_row_order",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from (select src.*, cal."week_start" as "calendar.week_start", cal."week_end" as "calendar.week_end" from {{ ref('int_cdc_nndss_weekly') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."mmwr_year" = src."year" and cal."mmwr_week" = src."week") as base
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, cal."week_start" as "calendar.week_start", cal."week_end" as "calendar.week_end", pk."place_key" as "_place_key" from {{ ref('int_cdc_nndss_weekly') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."mmwr_year" = src."year" and cal."mmwr_week" = src."week" left join {{ ref('int_cdc_nndss_weekly_place_keys') }} as pk on pk."states" = src."states") as base

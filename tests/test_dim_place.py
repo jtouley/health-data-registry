@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import copy
+import functools
+import re
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import jinja2
@@ -11,6 +14,7 @@ import pytest
 
 from health_data_registry import geo
 from health_data_registry import transform_gen as tg
+from health_data_registry.registry import load_registry
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -118,12 +122,19 @@ def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:
     assert sources_without_place(load_registry(REPO)) == []
 
 
+@functools.cache
+def _contracts() -> list[tuple[Path, Any]]:
+    """The repo's model contracts, parsed once for every queue test."""
+    return tg.model_contracts(REPO)
+
+
 def _queue(dataset: str, rows: str, columns: str) -> set[str]:
     """One source's part of flag_unmapped_places, run over a few synthetic rows and a small dim_place."""
-    from health_data_registry.registry import load_registry
 
-    part = tg._unmapped_place_part(load_registry(REPO).get(dataset))
-    assert part is not None
+    registry = load_registry(REPO)
+    ds = registry.get(dataset)
+    spec = tg._derived_keys(_contracts()).get(dataset)
+    part = tg._unmapped_place_part(ds) if spec is None else tg._unmapped_derived_part(ds, spec)
     con = duckdb.connect()
     con.execute(
         "create table dim_place as select * from (values "
@@ -132,14 +143,18 @@ def _queue(dataset: str, rows: str, columns: str) -> set[str]:
         ") as t(place_key, place_name, place_level, postal)"
     )
     con.execute(f"create table int_{dataset} as select * from (values {rows}) as t({columns})")
+    for note in tg._partial_notes(ds):  # empty: every label here is a whole place
+        con.execute(f"alter table int_{dataset} add column {note} varchar")
+    if spec is None:  # the queue reads the source's labels already resolved
+        keys = next(sql for path, sql in tg.place_key_models(ds).items() if path.suffix == ".sql")
+        con.execute(f"create table {tg.place_key_model_name(ds)} as {_render(keys, live_only=False)}")
     return {label for _ds, label, _n in con.execute(_render(part, live_only=False)).fetchall()}
 
 
 def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
     assert _queue("cdc_svi_county", "('26163'), ('26999')", "county_fips") == {"26999"}
-    assert _queue("census_county_pop", "('26', '999'), ('26', '163')", "state_fips, county_fips") == {
-        "26 999"
-    }
+    rows = "('050', '26', '999'), ('050', '26', '163')"
+    assert _queue("census_county_pop", rows, "sumlev, state_fips, county_fips") == {"050 26 999"}
     # A declared state label never matches the country of the same name; a territory's own name matches.
     assert _queue(
         "cdc_tb_reporting_areas",
@@ -150,19 +165,29 @@ def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
 
 
 def test_a_source_that_declares_no_places_still_matches_by_name_and_postal_code() -> None:
-    assert _queue("cdc_sti_state_rates", "('Georgia'), ('Atlantis')", "state_name") == {"Atlantis"}
+    assert _queue("cdc_nors_outbreaks", "('Georgia'), ('Atlantis')", "state") == {"Atlantis"}
     assert _queue("cdc_arbonet_wnv", "('GA'), ('MP'), ('ZZ')", "state") == {"ZZ"}
 
 
 def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
-    from health_data_registry.registry import load_registry
 
-    sql = tg.unmapped_places_sql(load_registry(REPO))
+    reg = load_registry(REPO)
+    sql = tg.unmapped_places_sql(reg)
+    keys = tg.place_key_models(reg.get("cdc_fluview_ilinet"))
+    match = next(text for path, text in keys.items() if path.suffix == ".sql")
     assert "flag_unmapped_places" in sql
-    assert "as src\nleft join" in sql
+    assert "as src\nleft join" in match
+    assert "ref('int_cdc_fluview_ilinet_place_keys')" in sql
     assert "cdc_fluview_ilinet" in sql
     assert "never dropped or guessed" in sql
-    assert "having count(distinct place_key) = 1" in sql
+    assert "having count(distinct place_key) = 1" in match
+
+
+def test_the_queue_explains_a_derived_key_left_empty() -> None:
+    """Where a mart derives its own key, the queue reads that derivation, not the source's state label. A marker
+    the mart declares as no place (a suppressed or unknown county) is nothing to map."""
+    rows = "('26163'), ('26999'), ('Unknown'), ('Suppressed')"
+    assert _queue("cdc_lyme_county", rows, "fips") == {"26999"}
 
 
 @pytest.mark.parametrize(
@@ -172,7 +197,57 @@ def test_a_declaration_made_for_matching_says_nothing_about_coverage(dataset: st
     """Listing labels for dim_place claims no place: whether the source covers Puerto Rico, Guam or Taiwan stays
     unknown (hard rules 1 and 2)."""
     from health_data_registry import coverage
-    from health_data_registry.registry import load_registry
 
     held = coverage.declared_coverage(load_registry(REPO).get(dataset))
     assert [held.holds(key) for key in ("US-72", "US-66", "US-26", "TWN")] == [None] * 4
+
+
+def test_every_mart_has_the_place_key_or_says_why_not() -> None:
+    """A new mart can't miss place_key silently: it carries the column, or its contract says it has no place, or
+    declares noPlaceKey with the reason (the marts query_sql serves over stored reads among them)."""
+    silent = []
+    for _path, contract in tg.model_contracts(REPO):
+        if tg.model_layer(contract) != "marts" or contract.id == tg.DIM_PLACE_MODEL:
+            continue
+        keyed = tg._mart_prop(contract, tg.PLACE_KEY) is not None
+        none = "none" in ((tg.conformed_dimensions(contract) or {}).get("place") or {})
+        excused = str(tg._schema_props(contract).get("noPlaceKey") or "").strip()
+        if tg.stored_read_sources(contract):
+            assert excused and not keyed, contract.id
+        if not (keyed or none or excused):
+            silent.append(contract.id)
+        assert not (keyed and excused), contract.id
+    assert silent == []
+
+
+def test_a_fixed_place_never_keys_a_row_about_a_part_of_it() -> None:
+    """A source with one declared place gives its mart that key only where a row is that place. Where the source
+    contract declares a finer unit (a column for a ZIP code, census tract, district, neighbourhood, sewershed or
+    facility, or a grain that says so), the mart says which rows are the place (placeKeyWhere) or takes no key
+    (noPlaceKey). Contracts mark no column as a finer place, so this reads their column names and grain: a finer
+    unit named some other way is for review to catch."""
+    finer = re.compile(
+        r"(?<![a-z])(zip|census tract|tract|district|neighbou?rhood|sewershed|facility)(?![a-z])"
+    )
+    registry, checked = load_registry(REPO), {}
+    for _path, contract in _contracts():
+        source = tg.mart_source(contract)
+        if source is None or tg.model_layer(contract) != "marts" or tg.mart_view(contract) is not None:
+            continue
+        ds = registry.get(source)
+        if ds.contract.conformed is None or ds.contract.conformed.match != "fixed":
+            continue
+        obj = ds.contract.raw["schema"][0]
+        declared = [p["name"] for p in obj["properties"]] + [obj.get("dataGranularityDescription") or ""]
+        if not finer.search(" ".join(declared).lower().replace("_", " ")):
+            continue
+        props = tg._schema_props(contract)
+        if props.get(tg.NO_PLACE_KEY):
+            checked[source] = tg.NO_PLACE_KEY
+            assert tg._mart_prop(contract, tg.PLACE_KEY) is None, source
+        else:
+            assert props.get(tg.PLACE_KEY_WHERE), f"{contract.id} gives rows about part of a place its key"
+            checked[source] = tg.PLACE_KEY_WHERE
+            sql = tg.mart_sql(contract, str(_path), registry)
+            assert re.search(r"case when .+ then 'US-[^']+' end as \"place_key\"", sql), source
+    assert set(checked.values()) == {tg.NO_PLACE_KEY, tg.PLACE_KEY_WHERE}  # both kinds are in the repo today

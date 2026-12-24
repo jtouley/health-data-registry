@@ -35,7 +35,12 @@ to a flag. Four models' rows come from the registry itself, and their SQL is gen
     reference/coverage_declarations.sql     every contract's coverage block, one row per declared place and interval
     intermediate/int_observed_places.sql    the places and years each stored source's rows name (coverage.observed)
     flag/flag_unmapped_labels.sql           labels missing from each source's catalog list
-    flag/flag_unmapped_places.sql           place labels that do not reach dim_place
+    intermediate/int_<id>_place_keys.sql    each source's distinct place labels, matched to dim_place once
+    flag/flag_unmapped_places.sql           the labels int_<id>_place_keys gives no key
+
+A mart whose source declares a place carries place_key: a key dim_place has, or empty. The generator writes the
+column into the mart's contract (keyed_contract_text); a mart that derives its own key keeps it where dim_place
+has it (place_key_kind). The live read has no dim_place, so it runs each mart without the join.
 
 In contracts/ it writes only what repeats another file, inside files otherwise written by hand: each view's columns,
 from its mart's contract (view_contract_text), and the data products' ports (product.product_files).
@@ -85,6 +90,7 @@ from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
+    ConformedDimensions,
     Contract,
     Dataset,
     Registry,
@@ -212,6 +218,7 @@ def live_model_names(registry: Registry, models: Sequence[tuple[Path, Contract]]
         if path.suffix == ".sql"
     }
     ids = {ds.id for ds in live_only(registry)}
+    names |= {place_key_model_name(ds) for ds in _place_key_sources(registry, models) if is_live_only(ds)}
     return names | {c.id for _p, c in models if ids & set(stored_read_sources(c))}
 
 
@@ -666,6 +673,36 @@ def _columns(
     return columns
 
 
+def _with_key_test(
+    contract: Contract, model: str, column_tests: Mapping[str, list[dict[str, Any]]] | None
+) -> dict[str, list[dict[str, Any]]]:
+    """A model's column tests, with the one every place_key takes: the key exists in dim_place."""
+    tests = dict(column_tests or {})
+    prop = _mart_prop(contract, PLACE_KEY)
+    if model != DIM_PLACE_MODEL and prop is not None and model_layer(contract) == "marts":
+        if [r.get("to") for r in prop.get("relationships") or []] != [DIM_PLACE_JOIN]:
+            raise ValueError(
+                f"{model}.{PLACE_KEY} declares its join: relationships: [{{to: {DIM_PLACE_JOIN}}}]"
+            )
+        tests[PLACE_KEY] = [*tests.get(PLACE_KEY, []), _key_exists_test(model)]
+    return tests
+
+
+# The live-only models run only on the fixture build (make transform), so this is an error there and a warning on a
+# build of real data, where an empty column is a finding for a maintainer, not a reason to stop.
+_ERROR_ON_FIXTURES = "{{ 'error' if var('" + LIVE_VAR + "', false) else 'warn' }}"
+
+
+def _key_fill_checked(contract: Contract, columns: list[dict[str, Any]]) -> None:
+    """Make a mart's all-empty place_key check an error on the fixtures."""
+    if _custom_props((contract.raw.get("schema") or [{}])[0]).get("layer") != "marts":
+        return  # a source's own layers declare none
+    for column in columns:
+        for test in column.get("data_tests") or []:
+            if column["name"] == PLACE_KEY and "not_all_empty" in test:
+                test["not_all_empty"]["config"] = {"severity": _ERROR_ON_FIXTURES}
+
+
 def _model_yml(
     contract: Contract,
     model: str,
@@ -715,9 +752,12 @@ def _model_yml(
     if extra_tests:
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
+    column_tests = _with_key_test(contract, model, column_tests)
     entry["columns"] = _with_column_tests(
-        _columns(contract, model, made, flags, may_be_empty), column_tests or {}
+        _columns(contract, model, made, flags, may_be_empty),
+        column_tests,
     )
+    _key_fill_checked(contract, entry["columns"])
     if provenance:
         entry["columns"] += [
             {
@@ -812,8 +852,8 @@ def model_layer(contract: Contract) -> str:
 # each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
 # Place and condition say how the column keys ({column: c, keyedBy: key|name|label}, place optionally with
 # `level`, the mart column giving the place's kind); time gives its grain ({column: c, grain: <text>}). Generated
-# into the model's meta, and required of every stored dataset's mart by tests/test_model_completeness.py. It is a
-# declaration: no relationships test checks a key resolves until the conformed dims exist. Where place declares
+# into the model's meta, and required of every stored dataset's mart by tests/test_model_completeness.py. Every
+# place_key column has a relationships test against dim_place (_model_yml). Where place declares
 # `level`, a generated warning test checks each place is read at one level (one_level_per_place).
 #
 # Two more schema properties: `sourceModel`, a generated model of the source to read instead of int_<source> (its
@@ -1181,14 +1221,15 @@ def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
     source = mart_source(contract)
     if source is None or source not in {ds.id for ds in registry}:
         return frozenset()
-    columns = registry.get(source).contract.columns
+    ds = registry.get(source)
+    columns = ds.contract.columns
     # Exactly the columns quality.fill_rate_rules skips: mayBeEmpty, and a flag column (flagFor), which is empty
     # wherever its count is published.
     expected_empty = [c for c in columns if c.may_be_empty or c.flag_for is not None]
     declared = {c.name for c in expected_empty}
     # A flag's meaning (derived_columns: <flag>_meaning) is empty wherever the flag is, so it inherits the flag's.
     declared |= {f"{c.name}_meaning" for c in expected_empty if c.flag_codes}
-    out = set()
+    out = {PLACE_KEY} if _key_may_be_empty(contract, ds) else set()
     for p in _mart_properties(contract):
         custom = _custom_props(p)  # sourceField and derivedBy are custom properties, as mart_sql reads them
         name = str(p.get("name") or "")
@@ -1197,6 +1238,20 @@ def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
         if DERIVED_BY not in custom and str(custom.get("sourceField") or name) == name and name in declared:
             out.add(name)
     return frozenset(out)
+
+
+def _key_may_be_empty(contract: Contract, ds: Dataset) -> bool:
+    """True where every row of a mart may rightly have no place_key: its source's labels are not places (no match
+    declared, a network's sites, every label only part of a place). A live-only mart too: dbt builds it on fixtures
+    alone, and the live read runs no check on a key it doesn't have."""
+    every_label_partial = any("*" in dict(c.partial_places or ()) for c in ds.contract.columns)
+    sites_only = list(ds.entry.geography) == ["surveillance_sites"]
+    return (
+        is_live_only(ds)
+        or every_label_partial
+        or sites_only
+        or place_key_kind(contract, ds) in (None, "unmatched")
+    )
 
 
 def _pass_through(contract: Contract) -> str | None:
@@ -1254,8 +1309,10 @@ def mart_input(contract: Contract) -> str:
     return str(schema.get(SOURCE_MODEL) or f"int_{mart_source(contract)}")
 
 
-def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
-    """A generated mart's SQL: every row of its input model, each column renamed or derived as its contract says."""
+def mart_sql(contract: Contract, contract_path: str, registry: Registry, *, keyed: bool = True) -> str:
+    """A generated mart's SQL: every row of its input model, each column renamed or derived as its contract says.
+    ``keyed`` False is the live read's text, which has no dim_place: it leaves out a generated place_key and keeps
+    a contract-derived one as derived."""
     source_id = str(mart_source(contract))
     ds = registry.get(source_id)
     model = mart_input(contract)
@@ -1263,50 +1320,103 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
         raise ValueError(f"{contract.id}: sourceModel {model} is not a generated model of {source_id}")
     calendar = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CALENDAR)
     columns, used = [], []
+    kind = place_key_kind(contract, ds)
     for prop in _mart_properties(contract):
         custom = _custom_props(prop)
-        if DERIVED_BY in custom:
+        if custom.get(GENERATED_KEY) == "conformed":
+            expr = _generated_key_sql(contract, ds, kind)
+            if not keyed:
+                continue
+        elif DERIVED_BY in custom:
             if model != f"int_{source_id}" and _uses_newest_over(custom[DERIVED_BY]):
                 # The window's columns are checked against the source contract, which describes int_<source>, not
                 # a period model.
                 raise ValueError(
                     f"{contract.id}: a derivedBy {NEWEST_OVER} reads int_{source_id}, and this mart reads {model}"
                 )
-            expr = _derived_sql(custom[DERIVED_BY], ds)
+            expr = _derived_column(ds, custom[DERIVED_BY], str(prop["name"]), keyed)
         else:
             field = str(custom.get("sourceField") or prop["name"])
             if field.startswith(f"{CALENDAR}."):
                 used.append(field.removeprefix(f"{CALENDAR}."))
             expr = _q(field)
         columns.append(f"  {expr} as {_q(str(prop['name']))}")
-    if used and not calendar:
-        raise ValueError(f"{contract.id} reads {CALENDAR}.{used[0]} but declares no {CALENDAR}")
-    if calendar:
-        if not isinstance(calendar, Mapping) or not str(calendar.get("model") or "").strip():
-            raise ValueError(
-                f"{contract.id}: a {CALENDAR} names its reference model ({{model: ..., joinOn: ...}})"
-            )
-        join_on = calendar.get("joinOn")
-        on = " and ".join(
-            f"cal.{_q(str(k))} = src.{_q(str(v))}"
-            for k, v in (dict(join_on) if isinstance(join_on, Mapping) else {}).items()
-        )
-        if not on:
-            raise ValueError(f"{contract.id}: a {CALENDAR} names the columns it joins on")
-        # A left join: a row the calendar has no match for (a publisher's week_end that isn't a Saturday, a year
-        # outside the calendar's range) is kept with empty calendar columns. Those columns are declared not
-        # required, so their tests are fill-rate warnings, never not-null errors: the row stays (ADR 0018) and its
-        # empty MMWR year says the date didn't match. The row-count test still fails a join that adds rows.
-        picked = "".join(f", cal.{_q(c)} as {_q(f'{CALENDAR}.{c}')}" for c in dict.fromkeys(used))
-        joined = f"{_ref(model)} as src left join {_ref(str(calendar['model']))} as cal on {on}"
-        frm = "(" + _select("src.*" + picked, joined) + ") as base"
-    else:
-        frm = _ref(model)
+    picked, joins = _calendar_join(contract, calendar, used)
+    if keyed and kind == "join":
+        picked += f", pk.{_q(PLACE_KEY)} as {_q('_place_key')}"
+        joins.append(_place_key_join(contract, ds, model))
+    frm = (
+        "(" + _select("src.*" + picked, " ".join([f"{_ref(model)} as src", *joins])) + ") as base"
+        if joins
+        else _ref(model)
+    )
+    body = "select\n" + ",\n".join(columns) + f"\nfrom {frm}"
+    if keyed and kind == "derived":
+        body = _kept_where_dim_place_has_it(body)
     return (
         f"-- {HEADER.format(src=contract_path)}\n"
         f"-- Every row of {model}, none removed, added or summed: each column is renamed from its contract's\n"
         "-- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.\n"
-        "select\n" + ",\n".join(columns) + f"\nfrom {frm}\n"
+        f"{body}\n"
+    )
+
+
+def _derived_column(ds: Dataset, spec: Any, name: str, keyed: bool) -> str:
+    """A derived column's expression; the dbt mart's place_key is empty on a part of a place."""
+    expr = _derived_sql(spec, ds)
+    return _only_where_whole(ds, expr) if keyed and name == PLACE_KEY else expr
+
+
+def _generated_key_sql(contract: Contract, ds: Dataset, kind: str | None) -> str:
+    """The expression of the place_key column `make contracts` wrote into a mart's contract."""
+    if kind == "join":
+        return _q("_place_key")
+    if kind == "fixed":
+        key = _lit(str(_fixed_place_key(ds)))
+        only = _schema_props(contract).get(PLACE_KEY_WHERE)
+        # A key is the row's own place: a row about a part of the fixed place (a ZIP code) takes none.
+        return key if only is None else f"case when {_condition_sql(only, ds)} then {key} end"
+    if kind == "unmatched":
+        return "cast(null as varchar)"
+    raise ValueError(f"{contract.id}: {ds.id} no longer gives it a {PLACE_KEY}; delete the column")
+
+
+def _calendar_join(contract: Contract, calendar: Any, used: Sequence[str]) -> tuple[str, list[str]]:
+    """The columns a mart picks from its calendar and the join that reads them; neither where it declares none."""
+    if used and not calendar:
+        raise ValueError(f"{contract.id} reads {CALENDAR}.{used[0]} but declares no {CALENDAR}")
+    if not calendar:
+        return "", []
+    if not isinstance(calendar, Mapping) or not str(calendar.get("model") or "").strip():
+        raise ValueError(
+            f"{contract.id}: a {CALENDAR} names its reference model ({{model: ..., joinOn: ...}})"
+        )
+    join_on = calendar.get("joinOn")
+    on = " and ".join(
+        f"cal.{_q(str(k))} = src.{_q(str(v))}"
+        for k, v in (dict(join_on) if isinstance(join_on, Mapping) else {}).items()
+    )
+    if not on:
+        raise ValueError(f"{contract.id}: a {CALENDAR} names the columns it joins on")
+    # A left join: a row the calendar has no match for (a publisher's week_end that isn't a Saturday, a year
+    # outside the calendar's range) is kept with empty calendar columns. Those columns are declared not
+    # required, so their tests are fill-rate warnings, never not-null errors: the row stays (ADR 0018) and its
+    # empty MMWR year says the date didn't match. The row-count test still fails a join that adds rows.
+    picked = "".join(f", cal.{_q(c)} as {_q(f'{CALENDAR}.{c}')}" for c in dict.fromkeys(used))
+    return picked, [f"left join {_ref(str(calendar['model']))} as cal on {on}"]
+
+
+def _kept_where_dim_place_has_it(body: str) -> str:
+    """A mart's SELECT with its derived place_key kept only where dim_place has that key."""
+    key = _q(PLACE_KEY)
+    return "\n".join(
+        [
+            f"with facts as (\n{body}\n)",
+            "",
+            "-- The derived key is kept only where dim_place has it.",
+            _select(f"facts.* replace (dim.{key} as {key})", "facts"),
+            f"left join {_ref(DIM_PLACE_MODEL)} as dim on dim.{key} = facts.{key}",
+        ]
     )
 
 
@@ -1740,11 +1850,29 @@ def mart_enum_text(path: str, text: str, enums: Mapping[str, list[dict[str, Any]
     return "".join(lines)
 
 
+def _add_place_keys(registry: Registry, models: list[tuple[Path, Contract]], files: dict[Path, str]) -> None:
+    """Write place_key into each mart contract that takes one and doesn't declare it yet, in place."""
+    known = {ds.id: ds for ds in registry}
+    for n, (path, contract) in enumerate(models):
+        ds = known.get(str(mart_source(contract)))
+        if ds is None or mart_view(contract) is not None or _mart_prop(contract, PLACE_KEY) is not None:
+            continue
+        if model_layer(contract) == "marts" and place_key_kind(contract, ds) is not None:
+            text = files.get(path) or (registry.root / path).read_text(encoding="utf-8")
+            every_row = place_key_kind(contract, ds) == "fixed" and not _schema_props(contract).get(
+                PLACE_KEY_WHERE
+            )
+            files[path] = keyed_contract_text(
+                str(path), text, contract, live=is_live_only(ds), required=every_row
+            )
+            models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
+
+
 def filled_contracts(
     registry: Registry, read: Sequence[tuple[Path, Contract]] | None = None
 ) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
-    """Every model contract as it should read, and the text of those that repeat another contract: a mart's flag codes
-    (its source's) and a view's columns (its mart's)."""
+    """Every model contract as it should read, and the text of those that repeat another: a mart's flag codes (its
+    source's) and place_key column, and a view's columns (its mart's)."""
     root = registry.root
     models: list[tuple[Path, Contract]] = list(model_contracts(root) if read is None else read)
     files: dict[Path, str] = {}
@@ -1752,6 +1880,7 @@ def filled_contracts(
         if enums := _mart_enums(contract, registry):
             files[path] = mart_enum_text(str(path), (root / path).read_text(encoding="utf-8"), enums)
             models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
+    _add_place_keys(registry, models, files)
     by_id = {c.id: c for _p, c in models}
     for n, (path, contract) in enumerate(models):
         mart = by_id.get(str((mart_view(contract) or {}).get("model")))
@@ -2143,13 +2272,236 @@ def unmapped_labels_sql(registry: Registry) -> str:
     )
 
 
-def unmapped_places_sql(registry: Registry) -> str:
-    """Place labels a stored source publishes that dim_place does not key: queued, never dropped or guessed."""
-    parts = [p for ds in stored(registry) if (p := _unmapped_place_part(ds))]
-    body = "\nunion all\n".join(parts) or (
+PLACE_KEY = "place_key"
+# The custom property that marks a place_key column `make contracts` wrote into a model contract (keyed_contract_text).
+GENERATED_KEY = "placeKey"
+# The join to dim_place, as ODCS states it (a property's relationships, by element id): declared once on each
+# place_key column, and the dbt relationships test is made from the declaration (_with_key_test).
+DIM_PLACE_JOIN = "dim_place.odcs.yaml#/schema/dim_place/properties/place_key"
+LIVE_KEY_NOTE = (
+    " This source is read live: the column is the dbt build's alone, because a live read has no dim_place."
+)
+# A mart without the column says why; a mart over a fixed place says which rows are about the place itself.
+NO_PLACE_KEY = "noPlaceKey"
+PLACE_KEY_WHERE = "placeKeyWhere"
+# The values of a code column that mark no place (suppressed, unknown): no key, and nothing to map.
+NOT_QUEUED = "placeKeyNotQueued"
+# A hand-written mart that fills its own place_key names the columns its unkeyed rows are queued by.
+QUEUE_BY = "placeKeyQueue"
+# The dimension itself, and the models whose place_key already comes from it or from declared coverage.
+DIM_PLACE_MODEL = "dim_place"
+PLACE_KEY_DESCRIPTION = (
+    "The dim_place key of the row's place, the same key on every fact and mart, matched as the source contract's "
+    "conformedDimensions declares, and never guessed. Empty where the publisher's label or code names no place in "
+    "dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, "
+    "where the contract says the label is only part of a place or a network's catchment, or marks a suppressed or "
+    "unknown value, or the row has no label."
+)
+
+
+def place_columns(ds: Dataset) -> list[str]:
+    """The publisher columns a source's place match reads; none for a fixed place or a source that names none."""
+    cd = ds.contract.conformed
+    if cd is None or cd.match == "fixed":
+        return []
+    if cd.match == "fips":
+        return [c for c in (cd.state_column, cd.county_column) if c]
+    return [cd.column] if cd.column else []
+
+
+def place_key_model_name(ds: Dataset) -> str:
+    return f"int_{ds.id}_place_keys"
+
+
+def _place_key_sources(registry: Registry, models: Sequence[tuple[Path, Contract]]) -> list[Dataset]:
+    """The sources whose place labels are resolved, once, in int_<id>_place_keys: those with a place column, except
+    where the mart derives its own key or fills it by hand, since nothing would read the model and its key could
+    differ from the mart's."""
+    own = {*_derived_keys(models), *_queued_by_mart(models)}
+    return [ds for ds in modelled(registry) if not is_private(ds) and place_columns(ds) and ds.id not in own]
+
+
+def _fixed_place_key(ds: Dataset) -> str | None:
+    cd = ds.contract.conformed
+    if cd is None or cd.match != "fixed":
+        return None
+    return next((p.key for p in cd.places if p.label is None), None)
+
+
+def _declared_pairs(cd: Any) -> str:
+    """The contract's own labels and keys, as rows of (label_key, place_key)."""
+    pairs = {label_key(c.label): c.key for c in cd.places if c.label is not None and c.key is not None}
+    return "".join(f"\n            union select {_lit(k)}, {_lit(v)}" for k, v in sorted(pairs.items()))
+
+
+def _label_join(cd: Any) -> str:
+    """Join a label the contract's places map alone reads (match label) or an ISO3 code to dim_place."""
+    declared = sorted(label_key(c.label) for c in cd.places if c.label is not None)
+    skip = f" and {label_key_sql('place_key')} not in ({', '.join(map(_lit, declared))})" if declared else ""
+    # USA is dim_place's nation row, not a country row, and is the same ISO3 code.
+    where = f"place_level in ('country', 'nation'){skip}" if cd.match == "iso3" else "false"
+    return "\n".join(
+        [
+            "left join (",
+            "        select label_key, min(place_key) as place_key",
+            "        from (",
+            f"            select {label_key_sql('place_key')} as label_key, place_key",
+            "            from {{ ref('dim_place') }}",
+            f"            where {where}" + _declared_pairs(cd),
+            "        ) as named",
+            "        where place_key in (select place_key from {{ ref('dim_place') }})",
+            "        group by label_key",
+            "        having count(distinct place_key) = 1",
+            f"    ) as k on {_key_sql_src(cd.column)} = k.label_key",
+        ]
+    )
+
+
+def _place_match(ds: Dataset) -> tuple[str, str]:
+    """(the key expression, the join it reads) for a source's declared place match."""
+    cd = ds.contract.conformed
+    if cd is None or cd.match == "none":
+        return "cast(null as varchar)", ""
+    if cd.match == "fips":
+        key, _join, where = _fips_place_sql(cd)
+        return "k.place_key", f"left join {{{{ ref('dim_place') }}}} as k on k.place_key = {key} and {where}"
+    if cd.match == "state_name":
+        return "k.place_key", _name_lookup_join(ds, cd, how="left join")
+    return "k.place_key", _label_join(cd)
+
+
+def _partial_notes(ds: Dataset) -> list[str]:
+    """The <column>_partial_note columns of the place columns: filled where the contract's partialPlaces says the
+    label covers only part of the place it is named after."""
+    return [
+        f"{c}_partial_note"
+        for c in place_columns(ds)
+        if c in ds.contract.column_names and ds.contract.column(c).partial_places
+    ]
+
+
+def _whole_place(ds: Dataset) -> str:
+    """The condition that a row's label names a whole place (empty where the contract declares no partialPlaces)."""
+    return " and ".join(f"src.{_q(c)} is null" for c in _partial_notes(ds))
+
+
+def _only_where_whole(ds: Dataset, key: str) -> str:
+    """A key is the row's own place at its own level: a part of a place never takes the whole place's key."""
+    whole = _whole_place(ds).replace("src.", "")
+    return f"case when {whole} then {key} end" if whole else key
+
+
+def _period_keys(ds: Dataset) -> list[str]:
+    """The <column>_key columns a period model groups the place by, carried so its mart can join on them."""
+    derived = {n for n, *_ in derived_columns(ds.contract)}
+    if not period_model_names(ds):
+        return []
+    return [f"{c}_key" for c in place_columns(ds) if f"{c}_key" in derived]
+
+
+def place_key_models(ds: Dataset) -> dict[Path, str]:
+    """int_<id>_place_keys: the source's distinct place labels, each with its dim_place key or none, and its yml."""
+    name = place_key_model_name(ds)
+    columns = [*place_columns(ds), *_period_keys(ds), *_partial_notes(ds)]
+    picked = ", ".join(f"src.{_q(c)}" for c in columns)
+    key, join = _place_match(ds)
+    if whole := _whole_place(ds):
+        key = f"case when {whole} then {key} end"
+    lines = [
+        f"-- {HEADER.format(src=ds.entry.contract + ' (conformedDimensions)')}",
+        "-- Each distinct place label the source publishes, resolved once: a key only where exactly one place in",
+        "-- dim_place matches, else empty, and empty for a label the contract says is only part of that place.",
+        "-- The marts join on these columns; no row is added or removed.",
+        _live_config(ds) + "with labels as (",
+        _select(f"{picked}, count(*) as row_count", f"{_ref(f'int_{ds.id}')} as src", " group by all"),
+        ")",
+        "",
+        _select(f"{picked}, src.row_count, {key} as place_key", "labels as src"),
+        *([join] if join else []),
+    ]
+    sql = "\n".join(lines) + "\n"
+    types = {c.name: DBT_TYPES[c.physical_type] for c in ds.contract.columns}
+    types |= {n: t for n, t, *_ in derived_columns(ds.contract)}
+    words = {c.name: c.description for c in ds.contract.columns}
+    words |= {n: d for n, _t, _sql, d in derived_columns(ds.contract)}
+    entry = {
+        "name": name,
+        "description": f"Each distinct place label {ds.id} publishes, with its dim_place key.",
+        "config": {"materialized": "table", "tags": _tags(ds, "intermediate")},
+        "meta": {"contract": ds.entry.contract, "contract_version": ds.contract.version},
+        "data_tests": [
+            {
+                "one_row_per_key": {
+                    "name": f"{name}_one_row_per_label",
+                    "arguments": {"columns": place_columns(ds)},
+                }
+            }
+        ],
+        "columns": [
+            *({"name": c, "data_type": types[c], "description": words[c]} for c in columns),
+            {
+                "name": "row_count",
+                "data_type": "bigint",
+                "description": "How many of the source's rows carry this label.",
+            },
+            {
+                "name": PLACE_KEY,
+                "data_type": "varchar",
+                "description": PLACE_KEY_DESCRIPTION,
+                "data_tests": [_key_exists_test(name)],
+            },
+        ],
+    }
+    folder = INTERMEDIATE_DIR
+    header = HEADER.format(src=ds.entry.contract)
+    return {
+        folder / f"{name}.sql": sql,
+        folder / f"{name}.yml": _dump(header, {"version": 2, "models": [entry]}),
+    }
+
+
+def _key_exists_test(model: str) -> dict[str, Any]:
+    return {
+        "relationships": {
+            "name": f"{model}_place_key_in_dim_place",
+            "arguments": {"to": f"ref('{DIM_PLACE_MODEL}')", "field": PLACE_KEY},
+        }
+    }
+
+
+def _place_key_files(registry: Registry, models: Sequence[tuple[Path, Contract]]) -> dict[Path, str]:
+    """Every source's int_<id>_place_keys and the queue of the labels they give no key."""
+    out = {UNMAPPED_PLACES: unmapped_places_sql(registry, models)}
+    for ds in _place_key_sources(registry, models):
+        out.update(place_key_models(ds))
+    return out
+
+
+def unmapped_places_sql(registry: Registry, models: Sequence[tuple[Path, Contract]] | None = None) -> str:
+    """Place labels a source publishes that int_<id>_place_keys gives no key: queued, never dropped or guessed."""
+    stored_parts: list[str] = []
+    live_parts: list[str] = []
+    models = model_contracts(registry.root) if models is None else models
+    derived = _derived_keys(models)
+    own = _queued_by_mart(models)
+    for dataset, (mart, columns) in own.items():
+        stored_parts.append(_unmapped_mart_part(dataset, mart, columns))
+    read = {ds.id for ds in _place_key_sources(registry, models)}
+    for ds in modelled(registry):
+        if ds.id in read:
+            part = _unmapped_place_part(ds)
+        elif ds.id in derived and place_columns(ds):
+            part = _unmapped_derived_part(ds, derived[ds.id])
+        else:
+            continue
+        (live_parts if is_live_only(ds) else stored_parts).append(part)
+    body = "\nunion all\n".join(stored_parts) or (
         "select cast(null as varchar) as dataset, cast(null as varchar) as label, "
         "cast(0 as bigint) as row_count where false"
     )
+    if live_parts:
+        on = f"{{% if var('{LIVE_VAR}', false) %}}"
+        body += f"\n{on}\nunion all\n" + "\nunion all\n".join(live_parts) + "\n{% endif %}"
     return (
         f"-- {HEADER.format(src='contracts/ (schema customProperties.conformedDimensions)')}\n"
         "-- Review queue (contracts/models/flag_unmapped_places.odcs.yaml): a published place label that does not\n"
@@ -2162,62 +2514,198 @@ def unmapped_places_sql(registry: Registry) -> str:
     )
 
 
-def _unmapped_sql(ds: Any, label: str, src: str, extra: str) -> str:
-    return (
-        f"select {_lit(ds.id)} as dataset, cast({label} as varchar) as label, count(*) as row_count\n"
-        f"from {src}\n{extra}"
-    )
-
-
-def _unmapped_none(ds: Any, cd: Any, src: str) -> str | None:
-    if not cd.column:
-        return None
-    col = f"src.{_q(cd.column)}"
-    return _unmapped_sql(ds, col, src, f"where {col} is not null\ngroup by {col}")
-
-
-def _unmapped_fips(ds: Any, cd: Any, src: str) -> str:
-    key, _join, where = _fips_place_sql(cd)
-    codes = [f"src.{_q(c)}" for c in (cd.state_column, cd.county_column) if c]
+def _unmapped_place_part(ds: Dataset) -> str:
+    cd = cast(ConformedDimensions, ds.contract.conformed)  # _place_key_sources
+    codes = [f"src.{_q(c)}" for c in place_columns(ds)]
     label = codes[0] if len(codes) == 1 else f"concat_ws(' ', {', '.join(codes)})"
-    extra = (
-        f"left join {{{{ ref('dim_place') }}}} as p on p.place_key = {key}\n"
-        f"where {where} and p.place_key is null\n"
+    where = [f"{codes[0]} is not null", "src.place_key is null"]
+    # A declared part of a place (a network's sites combined) has no key of its own by declaration: not a question.
+    keyless = [_lit(label_key(c.label)) for c in cd.places if c.label is not None and c.key is None]
+    if keyless and cd.column:
+        where.append(f"{_key_sql_src(cd.column)} not in ({', '.join(keyless)})")
+    # Nor is a label the contract declares part of a place (partialPlaces): it has no key on purpose.
+    if whole := _whole_place(ds):
+        where.append(whole)
+    return (
+        f"select {_lit(ds.id)} as dataset, cast({label} as varchar) as label, "
+        "cast(sum(src.row_count) as bigint) as row_count\n"
+        f"from {{{{ ref('{place_key_model_name(ds)}') }}}} as src\n"
+        f"where {' and '.join(where)}\n"
         f"group by {label}"
     )
-    return _unmapped_sql(ds, label, src, extra)
 
 
-def _unmapped_label(ds: Any, cd: Any, src: str) -> str:
-    col = f"src.{_q(cd.column)}"
-    listed = ", ".join(_lit(label_key(c.label)) for c in cd.places if c.label) or "null"
-    extra = f"where {col} is not null and {_key_sql_src(cd.column)} not in ({listed})\ngroup by {col}"
-    return _unmapped_sql(ds, col, src, extra)
+def _derived_keys(models: Sequence[tuple[Path, Contract]]) -> dict[str, Mapping[str, Any]]:
+    """Each source whose mart derives its own place_key, with that derivedBy."""
+    out: dict[str, Mapping[str, Any]] = {}
+    for _path, contract in models:
+        source, prop = mart_source(contract), _mart_prop(contract, PLACE_KEY)
+        if source is not None and prop is not None and model_layer(contract) == "marts":
+            spec = _custom_props(prop).get(DERIVED_BY)
+            if spec is not None and mart_view(contract) is None:
+                out[source] = {**spec, NOT_QUEUED: _schema_props(contract).get(NOT_QUEUED)}
+    return out
 
 
-def _unmapped_state_name(ds: Any, cd: Any, src: str) -> str:
-    col = f"src.{_q(cd.column)}"
-    join = _name_lookup_join(ds, cd, how="left join")
-    keyless = [_lit(label_key(c.label)) for c in cd.places if c.label and not c.key]
-    skip = f" and {_key_sql_src(cd.column)} not in ({', '.join(keyless)})" if keyless else ""
-    extra = f"{join}\nwhere {col} is not null and k.place_key is null{skip}\ngroup by {col}"
-    return _unmapped_sql(ds, col, src, extra)
+def _queued_by_mart(models: Sequence[tuple[Path, Contract]]) -> dict[str, tuple[str, list[str]]]:
+    """Each source whose hand-written mart fills its own place_key: (the mart, the columns to queue it by)."""
+    out: dict[str, tuple[str, list[str]]] = {}
+    for _path, contract in models:
+        declared = _schema_props(contract).get(QUEUE_BY)
+        if declared is not None:
+            out[str(declared["dataset"])] = (contract.id, [str(c) for c in declared["columns"]])
+    return out
 
 
-def _unmapped_place_part(ds: Any) -> str | None:
-    cd = ds.contract.conformed
-    if cd is None or cd.match == "fixed":
+def _unmapped_mart_part(dataset: str, mart: str, columns: Sequence[str]) -> str:
+    """The rows a hand-written mart leaves without a key, by the columns its contract names."""
+    read = [f"src.{_q(c)}" for c in columns]
+    label = read[0] if len(read) == 1 else f"concat_ws(' ', {', '.join(read)})"
+    return "\n".join(
+        [
+            _select(
+                f"{_lit(dataset)} as dataset, cast({label} as varchar) as label, count(*) as row_count",
+                f"{_ref(mart)} as src",
+            ),
+            f"where {read[0]} is not null and src.{_q(PLACE_KEY)} is null",
+            f"group by {label}",
+        ]
+    )
+
+
+def _columns_read(spec: Any) -> list[str]:
+    """The source columns a derivedBy reads, in the order it names them."""
+    found: list[str] = []
+    if isinstance(spec, Mapping):
+        if "column" in spec:
+            found.append(str(spec["column"]))
+        found += [str(p) for p in spec.get("concat") or [] if isinstance(p, str)]
+        for value in spec.values():
+            found += _columns_read(value)
+    elif isinstance(spec, list):
+        for value in spec:
+            found += _columns_read(value)
+    return list(dict.fromkeys(found))
+
+
+def _unmapped_derived_part(ds: Dataset, spec: Mapping[str, Any]) -> str:
+    """The rows whose derived key dim_place doesn't have, by the labels the derivation reads: what that mart leaves
+    empty, so the queue and the mart can't disagree."""
+    spec = dict(spec)
+    markers = spec.pop(NOT_QUEUED, None)
+    columns = [f"src.{_q(c)}" for c in _columns_read(spec)]
+    label = columns[0] if len(columns) == 1 else f"concat_ws(' ', {', '.join(columns)})"
+    key = (
+        "(" + _select(f"{_derived_sql(spec, ds)} as candidate, src.*", f"{_ref(f'int_{ds.id}')} as src") + ")"
+    )
+    whole = _whole_place(ds)
+    if markers:
+        listed = ", ".join(_lit(str(v)) for v in markers["values"])
+        whole = " and ".join(
+            [*([whole] if whole else []), f"trim(src.{_q(markers['column'])}) not in ({listed})"]
+        )
+    return "\n".join(
+        [
+            _select(
+                f"{_lit(ds.id)} as dataset, cast({label} as varchar) as label, count(*) as row_count",
+                f"{key} as src",
+            ),
+            f"where {columns[0]} is not null" + (f" and {whole}" if whole else ""),
+            "and not exists ("
+            + _select("1", _ref(DIM_PLACE_MODEL), f" as p where p.{_q(PLACE_KEY)} = src.candidate")
+            + ")",
+            f"group by {label}",
+        ]
+    )
+
+
+def _mart_prop(contract: Contract, name: str) -> Mapping[str, Any] | None:
+    return next((p for p in _mart_properties(contract) if p["name"] == name), None)
+
+
+def place_key_kind(contract: Contract, ds: Dataset) -> str | None:
+    """How a generated mart fills place_key, or None where it has none.
+
+    derived: the mart's contract derives the key from declared facts; it is kept where dim_place has it. fixed: the
+    source contract declares one place for the whole table. join: the source's place match, through
+    int_<id>_place_keys. unmatched: the mart claims a place column but the source contract declares no match, so
+    the key is empty. A source that names no place, or a mart whose contract says why it has none, gets no column."""
+    prop = _mart_prop(contract, PLACE_KEY)
+    if prop is not None and DERIVED_BY in _custom_props(prop):
+        return "derived"
+    if _schema_props(contract).get(NO_PLACE_KEY):
         return None
-    src = f"{{{{ ref('int_{ds.id}') }}}} as src"
-    if cd.match == "none":
-        return _unmapped_none(ds, cd, src)
-    if cd.match == "fips":
-        return _unmapped_fips(ds, cd, src)
-    if cd.match == "label" and cd.column:
-        return _unmapped_label(ds, cd, src)
-    if cd.match == "state_name" and cd.column:
-        return _unmapped_state_name(ds, cd, src)
-    return None
+    cd = ds.contract.conformed
+    if cd is None or is_private(ds):
+        return None
+    if cd.match == "fixed":
+        return "fixed" if _fixed_place_key(ds) else None
+    if cd.match != "none":
+        return "join"
+    claimed = (conformed_dimensions(contract) or {}).get("place") or {}
+    return "unmatched" if cd.column and "column" in claimed else None
+
+
+def generated_key(contract: Contract) -> bool:
+    """True where the contract's place_key is one `make contracts` wrote: the dbt build fills it, the live read
+    doesn't, so no answer changes and no tool reads dim_place."""
+    prop = _mart_prop(contract, PLACE_KEY)
+    return prop is not None and _custom_props(prop).get(GENERATED_KEY) == "conformed"
+
+
+def keyed_contract_text(
+    path: str, text: str, contract: Contract, *, live: bool = False, required: bool = False
+) -> str:
+    """A generated mart's contract with its place_key column written at the end of its properties."""
+    column = {
+        "name": PLACE_KEY,
+        "physicalType": "VARCHAR",
+        "logicalType": "string",
+        "required": required,
+        "semanticType": "dimension",
+        "relationships": [{"to": DIM_PLACE_JOIN}],
+        "description": PLACE_KEY_DESCRIPTION + (LIVE_KEY_NOTE if live else ""),
+        "customProperties": [
+            {"property": "role", "value": "dimension"},
+            {"property": GENERATED_KEY, "value": "conformed"},
+        ],
+    }
+    found = _VIEW_COLUMNS.search(text)
+    if found is None:
+        raise ValueError(f"{path}: the contract lists no properties to add {PLACE_KEY} to")
+    block = found[0].rstrip("\n")
+    item = re.search(r"(?m)^( *)- ", block)
+    if item is None:
+        raise ValueError(f"{path}: properties is written as a block list, so {PLACE_KEY} can be added to it")
+    body = yaml.safe_dump([column], sort_keys=False, allow_unicode=True, width=100)
+    out = f"{text[: found.start()]}{block}\n{textwrap.indent(body, item[1])}{text[found.end() :]}"
+    if load_yaml(out)["schema"] != [
+        {**contract.raw["schema"][0], "properties": [*_mart_properties(contract), column]}
+    ]:
+        raise ValueError(f"{path}: properties comes last in a mart's one schema object")
+    return out
+
+
+def _place_key_join(contract: Contract, ds: Dataset, model: str) -> str:
+    """The left join that gives a generated mart its source's key, one row per input row at most."""
+    keys = place_key_model_name(ds)
+    columns = place_columns(ds)
+    if model == f"int_{ds.id}":
+        on = " and ".join(f"pk.{_q(c)} = src.{_q(c)}" for c in columns)
+        return f"left join {_ref(keys)} as pk on {on}"
+    # A period model groups by the renamed label key, so the labels under one key must agree on one place.
+    lineage = period_lineage(ds)[model]
+    pairs = []
+    for c in columns:
+        read = next((p for p, source in lineage.items() if source in (f"{c}_key", c)), None)
+        if read is None:
+            raise ValueError(f"{contract.id}: {model} carries no column read from {ds.id}.{c} to key it by")
+        pairs.append((f"{c}_key" if lineage[read] == f"{c}_key" else c, read))
+    by = ", ".join(_q(k) for k, _ in pairs)
+    one = "case when count(distinct coalesce(place_key, '')) = 1 then min(place_key) end as place_key"
+    grouped = "(" + _select(f"{by}, {one}", _ref(keys), f" group by {by}") + ")"
+    on = " and ".join(f"pk.{_q(k)} = src.{_q(read)}" for k, read in pairs)
+    return f"left join {grouped} as pk on {on}"
 
 
 def _sql_value(v: object, typ: str = "varchar") -> str:
@@ -3670,10 +4158,25 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
             out.append(
                 {"id": f"{name}_{cname}_not_null", "severity": "error", "test": "not_null", "column": cname}
             )
-        out.extend(_check(name, t, cname) for t in col.get("data_tests") or [])
+        # A relationships test reads dim_place, which the live read never does: dbt alone runs it.
+        out.extend(
+            _check(name, t, cname) for t in col.get("data_tests") or [] if list(t) != ["relationships"]
+        )
     if not any(c["test"] == "rows_match" for c in out):
         raise ValueError(f"{name}: a live mart needs its row-count test against intermediate")
     return out
+
+
+def _live_key_checks(mart: Contract) -> list[dict[str, Any]]:
+    """The not-null check a live read keeps on a derived place_key that always says something (its derivedBy has an
+    otherwise). dbt's column may be empty, since the build keeps only a key dim_place has; the live read, which has
+    no dim_place, keeps the derived value on every row."""
+    prop = _mart_prop(mart, PLACE_KEY)
+    spec = _custom_props(prop).get(DERIVED_BY) if prop is not None else None
+    if not isinstance(spec, Mapping) or "otherwise" not in spec:
+        return []
+    name = f"{mart.id}_{PLACE_KEY}_not_null"
+    return [{"id": name, "severity": "error", "test": "not_null", "column": PLACE_KEY}]
 
 
 def live_models_file(
@@ -3685,16 +4188,27 @@ def live_models_file(
     datasets = {}
     contracts = model_contracts(registry.root) if models_read is None else models_read
     for ds in live_only(registry):
+        mart_path, mart = live_mart(registry, ds, contracts)
         models: list[dict[str, Any]] = [
             {
                 "name": path.stem,
                 "dbt_model": path.as_posix(),
                 "materialized": materialized,
-                "sql": live_sql(ds, files[path]),
+                "sql": live_sql(
+                    ds,
+                    _with_live_config(mart_sql(mart, str(mart_path), registry, keyed=False))
+                    if path.stem == mart.id
+                    else files[path],
+                ),
             }
             for path, materialized in live_model_files(registry, ds, contracts)
         ]
-        models[-1]["checks"] = mart_checks(files[Path(models[-1]["dbt_model"]).with_suffix(".yml")])
+        models[-1]["checks"] = [
+            c
+            for c in mart_checks(files[Path(models[-1]["dbt_model"]).with_suffix(".yml")])
+            if not (generated_key(mart) and c.get("column") == PLACE_KEY)
+        ]
+        models[-1]["checks"] += _live_key_checks(mart)
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
@@ -3749,7 +4263,11 @@ def derived_read_marts(
         for source_id in sources:
             sql = sql.replace(f"{{{{ ref('fct_{source_id}') }}}}", _q(source_id))
             mart = live_mart(registry, registry.get(source_id), contracts)[1]
-            parents[source_id] = [[str(p["name"]), str(p["physicalType"])] for p in _mart_properties(mart)]
+            parents[source_id] = [
+                [str(p["name"]), str(p["physicalType"])]
+                for p in _mart_properties(mart)
+                if not (generated_key(mart) and p["name"] == PLACE_KEY)
+            ]
         if "{{" in sql or "{%" in sql:
             raise ValueError(f"{contract.id}: reads something other than its sources and the MMWR calendar")
         out[contract.id] = {
@@ -3967,8 +4485,8 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(period_models(ds))
         out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
-    out[UNMAPPED_PLACES] = unmapped_places_sql(registry)
     read = model_contracts(registry.root)
+    out.update(_place_key_files(registry, read))
     by_stem = {c.id: c for _p, c in read}
     for path, dim_sql in (
         (DIM_CONDITION, dim_condition_sql),
@@ -4001,6 +4519,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 column_tests=column_tests,
                 meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
                 flags=view_flag_columns(contract, mart, registry),
+                may_be_empty=frozenset({PLACE_KEY}) & mart_may_be_empty(mart, registry),
             )
             continue
         props = _schema_props(contract)
@@ -4074,7 +4593,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             may_be_empty=mart_may_be_empty(contract, registry),
         )
     if live_ids:
-        out[LIVE_MODELS_FILE] = live_models_file(registry, out, read)
+        out[LIVE_MODELS_FILE] = live_models_file(registry, out, models)
     return out
 
 
@@ -4178,6 +4697,18 @@ def write(root: Path, files: Mapping[Path, str]) -> list[str]:
 _COMPILED_RELATION = r'"[^"]+"\."{schema}"\."{name}"'
 
 
+def _key_relations_named(ds: Dataset, model: Path, compiled: str, text: str) -> tuple[str, str]:
+    """A dbt mart adds place_key, so it reads two relations the live read doesn't: name them alike in dbt's
+    compiled SQL and in the committed text. Any other model is returned as it is."""
+    import re
+
+    if model.parent.name == "marts":
+        for name in (place_key_model_name(ds), DIM_PLACE_MODEL):
+            compiled = re.sub(_COMPILED_RELATION.format(schema='[^"]+', name=name), _q(name), compiled)
+            text = text.replace(f"{{{{ ref('{name}') }}}}", _q(name))
+    return compiled, text
+
+
 def compiled_differences(registry: Registry, target: Path) -> list[str]:
     """Each live-only model whose SQL, as dbt compiled it in `target` (target/compiled after `dbt build`), differs
     from what the live read runs (live_models.yml) in more than its relation names: dbt's database and schema
@@ -4196,12 +4727,13 @@ def compiled_differences(registry: Registry, target: Path) -> list[str]:
                            f"'{{{LIVE_VAR}: true}}'?)")  # fmt: skip
                 continue
             got = found.read_text(encoding="utf-8")
+            got, want_text = _key_relations_named(ds, model, got, files[model])
             got = re.sub(_COMPILED_RELATION.format(schema="raw", name=re.escape(ds.id)),
                          _q(LIVE_RAW.format(id=ds.id)), got)  # fmt: skip
             for ref in ("stg", "int"):
                 got = re.sub(_COMPILED_RELATION.format(schema="[^\"]+", name=f"{ref}_{re.escape(ds.id)}"),
                              _q(f"{ref}_{ds.id}"), got)  # fmt: skip
-            want = live_sql(ds, files[model].replace(LIVE_CONFIG, ""))
+            want = live_sql(ds, want_text.replace(LIVE_CONFIG, ""))
             if got.rstrip("\n") != want.rstrip("\n"):
                 out.append(f"{model}: dbt's compiled SQL differs from the live read's ({LIVE_MODELS_FILE})")
     return out

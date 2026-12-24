@@ -10,6 +10,8 @@ unit_tests:
 - name: fct_cdc_schoolvaxview_kindergarten_keeps_every_row_and_says_what_each_code_means
   model: fct_cdc_schoolvaxview_kindergarten
   given:
+  - input: ref('int_cdc_schoolvaxview_kindergarten_place_keys')
+    rows: []
   - input: ref('int_cdc_schoolvaxview_kindergarten')
     rows:
     - {vaccine: MMR, dose: "", geography_type: States, geography: Michigan, year_season: 2024-25, coverage_estimate: 90.5, estimate_as_published: "90.5", population_sample_size: 110000, percent_surveyed: 100.0, foot_notes: "*", number_of_exemptions: null, survey_type: Census, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}

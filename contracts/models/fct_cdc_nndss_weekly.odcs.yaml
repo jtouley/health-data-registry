@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,7 +33,7 @@ schema:
     value: marts
   - property: conformedDimensions
     description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
-      none. dim_place (#223) and dim_condition join on these columns once they land.'
+      none. dim_place joins on place_key; dim_condition (#223) joins once it lands.'
     value:
       place:
         column: place_key
@@ -65,13 +65,13 @@ schema:
     required: true
     description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York City, a territory,
       US territories combined, or non-US residents. A case is counted in the reporting jurisdiction that sends it to CDC, by country of usual residence (the geographyBasis of the source contract). Upper case through
-      2024 and title case from 2025, so match places on place_key.'
+      2024 and title case from 2025, so match places on place_label_key.'
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: states
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -733,6 +733,19 @@ schema:
       value: attribute
     - property: sourceField
       value: _raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
 customProperties:
 - property: unreliableRule
   value:
@@ -744,5 +757,4 @@ customProperties:
   - 'Every open question of contracts/cdc_nndss_weekly.odcs.yaml applies here: this fact only renames, qualifies and marks
     the published rows. Case status (which statuses a label''s count includes, and whether labels of one condition overlap)
     is carried in the condition column''s words; case-status columns are left to #322.'
-  - No dim_place model is on main yet; place_key is the source contract's place key, to be joined to dim_place once it lands
-    (#223).
+  - place_label_key is the publisher's label as a key; place_key is the dim_place key, empty for a label dim_place does not hold.

@@ -26,5 +26,6 @@ select
   'year' as "period_grain",
   'unresolved: the dataset doesn''t say whether places are by facility location or patient residence (see the source contract''s openQuestions), so set them beside residence-based figures with care' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_nhsn_ar_hai') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nhsn_ar_hai') }} as src left join {{ ref('int_cdc_nhsn_ar_hai_place_keys') }} as pk on pk."geography" = src."geography") as base

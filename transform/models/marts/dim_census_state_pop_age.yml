@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/dim_census_state_pop_age.odcs.yaml
     contract_id: dim_census_state_pop_age
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -281,8 +281,8 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>.
-      Every row of this file is a state (summary level 040); a row of any other level is not keyed: its key says
-      ''not keyed (summary level ...)'', so it never joins as a state.'
+      Every row of this file is a state (summary level 040); a row of any other level has no key, so it never joins
+      as a state.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -307,6 +307,11 @@ models:
     data_tests:
     - not_null:
         name: dim_census_state_pop_age_place_key_not_null
+    - relationships:
+        name: dim_census_state_pop_age_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the population on July 1 of that year.'

@@ -6,6 +6,8 @@ unit_tests:
   config:
     enabled: "{{ var('live_only_models', false) }}"
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-26081}]
   - input: ref('int_mdhhs_sti_trends')
     format: sql
     rows: |
@@ -20,5 +22,5 @@ unit_tests:
     rows:
     - {row_number: 1, place: Michigan, place_key: US-26, value: 340.0, value_status: published}
     - {row_number: 2, place: Kent County, place_key: US-26081, value: 340.0, value_status: published}
-    - {row_number: 3, place: Detroit Health Department jurisdiction, place_key: "not keyed: an area the place dimension doesn't list", value: 340.0, value_status: published}
+    - {row_number: 3, place: Detroit Health Department jurisdiction, place_key: null, value: 340.0, value_status: published}
     - {row_number: 4, place: Michigan, place_key: US-26, value: null, value_status: "not published: the publisher wrote '?' in its place, which the report doesn't explain"}

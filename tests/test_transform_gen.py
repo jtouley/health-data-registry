@@ -787,6 +787,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        relationships: [{to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key}]
         description: "A key."
         customProperties:
           - {property: role, value: dimension}
@@ -828,7 +829,9 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
         'case when "year" < 2000 then \'OLD-\' || "reporting_area"'
         ' else \'K-\' || "reporting_area" || \'-\' || "condition" end as "place_key"'
     ) in sql
-    assert sql.rstrip().endswith("from {{ ref('int_toy_cases') }}")
+    assert "from {{ ref('int_toy_cases') }}\n)" in sql
+    # A derived place_key is kept only where dim_place has it.
+    assert sql.rstrip().endswith('on dim."place_key" = facts."place_key"')
     model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"][0]
     tests = model["data_tests"]
     assert tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"] == {

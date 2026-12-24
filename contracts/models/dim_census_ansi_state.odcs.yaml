@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_census_ansi_state
 name: US states and state equivalents, from the 2020 Census ANSI list
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: reference
 description:
@@ -52,9 +52,12 @@ schema:
         description: "Two-digit state FIPS code."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: state_fips}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
-        required: true
+        required: false
         description: "The conformed place key: US- and the two-digit state FIPS."
         customProperties:
           - {property: role, value: dimension}
