@@ -113,8 +113,7 @@ def _queue(dataset: str, rows: str, columns: str) -> set[str]:
     con.execute(
         "create table dim_place as select * from (values "
         "('US-13', 'Georgia', 'state', 'GA'), ('GEO', 'Georgia', 'country', null), "
-        "('US-69', 'Northern Mariana Islands', 'state', 'MP'), ('US-26163', 'Wayne County', 'county', null), "
-        "('US-11', 'District of Columbia', 'state', 'DC'), ('US-11001', 'District of Columbia', 'county', null)"
+        "('US-69', 'Northern Mariana Islands', 'state', 'MP'), ('US-26163', 'Wayne County', 'county', null)"
         ") as t(place_key, place_name, place_level, postal)"
     )
     con.execute(f"create table int_{dataset} as select * from (values {rows}) as t({columns})")
@@ -132,8 +131,6 @@ def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
         "('Georgia'), ('Northern Mariana Islands'), ('Atlantis')",
         "reporting_area",
     ) == {"Atlantis"}
-    # A name that fits a state and its county is keyed where the source says which it means.
-    assert _queue("cdc_nis_child_coverage", "('District of Columbia')", "geography") == set()
     assert _queue("cdc_covidnet_clinical", "('COVID-NET'), ('Atlantis')", "state") == {"Atlantis"}
 
 

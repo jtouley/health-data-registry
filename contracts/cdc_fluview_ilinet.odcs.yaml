@@ -41,9 +41,6 @@ schema:
             matchOnly: true
             column: region
             places:
-              'Commonwealth of the Northern Mariana Islands': {key: US-69, level: state}
-              'Virgin Islands': {key: US-78, level: state}
-              'New York City': {key: US-36/nyc, level: city}
               X: {key: USA, level: nation}
           time: {mmwrYear: mmwr_year}
         description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name. Region 1 to Region 10 are queued."

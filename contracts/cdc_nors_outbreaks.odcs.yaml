@@ -40,9 +40,6 @@ schema:
             matchOnly: true
             column: state
             places:
-              'Virgin Islands': {key: US-78, level: state}
-              'Republic of Palau': {key: PLW, level: country}
-              'Republic of the Marshall Islands': {key: MHL, level: country}
               Multistate: {parent: USA, level: catchment, note: "exposure in more than one state"}
           time: {year: year}
         description: "The state of exposure by full name. Multistate is not one state."

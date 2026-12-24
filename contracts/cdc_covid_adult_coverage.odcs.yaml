@@ -39,7 +39,6 @@ schema:
             matchOnly: true
             column: geographic_name
             places:
-              'U.S. Virgin Islands': {key: US-78, level: state}
               National: {key: USA, level: nation}
         description: "The place CDC names. National is the nation; Region 1 to Region 10 and parts of states are queued."
       - property: idDimensions
