@@ -195,18 +195,24 @@ def is_private(ds: Dataset) -> bool:
     return ds.entry.private_tier_models
 
 
-def live_model_names(registry: Registry) -> set[str]:
+def live_model_names(registry: Registry, models: Sequence[tuple[Path, Contract]] | None = None) -> set[str]:
     """The dbt models that are disabled on the lake: every live-only source's staging, intermediate and mart, its
     period models (int_<id>_by_<period>), which read its intermediate, and every hand-written mart over a live-only
     source's stored reads."""
+    # Read once: parsing them all for every source took most of generate(). The functions below take them so.
+    models = model_contracts(registry.root) if models is None else models
     names = {
         path.stem
         for ds in live_only(registry)
-        for path in [*(p for p, _m in live_model_files(registry, ds)), *period_models(ds), *pair_models(ds)]
+        for path in [
+            *(p for p, _m in live_model_files(registry, ds, models)),
+            *period_models(ds),
+            *pair_models(ds),
+        ]
         if path.suffix == ".sql"
     }
     ids = {ds.id for ds in live_only(registry)}
-    return names | {c.id for _p, c in model_contracts(registry.root) if ids & set(stored_read_sources(c))}
+    return names | {c.id for _p, c in models if ids & set(stored_read_sources(c))}
 
 
 def stored_read_sources(contract: Contract) -> list[str]:
@@ -226,8 +232,14 @@ def primary_key(contract: Contract) -> list[str]:
     return [str(p["name"]) for p in sorted(keyed, key=lambda p: int(p.get("primaryKeyPosition") or 0))]
 
 
+# libyaml's safe dumper, several times faster than PyYAML's Python one. The committed files are libyaml's text: the
+# two can write some text differently (e.g. a character outside the Basic Multilingual Plane), so on a PyYAML built
+# without libyaml, which falls back to the Python one, `make contracts` could write files CI then rejects.
+_DUMPER: type[yaml.SafeDumper] | type[yaml.CSafeDumper] = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+
+
 def _dump(header: str, doc: Mapping[str, Any]) -> str:
-    body = yaml.safe_dump(dict(doc), sort_keys=False, allow_unicode=True, width=110)
+    body = yaml.dump(dict(doc), Dumper=_DUMPER, sort_keys=False, allow_unicode=True, width=110)
     return f"# {header}\n{body}"
 
 
@@ -1676,9 +1688,11 @@ def view_contract_text(path: str, text: str, contract: Contract, mart: Contract)
     return out
 
 
-def filled_contracts(root: Path) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
+def filled_contracts(
+    root: Path, read: Sequence[tuple[Path, Contract]] | None = None
+) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
     """Every model contract, each view's with its mart's columns filled in, and the views' files as they should read."""
-    models, files = model_contracts(root), {}
+    models, files = list(model_contracts(root) if read is None else read), {}
     by_id = {c.id: c for _p, c in models}
     for n, (path, contract) in enumerate(models):
         mart = by_id.get(str((mart_view(contract) or {}).get("model")))
@@ -3045,6 +3059,12 @@ def _period_columns(
     return cols, sql
 
 
+def _running_total_config(ds: Dataset) -> dict[str, Any]:
+    """A table, not the intermediate default of a view: these models group and pair rows, so a view would do that
+    work again for every test and model that reads it."""
+    return {"materialized": "table", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")}
+
+
 def period_models(ds: Dataset) -> dict[Path, str]:
     """Each running-total metric's period model, int_<id>_by_<period>: its SQL and its enforced schema."""
     out: dict[Path, str] = {}
@@ -3090,11 +3110,7 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             "name": name,
             "description": f"One row per group and {spec[0]} of int_{ds.id}: the running total {spec[2]} read "
             f"once per {spec[0]} (see the generated SQL's header), with whether the {spec[0]} is complete.",
-            "config": {
-                "materialized": "view",
-                "contract": {"enforced": True},
-                "tags": _tags(ds, "intermediate"),
-            },
+            "config": _running_total_config(ds),
             "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
             "columns": [
                 {"name": n, "data_type": t, "description": d}
@@ -3406,7 +3422,7 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
         f"table printed it beside {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, with the pair's "
         f"status. Only {spec[0]}s whose own tables the copy holds are reference {spec[0]}s. compare_publications "
         "reads this model's SQL.",
-        "config": {"materialized": "view", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")},
+        "config": _running_total_config(ds),
         "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
         # A test, not a dedupe: the pairing is one row per key by construction, and this says so in the build.
         "data_tests": [
@@ -3452,12 +3468,15 @@ def live_sql(ds: Dataset, text: str) -> str:
     return out
 
 
-def live_mart(registry: Registry, ds: Dataset) -> tuple[Path, Contract]:
+def live_mart(
+    registry: Registry, ds: Dataset, models: Sequence[tuple[Path, Contract]] | None = None
+) -> tuple[Path, Contract]:
     """The one generated mart a live-only source's reads answer from: the model contract whose source is the
-    dataset, in the marts layer. Refused when there is none or more than one, so the read never guesses."""
+    dataset, in the marts layer. Refused when there is none or more than one, so the read never guesses. `models`
+    is model_contracts(registry.root) where the caller has read it, so a loop over sources parses it once."""
     found = [
         (path, c)
-        for path, c in model_contracts(registry.root)
+        for path, c in (model_contracts(registry.root) if models is None else models)
         if mart_source(c) == ds.id and model_layer(c) == "marts"
     ]
     if len(found) != 1:
@@ -3473,10 +3492,12 @@ def live_mart(registry: Registry, ds: Dataset) -> tuple[Path, Contract]:
     return found[0]
 
 
-def live_model_files(registry: Registry, ds: Dataset) -> list[tuple[Path, str]]:
+def live_model_files(
+    registry: Registry, ds: Dataset, models: Sequence[tuple[Path, Contract]] | None = None
+) -> list[tuple[Path, str]]:
     """A live-only source's models in build order, each as (its dbt SQL file, how dbt materialises it): staging,
     intermediate, then its mart."""
-    _path, mart = live_mart(registry, ds)
+    _path, mart = live_mart(registry, ds, models)
     return [
         *((folder / f"{layer}_{ds.id}.sql", m) for layer, folder, m in LIVE_LAYERS),
         (MODELS_DIR / model_layer(mart) / f"{mart.id}.sql", "table"),
@@ -3581,7 +3602,7 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
     A data test's id is its dbt test name. A required column is a not-null data test. A not-null constraint, should
     a mart declare one, fails the model's build and reports no test, so its check takes the id
     <model>_<column>_not_null here and the live read runs it as a check (a caveat when it fails, hard rule 2)."""
-    (model,) = (yaml.safe_load(yml) or {}).get("models") or [None]
+    (model,) = (load_yaml(yml) or {}).get("models") or [None]
     if not isinstance(model, dict):
         raise ValueError("a mart schema must describe exactly one model")
     name = str(model["name"])
@@ -3600,11 +3621,14 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
     return out
 
 
-def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
+def live_models_file(
+    registry: Registry, files: Mapping[Path, str], models_read: Sequence[tuple[Path, Contract]] | None = None
+) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
     live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
     mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
+    contracts = model_contracts(registry.root) if models_read is None else models_read
     for ds in live_only(registry):
         models: list[dict[str, Any]] = [
             {
@@ -3613,7 +3637,7 @@ def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
                 "materialized": materialized,
                 "sql": live_sql(ds, files[path]),
             }
-            for path, materialized in live_model_files(registry, ds)
+            for path, materialized in live_model_files(registry, ds, contracts)
         ]
         models[-1]["checks"] = mart_checks(files[Path(models[-1]["dbt_model"]).with_suffix(".yml")])
         datasets[ds.id] = {
@@ -3627,7 +3651,7 @@ def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
             "raw_relation": LIVE_RAW,
             "provenance_columns": list(PROVENANCE),
             "datasets": datasets,
-            "derived": derived_read_marts(registry),
+            "derived": derived_read_marts(registry, contracts),
         },
         Dumper=_LiteralDumper,
         sort_keys=False,
@@ -3641,7 +3665,9 @@ def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
 OVER_STORED_READS = "overStoredReads"
 
 
-def derived_read_marts(registry: Registry) -> dict[str, Any]:
+def derived_read_marts(
+    registry: Registry, models: Sequence[tuple[Path, Contract]] | None = None
+) -> dict[str, Any]:
     """The hand-written marts computed from sources' stored reads, compiled to run over the in-memory tables named
     after those sources (derived_marts.py): each ref to a source's mart as that table, the MMWR calendar written in
     from its own model and dbt_project.yml's years. Anything else Jinja would render is refused."""
@@ -3654,7 +3680,8 @@ def derived_read_marts(registry: Registry) -> dict[str, Any]:
     for var in ("mmwr_first_year", "mmwr_last_year"):
         calendar = calendar.replace(f"{{{{ var('{var}') }}}}", str(project["vars"][var]))
     out: dict[str, Any] = {}
-    for _, contract in model_contracts(registry.root):
+    contracts = model_contracts(registry.root) if models is None else models
+    for _, contract in contracts:
         sources = stored_read_sources(contract)
         if not sources:
             continue
@@ -3666,7 +3693,7 @@ def derived_read_marts(registry: Registry) -> dict[str, Any]:
         parents = {}
         for source_id in sources:
             sql = sql.replace(f"{{{{ ref('fct_{source_id}') }}}}", _q(source_id))
-            mart = live_mart(registry, registry.get(source_id))[1]
+            mart = live_mart(registry, registry.get(source_id), contracts)[1]
             parents[source_id] = [[str(p["name"]), str(p["physicalType"])] for p in _mart_properties(mart)]
         if "{{" in sql or "{%" in sql:
             raise ValueError(f"{contract.id}: reads something other than its sources and the MMWR calendar")
@@ -3886,22 +3913,23 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     out[UNMAPPED_PLACES] = unmapped_places_sql(registry)
-    built = {c.id for _, c in model_contracts(registry.root)}
+    read = model_contracts(registry.root)
+    by_stem = {c.id: c for _p, c in read}
     for path, dim_sql in (
         (DIM_CONDITION, dim_condition_sql),
         (DIM_CONDITION_LINK, dim_condition_link_sql),
         (DIM_GBD_SCOPE, dim_gbd_scope_sql),
     ):
-        if path.stem in built:
-            out[path] = dim_sql(registry)
+        if path.stem in by_stem:
+            out[path] = dim_sql(registry, by_stem[path.stem])
     if control_plane_contracts(registry.root):
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}
     private_ids = {ds.id for ds in private_tier(registry)}
-    models, views = filled_contracts(registry.root)
+    models, views = filled_contracts(registry.root, read)
     out.update(views)
     by_id = {c.id: c for _p, c in models}
-    live_names = live_model_names(registry)
+    live_names = live_model_names(registry, read)
     out.update(product_files(registry, ports_of(models)))
     for path, contract in models:
         layer = model_layer(contract)
@@ -3991,7 +4019,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             may_be_empty=mart_may_be_empty(contract, registry),
         )
     if live_ids:
-        out[LIVE_MODELS_FILE] = live_models_file(registry, out)
+        out[LIVE_MODELS_FILE] = live_models_file(registry, out, read)
     return out
 
 
@@ -4102,10 +4130,11 @@ def compiled_differences(registry: Registry, target: Path) -> list[str]:
     import re
 
     files = generate(registry)
+    contracts = model_contracts(registry.root)
     compiled = target / "compiled" / "health_data_registry"
     out = []
     for ds in live_only(registry):
-        for model, _m in live_model_files(registry, ds):
+        for model, _m in live_model_files(registry, ds, contracts):
             found = compiled / model.relative_to(Path("transform"))
             if not found.is_file():
                 out.append(f"{model}: dbt compiled no SQL for it in {target} (was it built with --vars "
