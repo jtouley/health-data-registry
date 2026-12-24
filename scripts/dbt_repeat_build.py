@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -70,11 +71,11 @@ def same_but_by_design(first: Path, second: Path, name: str) -> bool:
             [schema, table],
         ).fetchall()
         kept = ", ".join('"' + c.replace('"', '""') + '"' for (c,) in held if c not in BY_DESIGN)
-        a, b = (f'SELECT {kept} FROM {db}."{schema}"."{table}"' for db in ("a", "b"))  # noqa: S608 - dbt's own names
-        (rows,) = con.execute(
-            f"SELECT count(*) FROM (({a} EXCEPT ALL {b}) UNION ALL ({b} EXCEPT ALL {a}))"  # noqa: S608
-        ).fetchone() or (None,)
-    return rows == 0
+        first_rows, second_rows = (
+            Counter(map(repr, con.table(f'{alias}."{schema}"."{table}"').project(kept).fetchall()))
+            for alias in ("a", "b")
+        )
+    return first_rows == second_rows
 
 
 def reverse_rows(lake: Path) -> None:
