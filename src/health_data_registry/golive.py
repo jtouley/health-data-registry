@@ -620,6 +620,22 @@ def missing_models(ds: Dataset, root: Path, cfg: Config, target: Path | None = N
     return out
 
 
+def _model_status(got: str | None) -> str:
+    """One model's dbt status in plain words: "" when it built."""
+    if got == "success":
+        return ""
+    return "was not in the judged dbt build" if got is None else f"did not build ({got})"
+
+
+def _blame(out: dict[str, str], nodes: Mapping[str, Any], test: Mapping[str, Any], got: str | None) -> None:
+    """A test that didn't pass, or didn't run, marks each model it tests that had built (the first reason kept)."""
+    why = f"has a test that {'was not run' if got is None else f'did not pass ({got})'}: {test.get('name')}"
+    for model in (test.get("depends_on") or {}).get("nodes") or []:
+        name = str((nodes.get(model) or {}).get("name") or "")
+        if out.get(name) == "":
+            out[name] = why
+
+
 def judge_models(target: Path) -> dict[str, str]:
     """Each model in one dbt build's record (target/run_results.json and manifest.json), by name: "" when it built
     and every test attached to it passed or warned, else why not, in plain words."""
@@ -630,30 +646,15 @@ def judge_models(target: Path) -> dict[str, str]:
         return {}  # an unreadable record judges nothing as built: every layer reads as missing
     status = {str(r.get("unique_id")): str(r.get("status")) for r in results.get("results") or []}
     nodes: dict[str, Any] = manifest.get("nodes") or {}
-    out: dict[str, str] = {}
+    out = {
+        str(node.get("name")): _model_status(status.get(uid))
+        for uid, node in nodes.items()
+        if node.get("resource_type") == "model"
+    }
     for uid, node in nodes.items():
-        if node.get("resource_type") != "model":
-            continue
         got = status.get(uid)
-        out[str(node.get("name"))] = (
-            ""
-            if got == "success"
-            else "was not in the judged dbt build"
-            if got is None
-            else f"did not build ({got})"
-        )
-    for uid, node in nodes.items():
-        if node.get("resource_type") != "test":
-            continue
-        got = status.get(uid)
-        if got in ("pass", "warn"):
-            continue
-        for model in (node.get("depends_on") or {}).get("nodes") or []:
-            name = str((nodes.get(model) or {}).get("name") or "")
-            if out.get(name) == "":
-                out[name] = (
-                    f"has a test that {'was not run' if got is None else f'did not pass ({got})'}: {node.get('name')}"
-                )
+        if node.get("resource_type") == "test" and got not in ("pass", "warn"):
+            _blame(out, nodes, node, got)
     return out
 
 

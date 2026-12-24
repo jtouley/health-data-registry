@@ -50,7 +50,7 @@ from typing import Any
 import duckdb
 
 from health_data_registry import golive
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import latest_snapshot
 
 from . import golive_run as gr
@@ -286,6 +286,66 @@ def _when(run: golive.Run) -> datetime:
     return datetime.fromisoformat(run.run_at)
 
 
+def _tried(registry: Registry, runs: Sequence[golive.Run]) -> dict[str, list[golive.Run]]:
+    """Each dataset's runs at its current contract text, oldest first, one per set (a pending run repeats one in
+    the export when it was merged since)."""
+    tried: dict[str, list[golive.Run]] = {}
+    for r in sorted({r.set_sha256: r for r in runs}.values(), key=_when):
+        ds = registry.datasets.get(r.dataset_id)
+        if ds is not None and r.contract_sha256 == ds.contract_sha256:
+            tried.setdefault(r.dataset_id, []).append(r)
+    return tried
+
+
+def _not_runnable(
+    ds: Dataset, registry: Registry, cfg: golive.Config, attempts: Sequence[golive.Run], now: datetime
+) -> str | None:
+    """Why an unready dataset can't be run now, or None when it can."""
+    if not ds.entry.hosted:
+        return "not `hosting: public`: its lake copy can't be built in CI"
+    if bad := golive.missing_models(ds, registry.root, cfg):
+        return "; ".join(bad)
+    if len({r.set_sha256 for r in attempts if r.passes(cfg)}) >= cfg.question_sets.required_passing_sets:
+        return "its passing runs wait to be merged (an open bot pull request holds them)"
+    return _cooling_down(ci_config(cfg).cooldown, cfg, attempts, now)
+
+
+def _cooling_down(
+    cool: golive.Cooldown | None, cfg: golive.Config, attempts: Sequence[golive.Run], now: datetime
+) -> str | None:
+    """ci.cooldown (#459): why a dataset whose last runs at its contract text all failed waits, or None."""
+    if cool is None or len(attempts) < cool.failed_runs:
+        return None
+    last = attempts[-cool.failed_runs :]
+    until = _when(last[-1]) + timedelta(days=cool.days)
+    if any(r.passes(cfg) for r in last) or now >= until:
+        return None
+    return (
+        f"cooling down: its last {cool.failed_runs} runs at this contract text failed; planned again "
+        f"from {until:%Y-%m-%d}, or sooner when its contract changes (ci.cooldown)"
+    )
+
+
+def _order(
+    registry: Registry,
+    priority: Sequence[str],
+    eligible: Sequence[str],
+    tried: Mapping[str, Sequence[golive.Run]],
+) -> list[str]:
+    """ci.priority first, in its order; then the fewest attempts, the oldest last attempt, registry order (#719)."""
+    first = [i for i in priority if i in eligible]
+    order = {ds_id: n for n, ds_id in enumerate(registry.datasets)}
+    rest = sorted(
+        (i for i in eligible if i not in first),
+        key=lambda i: (
+            len(tried.get(i, [])),
+            _when(tried[i][-1]).isoformat() if tried.get(i) else "",
+            order[i],
+        ),
+    )
+    return first + rest
+
+
 def plan(
     registry: Registry,
     asked: Sequence[str],
@@ -303,13 +363,7 @@ def plan(
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
     now = now or datetime.now(UTC)
-    runs = {r.set_sha256: r for r in (*golive.load_export(registry.root).runs, *pending)}.values()
-    tried: dict[str, list[golive.Run]] = {}
-    for r in sorted(runs, key=_when):
-        ds = registry.datasets.get(r.dataset_id)
-        if ds is not None and r.contract_sha256 == ds.contract_sha256:
-            tried.setdefault(r.dataset_id, []).append(r)
-    required = cfg.question_sets.required_passing_sets
+    tried = _tried(registry, (*golive.load_export(registry.root).runs, *pending))
     priority = [i for i in limits.priority if not asked or i in asked]
     eligible: list[str] = []
     skipped: dict[str, str] = {}
@@ -324,39 +378,12 @@ def plan(
             if ds.id in priority or ds.id in asked:
                 skip(ds.id, "it has already passed the go-live gate")
             continue
-        if not ds.entry.hosted:
-            skip(ds.id, "not `hosting: public`: its lake copy can't be built in CI")
-            continue
-        if bad := golive.missing_models(ds, registry.root, cfg):
-            skip(ds.id, "; ".join(bad))
-            continue
-        attempts = tried.get(ds.id, [])
-        if len({r.set_sha256 for r in attempts if r.passes(cfg)}) >= required:
-            skip(ds.id, "its passing runs wait to be merged (an open bot pull request holds them)")
-            continue
-        cool = limits.cooldown
-        if cool is not None and len(attempts) >= cool.failed_runs:
-            last = attempts[-cool.failed_runs :]
-            until = _when(last[-1]) + timedelta(days=cool.days)
-            if not any(r.passes(cfg) for r in last) and now < until:
-                skip(
-                    ds.id,
-                    f"cooling down: its last {cool.failed_runs} runs at this contract text failed; planned again "
-                    f"from {until:%Y-%m-%d}, or sooner when its contract changes (ci.cooldown)",
-                )
-                continue
-        eligible.append(ds.id)
-    first = [i for i in priority if i in eligible]
-    order = {ds_id: n for n, ds_id in enumerate(registry.datasets)}
-    rest = sorted(
-        (i for i in eligible if i not in first),
-        key=lambda i: (
-            len(tried.get(i, [])),
-            _when(tried[i][-1]).isoformat() if tried.get(i) else "",
-            order[i],
-        ),
-    )
-    ordered = first + rest
+        why = _not_runnable(ds, registry, cfg, tried.get(ds.id, []), now)
+        if why:
+            skip(ds.id, why)
+        else:
+            eligible.append(ds.id)
+    ordered = _order(registry, priority, eligible, tried)
     run = ordered[: limits.max_datasets_per_run]
     for ds_id in ordered[limits.max_datasets_per_run :]:
         skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)")

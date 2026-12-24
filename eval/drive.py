@@ -94,6 +94,7 @@ SERVER_SETTINGS = frozenset(
         "HDR_CONTROL_PLANE",
         "HDR_FETCH_AT_RUN_TIME",
         "HDR_PACE_SCALE",
+        "HDR_SOURCES_OFF",
         "HDR_CACHE",
         "HDR_CACHE_DIR",
         "HDR_CACHE_MAX_GB",
@@ -123,7 +124,8 @@ SERVER_ENV_PASS = (
     "SSL_CERT_DIR",
     "REQUESTS_CA_BUNDLE",
 )
-# Never passed: secrets, and the hosted server's own settings (the stdio server reads none of them).
+# Never passed: secrets, the hosted server's own settings (the stdio server reads none of them), and the build,
+# discovery, private-settings and scheduled-job retry settings (the server reads none of them either).
 SERVER_ENV_BLOCK = frozenset(
     {
         "HDR_PRIVATE_HF_TOKEN",
@@ -133,6 +135,11 @@ SERVER_ENV_BLOCK = frozenset(
         "HDR_RATE_PER_SESSION",
         "HDR_RATE_SESSIONLESS",
         "HDR_PUBLIC_URL",
+        "HDR_ENGINE_FREE_CALLS",
+        "HDR_CHECKS_QUALIFY",
+        "HDR_TRANSFORM_DB",
+        "HDR_SETTINGS_DIR",
+        "HDR_RETRY_UNTIL",
     }
 )
 # The Claude API the driver calls, pinned: an ambient ANTHROPIC_BASE_URL would send every question elsewhere,
@@ -552,37 +559,51 @@ async def ask(
                 out.answer = _text(response.content)
                 out.status = STOP_STATUS.get(response.stop_reason, "stopped")
                 return out
-            results = []
-            for block in (b for b in response.content if b.type == "tool_use"):
-                args = dict(block.input)  # the SDK parses tool input as a JSON object
-                why = refusal(block.name, setup.protocol, setup.offered, out.tool_calls, limits)
-                if why:
-                    out.refused_calls.append({"tool": block.name, "args": args, "turn": out.turns})
-                    text, is_error = why, True
-                else:
-                    out.tool_calls += 1
-                    text, is_error, seconds = await run_tool(
-                        session, block.name, args, deadline, limits, clock
-                    )
-                    out.ok_calls += 0 if is_error else 1
-                    record(
-                        {
-                            "id": q.id,
-                            "tool": block.name,
-                            "args": args,
-                            "result": text,
-                            "turn": out.turns,
-                            "is_error": is_error,
-                            "seconds": seconds,
-                        }
-                    )
-                results.append(
-                    {"type": "tool_result", "tool_use_id": block.id, "content": text, "is_error": is_error}
-                )
+            results = await _tool_results(q, setup, session, response.content, out, record, deadline, clock)
             messages.append({"role": "user", "content": results})
     except DeadlineReached:
         out.status = "deadline"
         return out
+
+
+async def _tool_results(
+    q: Question,
+    setup: Setup,
+    session: ToolSession,
+    content: Any,
+    out: Outcome,
+    record: Record,
+    deadline: float,
+    clock: Clock,
+) -> list[dict[str, Any]]:
+    """One turn's tool calls, each refused or run, as the tool_result blocks for the next message."""
+    limits = setup.limits
+    results = []
+    for block in (b for b in content if b.type == "tool_use"):
+        args = dict(block.input)  # the SDK parses tool input as a JSON object
+        why = refusal(block.name, setup.protocol, setup.offered, out.tool_calls, limits)
+        if why:
+            out.refused_calls.append({"tool": block.name, "args": args, "turn": out.turns})
+            text, is_error = why, True
+        else:
+            out.tool_calls += 1
+            text, is_error, seconds = await run_tool(session, block.name, args, deadline, limits, clock)
+            out.ok_calls += 0 if is_error else 1
+            record(
+                {
+                    "id": q.id,
+                    "tool": block.name,
+                    "args": args,
+                    "result": text,
+                    "turn": out.turns,
+                    "is_error": is_error,
+                    "seconds": seconds,
+                }
+            )
+        results.append(
+            {"type": "tool_result", "tool_use_id": block.id, "content": text, "is_error": is_error}
+        )
+    return results
 
 
 async def run_tool(

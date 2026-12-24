@@ -319,6 +319,44 @@ def run_checks(server_dir: Path, dataset_id: str, cfg: golive.Config, registry: 
     return ",".join(golive.REQUIRED_CHECKS)
 
 
+def _server_commit(log: Sequence[Mapping[str, Any]], answer_rows: Sequence[Mapping[str, Any]]) -> str:
+    """The one clean server commit a run's call log names, or a RunError."""
+    headers = [r["drive_header"] for r in log if "drive_header" in r]
+    if headers or any("drive_header" in r for r in answer_rows):
+        # eval/drive.py's files: one header each, on line 1, from the same run (#170). The harness's call log has
+        # no header (it names the commit on every call), so only drive's pair is held to this.
+        try:
+            scorer.check_same_run(log, answer_rows)
+        except scorer.ScorerError as e:
+            raise RunError(str(e)) from e
+    # The harness logs the commit on every call; eval/drive.py's transcript names it once, in its header.
+    named = headers or log
+    commits = {str(h.get("server_commit")) for h in named} - {"None"}
+    if any(h.get("server_dirty") for h in headers) or any(r.get("server_dirty") for r in log):
+        raise RunError(
+            "the call log comes from a server checkout with uncommitted changes, so the run can't be credited to "
+            "its commit; commit them and run again with a new set"
+        )
+    if len(commits) != 1:
+        raise RunError("the call log must come from one server commit (it has none or several)")
+    return commits.pop()
+
+
+def _calls_by_question(
+    log: Sequence[Mapping[str, Any]],
+) -> dict[str, tuple[list[scorer.ToolCall], list[str]]]:
+    """Each question's tool calls and their results, from a call log, in order (headers skipped)."""
+    calls_by_q: dict[str, tuple[list[scorer.ToolCall], list[str]]] = {}
+    for r in log:
+        qid = r.get("id", r.get("question"))
+        if "drive_header" in r or qid is None:
+            continue
+        cs, rs = calls_by_q.setdefault(str(qid), ([], []))
+        cs.append(scorer.ToolCall(str(r["tool"]), dict(r.get("args") or {})))
+        rs.append(str(r.get("result", "")))
+    return calls_by_q
+
+
 def build_record(
     *,
     plaintext: Path,
@@ -356,39 +394,10 @@ def build_record(
     if sorted(verdicts) != sorted(ids) or len(verdicts) != len(ev["questions"]):
         raise RunError("evaluation.json must judge every question of the set exactly once")
     answer_rows, log = _jsonl(answers), _jsonl(calls)
-    if any("drive_header" in r for r in (*answer_rows, *log)):
-        # eval/drive.py's files: one header each, on line 1, from the same run (#170). The harness's call log has
-        # no header (it names the commit on every call), so only drive's pair is held to this.
-        try:
-            scorer.check_same_run(log, answer_rows)
-        except scorer.ScorerError as e:
-            raise RunError(str(e)) from e
     replies = {str(r["id"]): str(r.get("answer") or "") for r in answer_rows if "drive_header" not in r}
-    # The harness logs the commit on every call; eval/drive.py's transcript names it once, in its header.
-    headers = [r["drive_header"] for r in log if "drive_header" in r]
-    commits = (
-        {str(h.get("server_commit")) for h in headers}
-        if headers
-        else {str(r.get("server_commit")) for r in log}
-    )
-    commits.discard("None")
-    if any(h.get("server_dirty") for h in headers) or any(r.get("server_dirty") for r in log):
-        raise RunError(
-            "the call log comes from a server checkout with uncommitted changes, so the run can't be credited to "
-            "its commit; commit them and run again with a new set"
-        )
-    if len(commits) != 1:
-        raise RunError("the call log must come from one server commit (it has none or several)")
+    commit = _server_commit(log, answer_rows)
     # The score is computed here, from the judge's criteria, by eval/score.py (eval/rubric.md); never by the judge.
-    calls_by_q: dict[str, tuple[list[scorer.ToolCall], list[str]]] = {}
-    for r in log:
-        qid = r.get("id", r.get("question"))
-        if "drive_header" in r or qid is None:
-            continue
-        cs, rs = calls_by_q.setdefault(str(qid), ([], []))
-        cs.append(scorer.ToolCall(str(r["tool"]), dict(r.get("args") or {})))
-        rs.append(str(r.get("result", "")))
-    s = score.score_set(qs.questions, ev, replies, calls_by_q, golive.load_config(registry.root))
+    s = score.score_set(qs.questions, ev, replies, _calls_by_question(log), golive.load_config(registry.root))
     fixes = list(ev["fix_items"])
     fix_text = json.dumps(fixes, sort_keys=True, ensure_ascii=False).encode()
     n = len(ids)
@@ -410,7 +419,7 @@ def build_record(
         "evaluator_model": evaluator_model,
         "prompts_sha256": prompts_sha256(),
         "rubric_sha256": rubric_sha256(),
-        "server_commit": commits.pop(),
+        "server_commit": commit,
         "checks": checks,
         "scorer_version": score.SCORER_VERSION,
         "precheck_disagreements": s.disagreements,
