@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import duckdb
 import jinja2
+import pytest
 
 from health_data_registry import geo
 from health_data_registry import transform_gen as tg
@@ -71,7 +73,7 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
     georgia_country = con.execute(
         "select place_name, iso_alpha3, who_region, parent_key from dim_place where place_key = 'GEO'"
     ).fetchone()
-    assert georgia_country == ("Georgia", "GEO", "EUR", "WHO-EUR")
+    assert georgia_country == ("Georgia", "GEO", "EUR", None)  # a country is part of no place, WHO or not
     usa = con.execute("select iso_alpha3, who_region from dim_place where place_key = 'USA'").fetchone()
     assert usa == ("USA", "AMR")
     # No key is dropped when WHO and ANSI staging are empty: the contract spine still lists them.
@@ -95,6 +97,19 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
     empty_keys = {k for (k,) in empty.execute("select place_key from dim_place").fetchall()}
     assert geo.fixed_keys() <= empty_keys
     assert "US-26163" in empty_keys
+
+
+def test_dim_place_reads_the_sources_its_contract_names() -> None:
+    """Hard rule 16: the generator holds no dataset id."""
+    contract = _contract()
+    declared = next(cp for cp in contract.raw["customProperties"] if cp["property"] == "inputs")["value"]  # type: ignore[attr-defined]
+    renamed = copy.deepcopy(contract)
+    for cp in renamed.raw["customProperties"]:  # type: ignore[attr-defined]
+        if cp["property"] == "inputs":
+            cp["value"] = {role: f"other_{role}" for role in declared}
+    sql = tg.dim_place_sql(renamed)  # type: ignore[arg-type]
+    assert all(f"ref('int_other_{role}')" in sql for role in declared)
+    assert not [source for source in declared.values() if f"int_{source}" in sql]
 
 
 def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:
@@ -148,3 +163,16 @@ def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
     assert "cdc_fluview_ilinet" in sql
     assert "never dropped or guessed" in sql
     assert "having count(distinct place_key) = 1" in sql
+
+
+@pytest.mark.parametrize(
+    "dataset", ["cdc_nndss_annual_tables", "cdc_nis_child_coverage", "who_gho_tb_incidence"]
+)
+def test_a_declaration_made_for_matching_says_nothing_about_coverage(dataset: str) -> None:
+    """Listing labels for dim_place claims no place: whether the source covers Puerto Rico, Guam or Taiwan stays
+    unknown (hard rules 1 and 2)."""
+    from health_data_registry import coverage
+    from health_data_registry.registry import load_registry
+
+    held = coverage.declared_coverage(load_registry(REPO).get(dataset))
+    assert [held.holds(key) for key in ("US-72", "US-66", "US-26", "TWN")] == [None] * 4
