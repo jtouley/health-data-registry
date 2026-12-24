@@ -93,6 +93,13 @@ schema:
         customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: a list of places, not published numbers."}}
+  - property: inputs
+    description: "The source behind each input of the dim_place model, by what it supplies."
+    value:
+      population: census_county_pop
+      states: census_ansi_state
+      counties: census_ansi_county
+      countries: who_gho_country
   - property: places
     description: "The one definition of the fixed place keys. geo.py reads this list (it is no longer written in Python), the registry checks every declared coverage key against it, and make contracts writes it into the dim_place model. States and territories are [name, postal, FIPS]; countries are [ISO 3166-1 alpha-3, ISO short name], without the United States, which is the nation row."
     value:
@@ -469,5 +476,5 @@ customProperties:
   - property: openQuestions
     value:
       - "The territories other than Puerto Rico (American Samoa, Guam, the Northern Mariana Islands, the U.S. Virgin Islands) have keys here but are not in the server's list of places a question can name (geo.PLACES), whose names are also GBD location names. Their names here are GBD 2023's (checked with the IHME GBD connector's lookup_term, 2 Dec 2026); adding them to that list is the places follow-up."
-      - "Which WHO region each country belongs to is read from WHO's COUNTRY dimension when live-only models run. A hub build that does not fetch WHO leaves who_region empty and country parent_key empty."
+      - "Which WHO region each country belongs to is read from WHO's COUNTRY dimension when live-only models run. A hub build that does not fetch WHO leaves who_region empty. A country has no parent_key either way."
       - "The Census Gazetteer files are not loaded as their own sources: ANSI/FIPS already carry the codes, names and postal abbreviations dim_place uses to key places, and the national Gazetteer omits the Island Areas. A later use of Gazetteer land area or internal points would be a new catalogued source, not a key."
