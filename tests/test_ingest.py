@@ -314,7 +314,7 @@ def test_a_person_level_place_keeps_its_bytes_is_flagged_and_the_fill_goes_on(
     get_urls: list[str] = []
     monkeypatch.setattr(adapters, "pages", made_up)
     monkeypatch.setattr(private_fill, "checked", lambda *_a: None)
-    monkeypatch.setattr(private_fill, "_keep", lambda _l, _d, name, *_a: stored.append(name))
+    monkeypatch.setattr(private, "write_records", lambda _l, _d, name, *_a: stored.append(name) or 1)
     c = crawl(tmp_path)
     summary = private_fill.fill(
         tmp_path, ds, c.wrap(response), only=[first.name, second.name], hold_host=False, sleep=lambda _s: None
