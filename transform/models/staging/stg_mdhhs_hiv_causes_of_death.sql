@@ -4,13 +4,13 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  CASE WHEN CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
-  "COD subgroup (alias)" AS "cause",
-  CASE WHEN CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in deaths that has a fraction, so it isn''t a whole count') END AS "deaths",
-  CAST(NULLIF(trim("SUM(COD Percent) (alias)"), '') AS DOUBLE) AS "share",
-  CASE WHEN CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in total_deaths that has a fraction, so it isn''t a whole count') END AS "total_deaths",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN trim("COD subgroup (alias)") <> '' THEN "COD subgroup (alias)" END AS "cause",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
+  TRY_CAST(NULLIF(trim("SUM(COD Percent) (alias)"), '') AS DOUBLE) AS "share",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_causes_of_death') }}

@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Epi Curve Deaths by Combined); for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_worksheet_not_null
   - name: death_date
     data_type: date
     description: The date of death (2020-03-18 to 2026-02-12 on 2026-12-22).
@@ -65,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_death_date_not_null
   - name: case_status
     data_type: varchar
     description: The case status label on the daily bars ('Confirmed' on every bar on 2026-12-22); empty on the
@@ -122,8 +125,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
@@ -145,8 +149,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_is_total_row_not_null
   - name: deaths_flag_meaning
     data_type: varchar
     description: What the publisher's deaths_flag code means, quoted from its codebook (the contract's flagCodes);
@@ -193,8 +198,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - deaths_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_deaths_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -206,8 +212,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -219,5 +226,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_deaths_daily_raw_sha256_not_null

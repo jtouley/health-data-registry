@@ -4,11 +4,11 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   "Aggregate Metric1" AS "cascade_step",
   "Race/Gender1 (alias)" AS "group_label",
-  CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
+  TRY_CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
   "SUM(Number of Individuals) flag" AS "individuals_flag",
   "_snapshot_id",
   "_raw_sha256"

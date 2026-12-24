@@ -37,8 +37,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_hhs_hospital_capacity_facility_hospital_id_not_null
   - name: week_start
     data_type: date
     description: The first day of the seven-day reporting week (collection_week). Every week in this release starts
@@ -51,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_hhs_hospital_capacity_facility_week_start_not_null
   - name: hospital_name
     data_type: varchar
     description: The hospital's name exactly as HHS wrote it, in capitals. One name per hospital across every week
@@ -64,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_hhs_hospital_capacity_facility_hospital_name_not_null
   - name: city
     data_type: varchar
     description: The city in the hospital's address, as HHS wrote it. Where the building is, not where its patients
@@ -92,8 +95,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_hhs_hospital_capacity_facility_state_not_null
   - name: zip
     data_type: varchar
     description: The ZIP code in the hospital's address, as text.
@@ -200,8 +204,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_hhs_hospital_capacity_facility_release_date_not_null
   - name: inpatient_beds_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient beds, all

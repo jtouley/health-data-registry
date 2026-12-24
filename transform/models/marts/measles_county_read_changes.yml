@@ -42,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: measles_county_read_changes_county_not_null
   - name: read_date
     data_type: date
     description: The date the dashboard was read and showed this total.
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: measles_county_read_changes_read_date_not_null
   - name: previous_read_date
     data_type: date
     description: The date of the stored read before this one; empty on the first.
@@ -218,5 +220,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: measles_county_read_changes_change_meaning_not_null

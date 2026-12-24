@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_measles_vaccination_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_measles_vaccination_worksheet_not_null
   - name: group_label
     data_type: varchar
     description: The age group or coverage series, as labelled. Empty when the yearly chart's measure name is read

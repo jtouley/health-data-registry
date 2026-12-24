@@ -4,14 +4,14 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "Person's Residence in County (group) (alias)" AS "place_label",
-  CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Michigan Pop All Ages) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Michigan Pop All Ages) (alias)", ',', '') ELSE "AVG(Michigan Pop All Ages) (alias)" END), '') AS DOUBLE) AS "population",
-  CASE WHEN CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in initiation_doses that has a fraction, so it isn''t a whole count') END AS "initiation_doses",
-  CAST(NULLIF(trim("SUM(Initiation Doses % of Population Michigan) (alias)"), '') AS DOUBLE) AS "initiation_percent",
-  CASE WHEN CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in completion_doses that has a fraction, so it isn''t a whole count') END AS "completion_doses",
-  CAST(NULLIF(trim("SUM(UpToDate % Population Michigan) (alias)"), '') AS DOUBLE) AS "completion_percent",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("Person's Residence in County (group) (alias)") <> '' THEN "Person's Residence in County (group) (alias)" END AS "place_label",
+  TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Michigan Pop All Ages) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Michigan Pop All Ages) (alias)", ',', '') ELSE "AVG(Michigan Pop All Ages) (alias)" END), '') AS DOUBLE) AS "population",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "initiation_doses",
+  TRY_CAST(NULLIF(trim("SUM(Initiation Doses % of Population Michigan) (alias)"), '') AS DOUBLE) AS "initiation_percent",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(UpToDate Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "completion_doses",
+  TRY_CAST(NULLIF(trim("SUM(UpToDate % Population Michigan) (alias)"), '') AS DOUBLE) AS "completion_percent",
   "AVG(Michigan Pop All Ages) flag" AS "population_flag",
   "SUM(Initiation Doses Michigan) flag" AS "initiation_doses_flag",
   "SUM(Initiation Doses % of Population Michigan) flag" AS "initiation_percent_flag",

@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_worksheet_not_null
   - name: age_band
     data_type: varchar
     description: The age band on Cases by Age, as labelled (0-4, 5-17, 18+). Empty on the other charts.
@@ -155,8 +157,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_is_total_row_not_null
   - name: age_cases_status
     data_type: varchar
     description: 'Whether the publisher published age_cases in this row: ''published'', or why it was not. Every
@@ -183,8 +186,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - age_cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_age_cases_status_not_null
   - name: year_cases_status
     data_type: varchar
     description: 'Whether the publisher published year_cases in this row: ''published'', or why it was not. Every
@@ -211,8 +215,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - year_cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_year_cases_status_not_null
   - name: zip_cases_status
     data_type: varchar
     description: 'Whether the publisher published zip_cases in this row: ''published'', or why it was not. Every
@@ -239,8 +244,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - zip_cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_zip_cases_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -251,8 +257,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -264,5 +271,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_measles_cases_raw_sha256_not_null

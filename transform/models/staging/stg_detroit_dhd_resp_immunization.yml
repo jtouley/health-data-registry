@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_immunization_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_immunization_worksheet_not_null
   - name: vaccine
     data_type: varchar
     description: 'The vaccine, as the dashboard codes it: Influenza, COVID-19, RSV-50+ (shown as RSV-Adult Vaccine)
@@ -52,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_immunization_vaccine_not_null
   - name: age_group
     data_type: varchar
     description: The age group on the Coverage by Age chart, as labelled. Empty on the weekly charts.

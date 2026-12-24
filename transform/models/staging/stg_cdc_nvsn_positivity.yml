@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nvsn_positivity_mmwr_week_end_not_null
   - name: pathogen
     data_type: varchar
     description: Pathogen variable name, as published (column description).
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nvsn_positivity_pathogen_not_null
   - name: age_group
     data_type: varchar
     description: NVSN age group with additional sub-groups, written with '---' in front (column description).
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nvsn_positivity_age_group_not_null
   - name: mmwr_week
     data_type: varchar
     description: MMWR week number (column description).

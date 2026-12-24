@@ -29,8 +29,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_state_not_null
   - name: year
     data_type: bigint
     description: Calendar year of the figures, 2017 on. 2025 and 2026 are preliminary; 2026 runs through June 2026
@@ -43,8 +44,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_year_not_null
   - name: indicator
     data_type: varchar
     description: 'Which EHE indicator the row holds: new HIV diagnoses, estimated new infections (incidence), the
@@ -57,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_indicator_not_null
   - name: counted
     data_type: varchar
     description: 'What the count column counts for this indicator, in AHEAD''s words: new diagnoses; estimated incidence;
@@ -72,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_counted_not_null
   - name: count
     data_type: bigint
     description: The number of people the row counts (see counted). For diagnoses, linkage and viral suppression
@@ -250,8 +254,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, held
@@ -263,8 +268,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by AHEAD: when the workbook was fetched (UTC).'
@@ -275,8 +281,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_ahead_ehe_indicators_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

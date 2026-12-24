@@ -2,17 +2,17 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "season" AS "season",
-  "date_type" AS "date_type",
-  "date" AS "date",
-  "age_category" AS "age_category",
-  "race" AS "race",
-  "sex" AS "sex",
-  "state" AS "state",
-  "data_type" AS "data_type",
+  CASE WHEN trim("season") <> '' THEN "season" END AS "season",
+  CASE WHEN trim("date_type") <> '' THEN "date_type" END AS "date_type",
+  CASE WHEN trim("date") <> '' THEN "date" END AS "date",
+  CASE WHEN trim("age_category") <> '' THEN "age_category" END AS "age_category",
+  CASE WHEN trim("race") <> '' THEN "race" END AS "race",
+  CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
+  CASE WHEN trim("data_type") <> '' THEN "data_type" END AS "data_type",
   "rate_type" AS "rate_type",
-  "estimate_type" AS "estimate_type",
-  CAST(NULLIF(trim("estimate"), '') AS DOUBLE) AS "estimate",
+  CASE WHEN trim("estimate_type") <> '' THEN "estimate_type" END AS "estimate_type",
+  TRY_CAST(NULLIF(trim("estimate"), '') AS DOUBLE) AS "estimate",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_rsvnet_clinical') }}

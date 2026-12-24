@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_worksheet_not_null
   - name: demographic
     data_type: varchar
     description: The age band or the race and ethnicity group the chart splits the visits into, as the dashboard
@@ -66,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_demographic_not_null
   - name: diagnosis
     data_type: varchar
     description: 'The respiratory illness, as the dashboard codes it: COVID (shown as COVID-19), Influenza or RSV.'
@@ -78,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_diagnosis_not_null
   - name: share
     data_type: double
     description: The share the demographic chart carries for this diagnosis and group, exactly as published. Never
@@ -116,8 +120,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_is_total_row_not_null
   - name: share_status
     data_type: varchar
     description: 'Whether the publisher published share in this row: ''published'', or why it was not. Every row
@@ -144,8 +149,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - share_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_share_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -156,8 +162,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -169,5 +176,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_raw_sha256_not_null

@@ -309,17 +309,18 @@ def test_the_isolated_child_holds_the_same_mart(reg: Registry, dataset_id: str) 
 
 
 @pytest.mark.parametrize("dataset_id", LIVE)
-def test_a_refused_live_read_leaves_nothing_behind(reg: Registry, dataset_id: str) -> None:
+def test_a_live_read_keeps_and_flags_a_row_with_an_empty_required_value(
+    reg: Registry, dataset_id: str
+) -> None:
     ds = reg.get(dataset_id)
     records = _records(dataset_id)
     required = next(c for c in ds.contract.columns if c.required)
     con = duckdb.connect(":memory:")
     prov = ("live-x", "a" * 64)
-    with pytest.raises(ValueError, match="empty value"):
-        load_live(con, ds, [*records, {**records[0], required.source_field: None}], provenance=prov)
-    assert _relations(con) == set()
+    staged = load_live(con, ds, [*records, {**records[0], required.source_field: None}], provenance=prov)
+    assert any(p[0] == required.name for p in staged.staging.problems)
     with pytest.raises(ValueError, match="carry its provenance"):
-        load_live(con, ds, records)
+        load_live(duckdb.connect(":memory:"), ds, records)
 
 
 def test_a_row_duckdb_cannot_bind_leaves_no_raw_table(reg: Registry) -> None:
@@ -421,7 +422,12 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     checks = tg.mart_checks(yml)
     assert _mart(dataset_id)["checks"] == checks
     doc = yaml.safe_load(yml)["models"][0]
-    not_null = [c["name"] for c in doc["columns"] if {"type": "not_null"} in (c.get("constraints") or [])]
+    not_null = [
+        c["name"]
+        for c in doc["columns"]
+        if {"type": "not_null"} in (c.get("constraints") or [])
+        or any("not_null" in test for test in c.get("data_tests") or [])
+    ]
     assert [c["column"] for c in checks if c["test"] == "not_null"] == not_null
     assert [c["id"] for c in checks if c["test"] == "rows_match"] == [
         f"{_contract.id}_rows_match_int_{dataset_id}"

@@ -53,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_vaccine_not_null
   - name: dose
     data_type: varchar
     description: The dose or series counted, as CDC writes it (such as '≥4 Doses', 'Full Series' or '≥1 Dose, 3
@@ -84,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_place_not_null
   - name: place_kind
     data_type: varchar
     description: 'The kind of place, as CDC labels it (geography_type in the source): ''HHS Regions/National'' or
@@ -97,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_place_kind_not_null
   - name: birth_year
     data_type: varchar
     description: The birth year of the children (such as '2021'), or a two- or four-year birth cohort (such as '2020-2021'
@@ -111,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_birth_year_not_null
   - name: group_kind
     data_type: varchar
     description: 'What the group is defined by, as CDC labels it (dimension_type in the source): Age, Overall, Insurance
@@ -124,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_group_kind_not_null
   - name: population_group
     data_type: varchar
     description: The age by which the dose was given (such as '24 Months' or '0-3 Days'), or the population group
@@ -138,8 +143,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_population_group_not_null
   - name: estimate_percent
     data_type: double
     description: CDC's estimated percent of children in the place and group vaccinated with the vaccine and dose
@@ -169,8 +175,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_estimate_as_published_not_null
   - name: value_status
     data_type: varchar
     description: 'Why estimate_percent is or isn''t there: ''published''; ''not published: CDC wrote NA, which this
@@ -199,9 +206,9 @@ models:
             equals: NA
           then: 'not published: CDC wrote NA, which this table does not define (see estimate_as_published)'
         otherwise: 'not published: CDC wrote a code it does not define (see estimate_as_published)'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_value_status_not_null
     - accepted_values:
         name: fct_cdc_nis_child_coverage_value_status_declared
         arguments:
@@ -256,8 +263,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_is_total_row_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''birth_year'' for one birth year (four characters, such as ''2021''),
@@ -276,9 +284,9 @@ models:
             matches: '[0-9]{4}'
           then: birth_year
         otherwise: birth_cohort
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_period_grain_not_null
     - accepted_values:
         name: fct_cdc_nis_child_coverage_period_grain_declared
         arguments:
@@ -297,8 +305,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -310,5 +319,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nis_child_coverage_raw_sha256_not_null

@@ -15,7 +15,7 @@ import random
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,9 +26,11 @@ from urllib.robotparser import RobotFileParser
 from health_data_registry.registry import Dataset, Registry, Source, is_government_host
 
 if TYPE_CHECKING:
+    from health_data_registry.adapters import Page
     from health_data_registry.browser_fetch import BrowserResult
     from health_data_registry.fetch import FetchRefused, FetchResult
 
+from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
     FetchLog,
     Manifest,
@@ -491,6 +493,7 @@ def fetcher(
     from health_data_registry.access import redact_url
     from health_data_registry.fetch import FetchRefused, fetch
 
+    limits = _ingesting(registry, log)
     hosts = registry.hosts if hosts is None else hosts
     policy = policy_for(registry, sleep=sleep) if robots is True else robots or None
     blocked = policy.blocked if policy is not None else set()
@@ -514,6 +517,7 @@ def fetcher(
             if src is not None and src.read_timeout_s is not None
             else fetch
         )
+        spooled, ceiling = limits(src)
         # Every hop of a source's fetch stays on that source's own hosts, never another source's (access.py).
         reach = hosts & src.hosts if src is not None else hosts
         if request is None and src is not None and _is_endpoint(src, url):
@@ -529,6 +533,7 @@ def fetcher(
                 headers={"Accept": kind.accept if kind is not None else "application/json"},
                 timeout=timeout,
                 max_redirects=0,
+                **spooled,
                 method="POST",
                 body=body,
                 content_type=content_type,
@@ -536,9 +541,9 @@ def fetcher(
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
             if not _hands_back_redirects(src):
-                return send(url, allowed_hosts=reach, headers=accept, timeout=timeout)
+                return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, **spooled)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
-            return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
+            return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0, **spooled)
         from health_data_registry.browser_fetch import browser_fetch
 
         capture = list(kind.browser_capture) if kind is not None else []
@@ -549,6 +554,7 @@ def fetcher(
             capture=capture,
             timeout=timeout,
             allow=policy.allowed if policy is not None else None,
+            **ceiling,
         )
         if not capture:
             return got.page
@@ -580,9 +586,9 @@ def fetcher(
                                retry_after=e.retry_after) from None  # fmt: skip
         # Provenance never carries a key or token the URL held (hard rule 8, sharp edges): the manifest, the fetch
         # log and every answer cite the address without it.
-        return RawFetch(url=redact_url(r.url), content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                        capture_url=redact_url(r.capture_url) if r.capture_url else None, method=r.method,
-                        request_sha256=r.request_sha256, request_index=request)  # fmt: skip
+        return replace(r, url=redact_url(r.url),
+                       capture_url=redact_url(r.capture_url) if r.capture_url else None,
+                       request_index=request)  # fmt: skip
 
     def _get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
         """One URL through the access policy. For a declared request, every attempt is sent with identical bytes,
@@ -707,13 +713,14 @@ def fetcher(
                        note=note)  # fmt: skip
                 raise RuntimeError(f"{shown}: {msg}")
             capture = r.final_url if r.final_url != url else None
-            record(shown, ok=True, when=when, http_status=r.status, size=len(r.content), sha256=r.sha256,
+            content, path, size = _received(r, registry, bound, url)
+            record(shown, ok=True, when=when, http_status=r.status, size=size, sha256=r.sha256,
                    note=note, capture_url=capture)  # fmt: skip
             # The catalogued address is the source URL (hard rule 8): for a dashboard that is the view, never the
             # one-time session URL the data were captured from, which is kept beside it.
-            return RawFetch(url=url, content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
+            return RawFetch(url=url, content=content, sha256=r.sha256, retrieved_at=r.retrieved_at,
                             capture_url=capture, method=r.method, request_sha256=r.request_sha256,
-                            request_index=request)  # fmt: skip
+                            request_index=request, path=path)  # fmt: skip
 
     def bind(source: Source) -> Getter:
         return lambda url: get(url, source)
@@ -755,6 +762,66 @@ def fetcher(
         declarer=declarer,
         closer=close_redirects,
     )
+
+
+def _ingesting(
+    registry: Registry, log: FetchLog | None
+) -> Callable[[Source | None], tuple[dict[str, Any], dict[str, Any]]]:
+    """Ingestion into a lake (there is a fetch log to keep) has no small caps. Returns, for one source's fetch, the
+    arguments of a plain fetch and of the browser fetcher:
+
+    - a type that parses from disk (adapters.AdapterType.reads_files) streams to lake/raw/ under the one ceiling;
+    - every other type holds its body in memory, so it has the in-memory ceiling;
+    - a private-tier source never streams to lake/raw/: its bytes go only to its own private folder.
+
+    Each ceiling is lowered to what the disk can hold, and a full disk says so. A live read keeps the fetcher's own
+    limits (server memory)."""
+    from health_data_registry.adapters import TYPES
+    from health_data_registry.fetch import FetchRefused
+    from health_data_registry.landing import ingestion
+
+    root = getattr(registry, "root", None)
+    config = ingestion(root) if log is not None and root is not None else None
+    held = None if log is None else getattr(registry, "datasets", {}).get(log.source)
+    private = held is not None and held.entry.tier == "private"
+
+    def limits(src: Source | None) -> tuple[dict[str, Any], dict[str, Any]]:
+        if config is None or log is None:
+            return {}, {}
+        room = config.room(log.lake)
+        if room < 1:
+            raise FetchRefused(
+                "disk_full",
+                "The disk this runs on is full, so nothing was fetched. Free space and run it again.",
+            )
+        spool = not private and src is not None and TYPES[src.kind].reads_files
+        most = config.max_response_bytes if spool else config.max_in_memory_bytes
+        ceiling = {"max_bytes": min(most, config.max_response_bytes, room)}
+        streamed = {} if private else {"spool": log.lake / "raw"}
+        return {**ceiling, **streamed}, ceiling
+
+    return limits
+
+
+def _received(
+    r: FetchResult, registry: Registry, bound: Source | None, url: str
+) -> tuple[bytes, Path | None, int]:
+    """A response's bytes, where they were left on disk and their size. A file streamed to disk is read back into
+    memory unless it is large and its type parses from disk (adapters.AdapterType.reads_files)."""
+    from health_data_registry.adapters import TYPES
+
+    path = getattr(r, "path", None)
+    if path is None:
+        return r.content, None, len(r.content)
+    size = path.stat().st_size
+    src = bound if bound is not None else _source_for(registry, url)
+    from health_data_registry.landing import ingestion
+
+    config = ingestion(registry.root)
+    large = config is not None and size > config.parse_in_chunks_over_bytes
+    if large and src is not None and TYPES[src.kind].reads_files:
+        return b"", path, size
+    return path.read_bytes(), None, size
 
 
 # What a refused declared request means for the clinician's answer and who acts on it (ADR 0021 section 3), for a
@@ -940,6 +1007,11 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
     close = getattr(get, "close_redirects", None)
     try:
         manifest = _refresh(ds, lake, get, max_rows=max_rows)
+    except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
+        if callable(close):
+            close("the load was stored and flagged")
+        streaks.succeeded(ds.id)
+        raise
     except Exception as e:
         if callable(close):
             close(str(e)[:300])
@@ -949,6 +1021,19 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
         close("the load finished without asking for it")
     streaks.succeeded(ds.id)
     return manifest
+
+
+def parse_landed(ds: Dataset, lake: Path) -> Manifest:
+    """A snapshot of the newest load's saved responses, read with no network: what to run after a fix to how a
+    source is read, when the load itself got the files in but couldn't be parsed."""
+    from health_data_registry.landing import latest_landed
+
+    landed = latest_landed(lake, ds.id)
+    if landed is None or not landed["fetches"]:
+        raise CantRebuild(f"{ds.id}: nothing has been saved to read")
+    saved = [f["sha256"] for f in landed["fetches"]]
+    verify_raw(lake, saved)
+    return _refresh(ds, lake, _replay(ds, lake, landed, ()), max_rows=None, land=False)
 
 
 class CantRebuild(ValueError):
@@ -985,6 +1070,8 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     new = _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None, rebuilt_from=old.snapshot_id)
     if new.raw_sha256 != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: reading it again does not use the same saved files as the kept load did")
+    if absent := new.silver.get("absent"):  # a field the contract now reads: only a new pull can have it
+        raise CantRebuild(f"{ds.id}: its kept load has no {', '.join(absent)}, which the contract now reads")
     if sha256_file(out / "raw_records" / ds.id / f"{new.snapshot_id}.ndjson") != sha256_file(records):
         raise CantRebuild(f"{ds.id}: its raw records come out differently from the kept load's")
     return new
@@ -1029,48 +1116,80 @@ def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[st
 
 
 def _refresh(
-    ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None, rebuilt_from: str | None = None
+    ds: Dataset,
+    lake: Path,
+    get: Getter,
+    *,
+    max_rows: int | None,
+    rebuilt_from: str | None = None,
+    land: bool = True,
 ) -> Manifest:
     from health_data_registry.adapters import pages
-    from health_data_registry.adapters.row_guard import RowLevelRefused
+    from health_data_registry.landing import Landing
 
+    # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
+    landing = Landing(lake, ds.entry) if land and rebuilt_from is None else None
+    get = get if landing is None else landing.wrap(get)
+    read = _Read()
     with tempfile.TemporaryDirectory() as tmp:
-        fetches, files = [], []
-        written_raw: list[Path] = []
-        layouts: dict[str, str] = {}
-        provenance: dict[str, str] = {}
         fields = sorted({c.source_field for c in ds.contract.columns})
         try:
-            for i, page in enumerate(pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake)):
-                refuse_method_keys(
-                    ds.entry, page.provenance
-                )  # at the first page that clashes, before its bytes land
-                raw_target = lake / "raw" / page.fetch.sha256
-                existed = raw_target.exists()
-                write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
-                if not existed:
-                    written_raw.append(raw_target)
-                f = page.fetch
-                layouts.update(page.layout)
-                provenance.update(page.provenance)
-                fetches.append(without_bytes(f))
-                nd = Path(tmp) / f"page-{i:05d}.ndjson"
-                write_ndjson(nd, page.records)
-                files.append(nd)
+            read.take(ds, lake, pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake), Path(tmp))
+            if landing is not None:
+                landing.save(fetched_all=True)
             return build_snapshot(
                 lake,
                 ds,
-                fetches,
-                files,
+                read.fetches,
+                read.files,
                 partial=max_rows is not None,
-                layouts=layouts,
+                layouts=read.layouts,
                 notes=override_notes(get),
-                provenance=provenance,
+                provenance=read.provenance,
                 robots_overrides=list(getattr(get, "overridden", []) or []),
+                rejected=read.rejected,
+                unread=read.unread,
                 rebuilt_from=rebuilt_from,
+                person_level=read.person_level,
             )
-        except RowLevelRefused:
-            # Hard rule 4: never leave raw bytes from a person-level-refused load on disk to be archived.
-            for p in written_raw:
-                p.unlink(missing_ok=True)
+        except Exception as e:
+            if landing is not None and not landing.doc["fetched_all"]:
+                # What arrived stays saved and listed; only a refused fetch means not everything was asked for.
+                landing.save(fetched_all=False, problem=f"{type(e).__name__}: {str(e)[:300]}")
             raise
+
+
+@dataclass
+class _Read:
+    """What a load's pages hold, gathered as they arrive."""
+
+    fetches: list[RawFetch] = field(default_factory=list)
+    files: list[Path] = field(default_factory=list)
+    rejected: list[dict[str, str]] = field(default_factory=list)
+    unread: int = 0  # every rejected record, the ones past the kept list too
+    layouts: dict[str, str] = field(default_factory=dict)
+    provenance: dict[str, str] = field(default_factory=dict)
+    person_level: str = ""  # the first page's reason the row guard read it as one row per person
+
+    def take(self, ds: Dataset, lake: Path, got: Iterable[Page], tmp: Path) -> None:
+        from health_data_registry.landing import ingestion
+
+        config = ingestion(ds.root) if ds.root is not None else None
+        last: RawFetch | None = None
+        for i, page in enumerate(got):
+            refuse_method_keys(
+                ds.entry, page.provenance
+            )  # at the first page that clashes, before its bytes land
+            self.person_level = self.person_level or page.person_level
+            self.layouts.update(page.layout)
+            self.unread += len(page.rejected)
+            room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
+            self.rejected.extend(page.rejected[:room])
+            self.provenance.update(page.provenance)
+            if page.fetch is not last:  # a file parsed in chunks is one fetch behind several pages
+                write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
+                self.fetches.append(without_bytes(page.fetch))
+            last = page.fetch
+            nd = tmp / f"page-{i:05d}.ndjson"
+            write_ndjson(nd, page.records)
+            self.files.append(nd)

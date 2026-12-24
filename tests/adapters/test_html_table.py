@@ -15,7 +15,7 @@ from health_data_registry.adapters.html import SelectorError, parse_html, parse_
 from health_data_registry.adapters.html_table import read_table
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.source_config import HtmlTableConfig
-from tests.adapters.helpers import HOST, Site, config_of, entry, published
+from tests.adapters.helpers import HOST, Site, config_of, entry, flags_on_load_refuses_live, published
 
 URL = f"https://{HOST}/toy/data"
 
@@ -167,6 +167,9 @@ CASES = [
 def test_html_table(case: Case) -> None:
     e = entry("html_table", case.block)
     site = Site({URL: case.content})
+    if case.refused is RowLevelRefused:
+        flags_on_load_refuses_live(e, site)
+        return
     if case.refused is not None:
         with pytest.raises(case.refused, match=case.match):
             list(pages(e, site))

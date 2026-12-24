@@ -42,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Diagnoses by Week); for provenance.
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_worksheet_not_null
   - name: diagnosis
     data_type: varchar
     description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
@@ -67,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_diagnosis_not_null
   - name: week_ending
     data_type: date
     description: 'The last day of the week the visits are counted in (the dashboard''s weeks end on a Saturday:
@@ -80,8 +83,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
     description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
@@ -123,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
@@ -146,8 +151,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_is_total_row_not_null
   - name: share_of_ed_visits_status
     data_type: varchar
     description: 'Whether the publisher published share_of_ed_visits in this row: ''published''; ''not published:
@@ -176,8 +182,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - share_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -189,8 +196,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -202,5 +210,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_raw_sha256_not_null

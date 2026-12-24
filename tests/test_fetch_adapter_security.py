@@ -151,9 +151,12 @@ def test_socrata_malformed_json_and_metadata_raise_layout_error() -> None:
             url, url, 200, body, "application/json", "a" * 64, "2026-01-01T00:00:00Z"
         )
 
-    for body in (b"{not json", b"[1, 2]", b"[" * 2000 + b"]" * 2000):
-        with pytest.raises(LayoutError):
-            list(socrata.pages(entry, reply(body), max_rows=5))
+    with pytest.raises(LayoutError):
+        list(socrata.pages(entry, reply(b"{not json"), max_rows=5))
+    # A JSON array of things that aren't rows parses: nothing of it is typed, and each is kept with the reason.
+    for body in (b"[1, 2]", b"[" * 2000 + b"]" * 2000):
+        (page,) = socrata.pages(entry, reply(body), max_rows=5)
+        assert page.records == [] and {r["reason"] for r in page.rejected} == {"not a JSON object"}
 
     for body in (b"{not json", b'{"columns": null}', b'{"columns": [{}]}'):
         with pytest.raises(LayoutError):

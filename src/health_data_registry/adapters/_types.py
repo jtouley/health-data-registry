@@ -60,8 +60,11 @@ register(
 )  # fmt: skip
 register(AdapterType("odata", CONFIG_MODELS["odata"], _odata, _lazy("odata", "publisher_fields")))
 register(
-    AdapterType("https_csv", CONFIG_MODELS["https_csv"], _https_csv, _lazy("https_csv", "publisher_fields"))
-)
+    AdapterType(
+        "https_csv", CONFIG_MODELS["https_csv"], _https_csv, _lazy("https_csv", "publisher_fields"),
+        reads_files=True,
+    )
+)  # fmt: skip
 register(
     AdapterType(
         "https_file", CONFIG_MODELS["https_file"], _lazy("https_file", "pages"), _lazy("https_file", "publisher_fields"),

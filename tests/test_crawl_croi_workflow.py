@@ -20,7 +20,7 @@ def test_the_main_only_check_is_the_first_step() -> None:
     assert first["name"] == "Refuse a run off main"
     assert "if" not in first and "env" not in first and "${{" not in first["run"]
     names = [s.get("name", "") for s in STEPS]
-    assert "Restore the crawl state and the stores so far" in names and "Crawl one slice" in names
+    assert "Crawl one slice" in names
 
 
 @pytest.mark.parametrize(
@@ -43,6 +43,6 @@ def test_only_main_gets_past_the_check(tmp_path: Path, ref: str, code: int) -> N
         assert "::error::" in proc.stdout and "Nothing was crawled" in summary.read_text("utf-8")
 
 
-def test_the_save_step_keeps_its_own_main_only_guard() -> None:
-    save = next(s for s in STEPS if s.get("name") == "Save the crawl state and the stores")
-    assert "github.ref == 'refs/heads/main'" in save["if"]
+def test_nothing_after_the_check_runs_once_it_has_failed() -> None:
+    """The crawl keeps what it reads as it goes, so no later step may run after a refusal (no `if: always()`)."""
+    assert not any("if" in s for s in STEPS)

@@ -16,13 +16,13 @@ What staging applies, and the contract property each comes from:
 
     column names          schema.properties[].name, read from customProperties.sourceField
     types                 physicalType, which must agree with logicalType (registry.LOGICAL_TYPES); a count with a
-                          fraction stops the load instead of becoming a different count
+                          fraction is left empty and flagged, never made a different count
     missing-value codes   customProperties.missingCodes become NULL (never on a flag column: hard rule 4)
-    required columns      required: true; an empty value stops the load, on the lake and the live path alike
-                          (a row with no place or year can't be placed, and hard rule 1 forbids a guess)
+    required columns      required: true; an empty value is flagged, on the lake and the live path alike
+                          (the row is kept, and hard rule 1 forbids a guess)
     declared fields       every customProperties.sourceField must appear in a full load, unless the contract
-                          marks the column mayBeEmpty; a renamed or dropped publisher field stops the load
-                          instead of loading as an all-empty column
+                          marks the column mayBeEmpty; a renamed or dropped publisher field is flagged, so
+                          an all-empty column is never silent
     code lists            customProperties.flagCodes; a code the contract doesn't list is kept as published and
                           reported, so every answer from the table says so
     inline codes          customProperties.inlineCodes on a flag column reading the same publisher field as its
@@ -46,7 +46,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 import duckdb
@@ -58,25 +58,10 @@ SILVER_METADATA_KEY = "health_data_registry.silver"
 SILVER_LAYOUT_VERSION = "1"
 
 
-class StagingRefused(ValueError):
-    """A load staging refused. Nothing is kept: the table it was building is dropped before this is raised."""
-
-
-class PublisherDataRefused(StagingRefused):
-    """The publisher's values break the reviewed contract (an empty required value, a count with a fraction).
-
-    The follow-up is a report to the publisher, or a look at the data, not a contract edit.
-    """
-
-
-class ContractLayoutRefused(StagingRefused):
-    """The publisher's layout no longer matches the contract (a declared field never appears).
-
-    The follow-up is a contract review: the publisher renamed or dropped a field.
-    """
-
-
-FRACTION_MARK = "has a fraction, so it isn't a whole count"
+class ContractLayoutRefused(ValueError):
+    """A source's staging step can't read the load (its codebook, its row count, a record of no known kind). The
+    saved files stay; the fix is to the catalog or contract, then a parse. A value or a field the contract doesn't
+    fit refuses nothing: it is flagged (StagingReport.problems)."""
 
 
 @dataclass(frozen=True)
@@ -95,25 +80,43 @@ class SilverColumn:
 
 @dataclass(frozen=True)
 class StagingReport:
-    """What one staging run found: its rows, and codes the contract doesn't list (column -> codes)."""
+    """What one staging run found: its rows, codes the contract doesn't list (column -> codes), the values it
+    couldn't use (column, reason, rows: each row kept, that cell empty) and the fields that never appeared."""
 
     row_count: int
     unlisted_codes: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    problems: tuple[tuple[str, str, int], ...] = ()
+    absent: tuple[str, ...] = ()
+    person_level: str = (
+        ""  # why the row guard reads what staging made as one row per person, when a load is stored
+    )
 
     def notes(self) -> list[str]:
         """Plain-words notes for every answer from this table: a code outside the contract is a data problem."""
-        return [
+        missing = [
+            f"The publisher's records no longer have the field {name!r}, which the registry reads, so what it "
+            "filled is empty here; the publisher may have renamed it."
+            for name in self.absent
+        ]
+        unread = [
+            f"{rows:,} row(s) have no usable value in {col} ({reason}); they are kept with that cell empty."
+            for col, reason, rows in self.problems
+        ]
+        codes_outside = [
             f"The publisher's {col} column holds the code{'s' if len(codes) > 1 else ''} "
             f"{', '.join(repr(c) for c in codes)}, which the reviewed contract doesn't list, so what "
             f"{'they mean' if len(codes) > 1 else 'it means'} is not known here."
             for col, codes in sorted(self.unlisted_codes.items())
         ]
+        return [*missing, *unread, *codes_outside]
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "layout_version": SILVER_LAYOUT_VERSION,
             "row_count": self.row_count,
             "unlisted_codes": {k: list(v) for k, v in sorted(self.unlisted_codes.items())},
+            **({"problems": [list(p) for p in self.problems]} if self.problems else {}),
+            **({"absent": list(self.absent)} if self.absent else {}),
         }
 
 
@@ -195,6 +198,17 @@ def without_percent_sql(text: str, percent_sign: bool) -> str:
     return f"CASE WHEN regexp_full_match({text}, {number}) THEN replace({text}, '%', '') ELSE {text} END"
 
 
+# What a column of each type expects, in the words an answer uses (hard rule 12).
+_EXPECTED = {
+    "BIGINT": "a whole number",
+    "INTEGER": "a whole number",
+    "DOUBLE": "a number",
+    "DATE": "a date",
+    "TIMESTAMP": "a date and time",
+    "BOOLEAN": "true or false",
+}
+
+
 def _typed(contract: Contract, c: Column) -> str:
     """SQL for one column's typed value, read from its publisher field."""
     src = _q(c.source_field)
@@ -207,24 +221,25 @@ def _typed(contract: Contract, c: Column) -> str:
     inline = inline_flag(contract, c) is not None
     if inline:
         src = f"CASE WHEN regexp_full_match({src}, {_lit(PLAIN_NUMBER)}) THEN {src} END"
-    cast = "TRY_CAST" if inline else "CAST"
+    # TRY_CAST everywhere: a value that isn't the contract's type leaves the cell empty and is flagged
+    # (problem_select), never stops the load.
     if c.physical_type == "BOOLEAN":
         return f"CASE lower(trim({src})) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END"
     if c.physical_type == "VARCHAR":
-        return src
+        # A required text value that is blank is no value: empty and flagged, never a blank key. Others are as sent.
+        return f"CASE WHEN trim({src}) <> '' THEN {src} END" if c.required else src
     if c.physical_type in ("DATE", "TIMESTAMP") and c.date_format:
         # The publisher's own date layout (customProperties.dateFormat), e.g. CMS's 12/31/2025.
-        return f"CAST(strptime(NULLIF(trim({src}), ''), {_lit(c.date_format)}) AS {c.physical_type})"
+        return f"TRY_CAST(try_strptime(NULLIF(trim({src}), ''), {_lit(c.date_format)}) AS {c.physical_type})"
     if c.physical_type in ("DATE", "TIMESTAMP"):
         # Socrata floating timestamps look like 2024-01-06T00:00:00.000
-        return f"CAST(CAST(NULLIF(trim({src}), '') AS TIMESTAMP) AS {c.physical_type})"
+        return f"TRY_CAST(TRY_CAST(NULLIF(trim({src}), '') AS TIMESTAMP) AS {c.physical_type})"
     if c.physical_type in ("BIGINT", "INTEGER"):
         # Counts arrive as text, "31" or "31.0" (NNDSS from 2025). A plain cast would round "1.5" to 2, so
-        # anything with a fraction stops the load instead of becoming a different count.
-        dec = f"{cast}(NULLIF(trim({src}), '') AS DECIMAL(38, 6))"
-        msg = _lit(f"the publisher's data has a value in {c.name} that {FRACTION_MARK}")
-        return f"CASE WHEN {dec} IS NULL THEN NULL WHEN {dec} = trunc({dec}) THEN CAST({dec} AS {c.physical_type}) ELSE error({msg}) END"
-    return f"{cast}(NULLIF(trim({src}), '') AS {c.physical_type})"
+        # a fraction leaves the cell empty, flagged, instead of becoming a different count.
+        dec = f"TRY_CAST(NULLIF(trim({src}), '') AS DECIMAL(38, 6))"
+        return f"CASE WHEN {dec} = trunc({dec}) THEN TRY_CAST({dec} AS {c.physical_type}) END"
+    return f"TRY_CAST(NULLIF(trim({src}), '') AS {c.physical_type})"
 
 
 def typed_select(contract: Contract) -> str:
@@ -241,6 +256,54 @@ def typed_select(contract: Contract) -> str:
             expr = _typed(contract, c)
         parts.append(f"{expr} AS {_q(c.name)}")
     return ",\n  ".join(parts)
+
+
+def problem_select(contract: Contract, relation: str) -> str | None:
+    """One row per value staging couldn't use in ``relation``: (column_name, reason, value_as_sent). The review
+    queue: the load counts it, and dbt runs it as a warning test. One scan whatever the number of columns. None
+    when no column of the contract could have one. Every name in it is quoted and comes from the contract (never
+    from a publisher's data); ``relation`` is the caller's, and each condition is this module's own projection."""
+    cases = []
+    for c in contract.columns:
+        for reason, where in _problem(contract, c):
+            sent = f"CAST({_q(c.source_field)} AS VARCHAR)"
+            found = f"column_name := {_lit(c.name)}, reason := {_lit(reason)}, value_as_sent := {sent}"
+            cases.append(f"CASE WHEN {where} THEN struct_pack({found}) END")
+    if not cases:
+        return None
+    listed = ",\n    ".join(cases)
+    head = "SELECT unusable.* FROM (\n  SELECT unnest([\n    "
+    return head + listed + "\n  ]) AS unusable FROM " + relation + "\n) WHERE unusable IS NOT NULL"
+
+
+def _problem(contract: Contract, c: Column) -> list[tuple[str, str]]:
+    """The one way a column's value can be unusable, as (reason, condition over the raw relation), if any."""
+    if inline_number(contract, c) is not None:
+        return []  # its number column's text, split by construction
+    empty = f"({_typed(contract, c)}) IS NULL"
+    if c.required:
+        return [("a value is always expected here, and the publisher sent none that can be read", empty)]
+    if c.physical_type == "VARCHAR" or inline_flag(contract, c) is not None:
+        return []
+    src = _q(c.source_field)
+    codes = "".join(f", {_lit(m)}" for m in c.missing_codes)
+    said = (
+        f"the publisher sent something here that isn't {_EXPECTED.get(c.physical_type, 'a readable value')}"
+    )
+    return [(said, f"{empty} AND trim({src}) NOT IN (''{codes})")]
+
+
+def _problems(
+    con: duckdb.DuckDBPyConnection, contract: Contract, source: str
+) -> tuple[tuple[str, str, int], ...]:
+    """Count the review queue of one staging run. The rows themselves aren't stored: dbt's <id>_values_are_read
+    test lists them, and the raw layer holds every value as sent."""
+    select = problem_select(contract, source)
+    if select is None:
+        return ()
+    counted = ["SELECT column_name, reason, count(*) FROM (", select, ") GROUP BY ALL ORDER BY ALL"]
+    found = con.execute(" ".join(counted)).fetchall()
+    return tuple((str(c), str(r), int(n)) for c, r, n in found)
 
 
 def absent_fields(contract: Contract, present: set[str]) -> list[str]:
@@ -265,39 +328,16 @@ def stage(
     projection with each row's provenance beside it. Every check below runs on its result all the same.
 
     `present` is every field name seen in the load's records, when the caller knows them: a declared field that
-    never appears refuses the load (ContractLayoutRefused). An empty required value or a count with a fraction
-    refuses it too (PublisherDataRefused). A refused load leaves no table behind. A flag code the contract
-    doesn't list is kept as published and reported.
+    never appears is reported (StagingReport.absent). A value that can't be read as its type, or an empty required
+    one, leaves the row in with that cell empty and is reported (problems). A flag code the contract doesn't list is kept as published and reported. Nothing here refuses.
     """
-    if present is not None and (absent := absent_fields(contract, present)):
-        raise ContractLayoutRefused(
-            f"{contract.id}: the publisher's records no longer have the field{'s' if len(absent) > 1 else ''} "
-            f"{', '.join(absent)}, which the contract reads; the publisher may have renamed "
-            f"{'them' if len(absent) > 1 else 'it'}, so check the contract"
-        )
+    absent = () if present is None else tuple(absent_fields(contract, present))
     kind = "TEMP TABLE" if temp else "TABLE"
-    try:
-        try:
-            if query is not None:
-                con.execute(f"CREATE {kind} {_q(table)} AS {query}")
-            else:
-                con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
-        except duckdb.Error as e:
-            if FRACTION_MARK in str(e):
-                raise PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}") from e
-            raise
-        for c in contract.columns:
-            if c.required:
-                row = con.execute(f"SELECT count(*) FROM {_q(table)} WHERE {_q(c.name)} IS NULL").fetchone()  # noqa: S608 - quoted contract identifiers
-                nulls = int(row[0]) if row else 0
-                if nulls:
-                    raise PublisherDataRefused(
-                        f"{contract.id}: the publisher's data has {nulls} empty value{'s' if nulls > 1 else ''} "
-                        f"in {c.name}, which the contract requires"
-                    )
-    except Exception:
-        con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
-        raise
+    if query is not None:
+        con.execute(f"CREATE {kind} {_q(table)} AS {query}")
+    else:
+        con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
+    problems = _problems(con, contract, source)
     unlisted: dict[str, tuple[str, ...]] = {}
     for c in contract.columns:
         if not c.flag_codes:
@@ -312,7 +352,9 @@ def stage(
     row = con.execute(f"SELECT count(*) FROM {_q(table)}").fetchone()  # noqa: S608 - quoted identifier
     if not temp:
         _comment(con, contract, table)
-    return StagingReport(row_count=int(row[0]) if row else 0, unlisted_codes=unlisted)
+    return StagingReport(
+        row_count=int(row[0]) if row else 0, unlisted_codes=unlisted, problems=problems, absent=absent
+    )
 
 
 @dataclass(frozen=True)
@@ -549,6 +591,7 @@ def stage_entry(
     contract: Contract,
     source: str,
     *,
+    flag_person_level: bool = False,
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
@@ -556,9 +599,10 @@ def stage_entry(
 ) -> StagingReport:
     """``stage`` after the entry's staging extensions, with the row guard on what they make and their declared
     cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused.
-    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``."""
+    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``. With
+    ``flag_person_level`` (a load being stored) the guard's finding comes back on the report, not as a refusal."""
     from health_data_registry.adapters.extensions import ExtensionRefused
-    from health_data_registry.adapters.row_guard import check_grain
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
     if not _steps(entry):
         return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
@@ -566,7 +610,13 @@ def stage_entry(
         sql, fields, rows_per_row = staged_source(entry, source, present)
     except ExtensionRefused as e:
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
-    check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+    person_level = ""
+    try:
+        check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+    except RowLevelRefused as e:
+        if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
+            raise
+        person_level = str(e)
     split = _raw_split(entry)
     if split:
         source = _refuse_unpicked_raw_rows(con, contract, source, split)
@@ -582,4 +632,4 @@ def stage_entry(
         rows_per_row=rows_per_row,
         data_only=split is not None,
     )
-    return report
+    return replace(report, person_level=person_level)

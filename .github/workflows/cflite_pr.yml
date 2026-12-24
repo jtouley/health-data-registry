@@ -55,6 +55,7 @@ on:
       - "src/health_data_registry/golive.py"
       - "src/health_data_registry/hub.py"
       - "src/health_data_registry/live.py"
+      - "src/health_data_registry/landing.py"
       - "src/health_data_registry/naming.py"
       - "src/health_data_registry/period_status.py"
       - "src/health_data_registry/private.py"

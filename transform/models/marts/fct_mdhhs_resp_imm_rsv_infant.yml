@@ -42,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_worksheet_not_null
   - name: place
     data_type: varchar
     description: County plain name on the map. Empty on the statewide trend, which is Michigan.
@@ -199,8 +201,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_is_total_row_not_null
   - name: coverage_status
     data_type: varchar
     description: 'Whether the publisher published coverage in this row: ''published'', or why it was not. Every
@@ -227,8 +230,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - coverage_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_coverage_status_not_null
   - name: map_coverage_status
     data_type: varchar
     description: 'Whether the publisher published map_coverage in this row: ''published'', or why it was not. Every
@@ -255,8 +259,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - map_coverage_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_map_coverage_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The live read this row came from.
@@ -267,8 +272,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from.
@@ -279,5 +285,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_rsv_infant_raw_sha256_not_null

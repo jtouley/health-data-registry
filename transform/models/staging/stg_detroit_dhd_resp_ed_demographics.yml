@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_worksheet_not_null
   - name: demographic
     data_type: varchar
     description: The age band or the race and ethnicity group the chart splits the visits into, as the dashboard
@@ -52,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_demographic_not_null
   - name: diagnosis
     data_type: varchar
     description: 'The respiratory illness, as the dashboard codes it: COVID (shown as COVID-19), Influenza or RSV.'
@@ -64,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_diagnosis_not_null
   - name: share
     data_type: double
     description: The share the demographic chart carries for this diagnosis and group, exactly as published. Never

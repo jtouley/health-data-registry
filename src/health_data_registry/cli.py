@@ -50,6 +50,25 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
     return 1 if failed else 0
 
 
+def parse(registry: Registry, dataset_id: str, *, lake: Path) -> int:
+    from health_data_registry.crawl import parse_landed
+
+    try:
+        m = parse_landed(registry.get(dataset_id), lake)
+    except Exception as e:
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: {m.row_count} rows, snapshot {m.snapshot_id}")
+    return 0
+
+
+# The commands that work on one named source: fetch it, or read its saved responses again.
+ONE_SOURCE: dict[str, Callable[[Registry, argparse.Namespace, Path], int]] = {
+    "fetch": lambda registry, a, lake: refresh(registry, [a.source], max_rows=a.max_rows, lake=lake),
+    "parse": lambda registry, a, lake: parse(registry, a.source, lake=lake),
+}
+
+
 def discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None = None) -> int:
     from health_data_registry import private_settings
 
@@ -151,10 +170,25 @@ def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> i
 
 
 def private_command(registry: Registry, a: argparse.Namespace) -> int:
-    """The private-store jobs: fill a source's reads, or build the marts over them."""
+    """The private-store jobs: ingest (ingest.py), fill a source's reads, or build the marts over them."""
+    if a.cmd in ("ingest", "ingest-jobs"):
+        return ingest_command(registry, a)
     if a.cmd == "build-private-marts":
         return build_private_marts(registry, a.dataset, lake=lake_root())
     return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
+
+
+def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
+    """The config-driven ingest job (ingest.py): the job list, or one source's run."""
+    import json
+
+    from health_data_registry import ingest
+
+    if a.cmd == "ingest-jobs":
+        print(f"sources={json.dumps(ingest.jobs(registry, a.kind, scheduled=a.scheduled))}")
+        return 0
+    return ingest.command(registry, lake_root(), a.dataset, years=a.years, scheduled=a.scheduled,
+                          store=not a.no_store, max_requests=a.max_requests)  # fmt: skip
 
 
 def validate(registry: Registry, lake: Path) -> int:
@@ -1083,6 +1117,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     fe.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
     )
+    pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
+    pa.add_argument("source")
+    ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
+    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard"])
+    ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
+    ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
+    ig.add_argument("dataset")
+    ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
+    ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
+    ig.add_argument("--max-requests", type=int, help="one slice of a listing crawl (default: the config's)")
+    ig.add_argument("--no-store", action="store_true", help="read without restoring or keeping anything")
     fp = sub.add_parser(
         "fill-private",
         help="the maintainer's fill: read a private-store source's pages into its own private store (never public)",
@@ -1224,7 +1269,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     dashboard_scan.add_arguments(ds_scan)
     g = sub.add_parser(
-        "gate", help="serve a hub release only if its transform build passed every error-severity test"
+        "gate", help="serve a hub release only if its transform build is complete and every check ran"
     )
     g.add_argument("--target", type=Path, default=Path("transform/target"), help="dbt's target directory")
     g.add_argument("--ops", type=Path, default=None, help="where builds and the serving log live (lake/ops)")
@@ -1492,10 +1537,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if a.cmd == "discover":
         return discover(registry, a.out, a.previous, a.settings)
-    if a.cmd in ("fill-private", "build-private-marts"):
+    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs"):
         return private_command(registry, a)
-    if a.cmd == "fetch":
-        return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
+    if a.cmd in ONE_SOURCE:
+        return ONE_SOURCE[a.cmd](registry, a, lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)
     if not ids:
         p.error("name datasets to refresh, or --all")

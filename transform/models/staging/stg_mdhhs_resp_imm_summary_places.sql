@@ -4,15 +4,15 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "ATTR(Geography) (alias)" AS "place",
-  "ATTR(Season) (alias)" AS "season",
-  CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("ATTR(Geography) (alias)") <> '' THEN "ATTR(Geography) (alias)" END AS "place",
+  CASE WHEN trim("ATTR(Season) (alias)") <> '' THEN "ATTR(Season) (alias)" END AS "season",
+  TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
-  CASE WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in residents_vaccinated that has a fraction, so it isn''t a whole count') END AS "residents_vaccinated",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "residents_vaccinated",
   "SUM(Cumulative) flag" AS "residents_vaccinated_flag",
-  CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
   "SUM(Population) flag" AS "population_flag",
   "_snapshot_id",
   "_raw_sha256"

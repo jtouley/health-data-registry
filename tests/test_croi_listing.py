@@ -962,3 +962,25 @@ def test_a_years_range_is_bounded_before_it_is_built() -> None:
 
     with pytest.raises(ValueError, match="spans more than 60 years"):
         cli.parse_years("2000-999999999")
+
+
+def test_a_person_level_year_is_read_saved_and_flagged_and_its_rows_not_stored(
+    tmp_path: Path, registry: Registry, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guard's finding stops no request and deletes nothing: the year's pages are all read and kept, the flag
+    recorded, and only the rows the source is served from are held back (hard rule 4)."""
+    from health_data_registry.adapters import row_guard
+
+    def reads_as_persons(name: str, *_a: object) -> None:
+        raise row_guard.RowLevelRefused(f"{name}: one row per person")
+
+    monkeypatch.setattr(row_guard, "check_grain", reads_as_persons)
+    site = Site(13)
+    run = crawl(registry, tmp_path, site)
+    (year,) = run.years
+    assert year.code == "row_level_refused" and not year.complete and stores(tmp_path) == {}
+    assert len(site.calls) == -(-13 // PER_PAGE) + 13  # every page asked for, none cut short
+    held = json.loads((tmp_path / "crawl_state" / "person_level" / f"{INDEX}.json").read_text())
+    assert "one row per person" in held[str(YEAR)]["reason"] and held[str(YEAR)]["sha256"]
+    kept = {p.name for p in private_listing.crawl_root(tmp_path).rglob("*") if p.is_file()}
+    assert any(sha in name for sha in held[str(YEAR)]["sha256"] for name in kept)

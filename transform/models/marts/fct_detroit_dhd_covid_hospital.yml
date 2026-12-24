@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_worksheet_not_null
   - name: beds_occupied
     data_type: double
     description: Share of inpatient beds occupied, as published.
@@ -104,8 +106,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_is_total_row_not_null
   - name: beds_occupied_status
     data_type: varchar
     description: 'Whether the publisher published beds_occupied in this row: ''published'', or why it was not. Every
@@ -132,8 +135,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - beds_occupied_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_beds_occupied_status_not_null
   - name: beds_occupied_covid_status
     data_type: varchar
     description: 'Whether the publisher published beds_occupied_covid in this row: ''published'', or why it was
@@ -160,8 +164,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - beds_occupied_covid_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_beds_occupied_covid_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -172,8 +177,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -185,5 +191,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_hospital_raw_sha256_not_null

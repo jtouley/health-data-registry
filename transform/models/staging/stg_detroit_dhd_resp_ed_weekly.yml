@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Diagnoses by Week); for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_worksheet_not_null
   - name: diagnosis
     data_type: varchar
     description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
@@ -52,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_diagnosis_not_null
   - name: week_ending
     data_type: date
     description: 'The last day of the week the visits are counted in (the dashboard''s weeks end on a Saturday:
@@ -65,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
     description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
@@ -109,8 +113,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier

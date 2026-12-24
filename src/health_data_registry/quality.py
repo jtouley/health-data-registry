@@ -469,17 +469,11 @@ class QualityReport:
 
     @property
     def blocking(self) -> bool:
-        """True when an error-severity rule failed or was not evaluated, any rule could not run, or a check
-        never ran (an expected check with no result, or no result at all)."""
-        return (
-            any(
-                r.get("status") == "fail"
-                or (r.get("status") == NOT_EVALUATED and r.get("severity") == "error")
-                for r in self.results
-            )
-            or bool(self.rule_errors)
-            or self.unchecked
-        )
+        """True when a check never ran: an error-severity rule was not evaluated, a rule could not run, or an
+        expected check has no result (or the record has none at all). A check that ran and failed never blocks: it
+        qualifies the answer (ADR 0018, #243)."""
+        unevaluated = any(map(_leaves_nothing_judged, self.results))
+        return unevaluated or bool(self.rule_errors) or self.unchecked
 
     @property
     def unchecked(self) -> bool:
@@ -487,8 +481,21 @@ class QualityReport:
         return self.ran_nothing or bool(self.never_ran)
 
 
+def _failed_and_holds(r: Mapping[str, Any]) -> bool:
+    return r.get("status") == "fail" and _leaves_nothing_judged(r)
+
+
+def _leaves_nothing_judged(r: Mapping[str, Any]) -> bool:
+    """An error-severity rule that was not evaluated, or no rows at all: a copy with no rows leaves nothing for any
+    check to judge, so it never replaces the served one."""
+    if r.get("status") == NOT_EVALUATED:
+        return r.get("severity") == "error"
+    return r.get("status") == "fail" and r.get("test") == HAS_ROWS
+
+
 class QualityBlocked(ValueError):
-    """A snapshot failed an error-severity rule, or a rule could not run: it is never served or published."""
+    """A snapshot has a check that never ran, or no rows: it is never served or published. A check that ran and
+    failed doesn't raise this; it qualifies the answer (QualityReport.blocking)."""
 
 
 def expected_ids(contract: Any) -> tuple[str, ...]:
@@ -541,6 +548,19 @@ NO_CHECKS_RAN = (
 )
 
 
+class PersonLevelFlagged(QualityBlocked):
+    """A load the row guard reads as one row per person (hard rule 4's detection): it is stored whole, with the
+    flag in its manifest, and nothing is deleted; it isn't served or published until masking on read is built."""
+
+
+def person_level_message(dataset_id: str, reason: str) -> str:
+    return (
+        f"{dataset_id}: this load reads as one row per person ({reason.rstrip('.')}). It was saved and flagged, and "
+        "nothing was deleted; it isn't served or published until masking on read is built, so the copy before it "
+        "stays."
+    )
+
+
 def blocked_message(
     dataset: str, quality: Mapping[str, Any] | None, *, expected: Sequence[str]
 ) -> str | None:
@@ -549,10 +569,10 @@ def blocked_message(
     `expected` is required: the contract's current checks (expected_ids). A caller with no contract passes ()
     and says so, so failing closed never depends on remembering an optional argument.
 
-    Four kinds, named apart: a failed error-severity rule (a data failure), an error-severity value rule with
-    no values to judge, a rule that could not run (a metric error), and a check with no result (never
-    evaluated: missing from the record, or with a status no run writes). Each leaves the copy unchecked or
-    failing: it is kept for inspection, but LATEST stays where it was and export-public refuses it. A missing or
+    Four kinds, named apart: a copy with no rows, an error-severity value rule with no values to judge, a rule
+    that could not run (a metric error), and a check with no result (never evaluated: missing from the record, or
+    with a status no run writes). Each leaves the copy unchecked or empty: it is kept for inspection, but LATEST
+    stays where it was and export-public refuses it. Any other failed rule only qualifies. A missing or
     malformed record, one no contract-rules run wrote, or one with no result at all, blocks too (#222).
     """
     report = _report(quality, expected)
@@ -597,7 +617,7 @@ def _blocking_parts(report: QualityReport, q: Mapping[str, Any]) -> list[str]:
     if not report.blocking:  # the one definition of what blocks, for a fresh build and a rerun alike
         return []
     results = report.results
-    failed = [str(r.get("test")) for r in results if r.get("status") == "fail"]
+    failed = [str(r.get("test")) for r in results if _failed_and_holds(r)]
     unjudged = [
         str(r.get("test"))
         for r in results

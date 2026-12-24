@@ -62,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_state_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is: ''territory'' for Puerto Rico, ''state'' for a state or the District
@@ -83,9 +84,9 @@ models:
             equals: Puerto Rico
           then: territory
         otherwise: state
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_place_level_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_place_level_declared
         arguments:
@@ -107,8 +108,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_condition_not_null
   - name: year
     data_type: bigint
     description: Calendar year of the figures; 2025 and 2026 preliminary, 2026 a part year (AHEAD note I.a).
@@ -119,8 +121,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_year_not_null
   - name: indicator
     data_type: varchar
     description: 'The EHE indicator, as AHEAD names it: Diagnoses, Incidence, Knowledge of status, Linkage to care,
@@ -132,8 +135,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_indicator_not_null
   - name: counted
     data_type: varchar
     description: What the count counts for this indicator, in AHEAD's words (for example 'VL below 200 copies per
@@ -145,8 +149,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_counted_not_null
   - name: count
     data_type: bigint
     description: 'The number of people the row counts, as AHEAD published it: a surveillance count (diagnoses, linkage,
@@ -305,9 +310,9 @@ models:
             below: 50.000001
           then: 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         otherwise: 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_reliability_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_reliability_declared
         arguments:
@@ -368,9 +373,9 @@ models:
           then: published
         otherwise: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
           or suppressed due to high uncertainty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_count_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_count_status_declared
         arguments:
@@ -427,9 +432,9 @@ models:
             equals: PrEP coverage
           then: 'not an output of this indicator: AHEAD publishes a percentage for it, not a rate'
         otherwise: indicator not declared in the source contract, so this status can't say why the cell is empty
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_rate_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_rate_status_declared
         arguments:
@@ -488,9 +493,9 @@ models:
           then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
             or suppressed due to high uncertainty'
         otherwise: indicator not declared in the source contract, so this status can't say why the cell is empty
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_percentage_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_percentage_status_declared
         arguments:
@@ -525,9 +530,9 @@ models:
           then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
             or suppressed due to high uncertainty'
         otherwise: 'not an output of this indicator: AHEAD publishes no interval around this count'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_count_lower_95_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_count_lower_95_status_declared
         arguments:
@@ -561,9 +566,9 @@ models:
           then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
             or suppressed due to high uncertainty'
         otherwise: 'not an output of this indicator: AHEAD publishes no interval around this count'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_count_upper_95_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_count_upper_95_status_declared
         arguments:
@@ -602,9 +607,9 @@ models:
           then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
             or suppressed due to high uncertainty'
         otherwise: 'not an output of this indicator: AHEAD publishes no interval for it'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_percentage_lower_95_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_percentage_lower_95_status_declared
         arguments:
@@ -643,9 +648,9 @@ models:
           then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
             or suppressed due to high uncertainty'
         otherwise: 'not an output of this indicator: AHEAD publishes no interval for it'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_percentage_upper_95_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_percentage_upper_95_status_declared
         arguments:
@@ -674,9 +679,9 @@ models:
           then: published
         otherwise: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
           or suppressed due to high uncertainty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_denominator_status_not_null
     - accepted_values:
         name: fct_ahead_ehe_indicators_denominator_status_declared
         arguments:
@@ -697,8 +702,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_period_grain_not_null
   - name: coverage_note
     data_type: varchar
     description: 'What the figures are, on every row so no answer leaves it out: the EHE initiative''s monitoring
@@ -716,8 +722,9 @@ models:
         value: 'Ending the HIV Epidemic monitoring indicators from CDC''s HIV case surveillance (PrEP: IQVIA pharmacy
           estimates), not clinic or Ryan White programme data; diagnoses and linkage by residence at diagnosis,
           viral suppression by the most recent address at year end'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_coverage_note_not_null
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by AHEAD: the address of the workbook the row was read from.'
@@ -728,8 +735,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, held
@@ -741,8 +749,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by AHEAD: when the workbook was fetched (UTC).'
@@ -753,8 +762,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_document_retrieved_at_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -766,8 +776,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the workbook the row was parsed from: the exact bytes AHEAD sent, held
@@ -779,5 +790,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_ahead_ehe_indicators_raw_sha256_not_null

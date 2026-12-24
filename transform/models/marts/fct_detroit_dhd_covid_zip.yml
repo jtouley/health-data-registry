@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_worksheet_not_null
   - name: zip_code
     data_type: varchar
     description: The ZIP code, as labelled.
@@ -64,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_zip_code_not_null
   - name: cases
     data_type: bigint
     description: COVID-19 cases in the ZIP, as published.
@@ -127,8 +130,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_is_total_row_not_null
   - name: cases_status
     data_type: varchar
     description: 'Whether the publisher published cases in this row: ''published'', or why it was not. Every row
@@ -155,8 +159,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_cases_status_not_null
   - name: case_rate_status
     data_type: varchar
     description: 'Whether the publisher published case_rate in this row: ''published'', or why it was not. Every
@@ -183,8 +188,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - case_rate_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_case_rate_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -195,8 +201,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -208,5 +215,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_zip_raw_sha256_not_null

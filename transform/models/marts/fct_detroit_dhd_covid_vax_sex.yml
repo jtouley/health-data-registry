@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_worksheet_not_null
   - name: sex
     data_type: varchar
     description: 'Sex as labelled: Female, Male, Unknown, O, or empty.'
@@ -114,8 +116,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_is_total_row_not_null
   - name: initiation_share_flag_meaning
     data_type: varchar
     description: What the publisher's initiation_share_flag code means, quoted from the source contract's flagCodes;
@@ -171,8 +174,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - initiation_share_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_initiation_share_status_not_null
   - name: completion_share_status
     data_type: varchar
     description: 'Whether the publisher published completion_share in this row: ''published'', or why it was not.
@@ -206,8 +210,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - completion_share_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_completion_share_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -218,8 +223,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -231,5 +237,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_sex_raw_sha256_not_null

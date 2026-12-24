@@ -4018,6 +4018,8 @@ class Dataset:
     # Whether it passed the go-live checks for this contract text, and what it lacks (golive.py, hard rule 17): the
     # runs every reader can check. Not assessed (never counted as passed) until load_registry sets it.
     golive: GoLive = NOT_ASSESSED
+    # The registry root it was loaded from: its control plane is the one that applies to it.
+    root: Path | None = None
 
     @property
     def id(self) -> str:
@@ -4375,6 +4377,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         contract=contract,
         semantic=semantic,
         contract_sha256=sha,
+        root=root,
         matching=load_matching(root),
         metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )

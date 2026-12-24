@@ -265,6 +265,16 @@ def keep_stored(
     return out
 
 
+def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
+    """The polite getter of one conference: only this source's hosts, so OpenAlex and Europe PMC are reachable from
+    it alone."""
+    from health_data_registry.crawl import Robots, fetcher
+
+    hosts = ds.entry.source.hosts
+    robots = Robots(hosts, budget_s=CRAWL_DELAY_BUDGET_S, api_intervals=doi.MIN_INTERVAL_S)
+    return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+
+
 def harvest(
     registry: Registry,
     lake: Path,
@@ -276,8 +286,6 @@ def harvest(
     get: Getter | None = None,
 ) -> HarvestSummary:
     """Harvest one conference year into its private store. See the module doc."""
-    from health_data_registry.crawl import Robots, fetcher
-
     ds = conference_dataset(registry, conference)
     private.require_private(ds)
     sup = supplement(ds, year)
@@ -288,10 +296,7 @@ def harvest(
         max_records = 1  # an unverified route is checked with one record, never harvested in full
     summary = HarvestSummary(source=ds.id, year=sup.year)
     if get is None:
-        # Only this source's hosts: OpenAlex and Europe PMC are reachable from this fetcher alone.
-        hosts = ds.entry.source.hosts
-        robots = Robots(hosts, budget_s=CRAWL_DELAY_BUDGET_S, api_intervals=doi.MIN_INTERVAL_S)
-        get = fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+        get = getter(registry, lake, ds)
     client = _Client(get, lake, ds, summary)
 
     # 1. Crossref lists the supplement.

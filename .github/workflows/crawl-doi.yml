@@ -1,22 +1,17 @@
-# DOI-based conference abstracts (IDWeek, SHEA, APIC, ICID): metadata from Crossref, OpenAlex or Europe PMC,
-# which publish the supplements' abstracts by DOI (no site crawl, no crawl delay).
+# DOI-based conference abstracts: metadata from Crossref, OpenAlex and Europe PMC, which publish the supplements'
+# abstracts by DOI (no site crawl). The job list is the catalog's (`ingest-jobs harvest`): one job per conference
+# (matrix, fail-fast off), each in its own concurrency group.
 #
-# One job per conference (matrix, fail-fast off), each in its own concurrency group. `scripts/crawl_doi.py`
-# harvests the conference into $HDR_LAKE/private/<source>/ and names the source's PRIVATE dataset
-# (naming.private_dataset, docs/dev/naming.md); the upload step sends only the year partitions and their manifests
-# (*.jsonl, *.manifest.json; the hosted server reads a partition only with its manifest) there, never the raw API
-# responses. Nothing from this workflow reaches the public release.
+# The job runs `health-data-registry ingest` (ingest.py), which restores the conference's PRIVATE dataset and crawl
+# checkpoint, harvests, and sends both back as it goes. A harvest that stops or runs out of time goes on next run
+# from where it stopped, asking for nothing twice (checkpoint.py). Nothing from this workflow reaches the public
+# release. Only a run on main keeps anything (--no-store elsewhere).
 #
 # The weekly run harvests each conference's latest catalogued year. The first fill, or a catalog change to an
-# older year, is a manual run with `year` set to `all` (every verified year the catalog lists) or one year (a
-# conference that doesn't list that year skips it). A harvest that stops or runs out of time still uploads the
-# years it stored, then fails the job. Only a run on main uploads: a run dispatched from another branch harvests on
-# the runner and uploads nothing, so only main's code writes the copy the hosted server reads.
+# older year, is a manual run with `year` set to `all` (every verified year) or one year.
 #
-# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. It is set only on the upload
-# step, never while the harvester runs. With neither secret the job fails with a note in its summary, so a run
-# never reports success when nothing could be kept. A private dataset that doesn't exist yet is created private
-# when the token may create repos; otherwise the upload fails and its summary names the dataset to create.
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with
+# a note in its summary, so a run never reports success when nothing could be kept.
 name: DOI conference crawl
 # A run of chosen years says so in its title, so the crawl report never takes it for a scheduled one (crawl_slo.py).
 run-name: DOI conference crawl${{ inputs.year && inputs.year != 'all' && format(' ({0} only)', inputs.year) || '' }}
@@ -28,10 +23,10 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "Harvest only this conference (all: every one)"
-        type: choice
-        options: [all, idweek, shea, apic, icid]
-        default: all
+        description: "Harvest only this conference, e.g. idweek (blank: every one in the catalog)"
+        required: false
+        default: ""
+        type: string
       year:
         description: "Year to harvest: blank for each conference's latest, `all` for every catalogued year, or YYYY"
         required: false
@@ -42,20 +37,47 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: List the conferences to harvest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List the catalog's sources
+        id: list
+        env:
+          ONLY: ${{ inputs.source }}
+        run: |
+          list=$(uv run --no-sync health-data-registry ingest-jobs harvest --scheduled)
+          if [ -n "$ONLY" ]; then
+            list="sources=$(jq -c --arg only "$ONLY" 'map(select(. == $only))' <<< "${list#sources=}")"
+          fi
+          echo "$list" >> "$GITHUB_OUTPUT"
+
   harvest:
     name: Harvest ${{ matrix.source }}
+    needs: plan
+    if: needs.plan.outputs.sources != '[]'  # GitHub refuses an empty matrix
     runs-on: ubuntu-latest
-    # One year is minutes to about half an hour (Europe PMC's crawl delay in 100-DOI batches); `all` is up to twelve
-    # years, so it gets most of the 6-hour job limit. The harvest step's own limit is shorter, so the upload still
-    # sends the years stored before it.
-    timeout-minutes: ${{ inputs.year == 'all' && 350 || 45 }}
+    timeout-minutes: 360
     concurrency:
       group: doi-crawl-${{ matrix.source }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        source: ${{ fromJSON((inputs.source || 'all') == 'all' && '["idweek", "shea", "apic", "icid"]' || format('["{0}"]', inputs.source)) }}
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"
@@ -66,88 +88,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Check the token and the inputs
-        env:
-          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
-        run: |
-          if ! [[ "$YEAR_IN" =~ ^(|all|20[0-9]{2})$ ]]; then
-            echo "::error::year must be blank, all, or four digits such as 2025"
-            exit 1
-          fi
-          if [ "$HAS_TOKEN" != "true" ]; then
-            msg="No HF_CRAWL_TOKEN or HF_TOKEN secret, so nothing harvested for $SOURCE could be kept. Add the HF_CRAWL_TOKEN repository secret (read and write on the private datasets, docs/dev/naming.md) and run this workflow again."
-            echo "::error::$msg"
-            echo "### $SOURCE: nothing harvested" >> "$GITHUB_STEP_SUMMARY"
-            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
-
+      - name: Check the input
+        run: |
+          if ! [[ "$YEAR_IN" =~ ^(|all|20[0-9]{2})$ ]]; then
+            echo "::error::year must be blank, all, or four digits such as 2025"
+            exit 1
+          fi
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-
       - name: Harvest ${{ matrix.source }}
-        id: harvest
-        continue-on-error: true
-        timeout-minutes: ${{ inputs.year == 'all' && 320 || 30 }}
-        run: |
-          echo "### $SOURCE" >> "$GITHUB_STEP_SUMMARY"
-          uv run --no-sync python scripts/crawl_doi.py "$SOURCE" ${YEAR_IN:+--year "$YEAR_IN"}
-
-      # Only the governed private name is accepted, so a wrong owner or a changed script can't send the
-      # rows to a public or unrelated repository. It runs after a harvest that stopped too, for the years stored.
-      - name: Upload to the source's private dataset
-        if: ${{ !cancelled() && steps.harvest.outputs.folder != '' && github.ref == 'refs/heads/main' }}
         env:
-          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
-          FOLDER: ${{ steps.harvest.outputs.folder }}
-          PRIVATE_REPO: ${{ steps.harvest.outputs.private_repo }}
-          SOURCE_ID: ${{ steps.harvest.outputs.source }}
-          COMPLETE: ${{ steps.harvest.outputs.complete }}
-          ROWS: ${{ steps.harvest.outputs.rows }}
-        run: |
-          want=$(uv run --no-sync python -m health_data_registry.naming private "$SOURCE_ID") \
-            || { echo "::error::$SOURCE_ID is not a catalog source id"; exit 1; }
-          if [ "$PRIVATE_REPO" != "$want" ]; then
-            echo "::error::the harvest named $PRIVATE_REPO; only $want is allowed (docs/dev/naming.md)"
-            exit 1
-          fi
-          if [ ! -d "$FOLDER" ] || ! ls "$FOLDER"/*.jsonl > /dev/null 2>&1; then
-            if [ "$COMPLETE" = "true" ]; then
-              # Read to the end and nothing listed (a supplement Crossref doesn't list yet, a year skipped): not a failure.
-              echo "::notice::Nothing new for $SOURCE_ID; nothing uploaded."
-              echo "Nothing to upload: the harvest read its supplements to the end and listed no abstracts." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "::error::Nothing harvested for $SOURCE_ID, so nothing was uploaded."
-            echo "**Nothing harvested**, so nothing was uploaded to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
-          # A missing dataset the token can't create fails here, and the summary names it.
-          if ! uv run --no-sync python -m health_data_registry.naming assert-private "$PRIVATE_REPO" 2> assert.err; then
-            cat assert.err >&2
-            echo "**Not uploaded:** $(sed 's/^::error:://' assert.err | tail -1)" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          uv run --no-sync hf upload "$PRIVATE_REPO" "$FOLDER" . --repo-type dataset --private \
-            --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
-            --commit-message "DOI harvest ${SOURCE}, run ${GITHUB_RUN_ID}"
-          echo "**Uploaded** the stored year partitions (${ROWS:-an unknown number of} rows this run) to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
-          if [ "$COMPLETE" != "true" ]; then
-            msg="A supplement was not read to the end this run. Run this workflow again with that year (or all) to finish it; the weekly run reads only the latest year."
-            echo "::notice::$SOURCE_ID: $msg"
-            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Report a harvest that stopped
-        if: steps.harvest.outcome == 'failure'
-        run: |
-          echo "::error::The harvest of $SOURCE stopped before it finished (see the Harvest step); the years it stored were uploaded."
-          exit 1
+          HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
+          KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${YEAR_IN:+--years "$YEAR_IN"} ${KEEP:+"$KEEP"}

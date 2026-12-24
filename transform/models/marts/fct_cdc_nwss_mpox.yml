@@ -52,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_site_not_null
   - name: state_territory
     data_type: varchar
     description: State, DC or territory of the treatment plant, as a two-letter abbreviation, as published (lower
@@ -65,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_state_territory_not_null
   - name: source
     data_type: varchar
     description: 'Who produced the sample result: State_Territory, CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN,
@@ -78,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_source_not_null
   - name: county_fips
     data_type: varchar
     description: 5-digit FIPS codes of all counties and county equivalents the site serves, comma-separated (column
@@ -138,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_sample_id_not_null
   - name: sample_collect_date
     data_type: date
     description: Sample collection date (column description) (sample_collect_date in the source).
@@ -150,8 +154,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_sample_collect_date_not_null
   - name: sample_type
     data_type: varchar
     description: Grab or composite sample, and the composite's duration and kind (column description) (sample_type
@@ -227,8 +232,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_pcr_target_not_null
   - name: pcr_gene_target_agg
     data_type: varchar
     description: PCR gene target(s) used to quantify the target (column description) (pcr_gene_target_agg in the
@@ -240,8 +246,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_pcr_gene_target_agg_not_null
   - name: pcr_target_avg_conc
     data_type: double
     description: Concentration of the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification
@@ -317,8 +324,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_date_updated_not_null
   - name: pcr_target_avg_conc_status
     data_type: varchar
     description: 'Whether the publisher published pcr_target_avg_conc in this row: ''published'', or ''not published:
@@ -337,9 +345,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_pcr_target_avg_conc_status_not_null
     - accepted_values:
         name: fct_cdc_nwss_mpox_pcr_target_avg_conc_status_declared
         arguments:
@@ -359,8 +367,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_period_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
@@ -372,8 +381,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -385,5 +395,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_mpox_raw_sha256_not_null

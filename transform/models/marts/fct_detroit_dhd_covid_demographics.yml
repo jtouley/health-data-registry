@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from, which says what is counted (cases or deaths, confirmed or probable)
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_worksheet_not_null
   - name: period
     data_type: varchar
     description: 'The period every figure covers, in the words of the tab''s own selector: ''All Time'', the choice
@@ -67,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_period_not_null
   - name: age_group
     data_type: varchar
     description: The age group in years, as the age charts label it ('< 20', '20-29' to '70-79', '80 +'); empty
@@ -320,8 +323,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
@@ -344,8 +348,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_is_total_row_not_null
   - name: total_records_flag_meaning
     data_type: varchar
     description: What the publisher's total_records_flag code means, quoted from its codebook (the contract's flagCodes);
@@ -425,8 +430,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - total_records_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_total_records_status_not_null
   - name: deaths_status
     data_type: varchar
     description: 'Whether the publisher published deaths in this row: ''published''; ''not published: '' and what
@@ -462,8 +468,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - deaths_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_deaths_status_not_null
   - name: probable_records_status
     data_type: varchar
     description: 'Whether the publisher published probable_records in this row: ''published''; ''not published:
@@ -499,8 +506,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - probable_records_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_probable_records_status_not_null
   - name: probable_deaths_status
     data_type: varchar
     description: 'Whether the publisher published probable_deaths in this row: ''published''; ''not published: ''
@@ -536,8 +544,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - probable_deaths_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_probable_deaths_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -549,8 +558,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -562,5 +572,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_demographics_raw_sha256_not_null

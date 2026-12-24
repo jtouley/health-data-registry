@@ -42,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_measure_not_null
   - name: mmwr_year
     data_type: bigint
     description: MMWR (epidemiologic) year of the week.
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_mmwr_year_not_null
   - name: mmwr_week
     data_type: bigint
     description: MMWR week number within that year.
@@ -66,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_mmwr_week_not_null
   - name: week_start
     data_type: date
     description: The Sunday the MMWR week starts.
@@ -78,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_week_start_not_null
   - name: week_end
     data_type: date
     description: The Saturday the MMWR week ends.
@@ -90,8 +94,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_week_end_not_null
   - name: total
     data_type: bigint
     description: Sum of the days in the week that have a number; empty when none has one. Days shown as '<16' are
@@ -118,8 +123,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_days_with_number_not_null
   - name: days_without_number
     data_type: bigint
     description: Days of the week the dashboard listed with no number (shown as '<16').
@@ -130,8 +136,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_days_without_number_not_null
   - name: days_listed
     data_type: bigint
     description: Days of the week that have a row at all; fewer than 7 means some days are missing from the dashboard
@@ -143,8 +150,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_days_listed_not_null
   - name: flags
     data_type: varchar
     description: The dashboard's suppression marks on the week's days, each once, as shown; empty when no day has
@@ -171,5 +179,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: detroit_covid19_weekly_latest_read_date_not_null

@@ -64,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_vaccine_not_null
   - name: dose_or_exemption_type
     data_type: varchar
     description: The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD
@@ -95,8 +96,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_school_year_not_null
   - name: place
     data_type: varchar
     description: 'The place, as CDC labels it (geography in the source): a state or DC; a city or part of a state
@@ -110,8 +112,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_place_not_null
   - name: place_kind
     data_type: varchar
     description: 'The kind of place, as CDC labels it (geography_type in the source): ''National'' for the United
@@ -123,8 +126,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_place_kind_not_null
   - name: estimate_percent
     data_type: double
     description: Percent of kindergartners with the vaccine and dose, or with that exemption, among all children
@@ -155,8 +159,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_estimate_as_published_not_null
   - name: value_status
     data_type: varchar
     description: 'Why estimate_percent is or isn''t there: ''published''; ''not published: CDC wrote NA (not applicable)'';
@@ -190,9 +195,9 @@ models:
             equals: NReq
           then: 'not published: CDC wrote NReq (not required by the state for school entry)'
         otherwise: 'not published: CDC wrote a code it does not define (see estimate_as_published)'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_value_status_not_null
     - accepted_values:
         name: fct_cdc_schoolvaxview_kindergarten_value_status_declared
         arguments:
@@ -306,8 +311,9 @@ models:
             equals: National
           then: true
         otherwise: false
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_is_national_row_not_null
   - name: is_total_row
     data_type: boolean
     description: 'False on every row: the source contract declares no total row (totalRows none), because every
@@ -320,8 +326,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_is_total_row_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''school_year'', one school year as CDC writes it (school_year).'
@@ -334,8 +341,9 @@ models:
       missing_codes: []
       derived_by:
         value: school_year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_period_grain_not_null
   - name: coverage_note
     data_type: varchar
     description: 'Where the figures come from, on every row so no answer leaves it out: whether children are placed
@@ -354,8 +362,9 @@ models:
         value: 'unresolved: the dataset doesn''t say whether children are placed by school location or residence
           (school location is likely for a school assessment, but it is not stated here), so set them beside residence-based
           figures with care'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -367,8 +376,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -380,5 +390,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_schoolvaxview_kindergarten_raw_sha256_not_null

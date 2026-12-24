@@ -4,14 +4,14 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "ATTR(Geography) (alias)" AS "place",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("ATTR(Geography) (alias)") <> '' THEN "ATTR(Geography) (alias)" END AS "place",
   "County (alias)" AS "county_fips",
-  CAST(CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
+  TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
+  TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
-  CAST(NULLIF(trim("SUM(Censor cvg) (alias)"), '') AS DOUBLE) AS "map_coverage",
+  TRY_CAST(NULLIF(trim("SUM(Censor cvg) (alias)"), '') AS DOUBLE) AS "map_coverage",
   "SUM(Censor cvg) flag" AS "map_coverage_flag",
   "AGG(Censor total doses) (alias)" AS "doses_shown",
   "AGG(Censor total doses) flag" AS "doses_shown_flag",

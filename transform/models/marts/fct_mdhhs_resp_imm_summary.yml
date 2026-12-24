@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_worksheet_not_null
   - name: vaccine
     data_type: varchar
     description: 'The vaccine on the dose charts, as labelled: COVID-19 or Influenza. Empty on the coverage bars.'
@@ -137,8 +139,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_is_total_row_not_null
   - name: coverage_status
     data_type: varchar
     description: 'Whether the publisher published coverage in this row: ''published'', or why it was not. Every
@@ -165,8 +168,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - coverage_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_coverage_status_not_null
   - name: doses_status
     data_type: varchar
     description: 'Whether the publisher published doses in this row: ''published'', or why it was not. Every row
@@ -193,8 +197,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - doses_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_doses_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The live read this row came from.
@@ -205,8 +210,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from.
@@ -217,5 +223,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_raw_sha256_not_null

@@ -4,12 +4,12 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  CAST(strptime(NULLIF(trim("DAY(Week Ending)"), ''), '%Y-%m-%d %H:%M:%S') AS DATE) AS "week_ending",
-  CASE WHEN CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in covid_admissions that has a fraction, so it isn''t a whole count') END AS "covid_admissions",
-  CASE WHEN CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in influenza_admissions that has a fraction, so it isn''t a whole count') END AS "influenza_admissions",
-  CASE WHEN CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in rsv_admissions that has a fraction, so it isn''t a whole count') END AS "rsv_admissions",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  TRY_CAST(try_strptime(NULLIF(trim("DAY(Week Ending)"), ''), '%Y-%m-%d %H:%M:%S') AS DATE) AS "week_ending",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "covid_admissions",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "influenza_admissions",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All RSV) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "rsv_admissions",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_resp_admissions') }}

@@ -97,16 +97,18 @@ def test_a_new_code_is_kept_and_reported_never_a_failed_load() -> None:
     assert "'1,5', 'NA'" in report.notes()[0]
 
 
-def test_without_an_inline_flag_a_new_code_still_stops_the_load() -> None:
+def test_without_an_inline_flag_a_new_code_is_left_empty_and_flagged() -> None:
     contract = _contract(flag=False)
     assert inline_flag(contract, contract.column("cases")) is None
-    with pytest.raises(duckdb.ConversionException):
-        _stage(contract, ["NA"])
+    rows, report = _stage(contract, ["NA"])
+    assert rows[0][1] is None and report.problems == (
+        ("cases", "the publisher sent something here that isn't a whole number", 1),
+    )
 
 
-def test_a_fraction_in_a_count_still_stops_the_load_with_an_inline_flag() -> None:
-    with pytest.raises(Exception, match="has a fraction"):
-        _stage(_contract(), ["1,234.5"])
+def test_a_fraction_in_a_count_is_never_made_a_count_even_with_an_inline_flag() -> None:
+    rows, _report = _stage(_contract(), ["1,234.5"])
+    assert rows[0][1] is None
 
 
 def test_a_double_keeps_its_decimals_and_drops_only_grouping() -> None:

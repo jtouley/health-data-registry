@@ -36,7 +36,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
-| `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build passed every error-severity test; logs to `lake/ops/` |
+| `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold); logs to `lake/ops/` |
 
 ## How changes land
 
@@ -155,7 +155,8 @@ These hold for every change:
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
+                  discover, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
                   and one command per data and analysis tool
@@ -220,6 +221,8 @@ src/health_data_registry/
   access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,
                   pace that config can only slow, persisted pace and per-host locks, keys stripped from
                   provenance, live reads clamped to the deadline, the 8-week stop rule
+  ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
+                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -436,6 +439,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     later, in staging and the dbt models. Metadata we add has its type declared up front in the contract and is
     written in that type, or the load step (`crawl.py` and `store.py`) records it in the snapshot's
     `manifest.json` instead of changing the dataset.
+    - Ingestion gets the data in ([ADR 0029](docs/adr/0029-ingestion-gets-the-data-in.md), proposed): each
+      response is saved and listed before anything reads it, and no parse, grain or format result stops or undoes
+      that. A record or value that can't be read is kept and flagged, never dropped or guessed.
     - Binding now for new load code and for any value a PR's own change touches. Load code that already changes
       values is listed in #104 and moves to staging there; a PR is not wrong for leaving that code untouched.
     - Existing snapshots are never rewritten or migrated.

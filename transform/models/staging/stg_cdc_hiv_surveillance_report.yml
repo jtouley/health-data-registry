@@ -59,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_area_not_null
   - name: diagnoses_13_plus
     data_type: bigint
     description: HIV diagnoses in 2024 among persons aged 13 and older, by residence at diagnosis. As published;
@@ -355,8 +356,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_sheet_row_not_null
   - name: diagnosis_year
     data_type: bigint
     description: 'Added by the adapter from the table''s title, not a column of CDC''s: the year of the diagnoses
@@ -368,8 +370,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_diagnosis_year_not_null
   - name: prevalence_year_end
     data_type: bigint
     description: 'Added by the adapter from the table''s title: the year at whose end prevalence is counted (''...
@@ -381,8 +384,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_prevalence_year_end_not_null
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'
@@ -393,8 +397,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -406,8 +411,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the file was fetched (UTC).'
@@ -418,8 +424,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_surveillance_report_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

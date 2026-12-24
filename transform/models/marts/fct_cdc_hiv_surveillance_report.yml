@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_area_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is: ''state or DC'', ''territory or freely associated state'' (the
@@ -93,9 +94,9 @@ models:
               of Palau|U\.S\. Virgin Islands)\s*
           then: territory or freely associated state
         otherwise: state or DC
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_place_level_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_place_level_declared
         arguments:
@@ -120,8 +121,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_condition_not_null
   - name: diagnosis_year
     data_type: bigint
     description: The year of the diagnoses, read from the table's title.
@@ -132,8 +134,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_diagnosis_year_not_null
   - name: prevalence_year_end
     data_type: bigint
     description: The year at whose end prevalence is counted, read from the table's title.
@@ -144,8 +147,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_prevalence_year_end_not_null
   - name: diagnoses_13_plus
     data_type: bigint
     description: HIV diagnoses in the year, persons aged 13 and older, as published. Empty only on the heading row.
@@ -354,9 +358,9 @@ models:
             below: 12
           then: fewer than 12, interpret with caution (CDC)
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_diagnoses_13_plus_caution_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_diagnoses_13_plus_caution_declared
         arguments:
@@ -383,9 +387,9 @@ models:
             below: 12
           then: fewer than 12, interpret with caution (CDC)
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_diagnoses_children_caution_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_diagnoses_children_caution_declared
         arguments:
@@ -412,9 +416,9 @@ models:
             below: 12
           then: fewer than 12, interpret with caution (CDC)
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_diagnoses_total_caution_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_diagnoses_total_caution_declared
         arguments:
@@ -442,9 +446,9 @@ models:
             below: 12
           then: fewer than 12, interpret with caution (CDC)
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_prevalence_13_plus_caution_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_prevalence_13_plus_caution_declared
         arguments:
@@ -471,9 +475,9 @@ models:
             below: 12
           then: fewer than 12, interpret with caution (CDC)
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_prevalence_children_caution_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_prevalence_children_caution_declared
         arguments:
@@ -500,9 +504,9 @@ models:
             below: 12
           then: fewer than 12, interpret with caution (CDC)
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_prevalence_total_caution_not_null
     - accepted_values:
         name: fct_cdc_hiv_surveillance_report_prevalence_total_caution_declared
         arguments:
@@ -521,8 +525,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_is_total_row_not_null
   - name: sheet_row
     data_type: bigint
     description: 'The row''s 1-based row in CDC''s sheet (added by the adapter): it tells CDC''s two Subtotal rows
@@ -534,8 +539,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_sheet_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -547,8 +553,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
@@ -559,5 +566,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_hiv_surveillance_report_raw_sha256_not_null

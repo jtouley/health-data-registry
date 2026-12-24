@@ -62,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_vaccine_not_null
   - name: age_group
     data_type: varchar
     description: 75+ years, or 50-74 years (high risk).
@@ -74,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_age_group_not_null
   - name: place
     data_type: varchar
     description: 'The place, as CDC names it: ''National'' or ''Region 1'' to ''Region 10'' on 2026-11-25 (the metadata
@@ -87,8 +89,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_place_not_null
   - name: place_kind
     data_type: varchar
     description: 'The kind of place, as published: National or Region (HHS region); State if CDC publishes state
@@ -100,8 +103,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_place_kind_not_null
   - name: group_kind
     data_type: varchar
     description: 'The kind of group the estimate is for, as published: Overall, an age breakdown, race and ethnicity,
@@ -114,8 +118,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_group_kind_not_null
   - name: demographic_group
     data_type: varchar
     description: The group within that kind, as CDC labels it ('18+ years', 'Female', 'Hispanic').
@@ -126,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_demographic_group_not_null
   - name: measure_kind
     data_type: varchar
     description: Up-to-date (coverage) or 4-level vaccination and intent.
@@ -138,8 +144,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_measure_kind_not_null
   - name: category
     data_type: varchar
     description: Yes for coverage, or a vaccination and intent level.
@@ -150,8 +157,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_category_not_null
   - name: week_end
     data_type: date
     description: The date the survey week ends; the estimate is cumulative through that week, so weeks are never
@@ -163,8 +171,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_week_end_not_null
   - name: estimate
     data_type: double
     description: 'Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination
@@ -263,8 +272,9 @@ models:
           concat:
           - text: 'empty; publisher flag '
           - suppression_flag
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_value_status_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -276,8 +286,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -289,5 +300,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage__raw_sha256_not_null

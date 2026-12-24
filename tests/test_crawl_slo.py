@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
-import re
 import sys
 import urllib.error
 from datetime import UTC, datetime, timedelta
@@ -274,9 +272,9 @@ def test_a_workflows_sources_can_be_every_catalog_entry_with_a_value(slo: Module
 
 
 def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleType) -> None:
-    """The report's lists, and the DOI crawl's literal matrix and choices (GitHub's choices can't come from a job),
-    against the catalog, so a new source is never crawled unmeasured or measured without a crawl."""
-    catalog, flows = ROOT / "catalog", ROOT / ".github" / "workflows"
+    """The report's lists against the catalog, so a new source is never crawled unmeasured or measured without a
+    crawl."""
+    catalog = ROOT / "catalog"
     rules = yaml.safe_load(slo.CONFIG.read_text(encoding="utf-8"))["workflows"]
     for name, value in (("crawl-croi.yml", {"source.host": "www.croiconference.org"}),
                         ("crawl-doi.yml", {"source.portal": "doi"}),
@@ -286,22 +284,20 @@ def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleT
     stores = slo.pulled({"sources": {"private_store": "records"}}, catalog)
     dated = {e["id"] for e in slo.entries(catalog) if "history" in e}
     assert sorted(slo.pulled(rules["fill-private.yml"], catalog)) == [s for s in stores if s not in dated]
-    doi = yaml.safe_load((flows / "crawl-doi.yml").read_text(encoding="utf-8"))
-    held = {e["source"]["conference"] for e in slo.entries(catalog) if e["source"].get("portal") == "doi"}
-    assert set(doi[True]["workflow_dispatch"]["inputs"]["source"]["options"]) == held | {"all"}
-    matrix = re.search(r"\[.+?\]", doi["jobs"]["harvest"]["strategy"]["matrix"]["source"])
-    assert matrix and set(json.loads(matrix[0])) == held
 
 
-def test_the_private_fill_reads_its_sources_from_the_catalog() -> None:
-    fill = yaml.safe_load((ROOT / ".github" / "workflows" / "fill-private.yml").read_text(encoding="utf-8"))
-    listing = fill["jobs"]["plan"]["steps"][-1]["run"]
-    assert 'if ds.entry.private_store == "records" and ds.entry.history is None' in listing
-    # GitHub fails a job with an empty matrix: with no private store to fill, the job is skipped.
-    assert fill["jobs"]["fill"]["if"] == "needs.plan.outputs.sources != '[]'"
-    assert (
-        fill["jobs"]["fill"]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
-    )
+@pytest.mark.parametrize(
+    ("name", "job", "kind"),
+    [("crawl-doi.yml", "harvest", "harvest"), ("fill-private.yml", "fill", "fill"),
+     ("fill-dashboards.yml", "fill", "dashboard")],
+)  # fmt: skip
+def test_the_crawls_read_their_sources_from_the_catalog(name: str, job: str, kind: str) -> None:
+    flow = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+    listing = flow["jobs"]["plan"]["steps"][-1]["run"]
+    assert f"health-data-registry ingest-jobs {kind}" in listing
+    # GitHub fails a job with an empty matrix: with nothing to run, the job is skipped.
+    assert flow["jobs"][job]["if"] == "needs.plan.outputs.sources != '[]'"
+    assert flow["jobs"][job]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
 
 
 def test_the_config_is_valid_and_names_jobs_that_exist(

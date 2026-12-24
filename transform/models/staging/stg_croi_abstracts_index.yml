@@ -52,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_year_not_null
   - name: conference
     data_type: varchar
     description: The conference, as named in the catalog entry (the same on every row), so CROI's rows sit beside
@@ -65,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_conference_not_null
   - name: title
     data_type: varchar
     description: The abstract's title as its page's heading prints it, without the abstract's own number and dash
@@ -157,8 +159,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_page_url_not_null
   - name: poster_url
     data_type: varchar
     description: Link to the poster PDF on CROI's site, as the page links it, when there is one; the PDF itself
@@ -258,8 +261,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_source_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of that page as received; the bytes are kept only in the private area of the maintainer's
@@ -271,8 +275,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_raw_sha256_not_null
   - name: retrieved_at
     data_type: timestamp
     description: Date and time (UTC) this registry read the abstract's page on CROI's site; the 'accessed' date
@@ -284,8 +289,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: 'The version of the source''s private store this row was read from: ''private-'' and a digest of

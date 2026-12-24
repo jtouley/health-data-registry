@@ -47,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_admission_levels_jurisdiction_not_null
   - name: week_end
     data_type: date
     description: MMWR week end date (column description) (weekendingdate in the source).
@@ -59,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_admission_levels_week_end_not_null
   - name: c19_admissions
     data_type: bigint
     description: Number of new hospital admissions of patients with confirmed COVID-19 in the week (column description),
@@ -300,8 +302,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_admission_levels__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -313,5 +316,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_admission_levels__raw_sha256_not_null

@@ -42,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_worksheet_not_null
   - name: vaccine
     data_type: varchar
     description: 'The vaccine, as the dashboard codes it: Influenza, COVID-19, RSV-50+ (shown as RSV-Adult Vaccine)
@@ -67,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_vaccine_not_null
   - name: age_group
     data_type: varchar
     description: The age group on the Coverage by Age chart, as labelled. Empty on the weekly charts.
@@ -139,8 +142,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_is_total_row_not_null
   - name: coverage_status
     data_type: varchar
     description: 'Whether the publisher published coverage in this row: ''published'', or why it was not. Every
@@ -167,8 +171,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - coverage_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_coverage_status_not_null
   - name: doses_status
     data_type: varchar
     description: 'Whether the publisher published doses in this row: ''published'', or why it was not. Every row
@@ -195,8 +200,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - doses_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_doses_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -207,8 +213,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -220,5 +227,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_raw_sha256_not_null

@@ -19,7 +19,6 @@ from typing import Any
 import pytest
 
 from health_data_registry import adapters, tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
@@ -336,11 +335,10 @@ def _percent_sign(r: dict[str, str]) -> dict[str, str]:
         ([_percent_sign(r) for r in RECORDS], "place_percents_present"),
     ],
 )
-def test_a_lost_place_type_or_place_percent_holds_the_load_back(
+def test_a_lost_place_type_or_place_percent_fails_its_check(
     tmp_path: Path, rows: list[dict[str, str]], rule: str
 ) -> None:
-    with pytest.raises(QualityBlocked, match=rule):
-        _quality(tmp_path, rows)
+    assert _quality(tmp_path, rows)[rule] == "fail"
 
 
 def test_a_load_whose_weeks_stopped_warns(tmp_path: Path) -> None:

@@ -53,8 +53,9 @@ models:
       missing_codes: []
       derived_by:
         value: United States
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_place_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is: always ''nation'' here, so these rows are never read as a state''s
@@ -69,8 +70,9 @@ models:
       missing_codes: []
       derived_by:
         value: nation
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_place_level_not_null
   - name: measure
     data_type: varchar
     description: 'CMS''s measure name exactly as published, the key to the condition dimension: each is the measure''s
@@ -82,8 +84,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_measure_not_null
   - name: measure_id
     data_type: varchar
     description: 'CMS''s Measure ID: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal
@@ -95,8 +98,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_measure_id_not_null
   - name: statistic
     data_type: varchar
     description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection
@@ -125,9 +129,9 @@ models:
           then: upper confidence limit
         otherwise: not stated
         otherwiseWarns: true
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cms_hai_national_statistic_not_null
     - accepted_values:
         name: fct_cms_hai_national_statistic_declared
         arguments:
@@ -193,8 +197,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_period_start_not_null
   - name: period_end
     data_type: date
     description: Last day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text; the period
@@ -206,8 +211,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_period_end_not_null
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the source contract''s totalRows is none. The national row is never formed by adding
@@ -219,8 +225,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -233,8 +240,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order
@@ -246,5 +254,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cms_hai_national_raw_sha256_not_null

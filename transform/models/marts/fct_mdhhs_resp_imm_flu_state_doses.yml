@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_worksheet_not_null
   - name: week_ending
     data_type: date
     description: The date that ends the week, as the chart's data carry it with the point; the chart's axis places
@@ -127,8 +129,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_is_total_row_not_null
   - name: doses_status
     data_type: varchar
     description: 'Whether the publisher published doses in this row: ''published'', or why it was not. Every row
@@ -155,8 +158,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - doses_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_doses_status_not_null
   - name: cumulative_doses_status
     data_type: varchar
     description: 'Whether the publisher published cumulative_doses in this row: ''published'', or why it was not.
@@ -183,8 +187,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - cumulative_doses_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_cumulative_doses_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The live read this row came from.
@@ -195,8 +200,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from.
@@ -207,5 +213,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_flu_state_doses_raw_sha256_not_null

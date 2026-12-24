@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_demographics_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from, which says what is counted (cases or deaths, confirmed or probable)
@@ -41,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_demographics_worksheet_not_null
   - name: period
     data_type: varchar
     description: 'The period every figure covers, in the words of the tab''s own selector: ''All Time'', the choice
@@ -56,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_demographics_period_not_null
   - name: age_group
     data_type: varchar
     description: The age group in years, as the age charts label it ('< 20', '20-29' to '70-79', '80 +'); empty
@@ -357,8 +360,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_demographics_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier

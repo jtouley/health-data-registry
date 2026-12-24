@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_worksheet_not_null
   - name: illness
     data_type: varchar
     description: 'The illness the row is for: COVID-19, Influenza, RSV or Combined.'
@@ -65,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_illness_not_null
   - name: week_ending
     data_type: timestamp
     description: The week-ending time on the first overall chart. Empty on the second chart.
@@ -117,8 +120,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_is_total_row_not_null
   - name: share_status
     data_type: varchar
     description: 'Whether the publisher published share in this row: ''published'', or why it was not. Every row
@@ -145,8 +149,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - share_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_share_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The live read this row came from.
@@ -157,8 +162,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from.
@@ -169,5 +175,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_ed_overall_raw_sha256_not_null

@@ -71,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_texts_year_not_null
   - name: page_url
     data_type: varchar
     description: The abstract's page on CROI's site, where its text is read in full.
@@ -83,8 +84,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_texts_page_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of the page the text was read from, as received (hard rule 8).
@@ -95,8 +97,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_texts_raw_sha256_not_null
   - name: retrieved_at
     data_type: timestamp
     description: When this registry read the abstract's page on CROI's site (UTC).
@@ -107,8 +110,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_texts_retrieved_at_not_null
   - name: store_version
     data_type: varchar
     description: The version of the private text store the row was read from (hard rule 8).
@@ -119,8 +123,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_texts_store_version_not_null
   - name: store_sha256
     data_type: varchar
     description: The sha256 of the private partition file the row was read from, checked against its manifest before
@@ -132,5 +137,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_texts_store_sha256_not_null

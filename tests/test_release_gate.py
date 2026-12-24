@@ -62,7 +62,7 @@ def test_every_test_the_contracts_expect_must_run(tmp_path: Path) -> None:
         target(tmp_path, [GOOD[0], ("test.p.codes_a.1", "warn", "warn"), *GOOD[2:]], invocation="down"),
         expected=TOY,
     )
-    assert [f["test"] for f in downgraded.data_failures] == ["codes_a"] and not downgraded.servable
+    assert [f["test"] for f in downgraded.data_failures] == ["codes_a"] and downgraded.servable
 
 
 def test_results_are_matched_by_name_never_by_position(tmp_path: Path) -> None:
@@ -333,10 +333,17 @@ def test_a_clean_build_passes_and_is_served_only_once_confirmed(tmp_path: Path) 
     assert not list(ops.glob(".*.tmp"))
 
 
+@pytest.mark.parametrize("status", ["fail", "warn"])
+def test_a_failed_data_check_is_recorded_and_never_holds(tmp_path: Path, status: str) -> None:
+    """An error-severity check that failed, as `dbt test` or as the release build reports it (macros/qualify.sql)."""
+    build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", status, "error")]))
+    assert [f["test"] for f in build.data_failures] == ["rows_b"]
+    assert build.servable and "rows_b" not in [w["test"] for w in build.warnings]
+
+
 @pytest.mark.parametrize(
     ("bad", "reason"),
     [
-        (("test.p.rows_b.3", "fail", "error"), "1 error-severity check(s) failed (rows_b)"),
         (("unit_test.p.queue_b.u", "fail", None), "1 error-severity check(s) failed (queue_b)"),
         (("test.p.rule_c.4", "error", "error"), "1 check(s) could not run"),
         (("unit_test.p.queue_c.u", "runtime error", None), "1 check(s) could not run"),
@@ -660,3 +667,22 @@ def test_the_digest_must_describe_this_build_its_run_and_every_table_dbt_built(t
     assert "not of run inv-1" in other_run
     (missing,) = rg.digest_problems(t, _digest(build, "inv-1", {"main.other": 1}), build)
     assert "lacks 1 table(s) dbt built (main.stg_a)" in missing
+
+
+def test_a_downgraded_failure_needs_the_setting_in_the_pin(tmp_path: Path) -> None:
+    """A release built with failed checks reported as warnings records that in its pin, so a rebuild reads the
+    same way; a run that downgraded them under a pin without it is held."""
+    ran = [*GOOD, ("test.p.rows_b.2", "warn", "error")]
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    unrecorded = rg.read_build(target(tmp_path, ran, pinned=pinned), inputs=pinned)
+    assert not unrecorded.servable and "the pin doesn't record HDR_CHECKS_QUALIFY" in unrecorded.reason()
+    recorded = {**pinned, "vars": {"HDR_CHECKS_QUALIFY": True}}
+    build = rg.read_build(target(tmp_path, ran, invocation="r", pinned=recorded), inputs=recorded)
+    assert "record HDR_CHECKS_QUALIFY" not in build.reason()
+    assert [f["test"] for f in build.data_failures] == ["rows_b"]
+
+
+def test_the_serving_log_names_the_data_failures_a_release_carries(tmp_path: Path) -> None:
+    build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", "fail", "error")]))
+    row = rg.decide(tmp_path / "ops", build, now=T0, run_date="2026-11-25")
+    assert row["action"] == "pass" and row["data_failures"] == ["rows_b"]

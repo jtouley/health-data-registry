@@ -794,3 +794,22 @@ def test_the_digest_reads_whole_rows_and_column_types_and_refuses_an_empty_datab
         bm.output_digest(built("empty", ""), **run)
     with pytest.raises(bm.BuildManifestError, match="has a column named"):
         bm.output_digest(built("alias", 'CREATE TABLE a AS SELECT 1 AS "__hdr_digest_row__"'), **run)
+
+
+def test_downgraded_checks_are_pinned_and_so_part_of_the_build_id(
+    toy: tuple[Registry, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg, lake = toy
+    monkeypatch.delenv(bm.QUALIFY_ENV, raising=False)
+    plain = pin_toy_build(reg, lake)
+    monkeypatch.setenv(bm.QUALIFY_ENV, "1")
+    qualified = pin_toy_build(reg, lake)
+    assert qualified["vars"][bm.QUALIFY_ENV] is True and bm.QUALIFY_ENV not in plain["vars"]
+    assert bm.build_id_of(qualified) != bm.build_id_of(plain)
+
+
+@pytest.mark.parametrize("value", ["0", "false", "yes"])
+def test_the_qualify_setting_takes_only_1_or_true(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv(bm.QUALIFY_ENV, value)
+    with pytest.raises(bm.BuildManifestError, match="set it to 1 or true, or leave it unset"):
+        bm.checks_qualify()

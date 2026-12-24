@@ -50,8 +50,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_row_number_not_null
   - name: year
     data_type: bigint
     description: Year of diagnosis, as printed over the column.
@@ -62,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_year_not_null
   - name: place
     data_type: varchar
     description: 'Where the people lived: Michigan, or a local health department''s area (a county by its name;
@@ -77,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_place_not_null
   - name: place_kind
     data_type: varchar
     description: state, or health department. Added by the catalog's label_columns step from the printed title and
@@ -90,8 +93,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_place_kind_not_null
   - name: condition
     data_type: varchar
     description: Chlamydia, gonorrhea, primary and secondary syphilis or latent syphilis, from the table's title.
@@ -103,8 +107,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_condition_not_null
   - name: sex
     data_type: varchar
     description: Female or Male on the race and sex rows and on the exposure rows that name one (sex assigned at
@@ -117,8 +122,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_sex_not_null
   - name: race
     data_type: varchar
     description: MDHHS's race or ethnicity group as printed on the race and sex rows; All otherwise. Added by the
@@ -130,8 +136,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_race_not_null
   - name: race_sex
     data_type: varchar
     description: MDHHS's race and sex group as printed (one row per pair); All otherwise. Added by the catalog's
@@ -143,8 +150,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_race_sex_not_null
   - name: age_group
     data_type: varchar
     description: MDHHS's age group as printed; All otherwise. Added by the catalog's label_columns step from the
@@ -156,8 +164,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_age_group_not_null
   - name: exposure
     data_type: varchar
     description: MDHHS's exposure group as printed (syphilis tables only); All otherwise. Added by the catalog's
@@ -169,8 +178,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_exposure_not_null
   - name: statistic
     data_type: varchar
     description: count or rate, from the line's printed measure. Added by the catalog's label_columns step from
@@ -182,8 +192,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_statistic_not_null
   - name: value
     data_type: double
     description: The figure as printed, read as a number; statistic says whether it is a count of new diagnoses
@@ -254,8 +265,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_table_title_not_null
   - name: section
     data_type: varchar
     description: The heading above the block, as printed; empty on a table's first rows.
@@ -291,8 +303,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_row_label_not_null
   - name: measure
     data_type: varchar
     description: 'The line''s measure as printed: count or rate.'
@@ -303,8 +316,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_measure_not_null
   - name: row_note
     data_type: varchar
     description: Text printed on the line beside its figures (MDHHS's trend statement), as printed.
@@ -345,8 +359,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_page_number_not_null
   - name: edition
     data_type: varchar
     description: The edition's years as the report's cover prints them.
@@ -357,8 +372,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_edition_not_null
   - name: data_as_of
     data_type: varchar
     description: The date the report says its data are as of, as printed.
@@ -369,8 +385,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_data_as_of_not_null
   - name: change_years
     data_type: varchar
     description: The years MDHHS's average annual percent change covers, as printed over that column.
@@ -381,8 +398,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_change_years_not_null
   - name: document_url
     data_type: varchar
     description: The PDF's address (metadata the adapter adds).
@@ -393,8 +411,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 fingerprint of the PDF's bytes (metadata the adapter adds).
@@ -405,8 +424,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the PDF was fetched, in UTC (metadata the adapter adds).
@@ -417,8 +437,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_document_retrieved_at_not_null
   - name: is_total_row
     data_type: boolean
     description: True on the rows for everyone in a place, which are never added to their groups or to other places.
@@ -429,8 +450,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_is_total_row_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): Michigan, and each county that is one
@@ -565,9 +587,9 @@ models:
             equals: Washtenaw County
           then: US-26161
         otherwise: 'not keyed: an area the place dimension doesn''t list'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
     - accepted_values:
         name: fct_mdhhs_sti_trends_2015_2024_place_key_declared
         arguments:
@@ -629,8 +651,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - value_flag
           - text: ''' in its place, which the report doesn''t explain'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_value_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The stored copy or read this row came from.
@@ -641,8 +664,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprints of what the read fetched.
@@ -653,5 +677,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_trends_2015_2024_raw_sha256_not_null

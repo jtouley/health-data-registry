@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_deaths_by_year_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_deaths_by_year_worksheet_not_null
   - name: year
     data_type: bigint
     description: Year of death.
@@ -51,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_deaths_by_year_year_not_null
   - name: category
     data_type: varchar
     description: All-cause, HIV-related or non-HIV-related deaths.
@@ -63,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_deaths_by_year_category_not_null
   - name: total_deaths
     data_type: bigint
     description: All deaths among persons with HIV in the year, from every cause. The chart carries the same number

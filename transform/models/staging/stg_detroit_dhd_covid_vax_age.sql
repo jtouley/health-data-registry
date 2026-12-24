@@ -4,11 +4,11 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "Administration Level1" AS "administration_level",
-  "Age Group1" AS "age_group",
-  CAST(NULLIF(trim("AGG(Coverage NEW)"), '') AS DOUBLE) AS "coverage",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("Administration Level1") <> '' THEN "Administration Level1" END AS "administration_level",
+  CASE WHEN trim("Age Group1") <> '' THEN "Age Group1" END AS "age_group",
+  TRY_CAST(NULLIF(trim("AGG(Coverage NEW)"), '') AS DOUBLE) AS "coverage",
   "AGG(Coverage NEW) flag" AS "coverage_flag",
   "_snapshot_id",
   "_raw_sha256"

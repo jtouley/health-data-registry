@@ -87,7 +87,8 @@ def test_snapshot_normalises_by_contract(lake: Path, registry: Registry) -> None
 
 def test_select_list_quotes_source_fields(registry: Registry) -> None:
     sql = select_list(registry.get("toy_cases").contract)
-    assert '"states" END' not in sql and 'AS "reporting_area"' in sql
+    # a required text value is emptied only when blank, never trimmed or changed
+    assert 'CASE WHEN trim("states") <> \'\' THEN "states" END AS "reporting_area"' in sql
     assert "IN ('-', 'N')" in sql
 
 

@@ -327,6 +327,20 @@ def dbt_vars(root: Path) -> dict[str, Any]:
     return dict(doc.get("vars") or {})
 
 
+# Set by the release build: a failed data check is reported as a warning (transform/macros/qualify.sql). It changes
+# what a build may pass, so it is pinned with the dbt vars and is part of the build id.
+QUALIFY_ENV = "HDR_CHECKS_QUALIFY"
+
+
+def checks_qualify() -> bool:
+    """Whether this run downgrades failed data checks. Only "1" or "true" turns it on; anything else but unset is
+    refused, so "0" or "false" never reads as on."""
+    value = os.environ.get(QUALIFY_ENV, "")
+    if value not in ("", "1", "true"):
+        raise BuildManifestError(f"{QUALIFY_ENV} is {value!r}; set it to 1 or true, or leave it unset")
+    return bool(value)
+
+
 def code_state(root: Path, *, git: Callable[..., bytes], commit: str | None = None) -> dict[str, Any]:
     """The code a build ran: the git commit, uv.lock's hash, and a hash of any uncommitted change.
 
@@ -399,7 +413,7 @@ def pin(
             "transform": transform_files(root),
             "code": dict(code),
             "engines": dict(engine_versions) if engine_versions is not None else engines(),
-            "vars": dbt_vars(root),
+            "vars": {**dbt_vars(root), **({QUALIFY_ENV: True} if checks_qualify() else {})},
         }
     except BuildManifestError:
         raise

@@ -26,8 +26,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_season_not_null
   - name: date_type
     data_type: varchar
     description: 'Type of date: Season, Week Ending Date or Year and Month (column description).'
@@ -38,8 +39,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_date_type_not_null
   - name: date
     data_type: varchar
     description: 'The date, as CDC writes it: a week-ending date, a month and year, or a season (column description).'
@@ -50,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_date_not_null
   - name: age_category
     data_type: varchar
     description: Age category (column description); the categories overlap and All is every age.
@@ -62,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_age_category_not_null
   - name: race
     data_type: varchar
     description: Race and ethnicity, as CDC labels it.
@@ -74,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_race_not_null
   - name: sex
     data_type: varchar
     description: Sex, as CDC labels it.
@@ -86,8 +91,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_sex_not_null
   - name: state
     data_type: varchar
     description: 'RSV-NET catchment site: only RSV-NET, all sites combined, in the rows read.'
@@ -98,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_state_not_null
   - name: data_type
     data_type: varchar
     description: 'Rate or clinical data item (column description): an underlying condition, a likely reason for
@@ -111,8 +118,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_data_type_not_null
   - name: rate_type
     data_type: varchar
     description: 'Rate type (column description), on monthly rate rows: Observed, Age-Adjusted or Estimated; empty
@@ -139,8 +147,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsvnet_clinical_estimate_type_not_null
   - name: estimate
     data_type: double
     description: 'Point estimate (column description): a percent, or on monthly rate rows a rate per 100,000 (estimate_type

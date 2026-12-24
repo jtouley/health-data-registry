@@ -4,12 +4,12 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "zip_code" AS "zip_code",
-  CASE WHEN CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in cases that has a fraction, so it isn''t a whole count') END AS "cases",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("zip_code") <> '' THEN "zip_code" END AS "zip_code",
+  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
   "SUM(Zip case count All) flag" AS "cases_flag",
-  CAST(NULLIF(trim(CASE WHEN regexp_full_match("SUM(Zip case rate All) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("SUM(Zip case rate All) (alias)", ',', '') ELSE "SUM(Zip case rate All) (alias)" END), '') AS DOUBLE) AS "case_rate",
+  TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("SUM(Zip case rate All) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("SUM(Zip case rate All) (alias)", ',', '') ELSE "SUM(Zip case rate All) (alias)" END), '') AS DOUBLE) AS "case_rate",
   "SUM(Zip case rate All) flag" AS "case_rate_flag",
   "_snapshot_id",
   "_raw_sha256"
