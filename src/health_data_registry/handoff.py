@@ -28,10 +28,14 @@ import json
 import os
 import sys
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 from health_data_registry import naming
+from health_data_registry.landing import ingestion
+from health_data_registry.registry import default_root
+from health_data_registry.retries import again, hub_passing
 
 JOB: Final = "refresh-handoff"
 PULLED: Final = "pulled.json"
@@ -209,9 +213,14 @@ def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:
     try:
         bucket = Bucket(api or client())
         if args.command == "push":
-            print(
-                f"{push(bucket, args.lake, args.to, drop=args.drop, require=args.require)} files handed over"
-            )
+            config = ingestion(default_root())
+            # A push replaces its own folder, so a second try after a half-done one leaves the same files.
+            sent = again(
+                partial(push, bucket, args.lake, args.to, drop=args.drop, require=args.require),
+                [] if config is None else config.crawl.retry_waits_s,
+                hub_passing, what="the hand-off upload",
+            )  # fmt: skip
+            print(f"{sent} files handed over")
         elif args.command == "pull":
             count = bucket.download(args.source, args.lake, strip=args.strip)
             if args.require and not count:

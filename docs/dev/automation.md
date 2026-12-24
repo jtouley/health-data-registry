@@ -163,10 +163,14 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 `control_plane/crawl_slo.yaml`, and it never blocks a release. There a workflow's `sources` can be catalog fields and
 their values (`{private_store: records}`), so the report follows the catalog.
 
-- **Retries happen at two levels.** Within a job, the fetcher waits for the publisher's `Retry-After`, or else backs off
-  2, 4, 8 ... seconds with jitter. Across a run, the second pass reruns only the failed jobs, an hour after the run
-  ended and then four hours after the rerun ended, up to three attempts in all. Each source already pulled is reused
-  from that run, so the publisher isn't asked for it again.
+- **Retries happen at three levels.** Within a request, the fetcher waits for the publisher's `Retry-After`, or else
+  backs off 2, 4, 8 ... seconds with jitter. Within a job, `health-data-registry fetch`, the check of one named source
+  (`check-contracts --source`) and a hand-off upload are tried again after each of `crawl.retry_waits_s` in
+  `control_plane/ingestion.yaml` (`retries.py`) when the failure may pass: no answer, a 5xx, or a publisher asking for
+  a wait no longer than those. A block (401, 403, a 429 that persisted), a robots.txt rule, a changed table and any
+  other refusal fail at once. Across a run, the second pass reruns only the failed jobs, an hour after the run ended
+  and then four hours after the rerun ended, up to three attempts in all. Each source already pulled is reused from
+  that run, so the publisher isn't asked for it again.
 - **The second pass looks every hour,** because GitHub starts scheduled runs up to a day late. It covers scheduled and
   manual runs of the last two days. It skips a run whose failed jobs a later run has passed, one that someone
   cancelled, and any crawl with a run under way or waiting. The CROI crawl runs daily and resumes from its own
