@@ -112,7 +112,8 @@ flowchart LR
    copies each pinned file into a private folder, hashing it as it copies, refuses a copy whose bytes don't
    match, and has dbt read the copy. dbt runs with the pin's build id in `DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID`,
    which the plugin checks against the pin and dbt writes into its run record (without a pin, a quick local run
-   reads the load `LATEST` names, and the gate holds such a run). When the build passes, the release gate writes
+   reads the load `LATEST` names, and the gate holds such a run). The plugin loads each source once per dbt run,
+   however many models and tests name it (dbt-duckdb on its own would load it again for each). When the build passes, the release gate writes
    the build manifest, `builds/<build_id>/build.json`: the pinned inputs (snapshot ids, raw and records sha256s,
    the owner-decision export, contract and semantic versions and hashes, the dbt project's files, the git commit
    and any uncommitted change, `uv.lock`, Python, dbt and DuckDB versions, dbt vars) and the gate's verdict by
