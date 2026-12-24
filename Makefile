@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate transform-checks transform-repeat ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -112,13 +112,19 @@ transform-fixtures: # part of transform: everything built, then the checks on th
 		HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir . --vars '{live_only_models: true, private_tier: true}'
 	HDR_TRANSFORM_DB=target/ci.duckdb $(UV) run health-data-registry digest-build --out transform/target/build-outputs.json
+	$(MAKE) --no-print-directory -j2 transform-checks transform-repeat
+
+transform-checks: # part of transform: the checks on the fixture build
 	$(UV) run python -m health_data_registry.transform_gen --check-compiled transform/target
 	$(UV) run python scripts/dq_bad_fixtures.py
 	$(UV) run python scripts/live_mart_parity.py
 	$(UV) run python scripts/dbt_corrupt_raw.py
 
-transform-gate: # part of transform: the release gate passes the build the weekly refresh makes
-	$(UV) run python scripts/gate_normal_build.py
+transform-repeat: # part of transform: a second build, reading the fixtures' rows in reverse, gives the same tables
+	$(UV) run python scripts/dbt_repeat_build.py
+
+transform-gate: # part of transform: the release gate passes the build the weekly refresh makes; the ingest smoke test
+	$(UV) run python -m scripts.gate_normal_build
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts

@@ -120,11 +120,14 @@ class Ruled:
     the lines printed in its box (a wrapped header is several lines); the first row is the header."""
 
     rows: tuple[tuple[tuple[str, ...], ...], ...]
+    title: str = ""  # a line printed above the table
 
 
 def _ruled_ops(table: Ruled) -> list[str]:
     ops: list[str] = []
     y = 60.0
+    if table.title:
+        ops.append(f"BT /F1 {SIZE:g} Tf {GROUP_X:.2f} {HEIGHT - 40:.2f} Td ({_esc(table.title)}) Tj ET")
     for row in table.rows:
         height = 2 * PAD + LINE * max(len(c) for c in row)
         x = GROUP_X

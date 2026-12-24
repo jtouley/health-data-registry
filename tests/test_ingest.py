@@ -6,7 +6,6 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,20 +14,27 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import adapters, checkpoint, doi_harvest, ingest, private, private_fill
+from health_data_registry import (
+    adapters,
+    checkpoint,
+    derived_marts,
+    doi_harvest,
+    ingest,
+    private,
+    private_fill,
+    private_listing,
+)
+from health_data_registry import crawl as crawl_module
+from health_data_registry.access import CrawlStopped
 from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry
 from health_data_registry.store import RawFetch
 from tests.doi_abstracts_helpers import FakeApis, two_pages
+from tests.ingest_helpers import Recording, crawl, response
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture(scope="module")
-def catalogue() -> Registry:
-    return load_registry()
 
 
 @pytest.fixture(autouse=True)
@@ -60,20 +66,6 @@ class Killed(BaseException):
     """The runner goes away: nothing catches it."""
 
 
-class Dying:
-    """A publisher that answers, and ends the run (or fails one request) at the given request."""
-
-    def __init__(self, apis: Any, at: int, error: BaseException) -> None:
-        self.apis, self.at, self.error, self.urls = apis, at, error, []
-
-    def __call__(self, url: str) -> RawFetch:
-        if len(self.urls) == self.at:
-            self.at = -1
-            raise self.error
-        self.urls.append(url)
-        return self.apis(url)
-
-
 def rows(lake: Path, registry: Registry, source: str) -> list[dict[str, Any]]:
     ds = registry.get(source)
     partition = f"year={max(s.year for s in ds.entry.source.supplements)}"
@@ -87,24 +79,24 @@ def job(registry: Registry, lake: Path, name: str, get: Any, **over: Any) -> ing
 
 
 def test_a_killed_crawl_resumes_and_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
-    whole = Dying(Apis(), -1, Killed())
+    whole = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "whole", "idweek", whole)) == 0
-    first = Dying(Apis(), 2, Killed())
+    first = Recording(Apis(), error=Killed(), after=2)
     with pytest.raises(Killed):
         ingest.ingest(job(catalogue, tmp_path / "cut", "idweek", first))
-    second = Dying(Apis(), -1, Killed())
+    second = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "cut", "idweek", second)) == 0
     assert first.urls + second.urls == whole.urls
     got = rows(tmp_path / "cut", catalogue, "idweek_abstracts")
     assert got and got == rows(tmp_path / "whole", catalogue, "idweek_abstracts")
     # A finished crawl forgets its units: the next one reads the publisher again.
-    again = Dying(Apis(), -1, Killed())
+    again = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "cut", "idweek", again)) == 0
     assert again.urls == whole.urls
 
 
 def test_a_publisher_error_is_tried_again_in_the_same_run(catalogue: Registry, tmp_path: Path) -> None:
-    get = Dying(Apis(), 1, FetchRefused("rate_limited", "Run it again later."))
+    get = Recording(Apis(), error=FetchRefused("rate_limited", "Run it again later."), after=1)
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", get), sleep=waited.append) == 0
     assert waited == [5.0] and len(get.urls) == len(set(get.urls))
@@ -113,26 +105,11 @@ def test_a_publisher_error_is_tried_again_in_the_same_run(catalogue: Registry, t
 def test_a_blocked_client_is_not_asked_again(
     catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    get = Dying(Apis(), 0, FetchRefused("blocked", "The publisher refused this client."))
+    get = Recording(Apis(), error=FetchRefused("blocked", "The publisher refused this client."))
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", get), sleep=waited.append) == 1
     assert waited == [] and get.urls == []
     assert "0 responses saved; the next run goes on from there" in capsys.readouterr().err
-
-
-def response(url: str) -> RawFetch:
-    body = url.encode()
-    return RawFetch(url, body, hashlib.sha256(body).hexdigest(), datetime(2026, 1, 1, tzinfo=UTC))
-
-
-def crawl(tmp_path: Path, config: str = "a", **over: Any) -> checkpoint.Crawl:
-    raw = tmp_path / "raw"
-    raw.mkdir(exist_ok=True)
-
-    def keep(fetched: RawFetch) -> None:
-        (raw / fetched.sha256).write_bytes(fetched.content)
-
-    return checkpoint.Crawl(tmp_path, "one", "latest", config, raw, keep, **over)
 
 
 def test_the_time_limit_and_the_flushes_come_between_two_responses(tmp_path: Path) -> None:
@@ -197,6 +174,7 @@ class FakeHub:
                 target.write_bytes(content)
 
     def upload_folder(self, **kw: Any) -> None:
+        assert kw["repo_type"] == "dataset"  # HfApi's default is a model repo
         self.calls.append(("put", kw["repo_id"], tuple(kw["allow_patterns"])))
         folder = Path(kw["folder_path"])
         for path in folder.rglob("*"):
@@ -208,16 +186,16 @@ class FakeHub:
 
 def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
-    whole = Dying(Apis(), -1, Killed())
+    whole = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "whole", "idweek", whole)) == 0
     every_one = cfg().model_copy(update={"flush_every_units": 1})
-    first = Dying(Apis(), 2, Killed())
+    first = Recording(Apis(), error=Killed(), after=2)
     with pytest.raises(Killed):
         ingest.ingest(
             ingest.Job(catalogue, tmp_path / "a", ingest.dataset(catalogue, "idweek"), every_one, get=first),
             api=hub,
         )
-    second = Dying(Apis(), -1, Killed())  # an empty lake: only what the hub holds comes back
+    second = Recording(Apis())  # an empty lake: only what the hub holds comes back
     assert ingest.ingest(job(catalogue, tmp_path / "b", "idweek", second), api=hub) == 0
     assert first.urls + second.urls == whole.urls
 
@@ -335,3 +313,336 @@ def test_a_branch_run_holds_no_write_token(workflow: str) -> None:
     text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
     (line,) = [x for x in text.splitlines() if "HF_TOKEN:" in x]
     assert "github.ref == 'refs/heads/main' &&" in line
+
+
+STORE = "jtouley/health-data-registry-private-idweek-abstracts"
+STATE = "jtouley/health-data-registry-ops-ingest-idweek-abstracts"
+
+
+def made_files(root: Path, *names: str) -> None:
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(name, encoding="utf-8")
+
+
+def files_under(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+
+def test_each_private_dataset_gets_only_its_own_files_and_gives_them_back_in_place(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    ds = catalogue.get("idweek_abstracts")
+    hub = FakeHub()
+    area = private.area(tmp_path / "out", ds.id)
+    made_files(area, "year=2025.jsonl", "year=2025.manifest.json", "part.tmp", "raw/answer.jsonl", "raw/abc")
+    made_files(area, "raw/half.tmp")
+    state = [
+        "crawl_state/units/one.json",
+        "fetch_log/idweek_abstracts.jsonl",
+        "private/_crawl/checkpoint.json",
+    ]
+    made_files(tmp_path / "out", *state, "crawl_state/units/one.tmp", "datasets/elsewhere.parquet")
+    ingest.storage(hub, tmp_path / "out", ds, [ds], cfg()).save()
+    assert set(hub.repos[STORE]) == {"year=2025.jsonl", "year=2025.manifest.json"}
+    raw = {"private/idweek_abstracts/raw/answer.jsonl", "private/idweek_abstracts/raw/abc"}
+    assert set(hub.repos[STATE]) == {*state, *raw}
+
+    ingest.storage(hub, tmp_path / "back", ds, [ds], cfg()).restore()
+    stored = {f"private/{ds.id}/{name}" for name in hub.repos[STORE]}
+    assert files_under(tmp_path / "back") == {*state, *raw, *stored}
+
+
+DASHBOARD, FILLED = "detroit_dhd_epi_annual", "mdhhs_sti_county"
+
+
+class FakeFill:
+    """private_fill.fill: asks its getter for one page, and answers with the summary it is given."""
+
+    def __init__(self, **summary: Any) -> None:
+        self.summary, self.if_due = summary, []
+
+    def __call__(self, _lake: Path, ds: Any, get: Any, *, if_due: bool) -> Any:
+        self.if_due.append(if_due)
+        get(f"https://{ds.entry.source.host}/page")
+        return private_fill.FillSummary(ds.id, **self.summary)
+
+
+def filled(monkeypatch: pytest.MonkeyPatch, **summary: Any) -> tuple[FakeFill, list[str]]:
+    fake, marts = FakeFill(**summary), []
+    monkeypatch.setattr(private_fill, "fill", fake)
+    monkeypatch.setattr(
+        derived_marts, "materialize", lambda _l, _r, source: marts.append(source) or ["a_mart"]
+    )
+    return fake, marts
+
+
+@pytest.mark.parametrize(("source", "asked"), [(DASHBOARD, 2), (FILLED, 1)])
+def test_only_a_dashboard_is_read_again_after_a_stopped_fill(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, asked: int
+) -> None:
+    """A saved dashboard answer is one day's screen; a store's saved page is the page."""
+    _, marts = filled(monkeypatch, failed="p2", reason="the layout changed")
+    get = Recording()
+    for _ in range(2):
+        assert ingest.ingest(job(catalogue, tmp_path, source, get)) == 1
+    assert len(get.urls) == asked and marts == []
+
+
+@pytest.mark.parametrize(
+    ("source", "scheduled", "if_due"),
+    [(DASHBOARD, True, True), (DASHBOARD, False, False), (FILLED, True, False)],
+)
+def test_only_a_scheduled_dashboard_read_waits_until_it_is_due(
+    catalogue: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    scheduled: bool,
+    if_due: bool,
+) -> None:
+    fake, _ = filled(monkeypatch)
+    assert ingest.ingest(job(catalogue, tmp_path, source, response, scheduled=scheduled)) == 0
+    assert fake.if_due == [if_due]
+
+
+def test_a_fill_says_what_it_stored_warned_and_built(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    _, marts = filled(monkeypatch, written=["p1"], rows=7, warnings=["p1 looks short"])
+    assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response)) == 0
+    out = capsys.readouterr().out
+    for line in ("1 partitions stored, 7 records", f"::warning::{DASHBOARD}: p1 looks short", "a_mart"):
+        assert line in out and line in (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert marts == [DASHBOARD]
+    marts.clear()
+    assert ingest.ingest(job(catalogue, tmp_path, FILLED, response)) == 0 and marts == []
+
+
+def test_a_stopped_fill_and_a_read_not_due_say_so(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    filled(monkeypatch, failed="p2", reason="the layout changed")
+    assert ingest.ingest(job(catalogue, tmp_path, FILLED, response)) == 1
+    assert "stopped at partition p2: the layout changed" in capsys.readouterr().err
+    _, marts = filled(monkeypatch, not_due="2026-12-20")
+    assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response, scheduled=True)) == 0
+    assert "last read 2026-12-20, so no read is due yet" in capsys.readouterr().out and marts == []
+
+
+class FakeListing:
+    """private_listing.crawl_into_private: records what it is asked, and ends as told."""
+
+    def __init__(self, ok: bool = True) -> None:
+        self.ok, self.seen = ok, []
+
+    def __call__(self, _r: Any, _lake: Path, source: str, years: Any, *, get: Any, max_requests: int) -> Any:
+        self.seen.append((source, years, get, max_requests))
+        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"])
+
+
+def listed(monkeypatch: pytest.MonkeyPatch, *, ok: bool = True) -> FakeListing:
+    fake = FakeListing(ok)
+    monkeypatch.setattr(private_listing, "crawl_into_private", fake)
+    return fake
+
+
+@pytest.mark.parametrize(
+    ("asked", "years"), [(None, None), ("2019-2021", range(2019, 2022)), ("2020", range(2020, 2021))]
+)
+def test_a_listing_run_reads_the_years_and_the_slice_asked_for(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str | None, years: Any
+) -> None:
+    fake = listed(monkeypatch)
+    get = Recording()
+    for over in ({}, {"max_requests": 3}):
+        assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", get, years=asked, **over)) == 0
+    assert [(s, y, m) for s, y, _, m in fake.seen] == [
+        ("croi_abstracts_index", years, cfg().listing_max_requests),
+        ("croi_abstracts_index", years, 3),
+    ]
+    saving = fake.seen[0][2]  # the listing walks its own pages: the checkpoint only times and flushes them
+    saving("u")
+    saving("u")
+    assert get.urls == ["u", "u"]
+
+
+def test_a_year_that_was_not_stored_fails_the_run_and_waits_for_nothing(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = listed(monkeypatch, ok=False)
+    waited: list[float] = []
+    run = job(catalogue, tmp_path, "croi_abstracts_index", response)
+    assert ingest.ingest(run, sleep=waited.append) == 1
+    assert waited == [] and len(fake.seen) == 1  # no publisher error, so nothing to try again for
+    assert "a year was not stored" in capsys.readouterr().err
+
+
+def test_a_publisher_that_keeps_failing_ends_the_run_after_the_configured_waits(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    def down(_url: str) -> RawFetch:
+        raise FetchRefused("rate_limited", "Run it again later.")
+
+    waited: list[float] = []
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", down), sleep=waited.append) == 1
+    assert waited == [5.0]
+
+
+@pytest.mark.parametrize(
+    "stop", [CrawlStopped("held", "another crawler holds it"), checkpoint.TimeUp("time is spent")]
+)
+def test_a_run_that_was_stopped_is_not_a_success(
+    catalogue: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stop: Exception,
+) -> None:
+    def stopped(*_args: Any, **_kw: Any) -> Any:
+        raise stop
+
+    monkeypatch.setattr(private_listing, "crawl_into_private", stopped)
+    assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", response)) == 1
+    assert str(stop) in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("flush_every_units", "flush_every_s", "sends"),
+    [(1, 600.0, True), (1000, 1e-9, True), (1000, 600.0, False)],
+)
+def test_what_is_saved_is_sent_during_the_run_when_the_config_says(
+    catalogue: Registry, tmp_path: Path, flush_every_units: int, flush_every_s: float, sends: bool
+) -> None:
+    hub = FakeHub()
+    config = cfg().model_copy(update={"flush_every_units": flush_every_units, "flush_every_s": flush_every_s})
+    puts: list[int] = []  # what private storage had been sent when each request went out
+    apis = Apis()
+
+    def watched(url: str) -> RawFetch:
+        puts.append(sum(call[0] == "put" for call in hub.calls))
+        return apis(url)
+
+    ds = ingest.dataset(catalogue, "idweek")
+    assert ingest.ingest(ingest.Job(catalogue, tmp_path, ds, config, get=watched), api=hub) == 0
+    assert puts[0] == 0 and (puts[-1] > 0) is sends
+
+
+def test_a_run_past_its_time_limit_asks_for_nothing(catalogue: Registry, tmp_path: Path) -> None:
+    config = cfg().model_copy(update={"time_limit_s": 1e-9})
+    get = Recording(Apis())
+    ds = ingest.dataset(catalogue, "idweek")
+    assert ingest.ingest(ingest.Job(catalogue, tmp_path, ds, config, get=get)) == 1
+    assert get.urls == []
+
+
+def test_a_crawl_is_one_scope_under_one_set_of_declarations(catalogue: Registry, tmp_path: Path) -> None:
+    def of(ds: Any, **over: Any) -> checkpoint.Crawl:
+        return ingest.crawl_of(ingest.Job(catalogue, tmp_path, ds, cfg(), **over), [ds], lambda: None)
+
+    ds = ingest.dataset(catalogue, "idweek")
+    edited = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"title": "Another title"}))
+    latest = of(ds)
+    assert of(ds, years="2024").path != latest.path == of(edited).path
+    assert of(edited).config != latest.config == of(ds, years="2024").config
+
+
+def test_a_crawl_keeps_each_response_in_the_private_area_of_its_source(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    ds = catalogue.get(FILLED)
+    crawled = ingest.crawl_of(job(catalogue, tmp_path, FILLED, response), [ds], lambda: None)
+    crawled.wrap(response)("u")
+    assert (private.area(tmp_path, ds.id) / private.RAW_DIR / response("u").sha256).read_bytes() == b"u"
+    assert crawled.saved("u") is not None
+
+
+@pytest.mark.parametrize(
+    ("years", "asked"), [(None, [None]), ("2024", [2024]), ("1999", []), ("all", "every verified one")]
+)
+def test_a_harvest_asks_for_the_years_the_run_names_through_its_checkpoint(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, years: str | None, asked: Any
+) -> None:
+    ds = ingest.dataset(catalogue, "idweek")
+    listed = [s.model_copy(update={"year": y, "verified": v}) for y, v in [(2025, True), (2024, True), (2023, False)]
+              for s in ds.entry.source.supplements[:1]]  # fmt: skip
+    entry = ds.entry.model_copy(update={"source": ds.entry.source.model_copy(update={"supplements": listed})})
+    seen: list[int | None] = []
+
+    def harvest(_r: Any, _lake: Path, conference: str, *, year: int | None, get: Any, enrich: bool) -> Any:
+        assert conference == "idweek" and enrich
+        seen.append(year)
+        get(f"u{year}")
+        return SimpleNamespace(lines=list)
+
+    monkeypatch.setattr(doi_harvest, "harvest", harvest)
+    get = Recording()
+    made = dataclasses.replace(ds, entry=entry)
+    assert ingest.ingest(ingest.Job(catalogue, tmp_path, made, cfg(), years=years, get=get)) == 0
+    assert seen == ([2024, 2025] if asked == "every verified one" else asked)
+    assert get.urls == [f"u{y}" for y in seen]
+
+
+def test_a_year_that_is_no_year_is_refused(catalogue: Registry, tmp_path: Path) -> None:
+    with pytest.raises(ingest.IngestRefused, match="is a year or `all`"):
+        ingest.ingest(job(catalogue, tmp_path, "idweek", response, years="last"))
+
+
+def test_the_catalogue_sorts_into_kinds_and_a_listing_is_filled_by_one_run(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    kinds = {kind: ingest.jobs(catalogue, kind) for kind in ingest.KINDS}
+    assert {"idweek", "shea"} <= set(kinds["harvest"])
+    assert DASHBOARD in kinds["dashboard"] and FILLED in kinds["fill"]
+    assert kinds["listing"] == ["croi_abstracts_index"]
+    index, text = catalogue.get("croi_abstracts_index"), catalogue.get("croi_abstracts_text")
+    assert ingest.members(catalogue, text) == [index, text]
+    assert ingest.members(catalogue, catalogue.get(FILLED)) == [catalogue.get(FILLED)]
+    with pytest.raises(ingest.IngestRefused, match="filled by the run of croi_abstracts_index"):
+        ingest.ingest(job(catalogue, tmp_path, text.id, response))
+    with pytest.raises(ingest.IngestRefused, match="loaded by refresh"):
+        ingest.ingest(job(catalogue, tmp_path, "census_county_pop", response))
+
+
+def test_a_run_reads_politely_with_its_own_log_and_the_shared_robots_policy(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[Any, Any, Any]] = []
+    policy = object()
+    monkeypatch.setattr(crawl_module, "shared_robots", lambda registry: policy)
+    monkeypatch.setattr(
+        crawl_module,
+        "fetcher",
+        lambda registry, log, *, robots: made.append((registry, log, robots)) or response,
+    )
+    fake = listed(monkeypatch)
+    assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", None)) == 0
+    ((registry, log, robots),) = made
+    assert registry is catalogue and robots is policy
+    assert (log.lake, log.source) == (tmp_path, "croi_abstracts_index")
+    assert fake.seen[0][2]("u").content == b"u"
+    given = Recording()
+    assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", given)) == 0 and len(made) == 1
+
+
+@pytest.mark.parametrize("token", [None, "   "])
+def test_a_run_that_could_keep_nothing_reads_nothing(
+    catalogue: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    token: str | None,
+) -> None:
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    if token is not None:
+        monkeypatch.setenv("HF_TOKEN", token)
+    monkeypatch.setattr(doi_harvest, "getter", lambda *_: Recording(Apis(), error=Killed()))
+    assert ingest.command(catalogue, tmp_path, "idweek", years=None, scheduled=False, store=True) == 1
+    assert "HF_CRAWL_TOKEN" in capsys.readouterr().err
+
+
+def test_the_hub_client_carries_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = "made-up-value"
+    monkeypatch.setenv("HF_TOKEN", f" {sent}\n")
+    assert ingest.client().token == sent

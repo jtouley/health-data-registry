@@ -19,17 +19,11 @@ from health_data_registry.registry import (
     Registry,
     RegistryError,
     _check_coverage_years,
-    load_registry,
     parse_contract,
 )
 
 REPO = Path(__file__).resolve().parents[1]
 MODELS = REPO / "transform" / "models"
-
-
-@pytest.fixture(scope="module")
-def reg() -> Registry:
-    return load_registry(REPO)
 
 
 def _doc(name: str) -> dict[str, Any]:
@@ -75,23 +69,23 @@ def test_a_territory_is_its_own_place_related_to_the_united_states() -> None:
     assert geo.is_place_key("US-36005") and not geo.is_place_key("US-99005") and not geo.is_place_key("usa")
 
 
-def test_each_national_declaration_says_what_its_national_row_includes(reg: Registry) -> None:
-    nndss = reg.get("cdc_nndss_weekly").contract.coverage
-    census = reg.get("census_county_pop").contract.coverage
+def test_each_national_declaration_says_what_its_national_row_includes(catalogue: Registry) -> None:
+    nndss = catalogue.get("cdc_nndss_weekly").contract.coverage
+    census = catalogue.get("census_county_pop").contract.coverage
     assert nndss is not None and nndss.national_scope is not None and census is not None
     assert "territor" in nndss.national_scope.includes and nndss.national_scope.basis_quote
     assert census.national_scope is not None and "no territory" in census.national_scope.includes
-    out = tools.suggest_datasets(reg, "Syphilis in the United States 2023", fmt="json")
+    out = tools.suggest_datasets(catalogue, "Syphilis in the United States 2023", fmt="json")
     assert isinstance(out, dict)
     got = {r[0]: r[2] for r in out["rows"]}
     assert got["cdc_nndss_weekly"].startswith("fits; for the United States, the US RESIDENTS row")
-    out = tools.suggest_datasets(reg, "population of the United States 2023", fmt="json")
+    out = tools.suggest_datasets(catalogue, "population of the United States 2023", fmt="json")
     assert isinstance(out, dict)
     census_why = {r[0]: r[2] for r in out["rows"]}["census_county_pop"]
     assert census_why.startswith("fits; for the United States, the 50 states and DC"), census_why
 
 
-def test_dim_place_sql_lists_every_fixed_key_once(reg: Registry) -> None:
+def test_dim_place_sql_lists_every_fixed_key_once(catalogue: Registry) -> None:
     contract = dict(tg.model_contracts(REPO))
     sql = tg.dim_place_sql(next(c for p, c in contract.items() if c.id == "dim_place"))
     for key in geo.fixed_keys():
@@ -247,8 +241,8 @@ def test_intervals_that_follow_each_other_are_one_place_over_time() -> None:
     assert c.coverage is not None and [p.valid_from for p in c.coverage.places] == [2022, 2024]
 
 
-def test_coverage_never_claims_a_year_the_catalog_doesnt_have(reg: Registry) -> None:
-    census = reg.get("census_county_pop")
+def test_coverage_never_claims_a_year_the_catalog_doesnt_have(catalogue: Registry) -> None:
+    census = catalogue.get("census_county_pop")
     doc = _doc("census_county_pop")
     place = _top(doc, "coverage")["value"]["places"][0]
     for bad in ({"validFrom": 2019}, {"validTo": None}, {"validTo": 2026}):
@@ -260,9 +254,9 @@ def test_coverage_never_claims_a_year_the_catalog_doesnt_have(reg: Registry) -> 
 # --------------------------------------------------------------------------------------------- declarations
 
 
-def test_only_structural_facts_are_declared_places(reg: Registry) -> None:
+def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
     """Hard rule 1: places come only from an exact structural fact with its basis; catchments stay unknown."""
-    declared = {ds.id: ds.contract.coverage for ds in reg if ds.contract.coverage is not None}
+    declared = {ds.id: ds.contract.coverage for ds in catalogue if ds.contract.coverage is not None}
     with_places = {k for k, v in declared.items() if v.places}
     assert with_places == {"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"}
     for k in ("cdc_haicviz_cdi", "cdc_haicviz_isa", "cdc_haicviz_mugsi", "cdc_respnet"):
@@ -279,28 +273,30 @@ def test_only_structural_facts_are_declared_places(reg: Registry) -> None:
     for v in declared.values():
         for p in v.places:
             host = p.basis_url.split("/")[2]
-            assert host in reg.hosts or host.endswith((".census.gov", ".cdc.gov", ".michigan.gov")), host
+            assert host in catalogue.hosts or host.endswith((".census.gov", ".cdc.gov", ".michigan.gov")), (
+                host
+            )
 
 
-def test_declared_coverage_reads_the_coverage_block(reg: Registry) -> None:
-    nndss = coverage.declared_coverage(reg.get("cdc_nndss_weekly"))
+def test_declared_coverage_reads_the_coverage_block(catalogue: Registry) -> None:
+    nndss = coverage.declared_coverage(catalogue.get("cdc_nndss_weekly"))
     assert nndss.holds("US-26") and nndss.holds("US-72") and nndss.holds("US-36/nyc")
     assert nndss.holds("US-36") and nndss.partial_note("US-36") == (
         "its New York rows cover only part of New York (57 of its counties), not all of it"
     )
     assert nndss.holds("US-36005") is None  # a county: NNDSS rows stop at reporting areas
-    census = coverage.declared_coverage(reg.get("census_county_pop"))
+    census = coverage.declared_coverage(catalogue.get("census_county_pop"))
     assert (
         census.holds("US-36005") and census.holds("US-72") is False
     )  # a territory: not declared, not in the file
-    measles = coverage.declared_coverage(reg.get("mdhhs_measles_county"))
+    measles = coverage.declared_coverage(catalogue.get("mdhhs_measles_county"))
     assert measles.holds("US-26") and measles.holds("US-26163") and measles.holds("US-39") is False
     assert measles.holds("US-26163/detroit") is None  # a city counts only when declared itself
-    assert coverage.declared_coverage(reg.get("cdc_respnet")).holds("US-26") is None
+    assert coverage.declared_coverage(catalogue.get("cdc_respnet")).holds("US-26") is None
 
 
-def test_a_place_covered_in_part_fits_with_its_caveat(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, "Syphilis in New York 2023", fmt="json")
+def test_a_place_covered_in_part_fits_with_its_caveat(catalogue: Registry) -> None:
+    out = tools.suggest_datasets(catalogue, "Syphilis in New York 2023", fmt="json")
     rows = (out if isinstance(out, dict) else json.loads(str(out)))["rows"]
     got = {r[0]: (r[1], r[2]) for r in rows}
     assert got["cdc_nndss_weekly"] == (
@@ -310,8 +306,8 @@ def test_a_place_covered_in_part_fits_with_its_caveat(reg: Registry) -> None:
     assert rows[0][0] == "cdc_nndss_weekly"
 
 
-def test_coverage_declarations_hold_every_contract_block(reg: Registry) -> None:
-    sql = tg.coverage_declarations_sql(reg)
+def test_coverage_declarations_hold_every_contract_block(catalogue: Registry) -> None:
+    sql = tg.coverage_declarations_sql(catalogue)
     assert sql.count("('cdc_nndss_weekly', ") == 8 and sql.count("('census_county_pop', 'USA', ") == 1
     assert "('cdc_respnet', cast(null as varchar)" in sql  # no place, but its kind and denominator are kept
     assert "who_gho_tb_incidence" not in sql  # no coverage block: unknown
@@ -325,7 +321,7 @@ def _render(sql: str) -> str:
     return re.sub(r"\{\{\s*var\('coverage_through_year'\)\s*\}\}", "2026", sql)
 
 
-def _fct(reg: Registry) -> dict[tuple[str, str, int], str]:
+def _fct(catalogue: Registry) -> dict[tuple[str, str, int], str]:
     """The dbt coverage models run in DuckDB on the real contracts and a few synthetic Census counties."""
     con = duckdb.connect()
     con.execute(
@@ -337,7 +333,7 @@ def _fct(reg: Registry) -> dict[tuple[str, str, int], str]:
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
     for name, sql in (
         ("dim_place", tg.dim_place_sql(dim_place)),
-        ("coverage_declarations", tg.coverage_declarations_sql(reg)),
+        ("coverage_declarations", tg.coverage_declarations_sql(catalogue)),
         ("dim_dataset_coverage", (MODELS / "marts" / "dim_dataset_coverage.sql").read_text()),
         ("fct", (MODELS / "marts" / "fct_dataset_place_year_coverage.sql").read_text()),
     ):
@@ -352,9 +348,9 @@ KEYS = ["USA", "US-26", "US-36", "US-36001", "US-36005", "US-36/nyc", "US-26163"
 
 
 @pytest.mark.parametrize("source", ["cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"])
-def test_the_server_and_the_fact_apply_one_rule(reg: Registry, source: str) -> None:
-    fact = _fct(reg)
-    cov = coverage.declared_coverage(reg.get(source))
+def test_the_server_and_the_fact_apply_one_rule(catalogue: Registry, source: str) -> None:
+    fact = _fct(catalogue)
+    cov = coverage.declared_coverage(catalogue.get(source))
     year = max(cov.year_start, 2023)
     for key in KEYS:
         status = fact.get((source, key, year))
@@ -397,11 +393,11 @@ def test_a_declaration_counts_only_in_the_years_its_interval_holds() -> None:
     assert cov.holds("US-26001") is None
 
 
-def test_condition_words_never_pair_a_letter_across_two_labels(reg: Registry) -> None:
-    nndss = coverage.declared_coverage(reg.get("cdc_nndss_weekly")).condition_words
+def test_condition_words_never_pair_a_letter_across_two_labels(catalogue: Registry) -> None:
+    nndss = coverage.declared_coverage(catalogue.get("cdc_nndss_weekly")).condition_words
     assert "c auris" in nndss and "hepatitis c" in nndss
     assert not {"tuberculosis c", "psittacosis q"} & nndss
-    assert "difficile c" not in coverage.declared_coverage(reg.get("cdc_haicviz_cdi")).condition_words
+    assert "difficile c" not in coverage.declared_coverage(catalogue.get("cdc_haicviz_cdi")).condition_words
 
 
 @pytest.mark.parametrize(
@@ -412,9 +408,9 @@ def test_condition_words_never_pair_a_letter_across_two_labels(reg: Registry) ->
     ],
 )
 def test_a_disease_question_about_residents_is_not_a_population_question(
-    reg: Registry, question: str
+    catalogue: Registry, question: str
 ) -> None:
-    out = tools.suggest_datasets(reg, question, fmt="json")
+    out = tools.suggest_datasets(catalogue, question, fmt="json")
     assert isinstance(out, dict)
     got = {r[0]: (r[1], r[2]) for r in out["rows"]}
     assert got["census_county_pop"][0] == "no", got["census_county_pop"]
@@ -422,8 +418,8 @@ def test_a_disease_question_about_residents_is_not_a_population_question(
     assert "residents" not in out["notes"][0].split("places")[0], out["notes"][0]
 
 
-def test_a_population_question_still_fits_census(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, "How many residents in Michigan in 2023?", fmt="json")
+def test_a_population_question_still_fits_census(catalogue: Registry) -> None:
+    out = tools.suggest_datasets(catalogue, "How many residents in Michigan in 2023?", fmt="json")
     assert isinstance(out, dict)
     assert {r[0]: r[1] for r in out["rows"]}["census_county_pop"] == "yes"
 
@@ -438,15 +434,17 @@ def test_washington_dc_is_never_washington_state(written: str) -> None:
 @pytest.mark.parametrize(
     "question", ["data for Legionnaires disease in Ohio 2023", "cases for Chagas disease in Ohio"]
 )
-def test_a_condition_named_after_a_lead_word_is_not_an_unknown_place(reg: Registry, question: str) -> None:
-    out = tools.suggest_datasets(reg, question, fmt="json")
+def test_a_condition_named_after_a_lead_word_is_not_an_unknown_place(
+    catalogue: Registry, question: str
+) -> None:
+    out = tools.suggest_datasets(catalogue, question, fmt="json")
     assert isinstance(out, dict)
     assert not any("isn't a place" in r[2] for r in out["rows"]), out["rows"][:3]
     if "Legionnaires" in question:  # Legionnaires' disease is legionellosis, which NNDSS reports
         assert {r[0]: r[1] for r in out["rows"]}["cdc_nndss_weekly"] == "yes"
 
 
-def test_every_nndss_territory_label_reaches_its_place_in_dbt(reg: Registry) -> None:
+def test_every_nndss_territory_label_reaches_its_place_in_dbt(catalogue: Registry) -> None:
     """int_observed_places matches each territory label NNDSS sends (its basis quotes), and dim_place's label
     aliases, so the reconciliation sees those rows; synthetic rows only."""
     con = duckdb.connect()
@@ -463,7 +461,7 @@ def test_every_nndss_territory_label_reaches_its_place_in_dbt(reg: Registry) -> 
     )
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
     con.execute(f"create table dim_place as {_render(tg.dim_place_sql(dim_place))}")
-    con.execute(f"create table observed as {_render(tg.observed_places_sql(reg))}")
+    con.execute(f"create table observed as {_render(tg.observed_places_sql(catalogue))}")
     got = {
         k
         for (k,) in con.execute(
