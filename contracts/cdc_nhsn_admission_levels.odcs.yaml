@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_admission_levels
 name: Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First Reported (NHSN)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -394,4 +394,3 @@ customProperties:
   value:
   - What are the level thresholds, and do they change? They are on CDC's methods page, not in the table.
   - Is the first-reported value for a week ever corrected (the description says never)?
-dataset: cdc_nhsn_admission_levels

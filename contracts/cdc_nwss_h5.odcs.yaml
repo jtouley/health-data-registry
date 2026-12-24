@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_h5
 name: CDC Wastewater Data for Avian Influenza A (H5)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -355,4 +355,3 @@ customProperties:
     pcr_target_mic_lin) are not read: where pcr_target_avg_conc is 0, the linear one holds about half the detection limit,
     which the column description doesn''t say.'
   - Laboratory columns (extraction, concentration and PCR methods, controls) are not read; major_lab_method is.
-dataset: cdc_nwss_h5

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_deaths_daily
 name: Daily COVID-19 deaths in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -147,7 +147,7 @@ schema:
         type: library
         metric: rowCount
         description: "An archived dashboard: 4,316 rows on 2026-12-22 (2,158 days x 2 chart layers). A different count means the archive changed and the contract needs review."
-        mustBeBetween: [4316, 4316]
+        mustBe: 4316
 customProperties:
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}

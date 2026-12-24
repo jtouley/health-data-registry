@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -34,7 +34,7 @@ models:
       name: hhs_hospital_capacity_facility_archived_row_count
       arguments:
         measure_sql: SELECT count(*) FROM {object}
-        condition: measured BETWEEN 26211 AND 26211
+        condition: measured = 26211
       config:
         severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
         meta:

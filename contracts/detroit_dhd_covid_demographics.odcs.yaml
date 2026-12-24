@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_demographics
 name: COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -314,7 +314,7 @@ schema:
         type: library
         metric: rowCount
         description: "An archived dashboard: 45 rows on the 12 charts read on 2026-12-22. A different count means the archive changed and the contract needs review."
-        mustBeBetween: [45, 45]
+        mustBe: 45
 customProperties:
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}

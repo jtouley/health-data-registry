@@ -20,7 +20,16 @@ from health_data_registry import contract_check, contract_history
 from health_data_registry.contract_changes import classify, load_config
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.registry import load_registry
-from tests.contract_compatibility_helpers import HOSTED, _bump, _commit, _contract, _release, _repo, _reword
+from tests.contract_compatibility_helpers import (
+    HOSTED,
+    _bump,
+    _commit,
+    _contract,
+    _git,
+    _release,
+    _repo,
+    _reword,
+)
 
 DS = HOSTED[0]
 ROOT = Path(__file__).resolve().parents[1]
@@ -232,6 +241,24 @@ def test_a_kept_text_that_was_never_in_git_or_isnt_readable_is_refused(tmp_path:
     _keep(root, DS, invented)  # name and sha256 agree, but no commit ever held this text
     found, _ = contract_check.check(root, base)
     assert any("not a text its contract ever had in git" in f for f in found)
+
+
+def test_a_text_only_a_merge_commit_holds_was_in_git(tmp_path: Path) -> None:
+    """Two branches each change the contract, so the merged text is in the merge commit alone, on neither branch."""
+    root, _ = _repo(tmp_path)
+    _git(root, "checkout", "-q", "-b", "side")
+    path = _contract(root, DS)
+    path.write_text(path.read_text() + "\n# the side branch's line\n")
+    _commit(root, "side")
+    _git(root, "checkout", "-q", "main")
+    path.write_text(_reword(path.read_text()))
+    _commit(root, "main")
+    _git(root, "merge", "-q", "--no-edit", "side")
+    base, merged = _git(root, "rev-parse", "HEAD"), path.read_bytes()
+    assert b"Reworded" in merged and b"side branch" in merged
+    _bump(root, DS, _reword, "patch")
+    _keep(root, DS, merged)
+    assert contract_check.check(root, base)[0] == []
 
 
 def test_a_kept_text_of_a_change_that_isnt_only_metadata_is_refused(tmp_path: Path) -> None:

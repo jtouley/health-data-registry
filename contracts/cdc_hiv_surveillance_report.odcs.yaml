@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_surveillance_report
 name: "HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024), by area of residence (NHSS Table 16)"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
 schema:
   - name: cdc_hiv_surveillance_report

@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     contract_status: draft
   data_tests:
   - odcs_check:

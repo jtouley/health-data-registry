@@ -136,7 +136,7 @@ outputPorts:
   - name: ahead_ehe_indicators
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: ahead_ehe_indicators
     customProperties:
     - property: hosted
@@ -146,7 +146,7 @@ outputPorts:
   - name: ahead_ehe_jurisdictions
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: ahead_ehe_jurisdictions
     customProperties:
     - property: hosted
@@ -204,7 +204,7 @@ outputPorts:
   - name: cdc_arbonet_eee
     description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arbonet_eee
     customProperties:
     - property: hosted
@@ -212,7 +212,7 @@ outputPorts:
   - name: cdc_arbonet_jcv
     description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arbonet_jcv
     customProperties:
     - property: hosted
@@ -220,7 +220,7 @@ outputPorts:
   - name: cdc_arbonet_lac
     description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arbonet_lac
     customProperties:
     - property: hosted
@@ -228,7 +228,7 @@ outputPorts:
   - name: cdc_arbonet_pow
     description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arbonet_pow
     customProperties:
     - property: hosted
@@ -236,7 +236,7 @@ outputPorts:
   - name: cdc_arbonet_sle
     description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arbonet_sle
     customProperties:
     - property: hosted
@@ -244,7 +244,7 @@ outputPorts:
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arbonet_wnv
     customProperties:
     - property: hosted
@@ -300,7 +300,7 @@ outputPorts:
   - name: cdc_covidnet_clinical
     description: COVID-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_covidnet_clinical
     customProperties:
     - property: hosted
@@ -324,7 +324,7 @@ outputPorts:
   - name: cdc_foodnet_annual
     description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, with the patients among them who were hospitalized or died (all sites together), from FoodNet Fast's annual summaries (sites only, never a state or the nation).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_foodnet_annual
     customProperties:
     - property: hosted
@@ -332,7 +332,7 @@ outputPorts:
   - name: cdc_haicviz_candidemia
     description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_haicviz_candidemia
     customProperties:
     - property: hosted
@@ -372,7 +372,7 @@ outputPorts:
   - name: cdc_hiv_diagnoses_characteristics
     description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_hiv_diagnoses_characteristics
     customProperties:
     - property: hosted
@@ -380,7 +380,7 @@ outputPorts:
   - name: cdc_hiv_prevalence_characteristics
     description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
@@ -388,7 +388,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_hiv_surveillance_report
     customProperties:
     - property: hosted
@@ -428,7 +428,7 @@ outputPorts:
   - name: cdc_nhsn_admission_levels
     description: NHSN weekly COVID-19, influenza and RSV admission rates and CDC's admission levels by state and nation, as first reported.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nhsn_admission_levels
     customProperties:
     - property: hosted
@@ -452,7 +452,7 @@ outputPorts:
   - name: cdc_nhsn_nursing_home_resp
     description: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents, by state and nation.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nhsn_nursing_home_resp
     customProperties:
     - property: hosted
@@ -508,7 +508,7 @@ outputPorts:
   - name: cdc_nssp_ed_demographics
     description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nssp_ed_demographics
     customProperties:
     - property: hosted
@@ -532,7 +532,7 @@ outputPorts:
   - name: cdc_nvsn_positivity
     description: NVSN weekly percent of enrolled children with acute respiratory illness positive for each virus, by age group.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nvsn_positivity
     customProperties:
     - property: hosted
@@ -540,7 +540,7 @@ outputPorts:
   - name: cdc_nwss_h5
     description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nwss_h5
     customProperties:
     - property: hosted
@@ -550,7 +550,7 @@ outputPorts:
   - name: cdc_nwss_measles
     description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nwss_measles
     customProperties:
     - property: hosted
@@ -560,7 +560,7 @@ outputPorts:
   - name: cdc_nwss_mpox
     description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nwss_mpox
     customProperties:
     - property: hosted
@@ -594,7 +594,7 @@ outputPorts:
   - name: cdc_rsvnet_clinical
     description: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_rsvnet_clinical
     customProperties:
     - property: hosted
@@ -610,7 +610,7 @@ outputPorts:
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_sti_annual
     customProperties:
     - property: hosted
@@ -626,7 +626,7 @@ outputPorts:
   - name: cdc_svi_county
     description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_svi_county
     customProperties:
     - property: hosted
@@ -634,7 +634,7 @@ outputPorts:
   - name: cdc_tb_age_group
     description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_tb_age_group
     customProperties:
     - property: hosted
@@ -650,7 +650,7 @@ outputPorts:
   - name: cdc_tb_reporting_areas
     description: CDC tuberculosis cases and incidence rates by U.S. reporting area, 2023 and 2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_tb_reporting_areas
     customProperties:
     - property: hosted
@@ -658,7 +658,7 @@ outputPorts:
   - name: census_ansi_county
     description: 2020 Census codes for counties and county equivalents
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: census_ansi_county
     customProperties:
     - property: hosted
@@ -666,7 +666,7 @@ outputPorts:
   - name: census_ansi_place
     description: 2020 Census codes for incorporated places and census designated places
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: census_ansi_place
     customProperties:
     - property: hosted
@@ -674,7 +674,7 @@ outputPorts:
   - name: census_ansi_state
     description: 2020 Census codes for states, the District of Columbia, Puerto Rico and the Island Areas
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: census_ansi_state
     customProperties:
     - property: hosted
@@ -682,7 +682,7 @@ outputPorts:
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: census_county_pop
     customProperties:
     - property: hosted
@@ -690,7 +690,7 @@ outputPorts:
   - name: census_state_pop_age
     description: Census Bureau state resident population estimates by single year of age, sex, race and Hispanic origin, the denominator for age-specific and age-adjusted rates.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: census_state_pop_age
     customProperties:
     - property: hosted
@@ -834,7 +834,7 @@ outputPorts:
   - name: hhs_hospital_capacity_facility
     description: HHS weekly beds, COVID-19 and influenza patients and admissions for each Michigan hospital, 2020 to 2024, read from Carnegie Mellon University's copy of HHS's file.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: hhs_hospital_capacity_facility
     customProperties:
     - property: hosted

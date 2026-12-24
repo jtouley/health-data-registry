@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
     contract_id: detroit_dhd_covid_demographics
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -142,7 +142,7 @@ models:
       name: detroit_dhd_covid_demographics_archived_row_count
       arguments:
         measure_sql: SELECT count(*) FROM {object}
-        condition: measured BETWEEN 45 AND 45
+        condition: measured = 45
       config:
         severity: warn
         meta:

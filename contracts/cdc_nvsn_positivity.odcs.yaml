@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nvsn_positivity
 name: NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory Illness, 2017 to Present
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -210,4 +210,3 @@ customProperties:
   - Which sites does NVSN cover, and does CDC call recent weeks preliminary? The table states neither.
   - What do HCOV, PIV, HMPV and RV/EV stand for? The column descriptions give only the variable names, so no synonym is
     declared for them.
-dataset: cdc_nvsn_positivity

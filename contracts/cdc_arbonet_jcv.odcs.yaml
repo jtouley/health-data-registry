@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_jcv
 name: "ArboNET Jamestown Canyon virus disease: human cases by state of residence and year, 2011-2025"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/wcms/vizdata/live/ncezid_dvbd/JCV/jcv_hum_historic%20-%20Historic%20Sta.csv
 schema:
   - name: cdc_arbonet_jcv

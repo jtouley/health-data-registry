@@ -3,7 +3,7 @@ kind: DataContract
 id: hhs_hospital_capacity_facility
 name: COVID-19 Reported Patient Impact and Hospital Capacity by Facility (HHS), Michigan hospitals, read from Carnegie Mellon
   University's copy
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -38,7 +38,7 @@ description:
 servers:
 - id: api_delphi_cmu_edu
   server: api.delphi.cmu.edu
-  type: https
+  type: custom
   location: https://api.delphi.cmu.edu/epidata/covid_hosp_facility/
   description: 'Carnegie Mellon University''s Delphi Epidata API, one CSV per request, no key. The request names 144 Michigan
     hospitals and one HHS release (publication_dates=20240308). The answer is kept whole; staging reads the columns below.
@@ -88,7 +88,7 @@ schema:
     severity: error
     type: library
     metric: rowCount
-    mustBeBetween: [26211, 26211]
+    mustBe: 26211
     description: 'A finished release: 26,211 hospital-weeks on the full Michigan load of 2026-12-23. Another count means the
       copy sent part of it, or changed it.'
     customProperties:
