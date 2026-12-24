@@ -7,6 +7,15 @@ heaviest first. A shard collects only its own files (tests/conftest.py ignores t
 so no runner spends its first minute collecting the tests other runners run, and a module's fixtures are set up on
 one runner only. Every shard finds the same files in the same order and reads the same weights, so the N shards
 together run each file, and so each test, exactly once.
+
+A sharded run ends with each file's seconds (`shard-time <file> <seconds>`) and its slowest tests (FileTimes), so the
+weights come from CI's own logs. To refresh them from a run of CI (more runs' logs may follow; each file takes the
+median):
+
+    for job in $(gh api "repos/{owner}/{repo}/actions/runs/RUN_ID/jobs?per_page=100" \
+        --jq '.jobs[] | select(.name | startswith("Tests")) | .id'); do
+      gh api "repos/{owner}/{repo}/actions/jobs/$job/logs"
+    done | uv run python -m tests.sharding
 """
 
 from __future__ import annotations
@@ -15,10 +24,15 @@ import fnmatch
 import heapq
 import json
 import re
-from collections.abc import Callable, Sequence
+import statistics
+import sys
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
+from typing import Any
 
 _SPEC = re.compile(r"([1-9][0-9]*)/([1-9][0-9]*)")
+_TIME = re.compile(r"shard-time (\S+) ([0-9]+\.[0-9]+)\s*$")
+_SLOWEST = 25
 
 
 def parse(spec: str) -> tuple[int, int]:
@@ -81,3 +95,52 @@ def find_test_files(roots: Sequence[Path], patterns: Sequence[str], base: Path) 
             if path.is_file() and any(fnmatch.fnmatch(path.name, pat) for pat in patterns):
                 found.add(path.resolve().relative_to(base.resolve()).as_posix())
     return sorted(found)
+
+
+class FileTimes:
+    """A pytest plugin for a sharded run (tests/conftest.py registers it): adds up each test's setup, call and
+    teardown, and prints each file's total and the slowest tests at the end. Under pytest-xdist the controller sees
+    every worker's reports, and only it has a terminal to print on."""
+
+    def __init__(self) -> None:
+        self.tests: dict[str, float] = {}
+
+    def pytest_runtest_logreport(self, report: Any) -> None:
+        self.tests[report.nodeid] = self.tests.get(report.nodeid, 0.0) + report.duration
+
+    def pytest_terminal_summary(self, terminalreporter: Any) -> None:
+        files: dict[str, float] = {}
+        for test, seconds in self.tests.items():
+            name = test.split("::", 1)[0]
+            files[name] = files.get(name, 0.0) + seconds
+        terminalreporter.write_line(f"The {_SLOWEST} slowest tests (setup, call and teardown):")
+        for test, seconds in sorted(self.tests.items(), key=lambda t: (-t[1], t[0]))[:_SLOWEST]:
+            terminalreporter.write_line(f"{seconds:8.2f}s {test}")
+        for name, seconds in sorted(files.items()):
+            terminalreporter.write_line(f"shard-time {name} {seconds:.2f}")
+
+
+def refresh(logs: Iterable[str], path: Path, root: Path) -> int:
+    """Rewrite the weights at `path` from the `shard-time` lines in `logs` and return how many files they named. A
+    file several runs named takes their median. A file no log names keeps its recorded weight while it exists under
+    `root` (tests/integration/ files, which run nothing in CI, keep their 0), and the default becomes the mean
+    measured file, so a new file counts as an ordinary one until it is measured."""
+    seen: dict[str, list[float]] = {}
+    for line in logs:
+        if m := _TIME.search(line):
+            seen.setdefault(m[1], []).append(float(m[2]))
+    if not seen:
+        raise ValueError("no `shard-time` line in the logs: give the Tests jobs' logs of a CI run")
+    measured = {name: round(statistics.median(times), 1) for name, times in seen.items()}
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    kept = {name: s for name, s in doc["files"].items() if (root / name).is_file()}
+    doc["files"] = dict(sorted({**kept, **measured}.items()))
+    doc["default_s"] = max(round(statistics.fmean(measured.values()), 1), 0.1)
+    path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    return len(measured)
+
+
+if __name__ == "__main__":
+    here = Path(__file__).resolve().parent
+    count = refresh(sys.stdin, here / "shard_weights.json", here.parent)
+    sys.stdout.write(f"tests/shard_weights.json: {count} files from the logs\n")

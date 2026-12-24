@@ -8,6 +8,7 @@ intermediate, then the mart, and answers from the mart. These tests use syntheti
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -35,7 +36,7 @@ from health_data_registry.live import (
     models_for,
 )
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Contract, Registry, load_registry, load_yaml
 from health_data_registry.release_gate import expected_from
 from health_data_registry.store import Manifest
 
@@ -51,6 +52,13 @@ LIVE = tuple(
         if not ds.entry.licence.redistribution and ds.entry.models_in_memory
     )
 )
+
+
+@functools.cache
+def _contracts() -> list[tuple[Path, Contract]]:
+    """The checkout's model contracts, read once for this file: live_mart reads all of them without this, and the
+    tests here ask it for every live source. No test changes what it is given."""
+    return tg.model_contracts(REPO)
 
 
 def _records(dataset_id: str) -> list[dict[str, Any]]:
@@ -75,20 +83,20 @@ def test_the_live_only_sources_are_the_ones_read_live(reg: Registry) -> None:
 def test_each_live_only_source_has_three_layers_off_on_the_lake(reg: Registry, dataset_id: str) -> None:
     files = tg.generate(reg)
     ds = reg.get(dataset_id)
-    models = tg.live_model_files(reg, ds)
+    models = tg.live_model_files(reg, ds, _contracts())
     assert [p.parent.name for p, _m in models] == ["staging", "intermediate", "marts"]
     for path, materialized in models:
         assert (
             tg.LIVE_CONFIG + "\n" in files[path]
         )  # disabled unless the var says so: never built on the lake
-        (model,) = yaml.safe_load(files[path.with_suffix(".yml")])["models"]
+        (model,) = load_yaml(files[path.with_suffix(".yml")])["models"]
         assert tg.LIVE_TAG in model["config"]["tags"]
         assert model["config"].get("materialized", materialized) == materialized
     # The mart is generated from its model contract, reading int_<id> (contracts/models).
-    _contract_path, mart = tg.live_mart(reg, ds)
+    _contract_path, mart = tg.live_mart(reg, ds, _contracts())
     assert tg.mart_source(mart) == dataset_id
     assert f"{{{{ ref('int_{dataset_id}') }}}}" in files[models[-1][0]]
-    raw = {t["name"]: t for t in yaml.safe_load(files[tg.SOURCES_FILE])["sources"][0]["tables"]}
+    raw = {t["name"]: t for t in load_yaml(files[tg.SOURCES_FILE])["sources"][0]["tables"]}
     assert raw[dataset_id]["meta"]["live_only"] is True
     assert all(raw[ds.id]["meta"]["live_only"] is False for ds in tg.stored(reg))  # written on every source
 
@@ -117,7 +125,7 @@ def test_every_model_a_lake_build_leaves_off_is_tagged_live_only(reg: Registry) 
     }
     assert set(off) == tg.live_model_names(reg)
     for name, path in off.items():
-        model = yaml.safe_load(path.with_suffix(".yml").read_text(encoding="utf-8"))["models"][0]
+        model = load_yaml(path.with_suffix(".yml").read_text(encoding="utf-8"))["models"][0]
         assert tg.LIVE_TAG in model["config"]["tags"], name
 
 
@@ -141,7 +149,7 @@ def test_the_live_read_runs_the_dbt_models_own_sql(reg: Registry, dataset_id: st
     """The SQL in live_models.yml is each dbt model's text rendered with only its relations renamed."""
     compiled = compiled_models_file()["datasets"][dataset_id]
     assert compiled["contract_version"] == reg.get(dataset_id).contract.version
-    models = tg.live_model_files(reg, reg.get(dataset_id))
+    models = tg.live_model_files(reg, reg.get(dataset_id), _contracts())
     for model, (path, materialized) in zip(compiled["models"], models, strict=True):
         assert model["dbt_model"] == path.as_posix()
         assert model["materialized"] == materialized
@@ -165,7 +173,7 @@ def test_compiled_differences_names_a_missing_or_changed_model(reg: Registry, tm
     files = tg.generate(reg)
     compiled = tmp_path / "compiled" / "health_data_registry"
     for ds in tg.live_only(reg):
-        for model, _m in tg.live_model_files(reg, ds):
+        for model, _m in tg.live_model_files(reg, ds, _contracts()):
             sql = files[model].replace(tg.LIVE_CONFIG, "")
             sql = sql.replace(f"{{{{ source('raw', '{ds.id}') }}}}", f'"ci"."raw"."{ds.id}"')
             for ref in ("stg", "int"):
@@ -175,7 +183,7 @@ def test_compiled_differences_names_a_missing_or_changed_model(reg: Registry, tm
             out.write_text(sql.rstrip("\n"), encoding="utf-8")
     assert tg.compiled_differences(reg, tmp_path) == []
     first, last = LIVE[0], LIVE[-1]
-    mart = tg.live_model_files(reg, reg.get(first))[-1][0]
+    mart = tg.live_model_files(reg, reg.get(first), _contracts())[-1][0]
     changed = compiled / mart.relative_to("transform")
     changed.write_text(
         changed.read_text(encoding="utf-8").replace("select\n", "select 1 AS x,\n", 1), "utf-8"
@@ -238,7 +246,7 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     status says 'published' exactly where its measure has a number and, under a flag the source contract explains,
     what the flag means."""
     ds = reg.get(dataset_id)
-    _path, contract = tg.live_mart(reg, ds)
+    _path, contract = tg.live_mart(reg, ds, _contracts())
     props = {str(p["name"]): tg._custom_props(p) for p in tg._mart_properties(contract)}
     records = _records(dataset_id)
     eng = _engine(reg, tmp_path / "lake", dataset_id, records)
@@ -431,11 +439,11 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     """The checks the live read runs are read from the mart's generated schema, the one dbt tests, so the two
     can't list different checks: the row count against intermediate, each enforced not-null column, each
     declared status's accepted values and the warnings."""
-    path, _contract = tg.live_mart(reg, reg.get(dataset_id))
+    path, _contract = tg.live_mart(reg, reg.get(dataset_id), _contracts())
     yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
     checks = tg.mart_checks(yml)
     assert _mart(dataset_id)["checks"] == checks
-    doc = yaml.safe_load(yml)["models"][0]
+    doc = load_yaml(yml)["models"][0]
     not_null = [
         c["name"]
         for c in doc["columns"]
@@ -797,7 +805,7 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
     warning, as the source's own fill-rate check gives none, so a clean live read carries no false caveat."""
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
-        _path, contract = tg.live_mart(reg, ds)
+        _path, contract = tg.live_mart(reg, ds, _contracts())
         inherited = tg.mart_may_be_empty(contract, reg)
         warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
         assert not inherited & warned
@@ -808,7 +816,9 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
             }:
                 assert c.name in inherited
     detroit = reg.get("detroit_dhd_epi_annual")
-    assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(tg.live_mart(reg, detroit)[1], reg)
+    assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(
+        tg.live_mart(reg, detroit, _contracts())[1], reg
+    )
 
 
 def test_a_derived_or_re_sourced_mart_column_keeps_its_warning_under_a_may_be_empty_name(
@@ -820,7 +830,7 @@ def test_a_derived_or_re_sourced_mart_column_keeps_its_warning_under_a_may_be_em
     import copy
 
     detroit = reg.get("detroit_dhd_epi_annual")
-    _path, contract = tg.live_mart(reg, detroit)
+    _path, contract = tg.live_mart(reg, detroit, _contracts())
     assert "cases_flag" in tg.mart_may_be_empty(contract, reg)
 
     def with_custom(extra: list[dict[str, Any]]) -> frozenset[str]:
@@ -886,8 +896,11 @@ def test_a_flag_column_gets_no_filled_warning_as_the_fill_rate_check_gives_none(
     and the mart's schema gives it no not-all-empty warning either; a clean live read carries no false caveat."""
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
-        inherited = tg.mart_may_be_empty(tg.live_mart(reg, ds)[1], reg)
+        inherited = tg.mart_may_be_empty(tg.live_mart(reg, ds, _contracts())[1], reg)
         flags = {c.name for c in ds.contract.columns if c.flag_for is not None}
         warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
         assert not flags & warned, dataset_id
-        assert flags & {str(p["name"]) for p in tg._mart_properties(tg.live_mart(reg, ds)[1])} <= inherited
+        assert (
+            flags & {str(p["name"]) for p in tg._mart_properties(tg.live_mart(reg, ds, _contracts())[1])}
+            <= inherited
+        )

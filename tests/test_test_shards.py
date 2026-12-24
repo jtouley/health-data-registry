@@ -82,6 +82,42 @@ def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
             sharding.load_weights(path)
 
 
+def test_a_sharded_run_prints_each_files_seconds_and_the_weights_are_refreshed_from_them(
+    pytester: pytest.Pytester, tmp_path: Path
+) -> None:
+    """The lines a CI shard ends with are what `python -m tests.sharding` reads the weights from."""
+    _toy_suite(pytester, 2)
+    result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "--shard=1/1")
+    printed = [line for line in result.outlines if line.startswith("shard-time ")]
+    assert [line.split()[1] for line in printed] == ["test_m0.py", "test_m1.py"]
+    assert any("slowest tests" in line for line in result.outlines)
+
+    path = tmp_path / "w.json"
+    old = {
+        "tests/test_a.py": 9,
+        "tests/integration/test_live.py": 0,
+        "tests/test_gone.py": 5,
+        "tests/test_b.py": 2,
+    }
+    path.write_text(json.dumps({"about": "a", "default_s": 1, "files": old}), encoding="utf-8")
+    for name in ("tests/test_a.py", "tests/test_b.py", "tests/integration/test_live.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("", encoding="utf-8")
+    # Three runs' logs, as CI prints them (a timestamp first): each file takes its median.
+    logs = [f"2026-01-01T00:00:00Z shard-time tests/test_a.py {s}" for s in ("30.00", "10.00", "20.00")]
+    assert sharding.refresh([*logs, "shard-time tests/test_new.py 4.00", "other"], path, tmp_path) == 2
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["files"] == {
+        "tests/integration/test_live.py": 0,
+        "tests/test_a.py": 20.0,
+        "tests/test_b.py": 2,
+        "tests/test_new.py": 4.0,
+    }
+    assert (doc["default_s"], doc["about"]) == (12.0, "a")
+    with pytest.raises(ValueError, match="no `shard-time` line"):
+        sharding.refresh(["nothing here"], path, tmp_path)
+
+
 def test_a_live_check_weighs_nothing() -> None:
     """CI deselects tests/integration/. A test file with no recorded weight is fine: it gets default_s."""
     doc = json.loads((ROOT / "tests" / "shard_weights.json").read_text(encoding="utf-8"))

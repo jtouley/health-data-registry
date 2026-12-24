@@ -71,6 +71,7 @@ def pytest_configure(config: pytest.Config) -> None:
     weights = sharding.load_weights(Path(__file__).with_name("shard_weights.json"))
     keep, _ = sharding.split(files, shard, of, weights)
     config.stash[SHARD_FILES] = (frozenset(keep), frozenset(files))
+    config.pluginmanager.register(sharding.FileTimes(), "hdr-file-times")
 
 
 def _repo_path(path: Path, config: pytest.Config) -> str | None:

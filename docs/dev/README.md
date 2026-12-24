@@ -490,8 +490,10 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
   (`tests/sharding.py`: `--shard K/N` collects and runs only the test files of the Kth of N shares, so the shards
   run each test once and none spends time collecting the others' files). Shares are whole files:
   `tests/shard_weights.json` records each test file's seconds, each file goes to the shard with the least time so
-  far, heaviest first, and a file not listed weighs its `default_s`. Refresh it with the command its `about` names
-  when the shards' times drift apart. Each shard collects coverage. The shard count is `TEST_SHARDS` at the top of
+  far, heaviest first, and a file not listed weighs its `default_s`. Each shard ends its log with its 25 slowest
+  tests and each file's seconds. When the shards' times drift apart, or after a change that moves many files' times,
+  refresh the weights from a CI run's logs with the command at the top of `tests/sharding.py`, so no weight is
+  measured on anyone's own machine. Each shard collects coverage. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
   (fewer test files than shards) passes; one whose files hold no test the run selects fails, as does any run that
   selects nothing. Test files named on the command line are split the same way, after collection; a test file
