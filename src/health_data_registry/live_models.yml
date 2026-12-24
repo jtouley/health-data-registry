@@ -2230,7 +2230,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Completion less than 0) (alias)
     - AGG(Completion less than 0) flag
@@ -2530,7 +2530,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -5569,7 +5569,7 @@ datasets:
         column: raw_sha256
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - '2001'
     - '2002'

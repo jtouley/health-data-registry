@@ -578,25 +578,25 @@ models:
       derived_from_contract: true
   - name: total_records_flag_meaning
     data_type: varchar
-    description: What the publisher's total_records_flag code means, quoted from its codebook (the contract's flagCodes);
+    description: What the publisher's total_records_flag code means, quoted from its codebook (the contract's codes);
       empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: deaths_flag_meaning
     data_type: varchar
-    description: What the publisher's deaths_flag code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's deaths_flag code means, quoted from its codebook (the contract's codes); empty
+      when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: probable_records_flag_meaning
     data_type: varchar
     description: What the publisher's probable_records_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: probable_deaths_flag_meaning
     data_type: varchar
     description: What the publisher's probable_deaths_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

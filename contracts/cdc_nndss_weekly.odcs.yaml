@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.7.1
+version: 0.8.0
 status: draft
 domain: infectious_disease
 description:
@@ -212,12 +212,18 @@ schema:
         logicalType: string
         required: false
         description: "Why the current-week count is empty. Codes from the dataset notes: '-' no reported cases; U unavailable; N not reportable in the jurisdiction; NN not nationally notifiable; NP nationally notifiable but not published; NC not calculated. From 2025 the flag is empty when a count is present; through 2024 rows with a count also carry '-', so a flag explains only an empty count. Kept as published, never turned into an empty value."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m1_flag}
           - {property: flagFor, value: m1}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
-          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in flagCodes): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
+          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in this column's enum): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
         quality:
           - id: m1_flag_codes
             dimension: conformity
@@ -241,11 +247,17 @@ schema:
         logicalType: string
         required: false
         description: "Why the previous 52-week maximum (m2) is empty: the publisher's flag code."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m2_flag}
           - {property: flagFor, value: m2}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
       - name: m3
         physicalType: BIGINT
         logicalType: integer
@@ -268,12 +280,18 @@ schema:
         logicalType: string
         required: false
         description: "Why the current-year year-to-date count (m3) is empty: the publisher's flag code."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m3_flag}
           - {property: flagFor, value: m3}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
-          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in flagCodes): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
+          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in this column's enum): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
       - name: m4
         physicalType: BIGINT
         logicalType: integer
@@ -296,12 +314,18 @@ schema:
         logicalType: string
         required: false
         description: "Why the previous-year year-to-date count (m4) is empty: the publisher's flag code."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m4_flag}
           - {property: flagFor, value: m4}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
-          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in flagCodes): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
+          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in this column's enum): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
       - name: location1
         physicalType: VARCHAR
         logicalType: string

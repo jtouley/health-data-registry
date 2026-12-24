@@ -260,7 +260,7 @@ outputPorts:
   - name: cdc_atlasplus_hiv_historic
     description: National HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age group, race/ethnicity and transmission category, from CDC's AtlasPlus Historical Data Extract (as of January 20, 2025; no longer updated).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_atlasplus_hiv_historic
     customProperties:
     - property: hosted
@@ -268,7 +268,7 @@ outputPorts:
   - name: cdc_atlasplus_sti
     description: Reported chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or late, congenital) cases and CDC's own rates, 2000-2024, for the United States, each state, DC and five territories, by race/ethnicity, sex and age group, from CDC's NCHHSTP AtlasPlus.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_atlasplus_sti
     customProperties:
     - property: hosted
@@ -292,7 +292,7 @@ outputPorts:
   - name: cdc_covid_variants
     description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_covid_variants
     customProperties:
     - property: hosted
@@ -308,7 +308,7 @@ outputPorts:
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_fluvaxview_coverage
     customProperties:
     - property: hosted
@@ -316,7 +316,7 @@ outputPorts:
   - name: cdc_fluview_ilinet
     description: ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_fluview_ilinet
     customProperties:
     - property: hosted
@@ -364,7 +364,7 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_heptracker
     customProperties:
     - property: hosted
@@ -420,7 +420,7 @@ outputPorts:
   - name: cdc_nhanes_id_prevalence
     description: NHANES herpes simplex virus type 1 and 2 antibody seroprevalence, US adults aged 20-49, 1999-2000 to 2017-2018, with 95% intervals.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nhanes_id_prevalence
     customProperties:
     - property: hosted
@@ -476,7 +476,7 @@ outputPorts:
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nndss_annual_tables
     customProperties:
     - property: hosted
@@ -484,7 +484,7 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.7.1
+    version: 0.8.0
     contractId: cdc_nndss_weekly
     customProperties:
     - property: hosted
@@ -618,7 +618,7 @@ outputPorts:
   - name: cdc_sti_state_rates
     description: CDC STI Surveillance 2023 rates of chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis, by state and territory and year, 2014-2023.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_sti_state_rates
     customProperties:
     - property: hosted
@@ -642,7 +642,7 @@ outputPorts:
   - name: cdc_tb_race_ethnicity
     description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_tb_race_ethnicity
     customProperties:
     - property: hosted
@@ -698,7 +698,7 @@ outputPorts:
   - name: cms_hai_national
     description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cms_hai_national
     customProperties:
     - property: hosted
@@ -706,7 +706,7 @@ outputPorts:
   - name: cms_hai_state
     description: CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cms_hai_state
     customProperties:
     - property: hosted
@@ -754,7 +754,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_sex
     description: COVID-19 vaccination initiation and completion by sex (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_vax_sex
     customProperties:
     - property: hosted

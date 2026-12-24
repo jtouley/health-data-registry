@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_national
 name: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -18,7 +18,7 @@ description:
 servers:
   - id: data_cms_gov
     server: data.cms.gov
-    type: https
+    type: custom
     location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/yd3s-jyhd
     description: "The metadata record, which names the current CSV (Healthcare_Associated_Infections-National.csv); the metastore_url extension reads the link from it."
 schema:
@@ -132,7 +132,7 @@ schema:
           - property: flagCodes
             value:
               "5": "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)"
-            description: "No row of the national file had a footnote on 2026-12-11; code 5 is listed as the code CMS gives a value it doesn't publish in its state file. Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
+            description: "Known codes, list may not be complete. No row of the national file had a footnote on 2026-12-11; code 5 is listed as the code CMS gives a value it doesn't publish in its state file. Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
       - name: start_date
         physicalType: DATE
         logicalType: date

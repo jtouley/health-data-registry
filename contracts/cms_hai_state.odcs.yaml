@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_state
 name: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -18,7 +18,7 @@ description:
 servers:
   - id: data_cms_gov
     server: data.cms.gov
-    type: https
+    type: custom
     location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/k2ze-bqvw
     description: "The metadata record, which names the current CSV (Healthcare_Associated_Infections-State.csv); the metastore_url extension reads the link from it."
 schema:
@@ -147,7 +147,7 @@ schema:
           - property: flagCodes
             value:
               "5": "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)"
-            description: "The only code in the state file on 2026-12-11 (75 rows, every one with Score 'Not Available'). Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
+            description: "Known codes, list may not be complete. The only code in the state file on 2026-12-11 (75 rows, every one with Score 'Not Available'). Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
       - name: start_date
         physicalType: DATE
         logicalType: date

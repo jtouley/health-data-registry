@@ -497,18 +497,18 @@ models:
   - name: totalconfc19newadmper100klevel_meaning
     data_type: varchar
     description: What the publisher's totalconfc19newadmper100klevel code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: totalconfflunewadmper100klevel_meaning
     data_type: varchar
     description: What the publisher's totalconfflunewadmper100klevel code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: totalconfrsvnewadmper100klevel_meaning
     data_type: varchar
     description: What the publisher's totalconfrsvnewadmper100klevel code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

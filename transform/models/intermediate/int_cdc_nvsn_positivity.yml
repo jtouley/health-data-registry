@@ -179,7 +179,7 @@ models:
       derived_from_contract: true
   - name: footnote_meaning
     data_type: varchar
-    description: What the publisher's footnote code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's footnote code means, quoted from its codebook (the contract's codes); empty
+      when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

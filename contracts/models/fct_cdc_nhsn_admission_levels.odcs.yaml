@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nhsn_admission_levels
 name: Fact - NHSN weekly respiratory admission levels
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -95,6 +95,25 @@ schema:
     description: 'CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
       (column description). CDC''s thresholds are its own and are never worked out here (totalconfc19newadmper100klevel
       in the source).'
+    enum:
+    - value: Very Low
+      label: Very Low
+      description: 'CDC''s admission level: Very Low'
+    - value: Low
+      label: Low
+      description: 'CDC''s admission level: Low'
+    - value: Moderate
+      label: Moderate
+      description: 'CDC''s admission level: Moderate'
+    - value: High
+      label: High
+      description: 'CDC''s admission level: High'
+    - value: Very High
+      label: Very High
+      description: 'CDC''s admission level: Very High'
+    - value: Data Unavailable
+      label: Data Unavailable
+      description: 'CDC''s admission level: Data Unavailable'
     customProperties:
     - property: role
       value: attribute
@@ -151,6 +170,25 @@ schema:
     description: 'CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
       (column description). CDC''s thresholds are its own and are never worked out here (totalconfflunewadmper100klevel
       in the source).'
+    enum:
+    - value: Very Low
+      label: Very Low
+      description: 'CDC''s admission level: Very Low'
+    - value: Low
+      label: Low
+      description: 'CDC''s admission level: Low'
+    - value: Moderate
+      label: Moderate
+      description: 'CDC''s admission level: Moderate'
+    - value: High
+      label: High
+      description: 'CDC''s admission level: High'
+    - value: Very High
+      label: Very High
+      description: 'CDC''s admission level: Very High'
+    - value: Data Unavailable
+      label: Data Unavailable
+      description: 'CDC''s admission level: Data Unavailable'
     customProperties:
     - property: role
       value: attribute
@@ -207,6 +245,25 @@ schema:
     description: 'CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
       (column description). CDC''s thresholds are its own and are never worked out here (totalconfrsvnewadmper100klevel
       in the source).'
+    enum:
+    - value: Very Low
+      label: Very Low
+      description: 'CDC''s admission level: Very Low'
+    - value: Low
+      label: Low
+      description: 'CDC''s admission level: Low'
+    - value: Moderate
+      label: Moderate
+      description: 'CDC''s admission level: Moderate'
+    - value: High
+      label: High
+      description: 'CDC''s admission level: High'
+    - value: Very High
+      label: Very High
+      description: 'CDC''s admission level: Very High'
+    - value: Data Unavailable
+      label: Data Unavailable
+      description: 'CDC''s admission level: Data Unavailable'
     customProperties:
     - property: role
       value: attribute

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_sti
 name: "NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis by state, race/ethnicity, sex and age group, 2000-2024"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,7 +17,7 @@ description:
 servers:
   - id: gis_cdc_gov
     server: gis.cdc.gov
-    type: https
+    type: custom
     location: https://gis.cdc.gov/api/AtlasPlus/qtOutputData
 schema:
   - name: cdc_atlasplus_sti
@@ -134,6 +134,7 @@ schema:
           - {property: inlineCodes, value: true}
           - property: flagCodes
             value: {}
+            description: "Known codes, list may not be complete. None is listed: the column holds CDC's codebook label itself."
       - name: year_code
         physicalType: VARCHAR
         logicalType: string
@@ -174,6 +175,7 @@ schema:
               "Not Suppressed": "CDC published the figures for this row."
               "Data suppressed": "CDC withheld the figures: from 2019 under CSTE's 2017 re-release rules (a group in which 20% have the disease, or a denominator under 100) with complementary suppression so a withheld cell can't be worked out; for 2000-2018 under the 1996 rules (state race/ethnicity counts of 3 or less). Maryland's 2021 state data are suppressed after a security incident."
               "Data not available": "CDC has no figure for this row: for example race/ethnicity before 2007 (nationally before 2012), strata of the provisional 2024 data, rates by race in the territories, or a stage of syphilis before CDC collected it."
+            description: "Known codes, list may not be complete."
         quality:
           - id: suppression_codes_known
             dimension: conformity

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -31,7 +31,7 @@ description:
 servers:
 - id: vitalstats_michigan_gov
   server: vitalstats.michigan.gov
-  type: https
+  type: custom
   location: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp"
   description: "Server-rendered HTML, one page per place (Michigan, or one county) and statistic (cases, or rates): 168 pages\
     \ in all. Each page has one table (id TC) with a year column for each of 2001 to 2024; a spanning row names each infection's\
@@ -428,6 +428,17 @@ schema:
     required: false
     description: "The code MDHHS prints in place of the figure, kept as printed: '*' (does not meet MDHHS's standards of reliability\
       \ or precision) or '-' (a quantity of zero, per MDHHS's notes). Empty where a figure is printed."
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=0&AreaType=S&ActiveGender=T&Stat=N"
+      description: "Both codes and their meanings are MDHHS's own notes, printed under every table (read 2026-12-11)."
+    enum:
+    - value: "*"
+      label: "data do not meet standards of reliability or precision"
+      description: "MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure is printed in its place"
+    - value: "-"
+      label: "quantity zero"
+      description: "MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0"
     customProperties:
     - property: role
       value: attribute
@@ -437,12 +448,6 @@ schema:
       value: value
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        "*": "MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure\
-          \ is printed in its place"
-        "-": "MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0"
-      description: "Both codes and their meanings are MDHHS's own notes, printed under every table (read 2026-12-11)."
   - name: value_margin
     physicalType: DOUBLE
     logicalType: number

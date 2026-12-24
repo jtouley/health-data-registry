@@ -80,8 +80,7 @@ models:
       it); empty where there is none.
   - name: cases_year_to_date_flag_meaning
     data_type: varchar
-    description: What that flag means, in the codebook's words (the contract's flagCodes); empty where there is
-      no flag.
+    description: What that flag means, in the codebook's words (the contract's codes); empty where there is no flag.
   - name: original_trace
     data_type: varchar
     description: The original table's rows for this key ('<year> table row <order>'), ordered by the area as printed
@@ -100,8 +99,7 @@ models:
       it); empty where there is none.
   - name: cases_prior_year_to_date_flag_meaning
     data_type: varchar
-    description: What that flag means, in the codebook's words (the contract's flagCodes); empty where there is
-      no flag.
+    description: What that flag means, in the codebook's words (the contract's codes); empty where there is no flag.
   - name: later_trace
     data_type: varchar
     description: The later table's rows for this key ('<year> table row <order>'), ordered by the area as printed

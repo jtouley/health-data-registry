@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -167,18 +167,27 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it published no count, as written (surrounding spaces trimmed); empty beside a published count. Any text in the Count field that isn't a plain number is kept here, so a new code is reported, never lost."
+        enum:
+          - value: "—"
+            label: "not reported"
+            description: "not reported (CDC's column description) and never a zero"
+          - value: "U"
+            label: "unavailable"
+            description: "unavailable (CDC's column description)"
+          - value: "N"
+            label: "not reportable"
+            description: "not reportable (CDC's column description)"
+          - value: "S"
+            label: "suppressed"
+            description: "suppressed (CDC's column description)"
+          - value: "UR"
+            label: "unreliable"
+            description: "unreliable (CDC's column description)"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: count}
           - {property: flagFor, value: reported_count}
           - {property: inlineCodes, value: true}
-          - property: flagCodes
-            value:
-              "—": "not reported (CDC's column description) and never a zero"
-              "U": "unavailable (CDC's column description)"
-              "N": "not reportable (CDC's column description)"
-              "S": "suppressed (CDC's column description)"
-              "UR": "unreliable (CDC's column description)"
         quality:
           - id: count_codes_known
             dimension: conformity
@@ -237,6 +246,7 @@ schema:
               "N": "not reportable (CDC's Count column description, which the Rate column shares)"
               "S": "suppressed (CDC's Count column description, which the Rate column shares)"
               "UR": "unreliable (CDC's Count column description, which the Rate column shares)"
+            description: "Known codes, list may not be complete."
         quality:
           - id: rate_codes_known
             dimension: conformity

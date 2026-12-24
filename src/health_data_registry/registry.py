@@ -1233,7 +1233,8 @@ class Column:
     # customProperties.noteFor: the figure this text column says something about (a trend note printed beside a row, why
     # a year is not like the others): shown with each published figure, as it reads.
     note_for: str | None = None
-    # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases").
+    # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases"): from
+    # the column's enum where the publisher documents the whole list, else from customProperties.flagCodes (_flag_codes).
     flag_codes: tuple[tuple[str, str], ...] = ()
     # Place labels that cover only part of the place they are named after: (label, note); "*" means every label.
     partial_places: tuple[tuple[str, str], ...] = ()
@@ -1282,7 +1283,7 @@ class Column:
     inline_codes: bool = False
     # customProperties.codeList: the closed set of values a column of the project's own records takes, each with
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
-    # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
+    # codes come from its codebook (enum or flagCodes). dbt checks the values against it (accepted_values).
     code_list: tuple[tuple[str, str], ...] = ()
     # customProperties.labelCrosswalk on the condition column: how labels the publisher used in different years
     # relate (LabelLink), each with the publisher's own evidence.
@@ -2239,6 +2240,40 @@ _PAIR_PROPS = (
 )
 
 
+def _enum(value: Any, where: str) -> list[Any]:
+    """A property's enum: ODCS's list of values, each {value: ...} or, as older contracts have it, the value alone."""
+    enum = value or []
+    if not isinstance(enum, list) or not all(
+        (isinstance(v, Mapping) and isinstance(v.get("value"), str | int)) or isinstance(v, str | int)
+        for v in enum
+    ):
+        raise RegistryError(f"{where}: enum is a list of values, each {{value: ...}}")
+    return enum
+
+
+def _flag_codes(
+    flag_for: Any, enum: Sequence[Any], listed: tuple[tuple[str, str], ...], where: str
+) -> tuple[tuple[str, str], ...]:
+    """A flag column's codes and their meanings, from the one place that holds them (ADR 0007).
+
+    `enum` is ODCS's complete list of allowed values, so it holds them where the publisher documents every code:
+    `description` is the full meaning where the publisher gives more than the short `label`. customProperties.flagCodes
+    (`listed`) holds the codes known so far, where the list may not be complete."""
+    if flag_for is None or not enum:
+        return listed
+    if listed:
+        raise RegistryError(f"{where}: a flag's codes go in enum or in flagCodes, never both")
+    out = []
+    for v in enum:
+        meaning = (v.get("description") or v["label"]) if isinstance(v, Mapping) and v.get("label") else ""
+        if not str(meaning).strip():
+            raise RegistryError(
+                f"{where}: each enum value of a flag column needs a label saying what the code means"
+            )
+        out.append((str(v["value"]), str(meaning)))
+    return tuple(out)
+
+
 def _label_ages(value: Any, where: str) -> tuple[tuple[str, AgeBand], ...]:
     """countsDeathsAges: each label's ages as {min, max} in completed years (max left out: "and over")."""
     if value is None:
@@ -2506,18 +2541,14 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodThrough belongs on a dimension column without periodMarks and names "
                 "the date column holding the last day each row's figure covers"
             )
+        enum = _enum(p.get("enum"), f"{expected_id}.{name}")
+        codes = _flag_codes(cp.get("flagFor"), enum, pairs["flagCodes"], f"{expected_id}.{name}")
         zero = cp.get("noCasesCode")
-        if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
+        if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(codes)):
             raise RegistryError(
-                f"{expected_id}.{name}: noCasesCode must be one of this flag column's flagCodes, quoted from the "
-                "publisher's codebook"
+                f"{expected_id}.{name}: noCasesCode must be one of this flag column's codes (enum or flagCodes), "
+                "quoted from the publisher's codebook"
             )
-        enum = p.get("enum") or []
-        if not isinstance(enum, list) or not all(
-            (isinstance(v, Mapping) and isinstance(v.get("value"), str | int)) or isinstance(v, str | int)
-            for v in enum
-        ):
-            raise RegistryError(f"{expected_id}.{name}: enum is a list of values, each {{value: ...}}")
         cols.append(
             Column(
                 name=name,
@@ -2533,7 +2564,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
                 note_for=_text(cp.get("noteFor")),
-                flag_codes=pairs["flagCodes"],
+                flag_codes=codes,
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
@@ -4720,7 +4751,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         if c.code_list:
             raise RegistryError(
                 f"{entry.id}: {c.name} declares codeList, which is for the project's own records (control-plane "
-                "exports); a publisher's codes come from its codebook, as flagCodes"
+                "exports); a publisher's codes come from its codebook, as enum or flagCodes"
             )
         if c.label_links:
             label_col = dims[cond.dimension].column if cond.dimension in dims else None

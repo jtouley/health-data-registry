@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_covid_variants.odcs.yaml
     contract_id: cdc_covid_variants
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: &id001
     - region

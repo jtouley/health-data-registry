@@ -128,6 +128,25 @@ schema:
     required: false
     description: 'CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
       (column description). CDC''s thresholds are its own and are never worked out here.'
+    enum:
+    - value: "Very Low"
+      label: "Very Low"
+      description: "CDC's admission level: Very Low"
+    - value: "Low"
+      label: "Low"
+      description: "CDC's admission level: Low"
+    - value: "Moderate"
+      label: "Moderate"
+      description: "CDC's admission level: Moderate"
+    - value: "High"
+      label: "High"
+      description: "CDC's admission level: High"
+    - value: "Very High"
+      label: "Very High"
+      description: "CDC's admission level: Very High"
+    - value: "Data Unavailable"
+      label: "Data Unavailable"
+      description: "CDC's admission level: Data Unavailable"
     customProperties:
     - property: role
       value: attribute
@@ -135,14 +154,6 @@ schema:
       value: totalconfc19newadmper100klevel
     - property: flagFor
       value: totalconfc19newadmper100k
-    - property: flagCodes
-      value:
-        Very Low: 'CDC''s admission level: Very Low'
-        Low: 'CDC''s admission level: Low'
-        Moderate: 'CDC''s admission level: Moderate'
-        High: 'CDC''s admission level: High'
-        Very High: 'CDC''s admission level: Very High'
-        Data Unavailable: 'CDC''s admission level: Data Unavailable'
     quality:
     - id: c19_level_codes
       dimension: conformity
@@ -229,6 +240,25 @@ schema:
     required: false
     description: 'CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
       (column description). CDC''s thresholds are its own and are never worked out here.'
+    enum:
+    - value: "Very Low"
+      label: "Very Low"
+      description: "CDC's admission level: Very Low"
+    - value: "Low"
+      label: "Low"
+      description: "CDC's admission level: Low"
+    - value: "Moderate"
+      label: "Moderate"
+      description: "CDC's admission level: Moderate"
+    - value: "High"
+      label: "High"
+      description: "CDC's admission level: High"
+    - value: "Very High"
+      label: "Very High"
+      description: "CDC's admission level: Very High"
+    - value: "Data Unavailable"
+      label: "Data Unavailable"
+      description: "CDC's admission level: Data Unavailable"
     customProperties:
     - property: role
       value: attribute
@@ -236,14 +266,6 @@ schema:
       value: totalconfflunewadmper100klevel
     - property: flagFor
       value: totalconfflunewadmper100k
-    - property: flagCodes
-      value:
-        Very Low: 'CDC''s admission level: Very Low'
-        Low: 'CDC''s admission level: Low'
-        Moderate: 'CDC''s admission level: Moderate'
-        High: 'CDC''s admission level: High'
-        Very High: 'CDC''s admission level: Very High'
-        Data Unavailable: 'CDC''s admission level: Data Unavailable'
     quality:
     - id: flu_level_codes
       dimension: conformity
@@ -323,6 +345,25 @@ schema:
     required: false
     description: 'CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
       (column description). CDC''s thresholds are its own and are never worked out here.'
+    enum:
+    - value: "Very Low"
+      label: "Very Low"
+      description: "CDC's admission level: Very Low"
+    - value: "Low"
+      label: "Low"
+      description: "CDC's admission level: Low"
+    - value: "Moderate"
+      label: "Moderate"
+      description: "CDC's admission level: Moderate"
+    - value: "High"
+      label: "High"
+      description: "CDC's admission level: High"
+    - value: "Very High"
+      label: "Very High"
+      description: "CDC's admission level: Very High"
+    - value: "Data Unavailable"
+      label: "Data Unavailable"
+      description: "CDC's admission level: Data Unavailable"
     customProperties:
     - property: role
       value: attribute
@@ -330,14 +371,6 @@ schema:
       value: totalconfrsvnewadmper100klevel
     - property: flagFor
       value: totalconfrsvnewadmper100k
-    - property: flagCodes
-      value:
-        Very Low: 'CDC''s admission level: Very Low'
-        Low: 'CDC''s admission level: Low'
-        Moderate: 'CDC''s admission level: Moderate'
-        High: 'CDC''s admission level: High'
-        Very High: 'CDC''s admission level: Very High'
-        Data Unavailable: 'CDC''s admission level: Data Unavailable'
     quality:
     - id: rsv_level_codes
       dimension: conformity

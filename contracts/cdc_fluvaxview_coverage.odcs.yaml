@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluvaxview_coverage
 name: Influenza Vaccination Coverage for All Ages (6+ Months)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -245,6 +245,7 @@ schema:
               "NR †": "CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'"
               "NA": "CDC's code NA, which the dataset's notes don't define"
               "NR": "CDC's code NR with no footnote mark, which the dataset's notes don't define"
+            description: "Known codes, list may not be complete."
         quality:
           - id: estimate_codes_known
             dimension: conformity

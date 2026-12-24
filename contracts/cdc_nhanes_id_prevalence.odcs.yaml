@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhanes_id_prevalence
 name: DQS NHANES Select Infectious Diseases Prevalence Estimates
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -214,18 +214,25 @@ schema:
         logicalType: string
         required: false
         description: "NCHS's flag on the estimate (FLAG), exactly as published; empty when the estimate carries none."
+        enum:
+          - value: "*"
+            label: "does not meet NCHS standards of reliability"
+            description: "the estimate does not meet NCHS standards of reliability (NCHS footnote NA_NHANES06)"
+          - value: "- - -"
+            label: "data are not available"
+            description: "data are not available (NCHS footnote NA_NHANES07) and never a zero"
+          - value: "^"
+            label: "estimates by race and Hispanic origin are not shown"
+            description: "estimates by race and Hispanic origin for August 2021-August 2023 are not shown (NCHS footnote NA_NHANES08)"
+          - value: "^^"
+            label: "data are not nationally representative"
+            description: "2019-2020 data are not nationally representative (NCHS footnote NA_NHANES09)"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: flag}
           - {property: flagFor, value: estimate}
           # A load where NCHS flags no estimate is valid, so the field may be absent from a whole load.
           - {property: mayBeEmpty, value: true}
-          - property: flagCodes
-            value:
-              "*": "the estimate does not meet NCHS standards of reliability (NCHS footnote NA_NHANES06)"
-              "- - -": "data are not available (NCHS footnote NA_NHANES07) and never a zero"
-              "^": "estimates by race and Hispanic origin for August 2021-August 2023 are not shown (NCHS footnote NA_NHANES08)"
-              "^^": "2019-2020 data are not nationally representative (NCHS footnote NA_NHANES09)"
         quality:
           - id: flag_codes_known
             dimension: conformity

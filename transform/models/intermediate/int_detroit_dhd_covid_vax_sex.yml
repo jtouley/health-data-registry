@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
     contract_id: detroit_dhd_covid_vax_sex
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -189,12 +189,12 @@ models:
   - name: initiation_share_flag_meaning
     data_type: varchar
     description: What the publisher's initiation_share_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: completion_share_flag_meaning
     data_type: varchar
     description: What the publisher's completion_share_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

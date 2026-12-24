@@ -66,6 +66,13 @@ def custom(item: Mapping[str, Any]) -> dict[str, Any]:
     return {c["property"]: c["value"] for c in item.get("customProperties") or []}
 
 
+def flag_codes(item: Mapping[str, Any]) -> set[str]:
+    """A flag column's codes, from its enum or its flagCodes: a contract uses one of them (ADR 0007)."""
+    return {str(v["value"]) for v in item.get("enum") or []} or {
+        str(c) for c in custom(item).get("flagCodes") or {}
+    }
+
+
 def properties(con: Mapping[str, Any]) -> list[dict[str, Any]]:
     return schema(con)["properties"]
 
@@ -80,7 +87,7 @@ def check_structure(con: Mapping[str, Any], rows: list[dict[str, Any]], served_f
     for p in properties(con):
         cp = custom(p)
         if cp.get("inlineCodes") and cp.get("flagFor"):
-            inline.setdefault(str(cp["flagFor"]), set()).update(str(c) for c in cp.get("flagCodes") or {})
+            inline.setdefault(str(cp["flagFor"]), set()).update(flag_codes(p))
     for p in properties(con):
         cp = custom(p)
         src = cp["sourceField"]

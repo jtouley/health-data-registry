@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_state_rates
 name: STI Surveillance 2023 - Rates by State and Territory
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: stacks_cdc_gov
     server: stacks.cdc.gov
-    type: https
+    type: custom
     location: https://stacks.cdc.gov/view/cdc/255132/cdc_255132_DS12.zip
     description: "The report's data package (a zip of xlsx files); four of its files, one per condition, share one layout and are read as one table (catalog source.https_file.zip_members)."
 schema:
@@ -196,6 +196,7 @@ schema:
           - property: flagCodes
             value:
               "NA": "no rate available: CDC's map category for the row reads 'Unavailable'. The 2023 report gives the reasons: American Samoa and the Northern Mariana Islands began providing data in 2018, the US Virgin Islands' 2018 data are not available, and Maryland's 2021 data were suppressed after a network security incident (report pages 43, 98, 139 and 171). Never a zero."
+            description: "Known codes, list may not be complete."
         quality:
           - id: rate_codes_known
             dimension: conformity

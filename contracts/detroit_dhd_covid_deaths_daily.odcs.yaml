@@ -101,7 +101,7 @@ schema:
           - {property: role, value: attribute}
           - {property: sourceField, value: "AGG(Confirmed & Probable Death Count ZN) flag"}
           - {property: flagFor, value: deaths}
-          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
       - name: read_date
         physicalType: DATE
         logicalType: date

@@ -169,7 +169,7 @@ schema:
           - {property: sourceField, value: "AGG(Total Records) flag"}
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: total_records}
-          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
       - name: deaths_flag
         physicalType: VARCHAR
         logicalType: string
@@ -180,7 +180,7 @@ schema:
           - {property: sourceField, value: "AGG(Tot Records Suppressed) flag"}
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: deaths}
-          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
       - name: probable_records_flag
         physicalType: VARCHAR
         logicalType: string
@@ -191,7 +191,7 @@ schema:
           - {property: sourceField, value: "AGG(Total Records Probable) flag"}
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: probable_records}
-          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
       - name: probable_deaths_flag
         physicalType: VARCHAR
         logicalType: string
@@ -202,7 +202,7 @@ schema:
           - {property: sourceField, value: "AGG(Tot Rec Prob Suppressed) flag"}
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: probable_deaths}
-          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
       - name: case_rate_sex
         physicalType: DOUBLE
         logicalType: number

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_variants
 name: SARS-CoV-2 Variant Proportions
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -273,6 +273,7 @@ schema:
               "0": "CDC does not flag the estimate (column count_lt10's description; 0 read as false, open question 'Flag codes')"
               "0.0": "CDC does not flag the estimate (column count_lt10's description; 0.0 read as false, open question 'Flag codes')"
               "NULL": "CDC wrote the text NULL: no reliability flag is given for this estimate (every Nowcast row, and 8,397 weighted rows, on 2026-12-11)"
+            description: "Known codes, list may not be complete."
 slaProperties:
   - {property: frequency, value: 5, unit: w, driver: analytics}
 customProperties:

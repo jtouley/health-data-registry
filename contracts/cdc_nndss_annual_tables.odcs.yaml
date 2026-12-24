@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -18,7 +18,7 @@ description:
 servers:
   - id: stacks_cdc_gov
     server: stacks.cdc.gov
-    type: https
+    type: custom
     location: https://stacks.cdc.gov/view/cdc/
     description: "One landing page per Table 2 document (catalog source.pdf_table.item_pages); each links its PDF. The tables are read from the PDF's drawn cell grid, every cell as printed."
 schema:
@@ -162,17 +162,23 @@ schema:
         logicalType: string
         required: false
         description: "CDC's legend code in place of the count, as printed: '—' no reported cases (the reporting jurisdiction did not submit any cases to CDC), N not reportable (by law, statute or regulation in the jurisdiction), U unavailable. Empty beside a printed count. Kept as printed, never turned into a number."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113", description: "The legend printed under every Table 2, quoted word for word in enum (read 2026-12-02)"}
+        enum:
+          - value: "—"
+            label: "no reported cases"
+            description: "no reported cases — the reporting jurisdiction did not submit any cases to CDC"
+          - value: "N"
+            label: "not reportable"
+            description: "not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction"
+          - value: "U"
+            label: "unavailable"
+            description: "unavailable — the data are unavailable"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: cell_text}
           - {property: flagFor, value: cases}
           - {property: inlineCodes, value: true}
-          - property: flagCodes
-            value:
-              "—": "no reported cases — the reporting jurisdiction did not submit any cases to CDC"
-              "N": "not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction"
-              "U": "unavailable — the data are unavailable"
-            description: "The legend printed under every Table 2 (e.g. https://stacks.cdc.gov/view/cdc/251113, read 2026-12-02), word for word."
           - property: noCasesCode
             value: "—"
             description: "The legend: '—: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' It is the same sentence the weekly tables print for '-', which the maintainer declared on 25 Nov 2026 (PR #186) means not reported, never a reported zero. Applied here the same way, so a '—' count has no number, keeps its code and meaning, and a sum that meets it stops; whether the declaration covers the annual tables too is an open question for the maintainer."

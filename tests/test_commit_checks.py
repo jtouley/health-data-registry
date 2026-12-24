@@ -32,6 +32,12 @@ def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     return _load(monkeypatch, "")
 
 
+@pytest.mark.parametrize("base_ref", ["", "main"])
+def test_every_other_run_still_compares_with_main(monkeypatch: pytest.MonkeyPatch, base_ref: str) -> None:
+    """No pull request (a local commit, a push to main) and a pull request into main: main, as before."""
+    assert _load(monkeypatch, base_ref).BASE == "origin/main"
+
+
 def test_a_stacked_pull_request_compares_with_the_branch_it_goes_into(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

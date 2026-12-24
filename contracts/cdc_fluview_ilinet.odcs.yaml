@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,7 +17,7 @@ description:
 servers:
   - id: gis_cdc_gov
     server: gis.cdc.gov
-    type: https
+    type: custom
     location: https://gis.cdc.gov/flu2/PostPhase02DataDownload
     description: "FluView Interactive's download endpoint: it answers only a POST with a JSON body (ADR 0021; the bodies are declared in the catalog entry), with a zip holding one member, ILINet.csv: one title line, then the header row."
 schema:
@@ -252,6 +252,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: weighted_ili_percent_flag_codes_known
             dimension: conformity
@@ -299,6 +300,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: unweighted_ili_percent_flag_codes_known
             dimension: conformity
@@ -341,6 +343,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_0_4_flag_codes_known
             dimension: conformity
@@ -383,6 +386,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_5_24_flag_codes_known
             dimension: conformity
@@ -425,6 +429,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_25_49_flag_codes_known
             dimension: conformity
@@ -467,6 +472,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_25_64_flag_codes_known
             dimension: conformity
@@ -509,6 +515,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_50_64_flag_codes_known
             dimension: conformity
@@ -551,6 +558,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_65_plus_flag_codes_known
             dimension: conformity
@@ -598,6 +606,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_total_flag_codes_known
             dimension: conformity
@@ -640,6 +649,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: providers_reporting_flag_codes_known
             dimension: conformity
@@ -682,6 +692,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: total_patient_visits_flag_codes_known
             dimension: conformity

@@ -182,6 +182,7 @@ schema:
     - property: flagCodes
       value:
         Calculation is based on fewer than 10 patients in the denominator: fewer than 10 children in the denominator
+      description: "Known codes, list may not be complete."
 customProperties:
 - property: licence
   value: public-domain-us-federal
