@@ -7,10 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
-from health_data_registry import cli, handoff, retries
+from health_data_registry import cli, crawl, fetch, handoff, retries
+from health_data_registry.access import FailureStreaks
 from health_data_registry.fetch import FetchRefused
+from health_data_registry.landing import Crawling, ingestion
 from health_data_registry.naming import NotPrivate
+from health_data_registry.registry import load_registry
 from tests.conftest import RECORDS, raw_fetch, write_registry
 from tests.handoff_helpers import FakeBuckets
 
@@ -23,6 +27,7 @@ def refusal(code: str, **kw: Any) -> FetchRefused:
 def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     waited: list[float] = []
     monkeypatch.setattr(retries.time, "sleep", waited.append)
+    monkeypatch.setenv("HDR_RETRY_UNTIL", str(retries.time.time() + 3600))
     return waited
 
 
@@ -147,6 +152,89 @@ def test_a_hand_off_upload_is_tried_again_and_replaces_its_own_folder(
     assert slept == waits
     if not code:
         assert api.paths() == ["runs/1/pull/toy/a", "runs/1/pull/toy/b"]
+
+
+def test_a_load_tried_again_counts_once_and_waits_its_delays_afresh(
+    slept: list[float], tmp_path: Path
+) -> None:
+    ds = load_registry(write_registry(tmp_path / "registry")).get("toy_cases")
+    tried: list[str] = []
+
+    def get(url: str) -> Any:
+        tried.append("asked")
+        raise refusal("timeout")
+
+    get.new_try = lambda: tried.append("new")  # type: ignore[attr-defined]
+    with pytest.raises(FetchRefused):
+        crawl.refresh_dataset(ds, tmp_path / "lake", get, waits=[300.0, 900.0])
+    assert tried == ["asked", "new", "asked", "new", "asked"] and slept == [300.0, 900.0]
+    assert FailureStreaks(tmp_path / "lake").get(ds.id).failed_runs == 1
+
+
+@pytest.mark.parametrize("until", [None, 50.0, 1400.0])
+def test_no_try_starts_that_would_end_after_the_jobs_time(
+    until: float | None, slept: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(retries.time, "time", lambda: clock[0])
+    monkeypatch.setattr(retries.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        retries.time, "sleep", lambda s: (slept.append(s), clock.__setitem__(0, clock[0] + s))
+    )
+    if until is None:
+        monkeypatch.delenv("HDR_RETRY_UNTIL")
+    else:
+        monkeypatch.setenv("HDR_RETRY_UNTIL", str(until))
+
+    def call() -> None:
+        clock[0] += 100.0  # each try takes this long
+        raise refusal("timeout")
+
+    # The same budget holds for the next step or source of the job.
+    for _ in range(3):
+        with pytest.raises(FetchRefused):
+            retries.again(call, [300.0, 900.0], retries.fetch_passing, what="toy")
+    assert slept == ([300.0, 300.0] if until == 1400.0 else [])
+
+
+@pytest.mark.parametrize("status", [500, 502, 504])
+def test_a_declared_post_that_may_have_arrived_is_sent_once(
+    status: int, slept: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = load_registry().get("cdc_atlasplus_sti")
+    endpoint, posts = ds.entry.source.api_url, []
+
+    def send(url: str, **kw: Any) -> Any:
+        if kw.get("method") != "POST":
+            return raw_fetch(url, {})
+        posts.append(url)
+        raise refusal("http_error", status=status)
+
+    monkeypatch.setattr(fetch, "fetch", send)
+    get = crawl.fetcher(load_registry(), robots=False)
+    declared = get.declared_for(ds.entry.source)
+    assert declared is not None
+    with pytest.raises(FetchRefused):
+        retries.again(lambda: list(declared(endpoint)), [300.0], retries.fetch_passing, what="toy")
+    assert len(posts) == 1 and slept == []
+
+
+def test_a_refusal_is_marked_for_the_second_pass(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    retries.say_refused(refusal("timeout"))
+    assert capsys.readouterr().out == ""
+    retries.say_refused(refusal("blocked"))
+    assert capsys.readouterr().out == "::error title=Publisher refused::refused: blocked\n"
+
+
+@pytest.mark.parametrize("waits", [[0.0], [float("inf")], [float("nan")], [60.0] * 4])
+def test_the_configured_waits_are_bounded(waits: list[float]) -> None:
+    config = ingestion(load_registry().root)
+    assert config is not None
+    with pytest.raises(ValidationError):
+        Crawling.model_validate(config.crawl.model_dump() | {"retry_waits_s": waits})
 
 
 @pytest.mark.parametrize(("status", "passes"), [(500, True), (429, True), (401, False), (403, False)])

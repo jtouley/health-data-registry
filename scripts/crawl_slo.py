@@ -4,7 +4,7 @@
     uv run python scripts/crawl_slo.py report --repo OWNER/NAME [--out report.md]
 
 retry: reruns only the failed jobs of a crawl's recent failed run, scheduled or manual, unless a later run has since
-passed them; a run of chosen years is left out. The sources already pulled are kept from that run. Run hourly, it goes by when each run ended, because
+passed them; a run of chosen years is left out, and so is a run a publisher refused (REFUSED_TITLE). The sources already pulled are kept from that run. Run hourly, it goes by when each run ended, because
 GitHub starts scheduled runs hours late. It leaves a crawl alone while a run of it is under way or waiting (GitHub
 would drop the waiting one), and never restarts a run someone cancelled. A daily crawl resumes by itself.
 
@@ -50,6 +50,8 @@ Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
 REASON_CHARS = 300
 # The job of a refresh that saves each source's own notes (source_notes.py), and the title of its annotations.
+# The title of the annotation a job leaves when a publisher refused it (retries.REFUSED_TITLE).
+REFUSED_TITLE = "Publisher refused"
 NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
@@ -204,6 +206,16 @@ def unpassed(get: Get, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def refused(get: Get, run: Mapping[str, Any]) -> bool:
+    """Whether a publisher refused one of the run's failed jobs: re-running them would ask it again."""
+    return any(
+        n.get("title") == REFUSED_TITLE
+        for job in jobs(get, run).values()
+        if job["conclusion"] in FAILED
+        for n in get(f"check-runs/{job['id']}/annotations")
+    )
+
+
 def retry_one(
     get: Get, send: _github_api.SendJson, repo: str, config: Mapping[str, Any], workflow: str, at: datetime
 ) -> list[str]:
@@ -219,6 +231,9 @@ def retry_one(
         due = _time(run["updated_at"]) + timedelta(hours=config["retry_after_hours"][tried - 1])
         if at < due:
             out.append(f"{workflow}: {url} is tried again after {due:%a %H:%M} UTC")
+            continue
+        if refused(get, run):
+            out.append(f"{workflow}: not rerun, because a publisher refused it ({url})")
             continue
         send("POST", f"/repos/{repo}/actions/runs/{run['id']}/rerun-failed-jobs", {})
         return [*out, f"{workflow}: reran the failed jobs of {url}"]  # one at a time: they would queue

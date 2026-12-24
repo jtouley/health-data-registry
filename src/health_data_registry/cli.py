@@ -38,23 +38,21 @@ def refresh(
 ) -> int:
     from health_data_registry.crawl import LiveOnly, refresh_dataset
     from health_data_registry.quality import expected_ids, sample_blocked_message
-    from health_data_registry.retries import again, fetch_passing
+    from health_data_registry.retries import say_refused
 
     failed = 0
     for dataset_id in ids:
         try:
             ds = registry.get(dataset_id)
             get = _fetcher(registry, FetchLog(lake, ds.id))  # one for every try: its pace and blocks hold
-            m = again(
-                partial(refresh_dataset, ds, lake, get, max_rows=max_rows),
-                list(waits), fetch_passing, what=dataset_id,
-            )  # fmt: skip
+            m = refresh_dataset(ds, lake, get, max_rows=max_rows, waits=waits)
         except LiveOnly as e:  # restricted terms: never stored, read live by the server
             print(f"skip {dataset_id}: {e}")
             continue
         except Exception as e:  # report and carry on with the next dataset
             failed += 1
             print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+            say_refused(e)
             continue
         # A development sample is kept even when a blocking check fails on it, but the command still fails.
         if m.partial and (
@@ -554,7 +552,7 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
     if not datasets:
         print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
         return 1
-    from health_data_registry.retries import again, fetch_passing
+    from health_data_registry.retries import again, fetch_passing, say_refused
 
     get = _fetcher(registry)
     waits = _retry_waits(registry.root, source)
@@ -566,10 +564,14 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
             continue
         read += 1
         try:
-            served = again(partial(publisher_fields, ds.entry, get), waits, fetch_passing, what=ds.id)
+            served = again(
+                partial(publisher_fields, ds.entry, get), waits, fetch_passing, what=ds.id,
+                between=getattr(get, "new_try", None),
+            )  # fmt: skip
         except Exception as e:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
+            say_refused(e)
             continue
         # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
         # year), and the fields each extension reads in their place.

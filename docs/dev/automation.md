@@ -167,9 +167,12 @@ their values (`{private_store: records}`), so the report follows the catalog.
   backs off 2, 4, 8 ... seconds with jitter. Within a job, `health-data-registry fetch`, the check of one named source
   (`check-contracts --source`) and a hand-off upload are tried again after each of `crawl.retry_waits_s` in
   `control_plane/ingestion.yaml` (`retries.py`) when the failure may pass: no answer, a 5xx, or a publisher asking for
-  a wait no longer than those. A block (401, 403, a 429 that persisted), a robots.txt rule, a changed table and any
-  other refusal fail at once. Across a run, the second pass reruns only the failed jobs, an hour after the run ended
-  and then four hours after the rerun ended, up to three attempts in all. Each source already pulled is reused from
+  a wait no longer than those. A block (401, 403, a 429 that persisted), a robots.txt rule, a changed table, a declared
+  POST answered 500, 502 or 504 and any other refusal fail at once. Only a job that sets `HDR_RETRY_UNTIL` does this,
+  as the refresh's `fetch` and `last-good` jobs do, an hour after they start: no try starts that would end later, so
+  the hand-off runs inside the job's time limit. Across a run, the second pass reruns only the failed jobs, an hour
+  after the run ended and then four hours after the rerun ended, up to three attempts in all. It leaves a run alone
+  when a publisher refused one of its jobs (a block or a robots.txt rule). Each source already pulled is reused from
   that run, so the publisher isn't asked for it again.
 - **The second pass looks every hour,** because GitHub starts scheduled runs up to a day late. It covers scheduled and
   manual runs of the last two days. It skips a run whose failed jobs a later run has passed, one that someone

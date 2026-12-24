@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -50,6 +51,8 @@ RETRIES = 4
 # Answers that mean "ask again shortly", for a declared POST (False) and a plain read (True): a gateway's 502 or 504
 # can follow the publisher's receipt of a POST, so only a plain read is sent again after one.
 BUSY = {False: frozenset({503}), True: frozenset({502, 503, 504})}
+# Server failures after which a declared POST may already have been received, so it is never sent again.
+POST_UNSURE = frozenset({500, 502, 504})
 # Failures without a status that are tried again, and the tries each gets in all. A dashboard that opened without its
 # data is opened once more: the next load usually has them.
 AGAIN = {"timeout": RETRIES, "connect_failed": RETRIES, "no_data": 2}
@@ -74,6 +77,12 @@ RATE_LIMIT_TRIES = 5
 # The longest single wait a fetch makes for a busy publisher (a 429's or 503's Retry-After, or a back-off); a longer
 # one stops the fetch in plain words so it can be asked again later.
 MAX_RETRY_AFTER_S = 300.0
+
+
+def _keep_unsure_post(refusal: FetchRefused, request: int | None) -> None:
+    """A declared POST the publisher may have received is final, so nothing sends its body again (retries.py)."""
+    if request is not None and refusal.code == "http_error" and refusal.status in POST_UNSURE:
+        refusal.final = True
 
 
 def _backed_off(refusal: FetchRefused) -> bool:
@@ -452,6 +461,11 @@ class PoliteGetter:
         """The wait this getter's access policy keeps between two requests to ``host``."""
         return self.policy.pace_for(host) if self.policy is not None else MIN_INTERVAL_S
 
+    def new_try(self) -> None:
+        """Before the same load is tried again: its crawl-delay waits start from nothing; pace and blocks hold."""
+        if self.policy is not None:
+            self.policy.waited = 0.0
+
     def close_redirects(self, reason: str) -> None:
         """Log each redirect handed back to a source's type (#642) that the type never asked for as an error naming
         ``reason``: a hop is `redirected` in the fetch log only once its address is requested. Called when a refresh
@@ -573,11 +587,12 @@ def fetcher(
         try:
             r = _get(url, bound, request)
         except FetchRefused as e:
+            _keep_unsure_post(e, request)
             if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
                 # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
                 # the same body would take as long again; the source keeps its last snapshot, if it has one.
                 raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status, location=e.location,
-                                   retry_after=e.retry_after) from None  # fmt: skip
+                                   retry_after=e.retry_after, final=e.final) from None  # fmt: skip
             if request is None or not _endpoint_changed(e):
                 raise
             # A declared request refused by the publisher or the access policy (ADR 0021 section 3): say what it
@@ -974,15 +989,19 @@ def override_notes(get: Getter) -> list[str]:
     return notes
 
 
-def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None = None) -> Manifest:
+def refresh_dataset(
+    ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None = None, waits: Sequence[float] = ()
+) -> Manifest:
     """Page through one source, keep its raw bytes, and build its snapshot (partial when max_rows is set).
 
     The 8-week stop rule (owner decision, 25 Nov 2026): a run's failure is recorded in the source's failure streak
     and a success resets it; only 8 weeks of continuous failure makes the source dormant, and a dormant source is
-    not crawled until the owner reactivates it (access.FailureStreaks).
+    not crawled until the owner reactivates it (access.FailureStreaks). A passing failure is tried again after each
+    of ``waits`` (retries.again), and counts once, after the last try.
     """
     from health_data_registry.access import FailureStreaks
     from health_data_registry.adapters import capabilities
+    from health_data_registry.retries import again, fetch_passing
 
     if ds.entry.tier == "private":
         command = capabilities(ds.entry).build_command
@@ -1006,7 +1025,10 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
     streaks.check(ds.id, datetime.now(UTC))
     close = getattr(get, "close_redirects", None)
     try:
-        manifest = _refresh(ds, lake, get, max_rows=max_rows)
+        manifest = again(
+            partial(_refresh, ds, lake, get, max_rows=max_rows),
+            list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
+        )  # fmt: skip
     except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
         if callable(close):
             close("the load was stored and flagged")
