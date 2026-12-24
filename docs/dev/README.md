@@ -484,6 +484,8 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
   by side. Then `scripts/dbt_corrupt_raw.py` changes one source's pinned records file and checks that its staging
   model fails with the raw plugin's refusal, that everything built on it is skipped and that the gate names both,
   and `scripts/live_mart_parity.py` checks that every live mart check gives dbt's verdict, as built and once broken.
+  Beside those checks, `scripts/dbt_repeat_build.py` runs `dbt run` again from the same pin, with 2 threads instead
+  of 4, and fails naming each table whose rows or columns differ from the first build's.
   Beside all of that, `scripts/gate_normal_build.py` runs `dbt build` as the weekly refresh does, with the live-only
   and private-tier models off, and checks that the release gate passes it. The same build is the ingest smoke test
   (`tests/ingest_smoke_helpers.py`): a made-up partial for each adapter type is taken in by the real refresh or
