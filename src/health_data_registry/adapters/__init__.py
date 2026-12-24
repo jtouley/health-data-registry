@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -54,6 +54,8 @@ class Page:
     provenance: dict[str, str] = field(default_factory=dict)
     # Records that couldn't be read, each as set_aside makes it: listed beside the load, never dropped silently.
     rejected: tuple[dict[str, str], ...] = ()
+    # Why the row guard reads this page as one row per person (field names, never a value); "" when it doesn't.
+    person_level: str = ""
 
 
 def set_aside(text: str, reason: str) -> dict[str, str]:
@@ -164,16 +166,24 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
-def guard_page(name: str, page: Page) -> Page:
-    """Hard rule 4, for every page of every type: each table the page was read from, then the records handed on.
+def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
+    """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
+    handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
 
-    A type cannot opt out: this is the only way a page leaves ``pages``.
+    Ingestion gets the data in (ADR 0029): a page that reads as one row per person is handed on with the flag
+    (``person_level``), and nothing is refused or deleted for it. What the flag holds back is serving: a live
+    read, which answers from the page itself, is still refused here.
     """
-    from health_data_registry.adapters.row_guard import check_grain
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
-    for table in page.tables:
-        check_grain(f"{name}: {table.name}", list(table.fields), table.rows)
-    check_grain(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records)
+    try:
+        for table in page.tables:
+            check_grain(f"{name}: {table.name}", list(table.fields), table.rows)
+        check_grain(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records)
+    except RowLevelRefused as e:
+        if live:
+            raise
+        return replace(page, person_level=str(e))
     return page
 
 
@@ -370,7 +380,7 @@ def pages(
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):
-        yield guard_page(name, page)
+        yield guard_page(name, page, live=live)
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

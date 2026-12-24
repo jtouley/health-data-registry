@@ -15,3 +15,5 @@
   rather than deciding for a physician.
 - Loading types nothing and drops nothing. A value staging cannot use is flagged and listed in a review queue
   instead of refusing the load, so one unexpected value no longer keeps a whole source out.
+- A source that sends one row per person is no longer refused or thrown away when it is loaded. It is kept in
+  private storage and flagged, and its rows are not served or published; the copy before it stays.

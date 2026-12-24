@@ -196,8 +196,9 @@ jobs:
             echo "::warning::$source has no newer pull in this run; the release uses its pull of $pulled."
           done < kept.txt
       # A pull made under an earlier contract can't be published. It is rebuilt under the current one from its own
-      # raw bytes, dated as it was pulled, and pulled again only when that can't be done. A kept pull refused as
-      # person-level (hard rule 4) stops the run for a maintainer to look. No token here: this step reads publishers.
+      # raw bytes, dated as it was pulled, and pulled again only when that can't be done. A kept pull flagged
+      # person-level (hard rule 4) is kept as it is and left out of this release; the run goes on (ADR 0029). No
+      # token here: this step reads publishers.
       - name: Rebuild a kept pull made under an earlier contract, or pull it again
         run: |
           names=$(cut -d ' ' -f 1 kept.txt | jq -Rnc '[inputs]')
@@ -207,7 +208,8 @@ jobs:
             uv run --no-sync python scripts/last_good.py rebuild --lake kept --out again \
               --sources "[\"$source\"]" < /dev/null || status=$?
             if [ "$status" -eq 3 ]; then
-              exit 1
+              rm -rf "kept/datasets/$source"
+              continue
             fi
             if [ "$status" -eq 0 ]; then
               echo "::warning::$source's kept pull was rebuilt under its current contract; it keeps its pull date."

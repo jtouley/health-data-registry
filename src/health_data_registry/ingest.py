@@ -142,15 +142,6 @@ class Storage:
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
 
-    def forget(self, shas: list[str]) -> None:
-        """Delete saved bytes already sent (a person-level refusal, hard rule 4)."""
-        self.api.delete_files(
-            repo_id=self._repo(self.state),
-            repo_type="dataset",
-            delete_patterns=[f"private/{s}/{private.RAW_DIR}/{sha}" for s in self.stores for sha in shas],
-            commit_message="ingest: remove refused responses",
-        )
-
 
 def storage(api: Any, lake: Path, ds: Dataset, stores: Sequence[Dataset], cfg: Crawling) -> Storage:
     job = cfg.state_datasets.get(ds.id) or f"ingest-{naming.source_slug(ds.id)}"
@@ -269,7 +260,6 @@ def crawl_of(
     job: Job,
     stores: Sequence[Dataset],
     flush: Callable[[], None],
-    forget: Callable[[list[str]], None] = lambda _shas: None,
 ) -> checkpoint.Crawl:
     ds = job.ds
     return checkpoint.Crawl(
@@ -280,7 +270,6 @@ def crawl_of(
         raw=private.area(job.lake, ds.id) / private.RAW_DIR,
         keep=lambda fetched: private.write_raw_private(job.lake, ds, [fetched]),
         flush=flush,
-        forget=forget,
         every_units=job.cfg.flush_every_units,
         every_s=job.cfg.flush_every_s,
         time_limit_s=job.cfg.time_limit_s,
@@ -299,10 +288,7 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
     if held is not None:
         held.restore()
-    if held is None:
-        crawl = crawl_of(job, stores, lambda: None)
-    else:
-        crawl = crawl_of(job, stores, held.save, held.forget)
+    crawl = crawl_of(job, stores, (lambda: None) if held is None else held.save)
     try:
         run = _attempts(job, READERS[kind], crawl, sleep)
     finally:

@@ -2,8 +2,7 @@
 
 ``lake/landing/<id>/<load>.json`` lists each response (URL, time, sha256, size, status, method), how many were
 expected where that is known and how many arrived. It is written as each one arrives, so nothing that happens
-afterwards (a page that doesn't parse, an unexpected column, a failed check) can stop or undo it, except the
-person-level guard, whose refusal removes the load's responses (hard rule 4); reading the saved
+afterwards (a page that doesn't parse, an unexpected column, a failed check, a person-level flag) can stop or undo it; reading the saved
 bytes (crawl.parse_landed) needs no network.
 """
 
@@ -13,13 +12,14 @@ import dataclasses
 import json
 import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
 from pydantic import Field
 
+from health_data_registry.access import atomic_write
 from health_data_registry.registry import CatalogEntry, load_yaml
 from health_data_registry.source_config import Strict
 from health_data_registry.store import RawFetch, write_raw
@@ -120,11 +120,6 @@ class Landing:
         tmp.write_text(json.dumps(self.doc, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def discard(self) -> None:
-        """A person-level refusal (hard rule 4): the load's responses are removed, so none is listed as saved."""
-        self.doc.update(fetches=[], got=0)
-        self.save(problem="refused as person-level data, so its responses were removed")
-
     def wrap(self, get: Any) -> Any:
         """`get` (a PoliteGetter or a plain getter), saving every response it returns before anyone reads it."""
 
@@ -155,3 +150,15 @@ def latest_landed(lake: Path, dataset_id: str) -> dict[str, Any] | None:
     """The newest load's landing manifest."""
     found = sorted((lake / "landing" / dataset_id).glob("*.json"))
     return json.loads(found[-1].read_text(encoding="utf-8")) if found else None
+
+
+def flag_person_level(lake: Path, source_id: str, key: str, reason: str, sha256s: Sequence[str]) -> None:
+    """Record, for a private fill or listing (which keep no snapshot manifest), that the row guard read one of its
+    places or years as one row per person: the reason (field names, never a value) and the saved responses it is
+    about. Under crawl_state/, so it goes to private storage with the crawl's state. What tagging and masking on
+    read will use."""
+    path = lake / "crawl_state" / "person_level" / f"{source_id}.json"
+    held = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    held[key] = {"reason": reason, "sha256": sorted(set(sha256s))}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, json.dumps(held, sort_keys=True) + "\n")

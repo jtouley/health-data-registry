@@ -14,8 +14,7 @@ it isn't. Raw is never served and isn't downloadable.
 1. Raw is private everywhere. Refresh jobs hand the lake over through a private bucket, never a workflow artifact,
    and the bucket is checked to be private before every use.
 2. Ingestion saves each response and lists it (`landing/<id>/`) before anything reads it. No parse, grain or format
-   result stops or undoes it, except the person-level guard: a load it refuses has its saved responses removed
-   (hard rule 4), before anything is handed on or archived. It stops for a refused page, an uncatalogued host, the
+   result stops or undoes it, a person-level table included. It stops for a refused page, an uncatalogued host, the
    pace, or the configured size ceilings (`control_plane/ingestion.yaml`): one for a type that parses from disk, a
    lower one for a type that holds its response in memory. Live reads keep their small limits.
 3. Parsing reads saved bytes (`parse <id>`). A record that can't be read is listed with a reason and the sha256
@@ -30,7 +29,15 @@ it isn't. Raw is never served and isn't downloadable.
    dbt skips nothing after it and one source never holds the others (#701). A check of what our own SQL built (rows
    kept, one row per key) is never downgraded and still holds: that is our error, not the publisher's. The setting
    is pinned with the build's inputs.
-6. Every crawl and private fill runs one command, `ingest`, with its job list read from the catalog by kind, so a
+6. **Ingestion no longer refuses, deletes or stops on a person-level table** (the maintainer's decision of 23 Dec
+   2026). The row guard still detects one (`adapters/row_guard.py`, unchanged in what it matches), and the finding is
+   a flag on what was stored, the same way on every ingestion path: a snapshot's `manifest.json` (`person_level`) for
+   a refresh, parse or rebuild; `crawl_state/person_level/<source>.json` for a private fill or listing. A flagged
+   load, place or year is **not served or published**: a flagged snapshot never becomes `LATEST`, so the copy before
+   it stays, and a flagged place or year is not written into the private store that answers are read from. Every
+   other place and year goes on. A live read is not ingestion: it answers from the page it reads, so it is still
+   refused.
+7. Every crawl and private fill runs one command, `ingest`, with its job list read from the catalog by kind, so a
    new source of a kind that exists needs no code and no workflow. They share one checkpoint: the unit is one saved
    response, the bytes are kept before the checkpoint names them, both go to private storage during the run, and a
    restart asks for nothing it holds. A listing crawl keeps its own walk (a changed total restarts it); the
@@ -38,13 +45,11 @@ it isn't. Raw is never served and isn't downloadable.
 
 ## Not yet done
 
-- Tags on columns, masking on read from them, and the person-level guard becoming a detector. Until then the guard
-  still refuses, and a refused load's bytes are removed.
-- What the guard never saw stays in private raw: a response that couldn't be parsed, and one saved by a run that
-  was killed before the guard read it. Saving first makes both possible; masking on read is what will cover them.
-- A private fill sends its saved responses to its private dataset during a long run. When the guard then refuses a
-  place, those already sent are deleted from the dataset's latest commit; the dataset's git history still has them
-  until it is squashed, which is the maintainer's to do.
+- Tags on columns and masking on read from them (the plan's section 5). **Until it lands, private storage holds
+  person-level rows unmasked**: the saved responses, raw records and snapshot of a flagged load, in the lake, the
+  private hand-off and the private raw and ingest datasets. What keeps them from an answer is only that a flagged
+  load is not served or published.
+- Hard rule 4's wording in `CLAUDE.md` predates this decision and needs the maintainer's amendment.
 - One workflow file. Four keep their own schedules and job names, which `control_plane/crawl_slo.yaml` names; that
   file changes in a pull request of its own, and merging the files goes with it.
 - The DOI harvest writes its rows itself (`doi_harvest.py`), not through the paged adapters.

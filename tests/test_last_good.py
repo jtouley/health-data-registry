@@ -210,20 +210,14 @@ def test_a_listing_is_never_rebuilt(tmp_path: Path, kept: Path, monkeypatch: pyt
         rebuild_dataset(ds, kept, tmp_path / "again")
 
 
-@pytest.mark.parametrize("shared", [False, True])
-def test_a_person_level_pull_is_deleted_and_stops_the_run(
+def test_a_person_level_pull_is_kept_flagged_and_never_stops_the_run(
     lg: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
     kept: Path,
-    shared: bool,
 ) -> None:
-    raw = next((kept / "raw").iterdir())
-    if shared:  # another source's kept pull cites the same bytes
-        other = kept / "raw_records" / "other" / "x.meta.json"
-        other.parent.mkdir()
-        other.write_text(json.dumps({"fetches": [{"sha256": raw.name}]}))
+    before = sorted(p.relative_to(kept) for p in kept.rglob("*") if p.is_file())
 
     def refuse(*_args: object) -> None:
         raise row_guard.RowLevelRefused("one row per person")
@@ -231,12 +225,10 @@ def test_a_person_level_pull_is_deleted_and_stops_the_run(
     reg = toy(tmp_path, CONTRACT)
     monkeypatch.setattr(row_guard, "check_grain", refuse)
     assert rebuild(lg, monkeypatch, reg, kept) == 3
-    assert "::error::toy_cases" in capsys.readouterr().err
-    assert raw.exists() is shared
-    assert (
-        not (kept / "datasets" / "toy_cases").exists() and not (kept / "raw_records" / "toy_cases").exists()
-    )
-    assert not (tmp_path / "again").exists()
+    said = capsys.readouterr().err
+    assert "::warning::toy_cases" in said and "saved and flagged" in said and "::error::" not in said
+    assert sorted(p.relative_to(kept) for p in kept.rglob("*") if p.is_file()) == before
+    assert not (tmp_path / "again").exists()  # not rebuilt into what this release publishes
 
 
 # A stand-in for uv: it logs each call, names one stale source, and ends the rebuild and the fetch as asked.
@@ -252,7 +244,7 @@ esac
 
 @pytest.mark.parametrize(
     ("rebuilt", "fetched", "code", "asked"),
-    [(0, 1, 0, False), (1, 0, 0, True), (1, 1, 1, True), (3, 0, 1, False)],
+    [(0, 1, 0, False), (1, 0, 0, True), (1, 1, 1, True), (3, 0, 0, False)],
 )
 def test_the_step_asks_the_publisher_only_when_a_rebuild_fails(
     tmp_path: Path, rebuilt: int, fetched: int, code: int, asked: bool

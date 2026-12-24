@@ -776,3 +776,28 @@ def test_an_html_table_row_field_named_like_the_unpivots_key_field_is_refused(tm
         match="table_row, a field the catalog adds to every row, is also a field staging extension",
     ):
         load_registry(tmp_path / "clash")
+
+
+def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
+    wide: Dataset, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.adapters import row_guard
+    from health_data_registry.quality import PersonLevelFlagged
+    from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, write_ndjson
+    from tests.conftest import raw_fetch
+
+    def made_fields_read_as_persons(name: str, *_a: object) -> None:
+        if name.endswith("(staged)"):
+            raise RowLevelRefused(f"{name}: one row per person")
+
+    monkeypatch.setattr(row_guard, "check_grain", made_fields_read_as_persons)
+    nd = tmp_path / "wide.ndjson"
+    write_ndjson(nd, WIDE)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    fetched = raw_fetch("https://data.cdc.gov/resource/toy0-toy0.csv", WIDE)
+    with pytest.raises(PersonLevelFlagged):
+        build_snapshot(lake, wide, [fetched], [nd])
+    (manifest,) = [Manifest.read(p) for p in lake.rglob("manifest.json")]
+    assert "one row per person" in manifest.person_level and manifest.row_count == 6
+    assert latest_snapshot(lake, wide.id) is None

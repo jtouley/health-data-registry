@@ -129,7 +129,7 @@ class FillSummary:
     reason: str | None = None
     warnings: list[str] = field(
         default_factory=list
-    )  # data checks the read itself failed: reported, still stored
+    )  # data checks the read itself failed (reported, still stored), and places flagged person-level
 
 
 def fill(
@@ -169,34 +169,31 @@ def fill(
     summary = FillSummary(ds.id)
     with HostLock(ds.entry.source.host) if hold_host else _Nothing():
         for part in todo:
-            _tell(get, "begin")
             try:
-                records, fetches = _read_part(ds, paced, fields, part)
-                why = checked(ds, records, fetches, summary.warnings)
+                records, fetches, person_level = _read_part(ds, paced, fields, part)
+                why = _judged(ds, records, fetches, person_level, summary)
             # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
             # stored stay, and the summary says where it stopped.
             except (FetchRefused, OSError, ValueError, RuntimeError) as e:
-                _forget_if_person_level(get, e)
                 summary.failed, summary.reason = part.name, str(e) or type(e).__name__
                 return summary
             if why is not None:  # the stored copy of this place stays as it was
                 summary.failed, summary.reason = part.name, why
                 return summary
-            _keep(lake, ds, part.name, records, fetches, summary)
+            _keep(lake, ds, part.name, records, fetches, person_level, summary)
     return summary
 
 
-def _tell(get: Any, event: str) -> None:
-    """Tell a getter that saves its place (checkpoint.Saving) of an event; a plain getter saves nothing."""
-    getattr(get, event, lambda: None)()
-
-
-def _forget_if_person_level(get: Any, error: Exception) -> None:
-    """Hard rule 4: what was saved of a place the person-level guard refused is removed."""
-    from health_data_registry.adapters.row_guard import RowLevelRefused
-
-    if isinstance(error, RowLevelRefused):
-        _tell(get, "discard")
+def _judged(
+    ds: Dataset,
+    records: list[dict[str, Any]],
+    fetches: list[RawFetch],
+    person_level: str,
+    summary: FillSummary,
+) -> str | None:
+    """Why the partition's checks keep the stored copy, or None. A flagged partition is stored nowhere it could be
+    served from (_keep), so its rows aren't checked."""
+    return None if person_level else checked(ds, records, fetches, summary.warnings)
 
 
 def _keep(
@@ -205,11 +202,16 @@ def _keep(
     partition: str,
     records: list[dict[str, Any]],
     fetches: list[RawFetch],
+    person_level: str,
     summary: FillSummary,
 ) -> None:
-    """Store one partition that passed its checks, and count it in the summary."""
+    """Store one partition that passed its checks, and count it in the summary. One flagged person-level is kept
+    and flagged, and not built into the rows the source is served from."""
     from health_data_registry import private
 
+    if person_level:
+        _flag(lake, ds, partition, person_level, fetches, summary)
+        return
     if ds.entry.history is None:
         summary.rows += private.write_records(lake, ds, partition, records, fetches)
     elif stored := private.write_history(lake, ds, records, fetches):
@@ -232,18 +234,38 @@ def _not_due(lake: Path, ds: Dataset, now: float) -> str | None:
 
 def _read_part(
     ds: Dataset, get: Any, fields: list[str], part: Any
-) -> tuple[list[dict[str, Any]], list[RawFetch]]:
-    """One partition's records as read, and the pages they came from."""
+) -> tuple[list[dict[str, Any]], list[RawFetch], str]:
+    """One partition's records as read, the pages they came from, and why the row guard reads them as one row per
+    person ("" when it doesn't)."""
     from health_data_registry.adapters import pages
 
     records: list[dict[str, Any]] = []
     fetches: list[RawFetch] = []
+    person_level = ""
     for page in pages(ds.entry, get, fields=fields, scope=part.scope):
         fetches.append(page.fetch)
+        person_level = person_level or page.person_level
         records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
     if ds.entry.history is not None:  # a dashboard's typed values, as text, exactly as a live read keeps them
         records = [{k: None if v is None else str(v) for k, v in r.items()} for r in records]
-    return records, fetches
+    return records, fetches, person_level
+
+
+def _flag(
+    lake: Path, ds: Dataset, partition: str, reason: str, fetches: list[RawFetch], summary: FillSummary
+) -> None:
+    """A place that reads as one row per person: its responses are saved (never a dashboard's, keeps_raw) and the
+    flag recorded; its rows are not stored, so what was stored of it before stays."""
+    from health_data_registry import private
+    from health_data_registry.landing import flag_person_level
+
+    if private.keeps_raw(ds):
+        private.write_raw_private(lake, ds, fetches)
+    flag_person_level(lake, ds.id, partition, reason, [f.sha256 for f in fetches])
+    summary.warnings.append(
+        f"{partition}: reads as one row per person ({reason.rstrip('.')}). It was saved and flagged, and nothing "
+        "was deleted; its rows aren't stored or served until masking on read is built."
+    )
 
 
 def checked(

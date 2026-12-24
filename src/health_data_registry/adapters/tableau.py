@@ -18,7 +18,7 @@ up each column (``paneColumnsData``). This module reads those structures and not
   A marker field may hold a number, one of those words or the "<6" form; anything else stops the read.
 - each worksheet's column list is hashed (``layout_hash``) and must equal the hash in the catalog entry, so a
   redesigned dashboard stops the load instead of shifting a column.
-- a worksheet whose grain is one person is refused (adapters/row_guard.py).
+- a worksheet whose grain is one person is flagged, and refused on a live read (adapters.guard_page).
 - workbook files (.twb, .twbx) are never downloaded. ``<view>.csv`` is not used: on the Detroit Health
   Department's server a dashboard view's .csv answered 404 (checked 2026-11-24); bootstrapSession works everywhere.
 
@@ -36,7 +36,6 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
-from health_data_registry.adapters.row_guard import check_grain
 from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
@@ -420,9 +419,7 @@ def pages(
                     f"{entry.id}: the worksheet {ws_name!r} in view {view.view} was redesigned (its columns are "
                     f"now {', '.join(c.caption for c in ws.columns)}); the contract needs review before it is read"
                 )
-            # Guarded here, by its captions, before anything is projected; adapters.pages guards it again, with
-            # the page, through the core (hard rule 4 has no opt-out).
-            check_grain(f"{entry.id}: {view.view}/{ws_name}", ws.captions, ws.by_caption())
+            # The row guard reads each worksheet by its captions: adapters.guard_page, on the tables below.
             tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
             for r in ws.records:

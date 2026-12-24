@@ -54,10 +54,12 @@ import duckdb
 
 from health_data_registry.quality import (
     WHOLE_RUN,
+    PersonLevelFlagged,
     QualityBlocked,
     QualityReport,
     blocked_message,
     expected_ids,
+    person_level_message,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
@@ -140,6 +142,9 @@ class Manifest:
     # The snapshot this one was rebuilt from, out of that load's saved bytes with nothing fetched
     # (crawl.rebuild_dataset); None for a load that was fetched.
     rebuilt_from: str | None = None
+    # Why the row guard reads this load as one row per person ("" when it doesn't): what tagging and masking on
+    # read will use. A flagged load is stored and never made LATEST (ADR 0029).
+    person_level: str = ""
 
     @staticmethod
     def read(path: Path) -> Manifest:
@@ -443,6 +448,7 @@ def build_snapshot(
     rebuilt_from: str | None = None,
     rejected: Sequence[Mapping[str, str]] = (),
     unread: int = 0,
+    person_level: str = "",
 ) -> Manifest:
     """Normalise newline-delimited JSON record files (publisher field names, raw values) into a snapshot.
 
@@ -483,7 +489,11 @@ def build_snapshot(
         # the contract's current rules run again on the kept file, which is never rewritten.
         # The caller gets that fresh verdict too, so a refresh never reports a stale record (the file on disk keeps
         # the one written at build time).
-        judged = replace(existing, quality=judge_snapshot(out, ds))
+        judged = replace(
+            existing,
+            quality=judge_snapshot(out, ds),
+            person_level=_first(person_level, existing.person_level),
+        )
         _promote(lake, ds, judged)
         return judged
     tmp = Path(tempfile.mkdtemp(prefix=f".{ds.id}-", dir=lake))
@@ -497,7 +507,9 @@ def build_snapshot(
             # A full load must carry every declared field: read_json fills a missing one with NULL, so a renamed
             # publisher field would otherwise load as an all-empty column. A partial sample is not checked.
             present = None if partial else fields_in(con, files)
-            report = stage_entry(con, ds.entry, ds.contract, raw, table=ds.id, present=present)
+            report = stage_entry(
+                con, ds.entry, ds.contract, raw, table=ds.id, present=present, flag_person_level=True
+            )
             write_parquet(con, ds.contract, ds.id, str(tmp / "data.parquet"))
         finally:
             con.close()
@@ -519,6 +531,7 @@ def build_snapshot(
             partial=partial,
             layouts=dict(layouts or {}),
             method=method,
+            person_level=_first(person_level, staged.staging.person_level),
             rebuilt_from=rebuilt_from,
             notes=[
                 *notes,
@@ -530,8 +543,7 @@ def build_snapshot(
             silver={**staged.staging.as_dict(), **({"fields": sorted(present)} if present else {})},
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
         )
-        stored = {k: v for k, v in asdict(manifest).items() if k not in READ_PATH_ONLY}
-        (tmp / "manifest.json").write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
+        (tmp / "manifest.json").write_text(_manifest_text(manifest), encoding="utf-8")
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp.replace(out)
     finally:
@@ -541,6 +553,17 @@ def build_snapshot(
     _promote(lake, ds, manifest)
 
     return manifest
+
+
+def _first(*reasons: str) -> str:
+    """The first of these person-level reasons that says anything, or ""."""
+    return next((r for r in reasons if r), "")
+
+
+def _manifest_text(manifest: Manifest) -> str:
+    """manifest.json's text. Only a flagged load carries ``person_level``: any other is written as before."""
+    left_out = READ_PATH_ONLY if manifest.person_level else (*READ_PATH_ONLY, "person_level")
+    return json.dumps({k: v for k, v in asdict(manifest).items() if k not in left_out}, indent=2) + "\n"
 
 
 def _rejected_note(unread: int) -> list[str]:
@@ -673,7 +696,11 @@ def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
 def _promote(lake: Path, ds: Dataset, manifest: Manifest) -> None:
     """Point LATEST at a new snapshot, unless a check never ran (QualityReport.blocking): then the snapshot and its raw records stay on disk for inspection, LATEST keeps naming the
     copy before it, and QualityBlocked says why. A partial development sample is never published, so its rules
-    are reported as caveats only. A check of the contract's that has no result never ran, so it blocks too."""
+    are reported as caveats only. A check of the contract's that has no result never ran, so it blocks too.
+
+    A load flagged person-level is kept the same way and is never made LATEST, partial or not."""
+    if manifest.person_level:
+        raise PersonLevelFlagged(person_level_message(ds.id, manifest.person_level))
     reason = (
         None
         if manifest.partial

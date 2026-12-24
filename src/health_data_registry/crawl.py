@@ -29,8 +29,8 @@ if TYPE_CHECKING:
     from health_data_registry.adapters import Page
     from health_data_registry.browser_fetch import BrowserResult
     from health_data_registry.fetch import FetchRefused, FetchResult
-    from health_data_registry.landing import Landing
 
+from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
     FetchLog,
     Manifest,
@@ -1007,6 +1007,11 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
     close = getattr(get, "close_redirects", None)
     try:
         manifest = _refresh(ds, lake, get, max_rows=max_rows)
+    except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
+        if callable(close):
+            close("the load was stored and flagged")
+        streaks.succeeded(ds.id)
+        raise
     except Exception as e:
         if callable(close):
             close(str(e)[:300])
@@ -1026,15 +1031,9 @@ def parse_landed(ds: Dataset, lake: Path) -> Manifest:
     landed = latest_landed(lake, ds.id)
     if landed is None or not landed["fetches"]:
         raise CantRebuild(f"{ds.id}: nothing has been saved to read")
-    from health_data_registry.adapters.row_guard import RowLevelRefused
-
     saved = [f["sha256"] for f in landed["fetches"]]
     verify_raw(lake, saved)
-    try:
-        return _refresh(ds, lake, _replay(ds, lake, landed, ()), max_rows=None, land=False)
-    except RowLevelRefused:
-        remove_refused_raw(lake, saved)
-        raise
+    return _refresh(ds, lake, _replay(ds, lake, landed, ()), max_rows=None, land=False)
 
 
 class CantRebuild(ValueError):
@@ -1116,18 +1115,6 @@ def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[st
     )
 
 
-def remove_refused_raw(lake: Path, sha256s: Sequence[str]) -> None:
-    """Delete a person-level-refused load's raw objects. One a stored snapshot already cites was accepted before and
-    stays."""
-    accepted = {
-        sha
-        for path in lake.glob("datasets/*/run_date=*/*/manifest.json")
-        for sha in json.loads(path.read_text(encoding="utf-8"))["raw_sha256"]
-    }
-    for sha in set(sha256s) - accepted:
-        (lake / "raw" / sha).unlink(missing_ok=True)
-
-
 def _refresh(
     ds: Dataset,
     lake: Path,
@@ -1138,7 +1125,6 @@ def _refresh(
     land: bool = True,
 ) -> Manifest:
     from health_data_registry.adapters import pages
-    from health_data_registry.adapters.row_guard import RowLevelRefused
     from health_data_registry.landing import Landing
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
@@ -1164,23 +1150,13 @@ def _refresh(
                 rejected=read.rejected,
                 unread=read.unread,
                 rebuilt_from=rebuilt_from,
+                person_level=read.person_level,
             )
-        except RowLevelRefused:
-            _remove_load(lake, landing, read.fetches)
-            raise
         except Exception as e:
             if landing is not None and not landing.doc["fetched_all"]:
                 # What arrived stays saved and listed; only a refused fetch means not everything was asked for.
                 landing.save(fetched_all=False, problem=f"{type(e).__name__}: {str(e)[:300]}")
             raise
-
-
-def _remove_load(lake: Path, landing: Landing | None, fetches: Sequence[RawFetch]) -> None:
-    """Hard rule 4: never leave raw bytes from a person-level-refused load on disk to be archived."""
-    listed = [] if landing is None else [f["sha256"] for f in landing.doc["fetches"]]
-    remove_refused_raw(lake, [*listed, *(f.sha256 for f in fetches)])
-    if landing is not None:
-        landing.discard()
 
 
 @dataclass
@@ -1193,6 +1169,7 @@ class _Read:
     unread: int = 0  # every rejected record, the ones past the kept list too
     layouts: dict[str, str] = field(default_factory=dict)
     provenance: dict[str, str] = field(default_factory=dict)
+    person_level: str = ""  # the first page's reason the row guard read it as one row per person
 
     def take(self, ds: Dataset, lake: Path, got: Iterable[Page], tmp: Path) -> None:
         from health_data_registry.landing import ingestion
@@ -1203,6 +1180,7 @@ class _Read:
             refuse_method_keys(
                 ds.entry, page.provenance
             )  # at the first page that clashes, before its bytes land
+            self.person_level = self.person_level or page.person_level
             self.layouts.update(page.layout)
             self.unread += len(page.rejected)
             room = None if config is None else max(0, config.rejected_kept - len(self.rejected))

@@ -10,6 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from health_data_registry import adapters
 from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
@@ -292,8 +293,12 @@ def test_a_missing_worksheet_stops_the_load() -> None:
 
 def test_a_person_level_worksheet_is_never_read() -> None:
     h = tb.read_worksheets(boot({"Cases": PERSONS}))["Cases"].layout_hash
-    with pytest.raises(RowLevelRefused):
-        list(tb.pages(entry({"Cases": h}), serve(boot({"Cases": PERSONS}))))
+    got = list(tb.pages(entry({"Cases": h}), serve(boot({"Cases": PERSONS}))))
+    with pytest.raises(
+        RowLevelRefused
+    ):  # the guard every page goes through reads each worksheet by its captions
+        [adapters.guard_page("toy", page, live=True) for page in got]
+    assert all(adapters.guard_page("toy", page).person_level for page in got)
 
 
 def test_publisher_fields_lists_the_catalogued_worksheets_fields() -> None:

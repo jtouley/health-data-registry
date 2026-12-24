@@ -46,7 +46,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 import duckdb
@@ -87,6 +87,9 @@ class StagingReport:
     unlisted_codes: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     problems: tuple[tuple[str, str, int], ...] = ()
     absent: tuple[str, ...] = ()
+    person_level: str = (
+        ""  # why the row guard reads what staging made as one row per person, when a load is stored
+    )
 
     def notes(self) -> list[str]:
         """Plain-words notes for every answer from this table: a code outside the contract is a data problem."""
@@ -588,6 +591,7 @@ def stage_entry(
     contract: Contract,
     source: str,
     *,
+    flag_person_level: bool = False,
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
@@ -595,9 +599,10 @@ def stage_entry(
 ) -> StagingReport:
     """``stage`` after the entry's staging extensions, with the row guard on what they make and their declared
     cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused.
-    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``."""
+    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``. With
+    ``flag_person_level`` (a load being stored) the guard's finding comes back on the report, not as a refusal."""
     from health_data_registry.adapters.extensions import ExtensionRefused
-    from health_data_registry.adapters.row_guard import check_grain
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
     if not _steps(entry):
         return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
@@ -605,7 +610,13 @@ def stage_entry(
         sql, fields, rows_per_row = staged_source(entry, source, present)
     except ExtensionRefused as e:
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
-    check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+    person_level = ""
+    try:
+        check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+    except RowLevelRefused as e:
+        if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
+            raise
+        person_level = str(e)
     split = _raw_split(entry)
     if split:
         source = _refuse_unpicked_raw_rows(con, contract, source, split)
@@ -621,4 +632,4 @@ def stage_entry(
         rows_per_row=rows_per_row,
         data_only=split is not None,
     )
-    return report
+    return replace(report, person_level=person_level)

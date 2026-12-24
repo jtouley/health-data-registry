@@ -17,8 +17,8 @@ The workflow rebuilds or pulls those again.
 rebuild: a new snapshot under --out of each named source's kept pull, read again from the pull's own raw bytes
 under the current contract, with no network (crawl.rebuild_dataset). It is dated as it was pulled. Exits 1 when one
 can't be rebuilt or fails a check, leaving nothing of it under --out; the workflow then asks its publisher. Exits 3
-when the row guard refuses a kept pull as person-level (hard rule 4): its files are deleted from --lake and the
-workflow stops.
+when the row guard flags a kept pull as person-level (hard rule 4): nothing is deleted and the run goes on; the
+pull is left out of this release (ADR 0029).
 
 find reads HF_TOKEN.
 """
@@ -70,50 +70,30 @@ def stale(lake: Path, sources: list[str]) -> list[str]:
     return out
 
 
-def discard(kept: Path, source: str) -> None:
-    """Delete a source's kept pull: its raw files (unless another source cites the same bytes), records and
-    snapshots."""
-    from health_data_registry.handoff import raw_cited
-
-    others = {p.name for base in ("datasets", "raw_records") for p in kept.glob(f"{base}/*")} - {source}
-    shared: set[str] = set()
-    for other in others:
-        shared |= raw_cited(kept, other)
-    for sha in raw_cited(kept, source) - shared:
-        (kept / "raw" / sha).unlink(missing_ok=True)
-    for base in ("raw_records", "datasets"):
-        shutil.rmtree(kept / base / source, ignore_errors=True)
-
-
 def rebuild(kept: Path, out: Path, sources: list[str]) -> tuple[list[str], list[str]]:
-    """(the sources whose kept pull couldn't be rebuilt, those refused as person-level), the reasons on stderr."""
-    from health_data_registry.adapters.row_guard import RowLevelRefused
+    """(the sources whose kept pull couldn't be rebuilt, those flagged person-level), the reasons on stderr."""
     from health_data_registry.crawl import rebuild_dataset
     from health_data_registry.publish import lake_snapshots
+    from health_data_registry.quality import PersonLevelFlagged
     from health_data_registry.registry import load_registry
 
     registry = load_registry()
-    failed, refused = [], []
+    failed, flagged = [], []
     for source in sources:
         with tempfile.TemporaryDirectory() as tmp:  # a rebuild that fails leaves nothing behind
             try:
                 rebuild_dataset(registry.get(source), kept, Path(tmp))
                 lake_snapshots(registry, Path(tmp), only=[source])
-            except RowLevelRefused as e:
-                discard(kept, source)
-                print(
-                    f"::error::{source}: its kept pull is refused as person-level, so it was deleted from this run "
-                    f"and nothing is published: {e}",
-                    file=sys.stderr,
-                )
-                refused.append(source)
+            except PersonLevelFlagged as e:
+                print(f"::warning::{e}", file=sys.stderr)
+                flagged.append(source)
                 continue
             except Exception as e:  # whatever else stops it, the publisher is asked instead
                 print(f"{source}: not rebuilt: {e}", file=sys.stderr)
                 failed.append(source)
                 continue
             shutil.copytree(tmp, out, dirs_exist_ok=True)
-    return failed, refused
+    return failed, flagged
 
 
 def main(argv: list[str] | None = None, api: Any = None) -> int:
@@ -125,8 +105,8 @@ def main(argv: list[str] | None = None, api: Any = None) -> int:
     ap.add_argument("--out", type=Path, default=Path("again"))
     args = ap.parse_args(argv)
     if args.command == "rebuild":
-        failed, refused = rebuild(args.lake, args.out, args.sources)
-        return 3 if refused else 1 if failed else 0
+        failed, flagged = rebuild(args.lake, args.out, args.sources)
+        return 3 if flagged else 1 if failed else 0
     missing: list[str] = []
     if args.command == "stale":
         lines = stale(args.lake, args.sources)

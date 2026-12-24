@@ -55,7 +55,6 @@ class Crawl:
     raw: Path  # the folder the saved bytes are in, one file per sha256
     keep: Callable[[RawFetch], None]  # save one response's bytes there
     flush: Callable[[], None] = lambda: None
-    forget: Callable[[list[str]], None] = lambda _shas: None  # remove saved bytes from durable storage
     every_units: int = 50
     every_s: float = 600.0
     time_limit_s: float | None = None
@@ -64,7 +63,6 @@ class Crawl:
     errors: dict[str, str] = field(default_factory=dict)
     asked: int = 0  # requests sent by this run
     blocked: bool = False  # a publisher refused this client: never asked again in this run
-    touched: set[str] = field(default_factory=set)  # the units used since the last `begin`
 
     def __post_init__(self) -> None:
         self.path = self.lake / "crawl_state" / "units" / self.source / f"{fingerprint(self.scope)}.json"
@@ -113,18 +111,6 @@ class Crawl:
             request_index=unit.get("request_index"),
         )
 
-    def discard(self) -> None:
-        """Remove every response used since `begin`: they were refused as person-level data (hard rule 4)."""
-        shas = []
-        for key in self.touched:
-            if (unit := self.units.pop(key, None)) is not None:
-                shas.append(unit["sha256"])
-                (self.raw / unit["sha256"]).unlink(missing_ok=True)
-        self.touched.clear()
-        self._write()
-        if shas:
-            self.forget(sorted(shas))
-
     def before_request(self) -> None:
         """Flush when due, and stop when the time is spent: every earlier unit is whole on disk by now."""
         now = self.clock()
@@ -147,18 +133,11 @@ class Saving:
     def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
         return self.replay and self.crawl.saved(url, *args, **kwargs) is not None
 
-    def begin(self) -> None:
-        self.crawl.touched.clear()
-
-    def discard(self) -> None:
-        self.crawl.discard()
-
     def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
         return self._unit(_unit(url, args, kwargs), url, lambda: self.get(url, *args, **kwargs))
 
     def _unit(self, key: str, url: str, send: Callable[[], RawFetch]) -> RawFetch:
         crawl = self.crawl
-        crawl.touched.add(key)
         if self.replay and (held := crawl.held(key)) is not None:
             return held
         crawl.before_request()

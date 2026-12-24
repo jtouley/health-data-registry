@@ -548,6 +548,19 @@ NO_CHECKS_RAN = (
 )
 
 
+class PersonLevelFlagged(QualityBlocked):
+    """A load the row guard reads as one row per person (hard rule 4's detection): it is stored whole, with the
+    flag in its manifest, and nothing is deleted; it isn't served or published until masking on read is built."""
+
+
+def person_level_message(dataset_id: str, reason: str) -> str:
+    return (
+        f"{dataset_id}: this load reads as one row per person ({reason.rstrip('.')}). It was saved and flagged, and "
+        "nothing was deleted; it isn't served or published until masking on read is built, so the copy before it "
+        "stays."
+    )
+
+
 def blocked_message(
     dataset: str, quality: Mapping[str, Any] | None, *, expected: Sequence[str]
 ) -> str | None:

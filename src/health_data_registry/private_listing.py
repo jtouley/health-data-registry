@@ -43,11 +43,14 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from health_data_registry import private
 from health_data_registry.registry import CatalogEntry, Dataset, Registry
 from health_data_registry.source_config import HtmlTableConfig, ListingConfig
+
+if TYPE_CHECKING:
+    from health_data_registry.adapters import Page
 
 CRAWL_DIR: Final = "_crawl"
 # Metadata the runner adds to every record (beside the page's own fields and its provenance).
@@ -299,6 +302,7 @@ def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, A
     """The year's records read again from its saved pages, with no request, each page through the row guard (hard
     rule 4), and whether its crawl is complete."""
     from health_data_registry.adapters import guard_page
+    from health_data_registry.adapters.row_guard import RowLevelRefused
     from health_data_registry.listing import ListingState, saved_pages
 
     state = ListingState(root, entry.id)
@@ -307,7 +311,9 @@ def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, A
         return [], False
     pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(ck.listed_done().values()))
     name = f"{entry.id} ({entry.source.host})"
-    guarded = (guard_page(name, page) for page in pages)
+    guarded = [guard_page(name, page) for page in pages]
+    if flagged := [p for p in guarded if p.person_level]:
+        raise RowLevelRefused(flagged[0].person_level)
     return records_of(guarded, year, entry.source.conference_name), ck.complete
 
 
@@ -423,7 +429,6 @@ def crawl_into_private(
     from health_data_registry.access import CrawlStopped, RequestBudget, ScopeRefused
     from health_data_registry.adapters import LayoutError, pages
     from health_data_registry.adapters.extensions import ExtensionRefused
-    from health_data_registry.adapters.row_guard import RowLevelRefused
     from health_data_registry.fetch import FetchRefused
     from health_data_registry.listing import CrawlIncomplete
 
@@ -460,16 +465,13 @@ def crawl_into_private(
             continue
         yr = YearRun(source_id, year)
         run.years.append(yr)
+        got: list[Page] = []
         try:
             got = list(pages(one_year(owner.entry, year), get, lake=root, requests=budget))
         except (CrawlIncomplete, CrawlStopped) as e:
             yr.stopped, yr.code = str(e), e.code
         except (LayoutError, ExtensionRefused, ScopeRefused) as e:
             yr.stopped, yr.code = str(e), "layout_changed"
-        except (
-            RowLevelRefused
-        ) as e:  # a page that reads as one person's record never becomes a row (hard rule 4)
-            yr.stopped, yr.code = str(e), "row_level_refused"
         except FetchRefused as e:
             # A page that couldn't be read leaves the year incomplete (its checkpoint kept, resumed next run); a host
             # that blocked this client is named as such, and is never worked around.
@@ -478,6 +480,7 @@ def crawl_into_private(
         if budget is not None:
             run.requests = budget.sent
         yr.total, yr.crawled = _progress(root, owner.id, year)
+        _flag_year(lake, owner.id, got, yr)
         records = records_of(got, year, conference) if yr.code is None else []
         _report(yr, records, one_year(owner.entry, year), root, year, number_field)
         if yr.code is not None:
@@ -492,6 +495,17 @@ def crawl_into_private(
             continue
         _store(lake, members, records, year, yr)
     return run
+
+
+def _flag_year(lake: Path, source_id: str, got: list[Page], yr: YearRun) -> None:
+    """A year read whole in which the row guard read a page as one row per person: every page is saved, the year
+    is flagged and its rows aren't stored (hard rule 4)."""
+    from health_data_registry.landing import flag_person_level
+
+    flagged = [p for p in got if p.person_level]
+    if yr.code is None and flagged:
+        yr.stopped, yr.code = flagged[0].person_level, "row_level_refused"
+        flag_person_level(lake, source_id, str(yr.year), yr.stopped, [p.fetch.sha256 for p in flagged])
 
 
 def _progress(root: Path, source_id: str, year: int) -> tuple[int | None, int]:

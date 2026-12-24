@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
@@ -14,9 +15,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import checkpoint, doi_harvest, ingest, private, private_fill
+from health_data_registry import adapters, checkpoint, doi_harvest, ingest, private, private_fill
 from health_data_registry.adapters import doi_abstracts as doi
-from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry, load_registry
@@ -205,11 +205,6 @@ class FakeHub:
             if path.is_file() and wanted and not any(fnmatch(name, p) for p in kw["ignore_patterns"]):
                 self.repos.setdefault(kw["repo_id"], {})[name] = path.read_bytes()
 
-    def delete_files(self, *, repo_id: str, delete_patterns: list[str], **_kw: Any) -> None:
-        held = self.repos.get(repo_id, {})
-        for name in [n for n in held if any(fnmatch(n, p) for p in delete_patterns)]:
-            del held[name]
-
 
 def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
@@ -301,42 +296,38 @@ def test_has_answers_for_the_same_arguments_as_the_call(tmp_path: Path) -> None:
     assert get.has("u1") and not get.has("u1", 1)
 
 
-def test_a_refused_place_loses_its_saved_bytes_here_and_in_storage(tmp_path: Path) -> None:
-    forgotten: list[list[str]] = []
-    c = crawl(tmp_path, forget=forgotten.append)
-    get = c.wrap(response)
-    get("accepted")
-    get.begin()
-    get("refused")
-    get.discard()
-    held = {p.name for p in (tmp_path / "raw").iterdir()}
-    assert held == {response("accepted").sha256} and forgotten == [[response("refused").sha256]]
-    assert crawl(tmp_path).saved("refused") is None
-    hub = FakeHub()
-    hub.repos["state"] = {f"private/one/raw/{response('refused').sha256}": b"x", "private/one/raw/kept": b"y"}
-    hub.repos = {"jtouley/health-data-registry-ops-ingest-one": hub.repos["state"]}
-    store = ingest.Storage(hub, tmp_path, ["one"], "jtouley/health-data-registry-ops-ingest-one")
-    store.forget(forgotten[0])
-    assert list(hub.repos["jtouley/health-data-registry-ops-ingest-one"]) == ["private/one/raw/kept"]
-
-
-def test_a_person_level_place_is_discarded_by_the_fill(
+def test_a_person_level_place_keeps_its_bytes_is_flagged_and_the_fill_goes_on(
     catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ds = next(d for d in catalogue if ingest.kind_of(d) == "fill")
+    """The real guard over a made-up page with a name field: the place's responses stay saved and are flagged, its
+    rows are not stored, and the fill reads the next place."""
+    ds = next(d for d in catalogue if ingest.kind_of(d) == "fill" and len(private_fill.parts(d)) > 1)
+    first, second = private_fill.parts(ds)[:2]
+    stored: list[str] = []
 
-    kept: list[Path] = []
+    def made_up(entry: Any, get: Any, *, scope: Any, **_kw: Any) -> Any:
+        fetched = get(f"https://{entry.source.host}/{len(get_urls)}")
+        get_urls.append(fetched.url)
+        record = {"patient_name": "Made Up"} if len(get_urls) == 1 else {"cases": "1"}
+        yield adapters.guard_page(entry.id, adapters.Page(fetch=fetched, records=[record]))
 
-    def refused(_ds: Any, get: Any, *_a: Any) -> Any:
-        get(f"https://{ds.entry.source.host}/place")
-        kept.extend((tmp_path / "raw").iterdir())
-        raise RowLevelRefused("one row per person")
-
-    monkeypatch.setattr(private_fill, "_read_part", refused)
+    get_urls: list[str] = []
+    monkeypatch.setattr(adapters, "pages", made_up)
+    monkeypatch.setattr(private_fill, "checked", lambda *_a: None)
+    monkeypatch.setattr(private_fill, "_keep", lambda _l, _d, name, *_a: stored.append(name))
     c = crawl(tmp_path)
-    summary = private_fill.fill(tmp_path, ds, c.wrap(response), hold_host=False, sleep=lambda _s: None)
-    assert summary.reason == "one row per person"
-    assert kept and list((tmp_path / "raw").iterdir()) == [] and c.units == {}
+    summary = private_fill.fill(
+        tmp_path, ds, c.wrap(response), only=[first.name, second.name], hold_host=False, sleep=lambda _s: None
+    )
+    assert summary.failed is None and stored == [second.name]
+    (said,) = summary.warnings
+    assert first.name in said and "patient_name" in said and "Made Up" not in said
+    sha = response(get_urls[0]).sha256
+    assert (tmp_path / "raw" / sha).is_file() and any(u["sha256"] == sha for u in c.units.values())
+    assert (private.area(tmp_path, ds.id) / private.RAW_DIR / sha).is_file()
+    held = json.loads((tmp_path / "crawl_state" / "person_level" / f"{ds.id}.json").read_text())
+    assert held == {first.name: {"reason": held[first.name]["reason"], "sha256": [sha]}}
+    assert "patient_name" in held[first.name]["reason"]
 
 
 @pytest.mark.parametrize("workflow", ["crawl-doi.yml", "fill-private.yml"])
