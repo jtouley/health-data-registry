@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85

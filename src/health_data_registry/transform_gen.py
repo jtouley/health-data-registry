@@ -208,7 +208,7 @@ def live_model_names(registry: Registry) -> set[str]:
 
 def stored_read_sources(contract: Contract) -> list[str]:
     """The sources a hand-written mart declares it computes from stored reads (OVER_STORED_READS), else none."""
-    declared = _custom_props((contract.raw.get("schema") or [{}])[0]).get(OVER_STORED_READS)
+    declared = _schema_props(contract).get(OVER_STORED_READS)
     return [] if declared is None else list(declared["sources"])
 
 
@@ -3365,16 +3365,16 @@ def derived_read_marts(registry: Registry) -> dict[str, Any]:
         calendar = calendar.replace(f"{{{{ var('{var}') }}}}", str(project["vars"][var]))
     out: dict[str, Any] = {}
     for _, contract in model_contracts(registry.root):
-        custom = _custom_props((contract.raw.get("schema") or [{}])[0])
-        declared = custom.get(OVER_STORED_READS)
-        if declared is None:
+        sources = stored_read_sources(contract)
+        if not sources:
             continue
+        declared = _schema_props(contract)[OVER_STORED_READS]
         sql = (registry.root / "transform" / "models" / "marts" / f"{contract.id}.sql").read_text(
             encoding="utf-8"
         )
         sql = sql.replace(LIVE_CONFIG + "\n", "").replace("{{ ref('mmwr_calendar') }}", f"(\n{calendar})")
         parents = {}
-        for source_id in declared["sources"]:
+        for source_id in sources:
             sql = sql.replace(f"{{{{ ref('fct_{source_id}') }}}}", _q(source_id))
             mart = live_mart(registry, registry.get(source_id))[1]
             parents[source_id] = [[str(p["name"]), str(p["physicalType"])] for p in _mart_properties(mart)]

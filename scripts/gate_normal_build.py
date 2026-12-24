@@ -60,7 +60,10 @@ def main() -> int:
               "--out", str(outputs_file)]  # fmt: skip
     digested = _run(digest, env)
     if digested.returncode:
-        print(f"the normal build was not digested:\n{digested.stderr[-3000:]}\n{built.stdout[-3000:]}")
+        print(f"the normal build was not digested:\n{digested.stderr[-3000:]}")
+        print(
+            f"dbt exited {built.returncode}; the end of its output:\n{built.stdout[-3000:]}\n{built.stderr[-3000:]}"
+        )
         return 1
     inputs = build_manifest.read_pin(pin)
     build = release_gate.read_build(
