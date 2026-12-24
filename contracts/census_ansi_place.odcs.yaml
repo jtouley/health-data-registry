@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_ansi_place
 name: 2020 Census codes for places
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: reference
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: www2_census_gov
     server: www2.census.gov
-    type: https
+    type: custom
     location: https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt
     description: "One pipe-delimited UTF-8 text file, one header row, no paging. Read by the https_file adapter type (format csv, encoding utf-8, delimiter '|'): every publisher column is kept as published text in the raw layer; staging reads the columns below."
 schema:

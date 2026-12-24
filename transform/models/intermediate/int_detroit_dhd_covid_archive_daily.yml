@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_id: detroit_dhd_covid_archive_daily
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -74,7 +74,7 @@ models:
       name: detroit_dhd_covid_archive_daily_archived_row_count
       arguments:
         measure_sql: SELECT count(*) FROM {object}
-        condition: measured BETWEEN 4480 AND 4480
+        condition: measured = 4480
       config:
         severity: warn
         meta:
@@ -215,7 +215,7 @@ models:
       derived_from_contract: true
   - name: cases_flag_meaning
     data_type: varchar
-    description: What the publisher's cases_flag code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's cases_flag code means, quoted from its codebook (the contract's codes); empty
+      when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

@@ -42,7 +42,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "origin/main"
+# A pull request's own base, as CI's "Contract versions bumped" step takes it (so a stacked pull request is compared
+# with the branch it goes into, not with main); main everywhere else.
+BASE = f"origin/{os.environ.get('GITHUB_BASE_REF') or 'main'}"
 PACKAGE = "src/health_data_registry/"
 # The paths each merge-base check reads: when the branch changes none of them, the check has nothing to judge.
 BRANCH_PATHS: dict[str, re.Pattern[str]] = {

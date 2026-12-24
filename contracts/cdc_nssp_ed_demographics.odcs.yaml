@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_demographics
 name: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -203,4 +203,3 @@ customProperties:
   - Are earlier weeks revised in later loads? The dataset page does not say.
   - Is percent_visits rounded to one decimal by CDC, and does a 0.0 mean no visit or fewer than a rounding unit?
   - Proposed GBD keys (catalog gbd.causes) align by cause only. A maintainer reviews the mapping.
-dataset: cdc_nssp_ed_demographics

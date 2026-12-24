@@ -6,7 +6,7 @@ provenance_columns:
 datasets:
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -335,7 +335,7 @@ datasets:
         column: raw_sha256
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -673,7 +673,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - counties_served
     - county_fips
@@ -885,7 +885,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - counties_served
     - county_fips
@@ -1097,7 +1097,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - counties_served
     - county_fips
@@ -1309,7 +1309,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
@@ -1421,7 +1421,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_deaths_daily:
     contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - AGG(Confirmed & Probable Death Count ZN)
     - AGG(Confirmed & Probable Death Count ZN) flag
@@ -1533,7 +1533,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_demographics:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - AGG(Tot Rec Prob Suppressed) (alias)
     - AGG(Tot Rec Prob Suppressed) flag
@@ -2230,7 +2230,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Completion less than 0) (alias)
     - AGG(Completion less than 0) flag
@@ -2530,7 +2530,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -3648,7 +3648,7 @@ datasets:
         column: raw_sha256
   mdhhs_hiv_trends:
     contract: contracts/mdhhs_hiv_trends.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - column_header
@@ -3932,7 +3932,7 @@ datasets:
         column: raw_sha256
   mdhhs_hiv_trends_2015_2024:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - column_header
@@ -5569,7 +5569,7 @@ datasets:
         column: raw_sha256
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - '2001'
     - '2002'
@@ -5894,7 +5894,7 @@ datasets:
         column: raw_sha256
   mdhhs_sti_trends:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - change_years
@@ -6189,7 +6189,7 @@ datasets:
         column: raw_sha256
   mdhhs_sti_trends_2015_2024:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - change_years

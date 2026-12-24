@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_candidemia
 name: "HAICViz - Candidemia: Candida bloodstream infections, EIP sites, 2009-2019"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -165,4 +165,3 @@ customProperties:
       - "Data after 2019: CDC's candidemia page reports incidence to 2021, but this table ends in 2019. Is a newer table published?"
       - "Age bands: CDC labels the oldest group '> 65 years' beside '45-64 years'. Does it include people aged 65 (65 and older), as the bands' edges suggest? Until CDC's methods say, a question for '65+' or '65 and older' is not matched to it (#678)."
       - "Race: CDC publishes 'Black' and 'Non-black' only, with no ethnicity; how race was assigned is not stated."
-dataset: cdc_haicviz_candidemia

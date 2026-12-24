@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_covid_variants.odcs.yaml
     contract_id: cdc_covid_variants
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -423,7 +423,7 @@ models:
       derived_from_contract: true
   - name: reliability_flag_meaning
     data_type: varchar
-    description: What the publisher's reliability_flag code means, quoted from its codebook (the contract's flagCodes);
+    description: What the publisher's reliability_flag code means, quoted from its codebook (the contract's codes);
       empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

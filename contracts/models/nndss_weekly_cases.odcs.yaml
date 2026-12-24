@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_weekly_cases
 name: Data product view - NNDSS weekly cases of every notifiable disease
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -282,6 +282,19 @@ schema:
     description: 'CDC''s flag on the week''s count, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
       in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated.
       Through 2024 ''-'' also sits beside a number, so a flag explains only an empty count.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -351,6 +364,19 @@ schema:
     logicalType: string
     required: false
     description: CDC's flag on the 52-week maximum, exactly as written (the same codes as week_cases_flag).
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -404,6 +430,19 @@ schema:
     logicalType: string
     required: false
     description: CDC's flag on the year-to-date count, exactly as written (the same codes as week_cases_flag).
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -470,6 +509,19 @@ schema:
     logicalType: string
     required: false
     description: CDC's flag on the previous year's year-to-date count, exactly as written (the same codes as week_cases_flag).
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/jkcx-ndu8", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jkcx-ndu8.json", description: "Socrata metadata: dataset description and column descriptions (the codes for counts, the grouping categories, rates per 100,000), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/hepatitis/php/data-research/methodology.html", description: "CDC viral hepatitis Technical Notes, linked from the dataset description (not fetched; see openQuestions)"}
+context:
+  instructions: "Reported hepatitis A, B and C cases, and deaths, by year and one grouping at a time. Cases are reports to CDC's surveillance system, not all infections."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +27,17 @@ schema:
     logicalType: object
     description: "Long table: one count and one rate per 100,000 per viral hepatitis condition x year x grouping x group x cases or deaths, each a number or CDC's code in its place."
     dataGranularityDescription: "condition x year x grouping x stratum x case_or_death (the primary key, unique on the full table, 8,588 rows, 2026-11-25)"
+    context:
+      instructions: "Read one condition, year, grouping, group, and case or death figure. Each grouping breaks down the same cases again."
+      constraints:
+        - id: codes-are-not-zero
+          constraint: "Do not read a code in place of a count as 0. CDC writes — for not reported, U unavailable, N not reportable, S suppressed and UR unreliable."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jkcx-ndu8.json"}
+        - id: groupings-overlap
+          constraint: "Do not add across groupings, or add a state to the nationwide 'Total' row, without saying that the same cases are counted again."
+        - id: rates-not-added
+          constraint: "Do not add rates without saying that the sum is not a rate."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jkcx-ndu8.json"}
     customProperties:
@@ -167,18 +180,27 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it published no count, as written (surrounding spaces trimmed); empty beside a published count. Any text in the Count field that isn't a plain number is kept here, so a new code is reported, never lost."
+        enum:
+          - value: "—"
+            label: "not reported"
+            description: "not reported (CDC's column description) and never a zero"
+          - value: "U"
+            label: "unavailable"
+            description: "unavailable (CDC's column description)"
+          - value: "N"
+            label: "not reportable"
+            description: "not reportable (CDC's column description)"
+          - value: "S"
+            label: "suppressed"
+            description: "suppressed (CDC's column description)"
+          - value: "UR"
+            label: "unreliable"
+            description: "unreliable (CDC's column description)"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: count}
           - {property: flagFor, value: reported_count}
           - {property: inlineCodes, value: true}
-          - property: flagCodes
-            value:
-              "—": "not reported (CDC's column description) and never a zero"
-              "U": "unavailable (CDC's column description)"
-              "N": "not reportable (CDC's column description)"
-              "S": "suppressed (CDC's column description)"
-              "UR": "unreliable (CDC's column description)"
         quality:
           - id: count_codes_known
             dimension: conformity
@@ -237,6 +259,7 @@ schema:
               "N": "not reportable (CDC's Count column description, which the Rate column shares)"
               "S": "suppressed (CDC's Count column description, which the Rate column shares)"
               "UR": "unreliable (CDC's Count column description, which the Rate column shares)"
+            description: "Known codes, list may not be complete."
         quality:
           - id: rate_codes_known
             dimension: conformity

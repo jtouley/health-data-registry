@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.7.1
+    contract_version: 0.8.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -532,7 +532,7 @@ models:
       derived_from_contract: true
   - name: m1_flag_meaning
     data_type: varchar
-    description: What the publisher's m1_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m1_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
@@ -544,13 +544,13 @@ models:
       derived_from_contract: true
   - name: m2_flag_meaning
     data_type: varchar
-    description: What the publisher's m2_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m2_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: m3_flag_meaning
     data_type: varchar
-    description: What the publisher's m3_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m3_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
@@ -562,7 +562,7 @@ models:
       derived_from_contract: true
   - name: m4_flag_meaning
     data_type: varchar
-    description: What the publisher's m4_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m4_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

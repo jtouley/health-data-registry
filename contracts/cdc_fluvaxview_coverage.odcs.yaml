@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluvaxview_coverage
 name: Influenza Vaccination Coverage for All Ages (6+ Months)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/vh55-3he6.json", description: "Socrata metadata: dataset description, column descriptions and the footnote key (metadata.custom_fields 'Data Quality' 'Footnotes'), read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/fluvaxview/coverage-by-season/2024-2025.html", description: "CDC's 2024-25 end-of-season report: methods (NIS-Flu and BRFSS, Kaplan-Meier cumulative coverage, vaccinations through May 31), read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/fluvaxview/interactive/general-population-coverage.html", description: "FluVaxView Interactive page for this table, read 2026-12-02"}
+context:
+  instructions: "Survey estimates of flu vaccination coverage, from self- or parent-reported vaccination."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -27,6 +29,13 @@ schema:
     logicalType: object
     description: "Long table: one survey estimate of influenza vaccination coverage per vaccine x place type x place code x season x month x group type x group, with CDC's interval, sample size and code."
     dataGranularityDescription: "vaccine x geography_type x fips x year_season x through_month x dimension_type x dimension (the primary key: unique over the full table, 252,501 rows, on 2026-12-02; the county name alone is not unique, the place code is)"
+    context:
+      instructions: "Pin the month and the group (dimension_type and dimension) to one value."
+      constraints:
+        - id: codes-are-not-zero
+          constraint: "Do not read a code in place of an estimate as 0."
+        - id: percents-not-added
+          constraint: "Do not add or average percentages across groups, months, places or seasons without saying that the result is not a coverage estimate."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/vh55-3he6.json"}
     customProperties:
@@ -245,6 +254,7 @@ schema:
               "NR †": "CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'"
               "NA": "CDC's code NA, which the dataset's notes don't define"
               "NR": "CDC's code NR with no footnote mark, which the dataset's notes don't define"
+            description: "Known codes, list may not be complete."
         quality:
           - id: estimate_codes_known
             dimension: conformity

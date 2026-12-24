@@ -44,7 +44,7 @@ ROWS = {
     "id": "rows",
     "type": "library",
     "metric": "rowCount",
-    "mustBeBetween": [2, 3],
+    "mustBeBetween": [1, 4],
     "dimension": "completeness",
     "severity": "warn",
     "description": "Two or three rows.",
@@ -76,7 +76,7 @@ def test_parse_reads_schema_and_column_rules_in_order() -> None:
         ("flag_codes", "flag", "library", "invalidValues"),
     ]
     assert rules[2].valid_values == ("-", "U")
-    assert rules[0].bound_text() == "should be between 2 and 3"
+    assert rules[0].bound_text() == "should be more than 1 and less than 4"
     assert rules[1].bound_text() == "should equal 0"
     assert q.parse_rules({}, "x") == ()
 
@@ -141,7 +141,8 @@ def test_a_sql_rule_must_pass_the_query_sql_guard(query: str) -> None:
         ({"mustBe": "0"}, "mustBe takes a number"),
         ({"mustBe": True}, "mustBe takes a number"),
         ({"mustBe": None, "mustBeBetween": ["1", 2]}, r"mustBeBetween takes \[low, high\], two numbers"),
-        ({"mustBe": None, "mustBeBetween": [3, 1]}, "with low at most high"),
+        ({"mustBe": None, "mustBeBetween": [3, 1]}, "with low below high"),
+        ({"mustBe": None, "mustBeBetween": [2, 2]}, "for one exact number use mustBe"),
     ],
 )
 def test_bounds_are_numbers(change: dict[str, Any], message: str) -> None:
@@ -212,7 +213,7 @@ def test_run_separates_passes_failures_warnings_and_rule_errors() -> None:
     assert by_id["rows"] == {
         "test": "rows", "checks": "Two or three rows.", "status": "pass", "rows_affected": None,
         "dimension": "completeness", "severity": "warn", "column": None, "observed": 3.0,
-        "expected": "should be between 2 and 3",
+        "expected": "should be more than 1 and less than 4",
     }  # fmt: skip
     assert (by_id["n_small"]["status"], by_id["n_small"]["rows_affected"]) == ("fail", 1)
     assert (by_id["flag_codes"]["status"], by_id["flag_codes"]["observed"]) == ("fail", 1.0)
@@ -238,7 +239,7 @@ def test_a_warn_rule_warns_and_does_not_block() -> None:
     assert [r["status"] for r in report.results] == ["warn"]
     assert not report.blocking
     assert report.caveats() == [
-        "A data check on this source gave a warning: Two or three rows (it should be between 2 and 3; this copy "
+        "A data check on this source gave a warning: Two or three rows (it should be more than 1 and less than 4; this copy "
         "measured 1). The numbers are shown as the publisher released them; compare with the publisher's page "
         "before relying on them."
     ]
@@ -248,7 +249,9 @@ def test_a_warn_rule_warns_and_does_not_block() -> None:
     ("comparator", "bound", "value", "ok"),
     [("mustBe", 2, 2, True), ("mustNotBe", 2, 2, False), ("mustBeGreaterThan", 2, 2, False),
      ("mustBeGreaterOrEqualTo", 2, 2, True), ("mustBeLessThan", 2, 1, True), ("mustBeLessOrEqualTo", 2, 3, False),
-     ("mustBeBetween", [1, 2], 2, True), ("mustNotBeBetween", [1, 2], 3, True)],
+     ("mustBeBetween", [1, 3], 2, True), ("mustBeBetween", [1, 3], 1, False), ("mustBeBetween", [1, 3], 3, False),
+     ("mustNotBeBetween", [1, 3], 2, False), ("mustNotBeBetween", [1, 3], 1, True),
+     ("mustNotBeBetween", [1, 3], 3, True)],
 )  # fmt: skip
 def test_comparators(comparator: str, bound: Any, value: Any, ok: bool) -> None:
     assert q.COMPARATORS[comparator](value, bound) is ok

@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from health_data_registry import tools
 from health_data_registry.adapters import socrata, who_gho
 from health_data_registry.query import Engine, QueryRefused, compile_metric
-from health_data_registry.registry import DRAFT_NOTE, Registry, RegistryError, load_registry
+from health_data_registry.registry import DRAFT_NOTE, Registry, RegistryError, load_registry, parse_contract
 from health_data_registry.staging import typed_select as select_list
 from health_data_registry.store import latest_snapshot
 from tests.conftest import CATALOG, CONTRACT, SEMANTIC, raw_fetch, write_registry
@@ -50,7 +52,7 @@ def test_registry_loads(registry: Registry) -> None:
             "totalRows",
         ),
         ("contract", "physicalType: DOUBLE", "physicalType: FLOAT8", "physicalType"),
-        ("contract", "apiVersion: v3.0.2", "apiVersion: v2.2.0", "ODCS v3"),
+        ("contract", "apiVersion: v3.2.0", "apiVersion: v2.2.0", "ODCS v3"),
     ],
 )
 def test_registry_refuses_bad_files(tmp_path: Path, kind: str, old: str, new: str, msg: str) -> None:
@@ -416,3 +418,41 @@ def test_hosting_defaults_to_private_and_public_needs_redistribution(tmp_path: P
 def test_real_catalog_hosts_only_redistributable_sources() -> None:
     for ds in load_registry():
         assert ds.entry.hosted == ds.entry.licence.redistribution, ds.id
+
+
+FLAG = (
+    "      - {name: cases_flag, physicalType: VARCHAR, logicalType: string, description: Why the count is empty.,\n"
+    "         enum: ENUM,\n"
+    "         customProperties: [{property: role, value: attribute}, {property: flagFor, value: cases}EXTRA]}\n"
+)
+ENUM = (
+    "[{value: '-', label: no reported cases}, {value: U, label: unavailable, description: CDC had no data}]"
+)
+
+
+def _flagged(enum: str = ENUM, extra: str = "") -> dict[str, Any]:
+    doc: dict[str, Any] = yaml.safe_load(CONTRACT + FLAG.replace("ENUM", enum).replace("EXTRA", extra))
+    return doc
+
+
+def test_a_flag_columns_codes_come_from_its_enum() -> None:
+    """The label is the meaning; where the publisher gives more, its description is (#1152)."""
+    flag = parse_contract(
+        _flagged(extra=", {property: noCasesCode, value: '-'}"), expected_id="toy_cases"
+    ).flag_column("cases")
+    assert flag is not None and flag.no_cases_code == "-"
+    assert flag.flag_codes == (("-", "no reported cases"), ("U", "CDC had no data"))
+
+
+@pytest.mark.parametrize(
+    ("enum", "extra", "said"),
+    [
+        (ENUM, ", {property: flagCodes, value: {U: unavailable}}", "never both"),
+        ("[{value: '-'}]", "", "needs a label"),
+        ("['-']", "", "needs a label"),
+        (ENUM, ", {property: noCasesCode, value: X}", "noCasesCode must be one of"),
+    ],
+)
+def test_a_flag_columns_codes_have_one_home_and_a_meaning_each(enum: str, extra: str, said: str) -> None:
+    with pytest.raises(RegistryError, match=said):
+        parse_contract(_flagged(enum, extra), expected_id="toy_cases")

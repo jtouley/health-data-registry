@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_index
 name: CROI conference abstracts (metadata index)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: research_landscape
 description:
@@ -22,7 +22,7 @@ description:
 servers:
 - id: croi
   server: www.croiconference.org
-  type: https
+  type: custom
   location: https://www.croiconference.org/search-abstracts/
   description: 'Server-rendered HTML: a listing of 10 abstracts a page and one page per abstract, read one request
     per robots.txt crawl delay (120 s).'

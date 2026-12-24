@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_sti_county
 name: "Fact - Chlamydia, gonorrhea and syphilis by sex, Michigan and its counties (MDHHS)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -133,6 +133,14 @@ schema:
     logicalType: string
     required: false
     description: "MDHHS's code in place of the figure, as printed: '*' (not reliable or precise enough to print) or '-' (zero)."
+    enum:
+    - value: '*'
+      label: data do not meet standards of reliability or precision
+      description: 'MDHHS''s notes: ''Asterisk (*) indicates that data do not meet standards of reliability or precision'';
+        no figure is printed in its place'
+    - value: '-'
+      label: quantity zero
+      description: 'MDHHS''s notes: ''A dash ("–") indicates quantity zero''; the cell prints a dash, not the number 0'
     customProperties:
     - property: role
       value: attribute
@@ -643,7 +651,7 @@ schema:
         - when:
             column: value_flag
             equals: "-"
-          # The dash's meaning as the source contract's flagCodes quote it (tests/test_live_models.py checks they agree).
+          # The dash's meaning as the source contract's enum quotes it (tests/test_live_models.py checks they agree).
           then: "published as a dash: MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not\
             \ the number 0"
         - when:

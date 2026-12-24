@@ -314,7 +314,7 @@ def _history_problems(
         contract_path = contract_file(root, cid) if cid else None
         known = (
             set(
-                _git(root, "log", commit, "--format=", "--raw", "--no-abbrev", "--", contract_path)
+                _git(root, "log", "-m", commit, "--format=", "--raw", "--no-abbrev", "--", contract_path)
                 .decode()
                 .split()
             )

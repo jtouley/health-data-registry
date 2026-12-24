@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_reporting_areas
 name: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ description:
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html
     description: "One server-rendered HTML page with one table (caption 'CDC describes TB disease and incidence rates by U.S. reporting area in 2023 and 2024.'). The page's bytes are kept unchanged. The html_table adapter reads every cell as the text a browser shows, footnote markers included ('United States1', 'New York State2'). The header has two rows; each spanning header ('Cases', 'Incidence rates', 'Population estimates') is joined to the label below it with nothing between ('Cases2023'). Staging then pivots the table from wide to long (the wide_to_long extension) as a purely structural step: each printed row becomes two rows, one per year (Year = the four digits after 'Cases' or 'Incidence rates'), carrying that year's case count and rate, and the row's reporting area, percentage changes and 2024 population unchanged. No value is changed, computed, rounded or dropped."
 schema:

@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -34,7 +34,7 @@ models:
       name: hhs_hospital_capacity_facility_archived_row_count
       arguments:
         measure_sql: SELECT count(*) FROM {object}
-        condition: measured BETWEEN 26211 AND 26211
+        condition: measured = 26211
       config:
         severity: '{{ ''warn'' if var(''live_only_models'', false) else ''error'' }}'
         meta:
@@ -2104,90 +2104,90 @@ models:
   - name: inpatient_beds_avg_flag_meaning
     data_type: varchar
     description: What the publisher's inpatient_beds_avg_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: inpatient_beds_used_avg_flag_meaning
     data_type: varchar
     description: What the publisher's inpatient_beds_used_avg_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: icu_beds_avg_flag_meaning
     data_type: varchar
-    description: What the publisher's icu_beds_avg_flag code means, quoted from its codebook (the contract's flagCodes);
+    description: What the publisher's icu_beds_avg_flag code means, quoted from its codebook (the contract's codes);
       empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: icu_beds_used_avg_flag_meaning
     data_type: varchar
     description: What the publisher's icu_beds_used_avg_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: adult_covid_patients_avg_flag_meaning
     data_type: varchar
     description: What the publisher's adult_covid_patients_avg_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: adult_covid_or_suspected_patients_avg_flag_meaning
     data_type: varchar
     description: What the publisher's adult_covid_or_suspected_patients_avg_flag code means, quoted from its codebook
-      (the contract's flagCodes); empty when there is no code or the code is not listed.
+      (the contract's codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: pediatric_covid_patients_avg_flag_meaning
     data_type: varchar
     description: What the publisher's pediatric_covid_patients_avg_flag code means, quoted from its codebook (the
-      contract's flagCodes); empty when there is no code or the code is not listed.
+      contract's codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: adult_icu_covid_patients_avg_flag_meaning
     data_type: varchar
     description: What the publisher's adult_icu_covid_patients_avg_flag code means, quoted from its codebook (the
-      contract's flagCodes); empty when there is no code or the code is not listed.
+      contract's codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: influenza_patients_avg_flag_meaning
     data_type: varchar
     description: What the publisher's influenza_patients_avg_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: icu_influenza_patients_avg_flag_meaning
     data_type: varchar
     description: What the publisher's icu_influenza_patients_avg_flag code means, quoted from its codebook (the
-      contract's flagCodes); empty when there is no code or the code is not listed.
+      contract's codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: adult_covid_admissions_flag_meaning
     data_type: varchar
     description: What the publisher's adult_covid_admissions_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: pediatric_covid_admissions_flag_meaning
     data_type: varchar
     description: What the publisher's pediatric_covid_admissions_flag code means, quoted from its codebook (the
-      contract's flagCodes); empty when there is no code or the code is not listed.
+      contract's codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: influenza_admissions_flag_meaning
     data_type: varchar
     description: What the publisher's influenza_admissions_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: covid_ed_visits_flag_meaning
     data_type: varchar
     description: What the publisher's covid_ed_visits_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ed_visits_flag_meaning
     data_type: varchar
-    description: What the publisher's ed_visits_flag code means, quoted from its codebook (the contract's flagCodes);
+    description: What the publisher's ed_visits_flag code means, quoted from its codebook (the contract's codes);
       empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
