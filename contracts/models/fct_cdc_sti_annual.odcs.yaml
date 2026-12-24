@@ -61,6 +61,9 @@ schema:
               cases: [{when: {column: year, equals: "2024*"}, then: "provisional as of August 14, 2025"}]
               otherwise: "as published"
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

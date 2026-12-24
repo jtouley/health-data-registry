@@ -134,6 +134,8 @@ def _queue(dataset: str, rows: str, columns: str) -> set[str]:
         ") as t(place_key, place_name, place_level, postal)"
     )
     con.execute(f"create table int_{dataset} as select * from (values {rows}) as t({columns})")
+    for note in tg._partial_notes(ds):  # empty: every label here is a whole place
+        con.execute(f"alter table int_{dataset} add column {note} varchar")
     if spec is None:  # the queue reads the source's labels already resolved
         keys = next(sql for path, sql in tg.place_key_models(ds).items() if path.suffix == ".sql")
         con.execute(f"create table {tg.place_key_model_name(ds)} as {_render(keys, live_only=False)}")
@@ -189,3 +191,21 @@ def test_a_declaration_made_for_matching_says_nothing_about_coverage(dataset: st
 
     held = coverage.declared_coverage(load_registry(REPO).get(dataset))
     assert [held.holds(key) for key in ("US-72", "US-66", "US-26", "TWN")] == [None] * 4
+
+
+def test_every_mart_has_the_place_key_or_says_why_not() -> None:
+    """A new mart can't miss place_key silently: it carries the column, or its contract says it has no place, or
+    declares noPlaceKey with the reason (the marts query_sql serves over stored reads among them)."""
+    silent = []
+    for _path, contract in tg.model_contracts(REPO):
+        if tg.model_layer(contract) != "marts" or contract.id == tg.DIM_PLACE_MODEL:
+            continue
+        keyed = tg._mart_prop(contract, tg.PLACE_KEY) is not None
+        none = "none" in ((tg.conformed_dimensions(contract) or {}).get("place") or {})
+        excused = str(tg._schema_props(contract).get("noPlaceKey") or "").strip()
+        if tg.stored_read_sources(contract):
+            assert excused and not keyed, contract.id
+        if not (keyed or none or excused):
+            silent.append(contract.id)
+        assert not (keyed and excused), contract.id
+    assert silent == []

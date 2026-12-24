@@ -60,6 +60,9 @@ schema:
         description: "The patient's state of residence by its two-letter postal code as CDC writes it, not where the infection was acquired. The key to the place dimension, read by name."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: place}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

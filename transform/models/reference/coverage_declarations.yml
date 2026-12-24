@@ -48,12 +48,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - relationships:
-        name: coverage_declarations_place_key_in_dim_place
-        arguments:
-          to: ref('dim_place')
-          field: place_key
   - name: valid_from
     data_type: bigint
     description: First year (or season's first year) the declaration holds, in the publisher's own time unit; empty

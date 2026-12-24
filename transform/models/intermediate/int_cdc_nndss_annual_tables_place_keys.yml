@@ -24,6 +24,10 @@ models:
       is assigned to the jurisdiction that reported it when the patient''s country of usual residence is the United
       States, a US territory, unknown or not reported; otherwise to Non-U.S. Residents (footnote *). CDC prints
       a zero-width space inside ''Non-U.S. Residents'' (after the hyphen); it is kept as printed.'
+  - name: reporting_area_partial_note
+    data_type: varchar
+    description: Why the reporting_area label covers only part of the place it is named after (the contract's partialPlaces);
+      empty for a whole place.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

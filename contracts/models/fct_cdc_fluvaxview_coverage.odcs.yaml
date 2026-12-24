@@ -17,6 +17,7 @@ schema:
     description: "One row per published cell of cdc_fluvaxview_coverage: every row of the latest load, none removed, none added. Grain: vaccine x place_kind x fips x season x through_month x dimension_type x dimension, unique on the full table. Groups, months and places overlap, so never add across them."
     customProperties:
       - {property: layer, value: marts}
+      - {property: placeKeyQueue, description: "A code dim_place doesn't have is queued by these columns.", value: {dataset: cdc_fluvaxview_coverage, columns: [fips, place]}}
       - property: conformedDimensions
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
         value:
@@ -57,6 +58,9 @@ schema:
         description: "The state or county FIPS code, or CDC's own three-digit code for a region, the nation or a local area (not a FIPS code)."
         customProperties: [{property: role, value: dimension}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

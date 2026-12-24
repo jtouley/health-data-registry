@@ -26,6 +26,10 @@ models:
       Micronesia, Republic of the Marshall Islands, Republic of Palau). Cases are counted by the person''s reported
       residence (technical notes). Empty (no value) on the table''s two blank spacer rows, which print an empty
       cell here.'
+  - name: reporting_area_partial_note
+    data_type: varchar
+    description: Why the reporting_area label covers only part of the place it is named after (the contract's partialPlaces);
+      empty for a whole place.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

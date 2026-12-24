@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_adult_vax_coverage
 name: "Fact - Vaccination coverage among adults (BRFSS)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -19,6 +19,8 @@ schema:
     description: "One row per published estimate: every row of int_cdc_adult_vax_coverage, none removed, each with value_status."
     customProperties:
       - {property: layer, value: marts}
+      - property: noPlaceKey
+        value: "The source contract declares no match for its geography column (mixed places and CDC's own codes)."
       - {property: totalRows, value: none}
       - {property: tableShape, value: estimate_table}
     properties:

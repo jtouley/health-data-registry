@@ -21,6 +21,10 @@ models:
     data_type: varchar
     description: 'The jurisdiction where the deaths occurred, as NCHS names it (column ''State'': jurisdiction of
       occurrence): the United States, a state, the District of Columbia, New York City or Puerto Rico.'
+  - name: state_partial_note
+    data_type: varchar
+    description: Why the state label covers only part of the place it is named after (the contract's partialPlaces);
+      empty for a whole place.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

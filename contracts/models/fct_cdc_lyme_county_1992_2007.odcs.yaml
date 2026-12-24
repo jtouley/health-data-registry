@@ -81,6 +81,9 @@ schema:
         description: "County of residence as published: a five-digit FIPS code, two digits for the state and three for the county, kept as text so the leading zero stays; 'Suppressed' when CDC withheld it, 'Unknown' when it was not reported. A few 1992-1993 rows hold a value that is neither ('41  .', '42  .'), an open question in the source contract. county_status says which."
         customProperties: [{property: role, value: dimension}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

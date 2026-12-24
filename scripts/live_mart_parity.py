@@ -14,6 +14,10 @@ an undeclared value, a column emptied, a key repeated, a place read at a second 
 broken check must not pass. Not-null columns are enforced constraints in dbt, not tests, so they have no compiled
 test to compare and are left out here (live._check_rule counts their empty rows the same way).
 
+One difference is on purpose, for one column: a live-only mart's place_key. Its relationships test reads
+dim_place, which the live read never has (and a place_key that `make contracts` wrote is in the dbt mart alone), so
+the live read runs no check on it for that test. Every other dbt test of a live mart must have its live check.
+
 Nothing it writes is kept. Exit 1, naming each check, when a pair differs, a broken check still passes or a check
 has no way to be broken; and when no mart has checks at all.
 """
@@ -163,6 +167,28 @@ def _mart_problems(
     return problems + more, len(checks), broken
 
 
+def _on_purpose(node: dict[str, Any]) -> bool:
+    """The one dbt test of a live mart with no live check, on purpose: place_key's relationships test."""
+    return (
+        node.get("column_name") == "place_key"
+        and (node.get("test_metadata") or {}).get("name") == "relationships"
+    )
+
+
+def _unported(mart: dict[str, Any]) -> list[str]:
+    """dbt's tests of a live mart that the live read runs no check for, the one on purpose apart."""
+    manifest = json.loads((TARGET / "manifest.json").read_text(encoding="utf-8"))
+    ported = {str(c["id"]) for c in mart["checks"]}
+    return [
+        f"{mart['name']}: dbt runs {node['name']} and the live read has no check for it"
+        for node in manifest["nodes"].values()
+        if node.get("resource_type") == "test"
+        and str(node.get("attached_node") or "").endswith(f".{mart['name']}")
+        and node["name"] not in ported
+        and not _on_purpose(node)
+    ]
+
+
 def main() -> int:
     if not GOOD_DB.is_file():
         print(f"run the fixture build first (make transform): {GOOD_DB} is missing")
@@ -176,7 +202,7 @@ def main() -> int:
     for ds_id, ds in spec["datasets"].items():
         for mart in [m for m in ds["models"] if "checks" in m]:
             found, n_compared, n_broken = _mart_problems(con, ds_id, mart, compiled)
-            problems += found
+            problems += found + _unported(mart)
             compared += n_compared
             broken += n_broken
     con.close()

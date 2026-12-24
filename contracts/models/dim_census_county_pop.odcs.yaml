@@ -119,6 +119,9 @@ schema:
         description: "True on state rows (summary level 040), which the source contract records as the sum of their county rows: a state row sits beside its counties and is never added to them."
         customProperties: [{property: role, value: attribute}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

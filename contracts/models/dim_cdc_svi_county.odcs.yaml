@@ -38,6 +38,9 @@ schema:
         description: "Five-digit county FIPS code (state code plus county code), as the publisher's STCNTY gives it."
         customProperties: [{property: role, value: dimension}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

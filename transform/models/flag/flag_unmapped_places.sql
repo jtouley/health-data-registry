@@ -2,6 +2,10 @@
 -- Review queue (contracts/models/flag_unmapped_places.odcs.yaml): a published place label that does not
 -- reach dim_place. The source row stays; nothing is guessed into a key.
 with unmatched as (
+select 'cdc_fluvaxview_coverage' as dataset, cast(concat_ws(' ', src."fips", src."place") as varchar) as label, count(*) as row_count from {{ ref('fct_cdc_fluvaxview_coverage') }} as src
+where src."fips" is not null and src."place_key" is null
+group by concat_ws(' ', src."fips", src."place")
+union all
 select 'cdc_adult_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_adult_vax_coverage_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
@@ -71,11 +75,6 @@ select 'cdc_covidnet_clinical' as dataset, cast(src."state" as varchar) as label
 from {{ ref('int_cdc_covidnet_clinical_place_keys') }} as src
 where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COVID-NET')
 group by src."state"
-union all
-select 'cdc_fluvaxview_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
-from {{ ref('int_cdc_fluvaxview_coverage_place_keys') }} as src
-where src."geography" is not null and src.place_key is null
-group by src."geography"
 union all
 select 'cdc_fluview_ilinet' as dataset, cast(src."region" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_fluview_ilinet_place_keys') }} as src

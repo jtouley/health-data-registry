@@ -6885,7 +6885,7 @@ datasets:
         column: raw_sha256
 derived:
   detroit_covid19_weekly:
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     sources:
       detroit_dhd_covid_archive_daily:
       - - view
@@ -7019,7 +7019,7 @@ derived:
       ) as cal on daily.day between cal."week_start" and cal."week_end"
       group by all
   measles_county_read_changes:
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     sources:
       mdhhs_measles_county:
       - - view

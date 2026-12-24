@@ -787,6 +787,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        relationships: [{to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key}]
         description: "A key."
         customProperties:
           - {property: role, value: dimension}

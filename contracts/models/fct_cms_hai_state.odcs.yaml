@@ -122,6 +122,9 @@ schema:
         description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order (CMS's metadata record, then the CSV): the exact bytes CMS sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

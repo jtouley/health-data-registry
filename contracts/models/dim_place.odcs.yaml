@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.3.1
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -19,7 +19,8 @@ description:
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues", description: "WHO GHO COUNTRY dimension: country codes, names and WHO region (fetched 2026-12-23)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/REGION/DimensionValues", description: "WHO GHO region codes (AFR, AMR, SEAR, EUR, EMR, WPR)"}
 schema:
-  - name: dim_place
+  - id: dim_place
+    name: dim_place
     physicalName: dim_place
     physicalType: table
     logicalType: object
@@ -29,7 +30,8 @@ schema:
       - {property: totalRows, value: none}
       - {property: tableShape, value: registry}
     properties:
-      - name: place_key
+      - id: place_key
+        name: place_key
         physicalType: VARCHAR
         logicalType: string
         required: true

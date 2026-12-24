@@ -27,3 +27,21 @@ unit_tests:
     - {geography: Region 1, row_count: 1, place_key: null}
     - {geography: District of Columbia, row_count: 1, place_key: null}
     - {geography: null, row_count: 1, place_key: null}
+# A key is the row's own place at its own level, never a place it is part of: NNDSS 'New York' leaves New York City
+# out (the source contract's partialPlaces), so it takes no key, though dim_place has New York State. The Lyme county
+# facts hold the same rule in their own unit test: MI with an unknown county takes no key, though US-26 is listed.
+- name: place_keys_never_give_part_of_a_place_the_whole_places_key
+  model: int_cdc_nndss_weekly_place_keys
+  given:
+  - input: ref('int_cdc_nndss_weekly')
+    rows:
+    - {states: Michigan, states_key: MICHIGAN, states_partial_note: null}
+    - {states: New York, states_key: NEW YORK, states_partial_note: New York State excluding New York City}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-26, place_name: Michigan, place_level: state, postal: MI}
+    - {place_key: US-36, place_name: New York, place_level: state, postal: NY}
+  expect:
+    rows:
+    - {states: Michigan, place_key: US-26}
+    - {states: New York, place_key: null}

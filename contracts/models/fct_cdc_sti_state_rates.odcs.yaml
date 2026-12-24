@@ -66,6 +66,9 @@ schema:
         description: "The place's two-digit FIPS code as CDC published it, with its leading zero, such as '26' for Michigan or '72' for Puerto Rico. Keys the row to the conformed place dimension."
         customProperties: [{property: role, value: attribute}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: false

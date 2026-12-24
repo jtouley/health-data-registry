@@ -46,7 +46,7 @@ unit_tests:
   model: fct_cdc_lyme_county
   given:
   - input: ref('dim_place')
-    rows: [{place_key: US-26005}, {place_key: US-26163}]
+    rows: [{place_key: US-26}, {place_key: US-26005}, {place_key: US-26163}]
   - input: ref('int_cdc_lyme_county')
     rows:
     - {year: 2023, state: MI, fips: '26163', case_status: Confirmed, sex: Female, age_cat_yrs: 20+, frequency: 3, _snapshot_id: s2, _raw_sha256: h2, is_total_row: false}
