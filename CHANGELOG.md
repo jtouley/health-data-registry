@@ -12,22 +12,25 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 
 ### Added
 
-- An answer now says when the publisher sent records that couldn't be read (in a CSV file or a data portal feed) and
-  so aren't in the figures. The publisher's file is kept as sent, and the other records are read.
-- An answer now says when a new full copy of a source has less than half the rows of the copy before it, or when the
-  publisher has started sending fields the registry doesn't read yet.
+- In a data release, or a copy you refresh yourself, an answer now says when the publisher sent records that couldn't
+  be read (in a CSV file or a data portal feed) and so aren't in the figures. Sources read live from the publisher, or
+  from the registry's private copies, don't say this yet.
+- If you refresh your own copy over an earlier one, an answer now says when the new copy has less than half the rows
+  of the earlier one, or when the publisher has started sending fields the registry doesn't read yet. The online
+  server and data releases don't say this.
 
 ### Changed
 
-- A data check that ran and failed now qualifies an answer instead of holding the data back: you get the figures with
-  the failure described beside them. A copy is still held back when a check could not run, when it has no rows, or
-  when a check on the registry's own processing fails.
+- A stored copy or data release with a data check that ran and failed is no longer held back: you get the figures
+  with the failure described beside them, as you already did for sources read live. A stored copy is still held back
+  when a check could not run or had nothing to check, or when it has no rows. A data release is also held back when a
+  check on the registry's own processing fails.
 - A value the registry can't use no longer keeps a whole source out. The row stays with that cell empty, and the
   answer says how many rows are affected.
-- If a load ever reads as one row per person, it is now saved and flagged rather than discarded. It is never shown or
-  published, and the copy before it stays.
-- Version 0.1.6 needs a data release built for it. It refuses older data releases, and older versions refuse the new
-  one. If you run your own copy, update it when you move to the new data.
+- If a copy being saved ever reads as one row per person, it is now saved and flagged rather than discarded. It is
+  never shown or published, and the copy before it, if there is one, stays. A live read like that is still refused.
+- Version 0.1.6 needs a data release built for it. It can't read nearly any public source in an older data release,
+  and older versions can't read the new one. If you run your own copy, update it when you move to the new data.
 
 ## [0.1.5] - 2026-12-23
 
