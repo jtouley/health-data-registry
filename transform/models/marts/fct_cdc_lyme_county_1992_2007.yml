@@ -145,6 +145,10 @@ models:
             - fips
         otherwise: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)'
     data_tests:
+    - not_all_empty:
+        name: fct_cdc_lyme_county_1992_2007_place_key_filled
+        config:
+          severity: warn
     - relationships:
         name: fct_cdc_lyme_county_1992_2007_place_key_in_dim_place
         arguments:

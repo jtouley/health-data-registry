@@ -153,7 +153,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares. Empty where the publisher''s label names no place in dim_place, or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or the row has no label. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
     customProperties:
     - property: role
       value: dimension

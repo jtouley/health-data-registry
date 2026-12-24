@@ -13,7 +13,7 @@ left join (
         from (
             select regexp_replace(upper(trim(CAST(place_key AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
-            where place_level = 'country' and regexp_replace(upper(trim(CAST(place_key AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AFR', 'AMR', 'EMR', 'EUR', 'SEAR', 'WPR')
+            where place_level in ('country', 'nation') and regexp_replace(upper(trim(CAST(place_key AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AFR', 'AMR', 'EMR', 'EUR', 'SEAR', 'WPR')
             union select 'AFR', 'WHO-AFR'
             union select 'AMR', 'WHO-AMR'
             union select 'EMR', 'WHO-EMR'

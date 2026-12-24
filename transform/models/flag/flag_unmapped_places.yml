@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/models/flag_unmapped_places.odcs.yaml
     contract_id: flag_unmapped_places
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
@@ -31,7 +31,8 @@ models:
         name: flag_unmapped_places_dataset_not_null
   - name: label
     data_type: varchar
-    description: The place label or code exactly as published.
+    description: The place label or code as published; where a key is read from several columns, their values joined
+      by a space.
     meta:
       logical_type: string
       physical_type: VARCHAR

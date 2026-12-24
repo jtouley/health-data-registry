@@ -73,3 +73,54 @@ unit_tests:
   expect:
     rows:
     - {geography: District of Columbia, place_key: US-11}
+# The marts carry the key their key model gives: a mart's join that lost it would leave every key empty.
+- name: place_keys_reach_the_mart_on_its_own_label_column
+  model: fct_cdc_beam_report
+  given:
+  - input: ref('int_cdc_beam_report_place_keys')
+    rows:
+    - {state: MI, place_key: US-26}
+    - {state: ZZ, place_key: null}
+  - input: ref('int_cdc_beam_report')
+    rows:
+    - {state: MI}
+    - {state: ZZ}
+  expect:
+    rows:
+    - {place: MI, place_key: US-26}
+    - {place: ZZ, place_key: null}
+# A period model groups by the label key, so the labels under one key must agree on one place: where they don't, the
+# mart takes no key.
+- name: place_keys_reach_a_period_mart_only_where_its_labels_agree
+  model: fct_cdc_nndss_annual
+  given:
+  - input: ref('int_cdc_nndss_weekly_place_keys')
+    rows:
+    - {states: Michigan, states_key: MICHIGAN, place_key: US-26}
+    - {states: MICHIGAN, states_key: MICHIGAN, place_key: US-26}
+    - {states: Guam, states_key: GUAM, place_key: US-66}
+    - {states: GUAM, states_key: GUAM, place_key: null}
+  - input: ref('int_cdc_nndss_weekly_by_mmwr_year')
+    rows:
+    - {reporting_area_key: MICHIGAN, mmwr_year: 2024}
+    - {reporting_area_key: GUAM, mmwr_year: 2024}
+  expect:
+    rows:
+    - {place_label_key: MICHIGAN, place_key: US-26}
+    - {place_label_key: GUAM, place_key: null}
+# The United States is dim_place's nation row, not a country row; WHO's USA is the same place.
+- name: place_keys_key_the_united_states_from_its_iso3_code
+  model: int_who_gho_country_place_keys
+  given:
+  - input: ref('int_who_gho_country')
+    rows:
+    - {country_code: USA}
+    - {country_code: GBR}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: USA, place_name: United States, place_level: nation}
+    - {place_key: GBR, place_name: United Kingdom, place_level: country}
+  expect:
+    rows:
+    - {country_code: USA, place_key: USA}
+    - {country_code: GBR, place_key: GBR}

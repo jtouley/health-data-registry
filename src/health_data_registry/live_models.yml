@@ -3926,6 +3926,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_hiv_trends_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_hiv_trends_2015_2024:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
@@ -4206,6 +4210,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_hiv_trends_2015_2024_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.5.0
@@ -5880,6 +5888,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_county_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_sti_trends:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
     contract_version: 0.1.1
@@ -6171,6 +6183,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_trends_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_sti_trends_2015_2024:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
@@ -6462,6 +6478,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   who_gho_country:
     contract: contracts/who_gho_country.odcs.yaml
     contract_version: 0.1.0

@@ -13,7 +13,7 @@ left join (
         from (
             select regexp_replace(upper(trim(CAST(place_key AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
-            where place_level = 'country'
+            where place_level in ('country', 'nation')
         ) as named
         where place_key in (select place_key from {{ ref('dim_place') }})
         group by label_key

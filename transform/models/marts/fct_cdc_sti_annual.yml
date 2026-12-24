@@ -130,6 +130,10 @@ models:
       derived_by:
         value: USA
     data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_annual_place_key_filled
+        config:
+          severity: warn
     - relationships:
         name: fct_cdc_sti_annual_place_key_in_dim_place
         arguments:

@@ -85,6 +85,10 @@ models:
         - state_fips
         - county_fips
     data_tests:
+    - not_all_empty:
+        name: dim_census_ansi_county_place_key_filled
+        config:
+          severity: warn
     - relationships:
         name: dim_census_ansi_county_place_key_in_dim_place
         arguments:

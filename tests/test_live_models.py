@@ -462,18 +462,21 @@ def _mart(dataset_id: str) -> dict[str, Any]:
 def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, dataset_id: str) -> None:
     """The checks the live read runs are read from the mart's generated schema, the one dbt tests, so the two
     can't list different checks: the row count against intermediate, each enforced not-null column, each
-    declared status's accepted values and the warnings."""
+    declared status's accepted values and the warnings. One check is the live read's own: not-null on a derived
+    place_key, which the live read fills on every row and dbt's build may leave empty (no dim_place live)."""
     path, _contract = tg.live_mart(reg, reg.get(dataset_id))
     yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
     checks = tg.mart_checks(yml)
-    assert _mart(dataset_id)["checks"] == checks
+    own = tg._live_key_checks(_contract)
+    assert _mart(dataset_id)["checks"] == checks + own
+    checks += own
     doc = load_yaml(yml)["models"][0]
     not_null = [
         c["name"]
         for c in doc["columns"]
         if {"type": "not_null"} in (c.get("constraints") or [])
         or any("not_null" in test for test in c.get("data_tests") or [])
-    ]
+    ] + [c["column"] for c in own]
     assert [c["column"] for c in checks if c["test"] == "not_null"] == not_null
     assert [c["id"] for c in checks if c["test"] == "rows_match"] == [
         f"{_contract.id}_rows_match_int_{dataset_id}"
