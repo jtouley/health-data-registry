@@ -1304,7 +1304,7 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry, *, keye
                 raise ValueError(
                     f"{contract.id}: a derivedBy {NEWEST_OVER} reads int_{source_id}, and this mart reads {model}"
                 )
-            expr = _derived_sql(custom[DERIVED_BY], ds)
+            expr = _derived_column(ds, custom[DERIVED_BY], str(prop["name"]), keyed)
         else:
             field = str(custom.get("sourceField") or prop["name"])
             if field.startswith(f"{CALENDAR}."):
@@ -1329,6 +1329,12 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry, *, keye
         "-- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.\n"
         f"{body}\n"
     )
+
+
+def _derived_column(ds: Dataset, spec: Any, name: str, keyed: bool) -> str:
+    """A derived column's expression; the dbt mart's place_key is empty on a part of a place."""
+    expr = _derived_sql(spec, ds)
+    return _only_where_whole(ds, expr) if keyed and name == PLACE_KEY else expr
 
 
 def _generated_key_sql(contract: Contract, ds: Dataset, kind: str | None) -> str:
@@ -2263,6 +2269,17 @@ def _partial_notes(ds: Dataset) -> list[str]:
     ]
 
 
+def _whole_place(ds: Dataset) -> str:
+    """The condition that a row's label names a whole place (empty where the contract declares no partialPlaces)."""
+    return " and ".join(f"src.{_q(c)} is null" for c in _partial_notes(ds))
+
+
+def _only_where_whole(ds: Dataset, key: str) -> str:
+    """A key is the row's own place at its own level: a part of a place never takes the whole place's key."""
+    whole = _whole_place(ds).replace("src.", "")
+    return f"case when {whole} then {key} end" if whole else key
+
+
 def _period_keys(ds: Dataset) -> list[str]:
     """The <column>_key columns a period model groups the place by, carried so its mart can join on them."""
     derived = {n for n, *_ in derived_columns(ds.contract)}
@@ -2277,9 +2294,7 @@ def place_key_models(ds: Dataset) -> dict[Path, str]:
     columns = [*place_columns(ds), *_period_keys(ds), *_partial_notes(ds)]
     picked = ", ".join(f"src.{_q(c)}" for c in columns)
     key, join = _place_match(ds)
-    if partial := _partial_notes(ds):
-        # A key is the row's own place at its own level: a part of a place never takes the whole place's key.
-        whole = " and ".join(f"src.{_q(c)} is null" for c in partial)
+    if whole := _whole_place(ds):
         key = f"case when {whole} then {key} end"
     lines = [
         f"-- {HEADER.format(src=ds.entry.contract + ' (conformedDimensions)')}",
@@ -2394,6 +2409,9 @@ def _unmapped_place_part(ds: Dataset) -> str:
     keyless = [_lit(label_key(c.label)) for c in cd.places if c.label is not None and c.key is None]
     if keyless and cd.column:
         where.append(f"{_key_sql_src(cd.column)} not in ({', '.join(keyless)})")
+    # Nor is a label the contract declares part of a place (partialPlaces): it has no key on purpose.
+    if whole := _whole_place(ds):
+        where.append(whole)
     return (
         f"select {_lit(ds.id)} as dataset, cast({label} as varchar) as label, "
         "cast(sum(src.row_count) as bigint) as row_count\n"
@@ -2464,13 +2482,14 @@ def _unmapped_derived_part(ds: Dataset, spec: Mapping[str, Any]) -> str:
     key = (
         "(" + _select(f"{_derived_sql(spec, ds)} as candidate, src.*", f"{_ref(f'int_{ds.id}')} as src") + ")"
     )
+    whole = _whole_place(ds)
     return "\n".join(
         [
             _select(
                 f"{_lit(ds.id)} as dataset, cast({label} as varchar) as label, count(*) as row_count",
                 f"{key} as src",
             ),
-            f"where {columns[0]} is not null",
+            f"where {columns[0]} is not null" + (f" and {whole}" if whole else ""),
             "and not exists ("
             + _select("1", _ref(DIM_PLACE_MODEL), f" as p where p.{_q(PLACE_KEY)} = src.candidate")
             + ")",
