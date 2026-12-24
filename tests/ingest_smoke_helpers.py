@@ -388,6 +388,7 @@ def offline(publisher: Publisher, served: list[str]) -> Iterator[pytest.MonkeyPa
         mp.setattr(crawl, "_SHARED", {})
         policy = crawl.policy_for
         mp.setattr(crawl, "policy_for", lambda registry, **_kw: policy(registry, sleep=lambda _s: None))
+        mp.setitem(crawl.Robots.__init__.__kwdefaults__, "sleep", lambda _s: None)  # the DOI harvest's own
         mp.setattr(listing, "time", SimpleNamespace(time=_Clock(), sleep=lambda _s: None))
         for name, fake in (("clock", _Clock()), ("sleep", lambda _s: None)):  # a fill's own pace
             mp.setitem(private_fill.fill.__kwdefaults__, name, fake)
