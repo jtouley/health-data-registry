@@ -2755,6 +2755,12 @@ def _period_columns(
     return cols, sql
 
 
+def _running_total_config(ds: Dataset) -> dict[str, Any]:
+    """A table, not the intermediate default of a view: these models group and pair rows, so a view would do that
+    work again for every test and model that reads it."""
+    return {"materialized": "table", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")}
+
+
 def period_models(ds: Dataset) -> dict[Path, str]:
     """Each running-total metric's period model, int_<id>_by_<period>: its SQL and its enforced schema."""
     out: dict[Path, str] = {}
@@ -2800,11 +2806,7 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             "name": name,
             "description": f"One row per group and {spec[0]} of int_{ds.id}: the running total {spec[2]} read "
             f"once per {spec[0]} (see the generated SQL's header), with whether the {spec[0]} is complete.",
-            "config": {
-                "materialized": "view",
-                "contract": {"enforced": True},
-                "tags": _tags(ds, "intermediate"),
-            },
+            "config": _running_total_config(ds),
             "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
             "columns": [
                 {"name": n, "data_type": t, "description": d}
@@ -3116,7 +3118,7 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
         f"table printed it beside {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, with the pair's "
         f"status. Only {spec[0]}s whose own tables the copy holds are reference {spec[0]}s. compare_publications "
         "reads this model's SQL.",
-        "config": {"materialized": "view", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")},
+        "config": _running_total_config(ds),
         "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
         # A test, not a dedupe: the pairing is one row per key by construction, and this says so in the build.
         "data_tests": [

@@ -5,7 +5,7 @@ models:
   description: 'One row per group and mmwr_year of int_cdc_nndss_weekly: the running total cases_year_to_date read
     once per mmwr_year (see the generated SQL''s header), with whether the mmwr_year is complete.'
   config:
-    materialized: view
+    materialized: table
     contract:
       enforced: true
     tags:
