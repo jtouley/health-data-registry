@@ -7,6 +7,7 @@ from pathlib import Path
 
 import duckdb
 import jinja2
+import pytest
 
 from health_data_registry import geo
 from health_data_registry import transform_gen as tg
@@ -162,3 +163,16 @@ def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
     assert "cdc_fluview_ilinet" in sql
     assert "never dropped or guessed" in sql
     assert "having count(distinct place_key) = 1" in sql
+
+
+@pytest.mark.parametrize(
+    "dataset", ["cdc_nndss_annual_tables", "cdc_nis_child_coverage", "who_gho_tb_incidence"]
+)
+def test_a_declaration_made_for_matching_says_nothing_about_coverage(dataset: str) -> None:
+    """Listing labels for dim_place claims no place: whether the source covers Puerto Rico, Guam or Taiwan stays
+    unknown (hard rules 1 and 2)."""
+    from health_data_registry import coverage
+    from health_data_registry.registry import load_registry
+
+    held = coverage.declared_coverage(load_registry(REPO).get(dataset))
+    assert [held.holds(key) for key in ("US-72", "US-66", "US-26", "TWN")] == [None] * 4
