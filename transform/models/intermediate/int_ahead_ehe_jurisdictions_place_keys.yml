@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   data_tests:
   - one_row_per_key:
       name: int_ahead_ehe_jurisdictions_place_keys_one_row_per_label

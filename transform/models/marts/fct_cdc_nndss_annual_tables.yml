@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - place_label_key

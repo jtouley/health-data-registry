@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   data_tests:
   - one_row_per_key:
       name: int_hhs_hospital_capacity_facility_place_keys_one_row_per_label

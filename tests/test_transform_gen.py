@@ -1612,3 +1612,97 @@ def test_a_review_test_no_contract_makes_any_more_is_stale_and_removed(tmp_path:
     orphan.write_text(f"-- {tg.HEADER.format(src='contracts/gone.odcs.yaml')}\nselect 1\n")
     (orphan.parent / "hand_written.sql").write_text("select 1\n")
     assert tg.strays(tmp_path, {}) == [tg.TESTS_DIR / "gone_values_are_read.sql"]
+
+
+def test_a_marts_flag_enum_is_written_from_its_source_and_nothing_else_moves() -> None:
+    mart = (
+        "schema:\n  - name: fct_x\n    properties:\n"
+        "      - name: flag\n        description: Why.  # kept\n        customProperties:\n          - {property: role}\n"
+        "      - name: n\n        customProperties: []\n"
+    )
+    codes = [{"value": "-", "label": "no reported cases"}]
+    first = tg.mart_enum_text("fct_x", mart, {"flag": codes})
+    written = "        enum:\n        - value: '-'\n          label: no reported cases\n"
+    assert first == mart.replace(
+        "        customProperties:\n          -", written + "        customProperties:\n          -"
+    )
+    assert tg.mart_enum_text("fct_x", first, {"flag": codes}) == first  # nothing to change
+    renamed = tg.mart_enum_text("fct_x", first, {"flag": [{"value": "U", "label": "unavailable"}]})
+    assert renamed == first.replace(
+        "'-'\n          label: no reported cases", "U\n          label: unavailable"
+    )
+    assert tg.mart_enum_text("fct_x", first, {"flag": []}) == mart  # the source has none any more
+    with pytest.raises(ValueError, match="write flag as a block"):
+        tg.mart_enum_text(
+            "fct_x", "schema: [{properties: [{name: flag, customProperties: []}]}]\n", {"flag": codes}
+        )
+
+
+# The marts' flag columns with no enum though their source lists another flag's codes in one: the publisher documents
+# no complete list for the flag they carry.
+NO_DOCUMENTED_LIST = {("fct_cdc_heptracker", "rate_flag"), ("fct_mdhhs_sti_county", "value_margin_flag")}
+
+
+def test_every_mart_carries_its_sources_documented_codes() -> None:
+    """Every flag column of every mart whose source lists a flag's codes, however the models between rename it."""
+    registry = load_registry(REPO)
+    without = set()
+    for _path, mart in tg.model_contracts(REPO):
+        if (source := tg.mart_source(mart)) is None:
+            continue
+        flags = [
+            p for p in tg._mart_properties(registry.get(source).contract) if "flagFor" in tg._custom_props(p)
+        ]
+        lists = [p["enum"] for p in flags if p.get("enum")]
+        for prop in tg._mart_properties(mart) if lists else []:
+            if str(prop["name"]).endswith("flag"):
+                assert prop.get("enum") is None or prop["enum"] in lists
+                if not prop.get("enum"):
+                    without.add((mart.id, prop["name"]))
+    assert without == NO_DOCUMENTED_LIST
+
+
+def test_a_mart_reading_a_period_model_takes_each_flags_own_codes() -> None:
+    """fct_cdc_nndss_annual reads m3's and m4's flags under the period model's names for them."""
+    registry = load_registry(REPO)
+    weekly = registry.get("cdc_nndss_weekly")
+    lineage = tg.period_lineage(weekly)["int_cdc_nndss_weekly_by_mmwr_year"]
+    assert lineage["cases_year_to_date_flag"] == "m3_flag"
+    assert lineage["cases_prior_year_to_date_flag"] == "m4_flag"
+    annual = next(c for _p, c in tg.model_contracts(REPO) if c.id == "fct_cdc_nndss_annual")
+    codes = {str(p["name"]): p.get("enum") for p in tg._mart_properties(weekly.contract)}
+    assert tg._mart_enums(annual, registry) == {
+        "ytd_cases_flag": codes["m3_flag"], "restated_flag": codes["m4_flag"]
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("dataset_id", sorted(ds.id for ds in load_registry(REPO)))
+def test_a_flags_code_list_and_its_quality_rule_name_the_same_codes(dataset_id: str) -> None:
+    """The enum drives the meanings and the unlisted-code report; the invalidValues rule drives the dbt test."""
+    for prop in tg._mart_properties(load_registry(REPO).get(dataset_id).contract):
+        for rule in prop.get("quality") or [] if prop.get("enum") else []:
+            if valid := (rule.get("arguments") or {}).get("validValues"):
+                assert {str(v) for v in valid} == {str(v["value"]) for v in prop["enum"]}, prop["name"]
+
+
+def test_codes_in_enum_and_in_flag_codes_are_read_alike(tmp_path: Path) -> None:
+    """Moving a flag's codes to enum changes no reader (#1152): the same codes and meanings, the same dbt columns and
+    tests, and a code neither lists is still kept, reported and only ever a warning."""
+    listed = "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n"
+    enum = "        enum: [{value: '-', label: no reported cases}, {value: U, label: unavailable}]\n"
+    described = "        description: Why the count is empty.\n"
+    assert FLAGGED.count(listed) == FLAGGED.count(described) == 1
+    moved = FLAGGED.replace(listed, "").replace(described, described + enum)
+    seen = []
+    for n, contract in enumerate((FLAGGED, moved)):
+        ds = load_registry(write_registry(tmp_path / str(n), contract=contract)).get("toy_cases")
+        con = duckdb.connect()
+        rows = [{**r, "m1_flag": code} for r, code in zip(RECORDS, ["-", "U", "ZZ"], strict=False)]
+        write_ndjson(tmp_path / f"{n}.ndjson", rows)
+        source = f"read_json('{tmp_path / f'{n}.ndjson'}', format='newline_delimited')"
+        report = stage(con, ds.contract, source, table="t", temp=False)
+        kept = con.execute("SELECT cases_flag FROM t ORDER BY 1").fetchall()
+        seen.append((ds.contract.column("cases_flag").flag_codes, report.unlisted_codes, kept,
+                     tg.staging_yml(ds), tg.intermediate_sql(ds), tg.intermediate_yml(ds)))  # fmt: skip
+    assert seen[0] == seen[1]
+    assert seen[1][1] == {"cases_flag": ("ZZ",)} and ("ZZ",) in seen[1][2]

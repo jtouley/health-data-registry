@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_sex
 name: COVID-19 vaccination by sex
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -119,6 +119,7 @@ schema:
     - property: flagCodes
       value:
         < 0.1: the dashboard shows '< 0.1' in place of the figure; the figure is suppressed and left empty
+      description: "Known codes, list may not be complete."
   - name: completion_share
     physicalType: DOUBLE
     logicalType: number
@@ -153,6 +154,7 @@ schema:
     - property: flagCodes
       value:
         < 0.1: the dashboard shows '< 0.1' in place of the figure; the figure is suppressed and left empty
+      description: "Known codes, list may not be complete."
   quality:
   - id: grain_unique
     dimension: uniqueness

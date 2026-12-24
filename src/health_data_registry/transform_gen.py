@@ -1765,22 +1765,84 @@ def view_contract_text(path: str, text: str, contract: Contract, mart: Contract)
     return out
 
 
-def filled_contracts(
-    root: Path, read: Sequence[tuple[Path, Contract]] | None = None, registry: Registry | None = None
-) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
-    """Every model contract, each mart's with its place_key and each view's with its mart's columns filled in, and
-    the changed files as they should read."""
-    models, files = list(model_contracts(root) if read is None else read), {}
-    registry = registry or load_registry(root)
+def _mart_enums(contract: Contract, registry: Registry) -> dict[str, list[dict[str, Any]]]:
+    """The enum each of a mart's flag columns carries: its source flag column's own, empty where the source has none.
+    Empty altogether when neither the source nor the mart has any, so there is nothing to write."""
+    source = mart_source(contract)
+    if source is None:
+        return {}
+    ds = registry.get(source)
+    listed = {
+        str(p["name"]): p.get("enum") or []
+        for p in _mart_properties(ds.contract)
+        if _custom_props(p).get("flagFor") is not None
+    }
+    # A mart reading a period model names that model's columns: trace them to the source's own.
+    model = str(_custom_props(contract.raw["schema"][0]).get(SOURCE_MODEL))
+    lineage = period_lineage(ds).get(model, {})
+    fields = {
+        str(p["name"]): str(_custom_props(p).get("sourceField") or p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+    }
+    reads = {name: lineage.get(field, field) for name, field in fields.items()}
+    found = {name: listed[field] for name, field in reads.items() if field in listed}
+    has = {str(p["name"]) for p in _mart_properties(contract) if p.get("enum")}
+    return found if any(found.values()) or has & set(found) else {}
+
+
+def mart_enum_text(path: str, text: str, enums: Mapping[str, list[dict[str, Any]]]) -> str:
+    """A mart's contract text with each flag column's enum as its source contract has it (_mart_enums): written before
+    the column's customProperties, or over the enum that is there, which goes when the source has none. Every other
+    line stays as it was."""
+    tree: Any = yaml.compose(text, Loader=yaml.SafeLoader)
+    keys = {k.value: v for k, v in tree.value}
+    schema = {k.value: v for k, v in keys["schema"].value[0].value}
+    lines = text.splitlines(keepends=True)
+    for prop in reversed(schema["properties"].value):
+        at = {k.value: k.start_mark for k, _ in prop.value}
+        values = {k.value: v for k, v in prop.value}
+        name = str(values["name"].value)
+        if name not in enums or not (enums[name] or "enum" in at):
+            continue
+        starts = sorted(m.line for m in at.values())
+        if len(set(starts)) != len(starts) or "customProperties" not in at:
+            raise ValueError(f"{path}: write {name} as a block, one key a line, with its customProperties")
+        start = end = at["customProperties"].line
+        if "enum" in at:
+            start = at["enum"].line
+            end = next((n for n in starts if n > start), values["enum"].end_mark.line)
+        body = yaml.safe_dump({"enum": enums[name]}, sort_keys=False, allow_unicode=True, width=116)
+        lines[start:end] = [textwrap.indent(body, " " * at["customProperties"].column)] if enums[name] else []
+    return "".join(lines)
+
+
+def _add_place_keys(registry: Registry, models: list[tuple[Path, Contract]], files: dict[Path, str]) -> None:
+    """Write place_key into each mart contract that takes one and doesn't declare it yet, in place."""
     known = {ds.id: ds for ds in registry}
     for n, (path, contract) in enumerate(models):
         ds = known.get(str(mart_source(contract)))
         if ds is None or mart_view(contract) is not None or _mart_prop(contract, PLACE_KEY) is not None:
             continue
         if model_layer(contract) == "marts" and place_key_kind(contract, ds) is not None:
-            text = (root / path).read_text(encoding="utf-8")
+            text = files.get(path) or (registry.root / path).read_text(encoding="utf-8")
             files[path] = keyed_contract_text(str(path), text, contract, live=is_live_only(ds))
             models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
+
+
+def filled_contracts(
+    registry: Registry, read: Sequence[tuple[Path, Contract]] | None = None
+) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
+    """Every model contract as it should read, and the text of those that repeat another: a mart's flag codes (its
+    source's) and place_key column, and a view's columns (its mart's)."""
+    root = registry.root
+    models: list[tuple[Path, Contract]] = list(model_contracts(root) if read is None else read)
+    files: dict[Path, str] = {}
+    for n, (path, contract) in enumerate(models):
+        if enums := _mart_enums(contract, registry):
+            files[path] = mart_enum_text(str(path), (root / path).read_text(encoding="utf-8"), enums)
+            models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
+    _add_place_keys(registry, models, files)
     by_id = {c.id: c for _p, c in models}
     for n, (path, contract) in enumerate(models):
         mart = by_id.get(str((mart_view(contract) or {}).get("model")))
@@ -2023,7 +2085,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_meaning",
                     "varchar",
                     f"CASE trim({_q(c.name)}) {whens} ELSE NULL END",
-                    f"What the publisher's {c.name} code means, quoted from its codebook (the contract's flagCodes); "
+                    f"What the publisher's {c.name} code means, quoted from its codebook (the contract's codes); "
                     "empty when there is no code or the code is not listed.",
                 )
             )
@@ -3152,15 +3214,18 @@ def period_model_names(ds: Dataset) -> list[str]:
 
 
 def period_lineage(ds: Dataset) -> dict[str, dict[str, str]]:
-    """For each period model, the int_<id> column each of its group and period columns is read from, so a mart
-    reading the period model can be traced to the source's own columns (tests/test_model_completeness.py)."""
+    """For each period model, the int_<id> column each of its group, period and flag columns is read from, so a mart
+    reading the period model can be traced to the source's own columns (_mart_enums, and
+    tests/test_model_completeness.py)."""
     sem = ds.semantic
     if sem is None:
         return {}
     derived = {n for n, *_ in derived_columns(ds.contract)}
     out: dict[str, dict[str, str]] = {}
-    for period, *_ in _period_specs(ds):
+    for period, _order_by, *measures in _period_specs(ds):
         cols = {period: sem.dimension(period).column}
+        flags = {m: ds.contract.flag_column(sem.measure(m).column) for m in measures if m}
+        cols |= {f"{m}_flag": flag.name for m, flag in flags.items() if flag}
         for d in sem.dimensions:
             if d.type == "categorical":
                 cols[f"{d.name}_key"] = f"{d.column}_key" if f"{d.column}_key" in derived else d.column
@@ -3299,7 +3364,7 @@ def _period_columns(
                     "there is none.",
                 )
             )
-            # The flag's meaning and the not-reported mark exist only where the contract declares flagCodes
+            # The flag's meaning and the not-reported mark exist only where the contract lists the flag's codes
             # (derived_columns); a flag without them is carried as written, alone.
             if f"{f.name}_meaning" in derived:
                 sql += f", {at_value(_q(f.name + '_meaning'))} as {_q(prefix + '_flag_meaning')}"
@@ -3307,7 +3372,7 @@ def _period_columns(
                     (
                         f"{prefix}_flag_meaning",
                         "varchar",
-                        "What that flag means, in the codebook's words (the contract's flagCodes).",
+                        "What that flag means, in the codebook's words (the contract's codes).",
                     )
                 )
             if f"{f.name}_not_reported" in derived:
@@ -3712,7 +3777,7 @@ def publication_pairs(
         ]  # fmt: skip
         if meaning:
             out.append((f"{col_name(name)}_flag_meaning", "varchar", "What that flag means, in the codebook's words "
-                        "(the contract's flagCodes); empty where there is no flag."))  # fmt: skip
+                        "(the contract's codes); empty where there is no flag."))  # fmt: skip
         out.append((f"{name}_trace", "varchar", f"The {name} table's rows for this key ('<year> table row "
                     "<order>'), ordered by the area as printed and then the publisher's row order, joined with '; '; "
                     "empty where it has none."))  # fmt: skip
@@ -4358,8 +4423,8 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}
     private_ids = {ds.id for ds in private_tier(registry)}
-    models, views = filled_contracts(registry.root, read, registry)
-    out.update(views)
+    models, filled = filled_contracts(registry, read)
+    out.update(filled)
     by_id = {c.id: c for _p, c in models}
     live_names = live_model_names(registry, read)
     out.update(product_files(registry, ports_of(models)))

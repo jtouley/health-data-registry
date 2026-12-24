@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/cms_hai_state.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   data_tests:
   - one_row_per_key:
       name: int_cms_hai_state_place_keys_one_row_per_label

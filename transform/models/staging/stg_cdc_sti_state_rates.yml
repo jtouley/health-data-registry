@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_sti_state_rates.odcs.yaml
     contract_id: cdc_sti_state_rates
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - condition

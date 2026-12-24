@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_heptracker
 name: Fact - HepTracker
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -147,6 +147,22 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code in place of the count, as written (surrounding spaces trimmed); empty beside a published count."
+        enum:
+        - value: —
+          label: not reported
+          description: not reported (CDC's column description) and never a zero
+        - value: U
+          label: unavailable
+          description: unavailable (CDC's column description)
+        - value: N
+          label: not reportable
+          description: not reportable (CDC's column description)
+        - value: S
+          label: suppressed
+          description: suppressed (CDC's column description)
+        - value: UR
+          label: unreliable
+          description: unreliable (CDC's column description)
         customProperties: [{property: role, value: attribute}]
       - name: count_status
         physicalType: VARCHAR

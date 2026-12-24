@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - year

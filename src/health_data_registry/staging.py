@@ -23,8 +23,8 @@ What staging applies, and the contract property each comes from:
     declared fields       every customProperties.sourceField must appear in a full load, unless the contract
                           marks the column mayBeEmpty; a renamed or dropped publisher field is flagged, so
                           an all-empty column is never silent
-    code lists            customProperties.flagCodes; a code the contract doesn't list is kept as published and
-                          reported, so every answer from the table says so
+    code lists            a flag column's enum or customProperties.flagCodes; a code the contract doesn't list is
+                          kept as published and reported, so every answer from the table says so
     inline codes          customProperties.inlineCodes on a flag column reading the same publisher field as its
                           number (HepTracker writes 'S' or '—' where a count would be): the number accepts only a
                           plain decimal number, and the flag keeps the trimmed text wherever the number came out

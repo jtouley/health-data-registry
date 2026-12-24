@@ -242,7 +242,7 @@ def _sized_to(records: list[dict[str, str]]) -> Registry:
         )
 
     counts = {
-        "archived_row_count": (len(records), len(records)),
+        "archived_row_count": len(records),
         "archived_hospital_count": len({r["hospital_pk"] for r in records}),
         "archived_week_count": len({r["collection_week"] for r in records}),
     }

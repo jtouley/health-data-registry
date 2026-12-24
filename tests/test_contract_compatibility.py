@@ -238,16 +238,35 @@ def test_the_repo_has_no_decision_problem() -> None:
     assert REAL.decision_problems == ()
 
 
+# Every version the owner-decision contract has had, oldest first. The export's manifest names the one it was written
+# under, and only the maintainer's `decide` writes it again, so after a contract change it names an earlier one (#331).
+EXPORT_CONTRACT_VERSIONS = ("0.1.0", "0.2.0")
+
+
+def _check_manifest(manifest: dict[str, Any], text: str, current: str) -> None:
+    assert current == EXPORT_CONTRACT_VERSIONS[-1]
+    assert manifest["contract_version"] in EXPORT_CONTRACT_VERSIONS
+    assert manifest["contract"] == str(decisions.EXPORT_CONTRACT)
+    assert manifest["sha256"] == decisions.sha256_text(text)
+
+
+@pytest.mark.parametrize(
+    "wrong", [{"contract_version": "0.1.1"}, {"contract_version": "0.3.0"}, {"sha256": "e" * 64}]
+)
+def test_a_manifest_of_no_such_version_or_another_text_is_caught(wrong: dict[str, str]) -> None:
+    text, manifest = decisions.read_export(REPO / decisions.EXPORT_DIR) or ("", {})
+    for version in EXPORT_CONTRACT_VERSIONS:
+        _check_manifest({**manifest, "contract_version": version}, text, EXPORT_CONTRACT_VERSIONS[-1])
+    with pytest.raises(AssertionError):
+        _check_manifest({**manifest, **wrong}, text, EXPORT_CONTRACT_VERSIONS[-1])
+
+
 def test_the_export_is_contracted_and_matches_its_manifest() -> None:
     contract = parse_contract(_doc(decisions.EXPORT_CONTRACT), expected_id=decisions.EXPORT_ID)
     assert [c.name for c in contract.columns] == list(decisions.FIELDS)
     text, manifest = decisions.read_export(REPO / decisions.EXPORT_DIR) or ("", {})
-    assert manifest["contract_version"] == contract.version and manifest["contract"] == str(
-        decisions.EXPORT_CONTRACT
-    )
-    assert manifest["sha256"] == decisions.sha256_text(text) and manifest["events"] == len(
-        REAL.decisions.events
-    )
+    _check_manifest(dict(manifest), text, contract.version)
+    assert manifest["events"] == len(REAL.decisions.events)
     current = parse_contract(
         _doc(Path("contracts/models/owner_decisions_current.odcs.yaml")),
         expected_id="owner_decisions_current",

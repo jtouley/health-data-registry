@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nhsn_admission_levels.odcs.yaml
     contract_id: fct_cdc_nhsn_admission_levels
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - jurisdiction

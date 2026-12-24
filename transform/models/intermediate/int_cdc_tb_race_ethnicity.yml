@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
     contract_id: cdc_tb_race_ethnicity
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -290,13 +290,13 @@ models:
       derived_from_contract: true
   - name: cases_flag_meaning
     data_type: varchar
-    description: What the publisher's cases_flag code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's cases_flag code means, quoted from its codebook (the contract's codes); empty
+      when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: rate_flag_meaning
     data_type: varchar
-    description: What the publisher's rate_flag code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's rate_flag code means, quoted from its codebook (the contract's codes); empty
+      when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

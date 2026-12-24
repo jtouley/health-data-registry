@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covidnet_clinical
 name: 'COVID-NET Clinical Data: Underlying Conditions and Patient Demographics of COVID-19 Hospitalizations'
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -236,4 +236,3 @@ customProperties:
   - Does Demographic Information give the share of hospitalized patients in the group? Female plus Male is 100 in the
     rows checked, but no description says so.
   - Proposed GBD keys align by cause only. A maintainer reviews the mapping.
-dataset: cdc_covidnet_clinical

@@ -235,6 +235,25 @@ def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
                           store=not a.no_store, max_requests=a.max_requests)  # fmt: skip
 
 
+def _outside_odcs(root: Path) -> bool:
+    """Print how the contracts fit the official ODCS schema (odcs_schema.py); True when one doesn't."""
+    from health_data_registry.odcs_schema import API_VERSION, SchemaUnusable, check_contracts
+
+    try:
+        problems, count = check_contracts(root)
+    except SchemaUnusable as e:
+        problems, count = [str(e)], 0
+    for line in problems:
+        print(f"FAIL ODCS schema: {line}", file=sys.stderr)
+    if not problems:
+        print(f"ok   ODCS schema {API_VERSION}: {count} contracts checked")
+    return bool(problems)
+
+
+def _contracts_unfit(registry: Registry) -> bool:
+    return bool(_missing_place_or_apa(registry)) or _outside_odcs(registry.root)
+
+
 def validate(registry: Registry, lake: Path) -> int:
     """Every entry loaded and cross-checked (load_registry did that); then each local snapshot's condition labels
     against the catalog's list. A label the catalog doesn't list fails: add it from the publisher's codebook."""
@@ -251,7 +270,7 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
-    if _missing_place_or_apa(registry):
+    if _contracts_unfit(registry):
         return 1
     try:
         models = model_contracts(registry.root)

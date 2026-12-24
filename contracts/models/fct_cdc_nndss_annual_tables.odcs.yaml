@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual_tables
 name: Fact - NNDSS finalized annual cases (annual tables)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -115,6 +115,17 @@ schema:
         logicalType: string
         required: false
         description: "CDC's legend code in place of the count, as printed: '—' no reported cases, N not reportable, U unavailable. Empty beside a printed count."
+        enum:
+        - value: —
+          label: no reported cases
+          description: no reported cases — the reporting jurisdiction did not submit any cases to CDC
+        - value: N
+          label: not reportable
+          description: not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting
+            jurisdiction
+        - value: U
+          label: unavailable
+          description: unavailable — the data are unavailable
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: cases_flag}

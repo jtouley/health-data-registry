@@ -51,7 +51,8 @@ DIMENSIONS = frozenset(
 )
 SEVERITIES = frozenset({"error", "warn"})
 LIBRARY_METRICS = frozenset({"invalidValues", "rowCount", "nullValues"})
-# ODCS v3 comparison keys and what each asks of the measured number.
+# ODCS v3 comparison keys and what each asks of the measured number. "Between" leaves out both ends, as the standard
+# defines it (mustBeBetween is mustBeGreaterThan and mustBeLessThan together); one exact number is mustBe.
 COMPARATORS: dict[str, Callable[[Any, Any], bool]] = {
     "mustBe": lambda v, b: v == b,
     "mustNotBe": lambda v, b: v != b,
@@ -59,8 +60,8 @@ COMPARATORS: dict[str, Callable[[Any, Any], bool]] = {
     "mustBeGreaterOrEqualTo": lambda v, b: v >= b,
     "mustBeLessThan": lambda v, b: v < b,
     "mustBeLessOrEqualTo": lambda v, b: v <= b,
-    "mustBeBetween": lambda v, b: b[0] <= v <= b[1],
-    "mustNotBeBetween": lambda v, b: not (b[0] <= v <= b[1]),
+    "mustBeBetween": lambda v, b: b[0] < v < b[1],
+    "mustNotBeBetween": lambda v, b: not (b[0] < v < b[1]),
 }
 FILL_RATE_PREFIX = "fill_rate_"
 NOT_EVALUATED = "not_evaluated"  # a value rule whose column had no values: never a pass
@@ -114,11 +115,11 @@ class Rule:
             "mustBeGreaterOrEqualTo": "should be at least",
             "mustBeLessThan": "should be less than",
             "mustBeLessOrEqualTo": "should be at most",
-            "mustBeBetween": "should be between",
-            "mustNotBeBetween": "should be outside",
+            "mustBeBetween": "should be more than {:g} and less than {:g}",
+            "mustNotBeBetween": "should be at most {:g} or at least {:g}",
         }[self.comparator]
         b = self.bound
-        return f"{words} {b[0]:g} and {b[1]:g}" if isinstance(b, list | tuple) else f"{words} {b:g}"
+        return words.format(*b) if isinstance(b, list | tuple) else f"{words} {b:g}"
 
 
 def _number(value: Any) -> bool:
@@ -193,8 +194,10 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
     if comparator.endswith("Between"):
         if not (isinstance(bound, list) and len(bound) == 2 and all(_number(b) for b in bound)):
             raise QualityRuleInvalid(f"{where}: {comparator} takes [low, high], two numbers")
-        if bound[0] > bound[1]:
-            raise QualityRuleInvalid(f"{where}: {comparator} takes [low, high] with low at most high")
+        if bound[0] >= bound[1]:
+            raise QualityRuleInvalid(
+                f"{where}: {comparator} takes [low, high] with low below high; for one exact number use mustBe"
+            )
     elif not _number(bound):
         raise QualityRuleInvalid(f"{where}: {comparator} takes a number")
     whole = _whole_load(item, where)
@@ -363,9 +366,9 @@ def condition_sql(rule: Rule, value: str) -> str:
         "mustBeLessOrEqualTo": "<=",
     }
     if rule.comparator == "mustBeBetween":
-        return f"{value} BETWEEN {_lit(b[0])} AND {_lit(b[1])}"
+        return f"({value} > {_lit(b[0])} AND {value} < {_lit(b[1])})"
     if rule.comparator == "mustNotBeBetween":
-        return f"{value} NOT BETWEEN {_lit(b[0])} AND {_lit(b[1])}"
+        return f"({value} <= {_lit(b[0])} OR {value} >= {_lit(b[1])})"
     return f"{value} {ops[rule.comparator]} {_lit(b)}"
 
 

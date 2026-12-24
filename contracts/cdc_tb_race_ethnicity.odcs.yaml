@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_race_ethnicity
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,10 +13,12 @@ description:
     - {type: canonicalUrl, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html", description: "The publisher's table page: the table, its four footnotes and its notes on denominators and on '--' (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html", description: "CDC's technical notes for the report: the case definition, how cases are counted and tabulated, what the U.S. total covers, and how rates are calculated (read 2026-12-02)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/index.html", description: "The report's list of data tables"}
+context:
+  instructions: "Tuberculosis cases and rates by race and ethnicity for the 50 states and DC together. There are no state rows. The groups changed over the years."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html
     description: "One server-rendered HTML page with one table (caption 'CDC describes cases of TB disease by race and ethnicity in the United States from 1993 to 2024.'). The page's bytes are kept unchanged. The html_table adapter reads every cell as the text a browser shows, footnote markers included ('Asian2'). The header has three rows, joined top-down with ' | ' and a cell spanning two rows read once ('Hispanic or Latino | No.', 'Non-Hispanic | White | Rate'). Staging then makes each printed row (one year) into ten rows, one per column group (the column_groups extension), as a purely structural step: 'Total cases', Hispanic or Latino, the seven non-Hispanic race groups and 'Unknown or missing', each with its own printed count, percentage and rate, and the year unchanged. 'Total cases' has no percentage or rate column, and Other race and 'Unknown or missing' no rate column, so those values are empty on their rows. No value is changed, computed, rounded or dropped."
 schema:
@@ -26,6 +28,17 @@ schema:
     logicalType: object
     description: "One row per printed year and column group (after the structural step described under servers): 32 printed rows on 2026-12-12 (1993 to 2024), each made into 10 rows, so 320 rows."
     dataGranularityDescription: "year x race and ethnicity"
+    context:
+      instructions: "Read one group's cases or rate in one year. 'Total cases' is CDC's own total."
+      constraints:
+        - id: dashes-are-not-zero
+          constraint: "Do not read '--' as 0. CDC's note says it means data are not available."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"}
+        - id: groups-do-not-replace-total
+          constraint: "Do not use the groups added together in place of 'Total cases' without saying so, or add rates without saying that the sum is not a rate."
+        - id: rates-are-crude
+          constraint: "Do not compare rates between groups that differ in age without saying that the rates are crude."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"}
     customProperties:
@@ -140,6 +153,10 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any text in the 'No.' column that isn't a plain number is kept here, so a new code is reported, never lost."
+        enum:
+          - value: "--"
+            label: "data are not available"
+            description: "data are not available (the table's note: 'Double dashes (--) indicate that data are not available'); the group was not reported separately that year (footnotes 3 and 4), never zero"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: "No."}
@@ -148,9 +165,6 @@ schema:
           - property: mayBeEmpty
             value: true
             description: "Empty wherever CDC printed a count, so a load in which every cell has one has none: the data, not a broken field."
-          - property: flagCodes
-            value:
-              "--": "data are not available (the table's note: 'Double dashes (--) indicate that data are not available'); the group was not reported separately that year (footnotes 3 and 4), never zero"
         quality:
           - id: cases_codes_known
             dimension: conformity
@@ -194,6 +208,10 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it printed no rate, as written (surrounding spaces trimmed); empty beside a printed rate and on the rows with no rate column. Any text in the 'Rate' column that isn't a plain number is kept here, so a new code is reported, never lost."
+        enum:
+          - value: "--"
+            label: "data are not available"
+            description: "data are not available (the table's note: 'Double dashes (--) indicate that data are not available'); the group was not reported separately that year (footnote 3), never zero"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: "Rate"}
@@ -202,9 +220,6 @@ schema:
           - property: mayBeEmpty
             value: true
             description: "Empty wherever CDC printed a rate, so a load in which every cell has one has none: the data, not a broken field."
-          - property: flagCodes
-            value:
-              "--": "data are not available (the table's note: 'Double dashes (--) indicate that data are not available'); the group was not reported separately that year (footnote 3), never zero"
         quality:
           - id: rate_codes_known
             dimension: conformity

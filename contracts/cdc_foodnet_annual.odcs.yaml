@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_foodnet_annual
 name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: wwwn_cdc_gov
     server: wwwn.cdc.gov
-    type: https
+    type: api
     location: https://wwwn.cdc.gov/FoodNetFast/api/annualsummary/Results
 schema:
   - name: cdc_foodnet_annual

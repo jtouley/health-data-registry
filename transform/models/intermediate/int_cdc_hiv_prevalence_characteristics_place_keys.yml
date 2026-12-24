@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.2.1
   data_tests:
   - one_row_per_key:
       name: int_cdc_hiv_prevalence_characteristics_place_keys_one_row_per_label

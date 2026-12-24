@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - one_row_per_key:
       name: int_mdhhs_sti_trends_place_keys_one_row_per_label

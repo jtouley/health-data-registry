@@ -20,7 +20,16 @@ from health_data_registry import contract_check, contract_history
 from health_data_registry.contract_changes import classify, load_config
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.registry import load_registry
-from tests.contract_compatibility_helpers import HOSTED, _bump, _commit, _contract, _release, _repo, _reword
+from tests.contract_compatibility_helpers import (
+    HOSTED,
+    _bump,
+    _commit,
+    _contract,
+    _git,
+    _release,
+    _repo,
+    _reword,
+)
 
 DS = HOSTED[0]
 ROOT = Path(__file__).resolve().parents[1]
@@ -149,26 +158,27 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 # #913's three bumps (gbdScope, metadata since #950), each read against the text the current hub release was built with.
 # The NNDSS bumps were followed by #471's countsDeaths (a schema-class change, 0.7.0 and 0.2.0), so their earlier
 # releases are no longer served without a rebuild: REBUILD below checks that instead.
-# #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too: a release built with
-# #471's text is still read.
-THIRTEEN = {
-    "cdc_nndss_weekly": (
-        "0.7.0",
-        "0.7.1",
-        "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
+# #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too, but moving the flag
+# codes to enum (#1152) is a schema-class change, so no NNDSS release built before it is read any more. The county
+# populations' server type (#301) is metadata, so a release built before it is.
+METADATA = {
+    "census_county_pop": (
+        "0.3.0",
+        "0.3.1",
+        "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
     ),
 }
 # Release texts no longer read without a rebuilt release: #471's countsDeaths, and #1116's place declarations (both
 # schema-class changes; arln, nssp ed trajectories and the annual tables were read with no decision until #1116).
 REBUILD = {
     "cdc_nndss_weekly": (
-        "0.6.0",
-        "0.7.1",
-        "d4573e59a2b60c9b067abdb3c0c44810913a97e898a1449c47cc82f73320b5d2",
+        "0.7.0",
+        "0.8.0",
+        "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
     ),
     "cdc_nndss_annual_tables": (
         "0.2.0",
-        "0.3.0",
+        "0.4.0",
         "2792dfee45f952f5c6be721b55d10a1e92d0e91ff4b9f29ace6f25321836feba",
     ),
     "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
@@ -180,11 +190,11 @@ REBUILD = {
 }
 
 
-@pytest.mark.parametrize("ds_id", sorted(THIRTEEN))
-def test_913s_metadata_bumps_are_served_from_the_earlier_release_with_no_decision(
+@pytest.mark.parametrize("ds_id", sorted(METADATA))
+def test_a_committed_metadata_bump_is_served_from_the_earlier_release_with_no_decision(
     ds_id: str, tmp_path: Path
 ) -> None:
-    old, new, old_sha = THIRTEEN[ds_id]
+    old, new, old_sha = METADATA[ds_id]
     ds = load_registry(ROOT).get(ds_id)
     assert ds.contract.version == new
     assert (old, old_sha) in ds.metadata_from and (old, old_sha) not in ds.compatible_from
@@ -232,6 +242,27 @@ def test_a_kept_text_that_was_never_in_git_or_isnt_readable_is_refused(tmp_path:
     _keep(root, DS, invented)  # name and sha256 agree, but no commit ever held this text
     found, _ = contract_check.check(root, base)
     assert any("not a text its contract ever had in git" in f for f in found)
+
+
+def test_a_text_only_a_merge_commit_holds_was_in_git(tmp_path: Path) -> None:
+    """Two branches each change the contract, so the merged text is in the merge commit alone, on neither branch."""
+    root, _ = _repo(tmp_path)
+    _git(root, "checkout", "-q", "-b", "side")
+    path = _contract(root, DS)
+    path.write_text(path.read_text() + "\n# the side branch's line\n")
+    _commit(root, "side")
+    _git(root, "checkout", "-q", "main")
+    path.write_text(_reword(path.read_text()))
+    _commit(root, "main")
+    _git(root, "merge", "-q", "--no-edit", "side")
+    base, merged = _git(root, "rev-parse", "HEAD"), path.read_bytes()
+    assert b"Reworded" in merged and b"side branch" in merged
+    _bump(root, DS, _reword, "patch")
+    _keep(root, DS, merged)
+    assert contract_check.check(root, base)[0] == []
+    # Only texts a commit really holds: one no commit has is still refused, merges or not.
+    _keep(root, DS, merged + b"# in no commit\n")
+    assert any("not a text its contract ever had in git" in f for f in contract_check.check(root, base)[0])
 
 
 def test_a_kept_text_of_a_change_that_isnt_only_metadata_is_refused(tmp_path: Path) -> None:

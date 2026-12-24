@@ -41,7 +41,7 @@ inputPorts:
     version: 0.2.0
     contractId: fct_cdc_arln_cauris
   - name: fct_cdc_nndss_weekly
-    version: 0.4.0
+    version: 0.5.0
     contractId: fct_cdc_nndss_weekly
 # END generated ports
 outputPorts:
@@ -73,7 +73,7 @@ outputPorts:
       Weekly provisional C. auris clinical cases and screening cases by state, New York City and territory (CDC
       NNDSS), each its own series, with CDC's flag and what it means.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cauris_nndss_weekly
 customProperties:
   - property: question

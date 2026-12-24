@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_race_ethnicity
 name: "Fact - Tuberculosis cases and incidence rates by race and ethnicity, United States"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -77,6 +77,11 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it printed no count, as written ('--': data are not available); empty beside a printed count."
+        enum:
+        - value: --
+          label: data are not available
+          description: 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available'');
+            the group was not reported separately that year (footnotes 3 and 4), never zero'
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: cases_flag}
@@ -112,6 +117,11 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it printed no rate, as written ('--': data are not available); empty beside a printed rate."
+        enum:
+        - value: --
+          label: data are not available
+          description: 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available'');
+            the group was not reported separately that year (footnote 3), never zero'
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: rate_flag}

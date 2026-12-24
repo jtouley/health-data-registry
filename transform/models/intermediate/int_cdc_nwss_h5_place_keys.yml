@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   data_tests:
   - one_row_per_key:
       name: int_cdc_nwss_h5_place_keys_one_row_per_label

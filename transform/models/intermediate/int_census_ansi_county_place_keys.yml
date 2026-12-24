@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/census_ansi_county.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - one_row_per_key:
       name: int_census_ansi_county_place_keys_one_row_per_label
