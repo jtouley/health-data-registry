@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard", description: "Dashboard view read (fetched 2026-12-22)"}
     - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes", description: "The dashboard's Dashboard Notes tab (not opened; see openQuestions)"}
+context:
+  instructions: "COVID-19 totals for Detroit for the whole pandemic, from the city's archived dashboard. Race or ethnicity is unknown for many cases."
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -25,6 +27,11 @@ schema:
     logicalType: object
     description: "One row per group on each of 12 charts (confirmed cases and deaths by age, sex, race and ethnicity, and the totals of confirmed and probable cases and deaths), plus the unlabelled centre mark of each ring chart."
     dataGranularityDescription: "chart (worksheet) x age group, sex, race or ethnicity"
+    context:
+      instructions: "Read one total, or one group on one chart."
+      constraints:
+        - id: charts-repeat-people
+          constraint: "Do not add groups from two charts without saying that each chart counts the same people again."
     customProperties:
       - property: conformedDimensions
         value:

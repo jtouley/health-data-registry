@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/v7tk-n6v3.json", description: "Socrata metadata: dataset description, column descriptions, licence (Public Domain U.S. Government), read 2026-11-25"}
     - {type: businessDefinition, url: "https://data.cdc.gov/d/iqm3-hbev", description: "DQS NHANES Footnotes: the flag codes (NA_NHANES06 to 09) and the infection definitions (FN_NHANESINFECTIOUS10 to 17), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nchs/nhanes/visualization/", description: "NHANES Interactive Data Visualizations (analytical methods reference; not fetched)"}
+context:
+  instructions: "National survey estimates of infection prevalence, by survey cycle and population group. Adults 20-49 only; there are no state values."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,15 @@ schema:
     logicalType: object
     description: "Long table: one crude seroprevalence estimate for the United States (NHANES sample, adults 20-49) per infection x survey cycle x population group x subgroup, with its interval and NCHS's flag."
     dataGranularityDescription: "infection x time_period x population_group x subgroup x estimate_type (the primary key; the first four alone were unique on the full table, 340 rows, 2026-11-25, all crude percents)"
+    context:
+      instructions: "Read one infection, cycle and population group, with its interval and flag."
+      constraints:
+        - id: not-available-is-not-zero
+          constraint: "Do not read an estimate flagged '- - -' as 0. NCHS uses it for data that are not available."
+        - id: flag-stays-with-estimate
+          constraint: "Do not give an estimate flagged '*' without saying that it does not meet NCHS standards of reliability."
+        - id: percents-not-added
+          constraint: "Do not add percents, or add across population groups, without saying that the sum is not a prevalence."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/v7tk-n6v3.json"}
     customProperties:

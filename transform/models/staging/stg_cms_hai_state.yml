@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cms_hai_state.odcs.yaml
     contract_id: cms_hai_state
-    contract_version: 0.2.1
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - state

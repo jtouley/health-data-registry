@@ -1233,7 +1233,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
       load: snapshot
       load_key: []
@@ -1372,7 +1372,7 @@ sources:
       2000-2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
       staging reshapes it (codebook_decode). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_atlasplus_sti.odcs.yaml
       load: snapshot
       load_key: []
@@ -1750,7 +1750,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -1922,7 +1922,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -2022,7 +2022,7 @@ sources:
       as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
       reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
       load: snapshot
       load_key: []
@@ -7815,7 +7815,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_sti_state_rates.odcs.yaml
       load: snapshot
       load_key: []
@@ -9057,7 +9057,7 @@ sources:
       wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cms_hai_national.odcs.yaml
       load: snapshot
       load_key: []
@@ -9130,7 +9130,7 @@ sources:
       table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cms_hai_state.odcs.yaml
       load: snapshot
       load_key: []

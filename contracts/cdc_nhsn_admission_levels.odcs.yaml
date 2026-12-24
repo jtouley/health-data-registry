@@ -21,6 +21,8 @@ description:
     url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting/data-methods.html
     description: CDC's methods page with the level thresholds, linked from the dataset description (not read; thresholds
       are never applied here)
+context:
+  instructions: "Weekly hospital admission rates for COVID-19, influenza and RSV, with CDC's level for each, as first reported and never revised. For revised counts use cdc_nhsn_hrd. Only reporting hospitals are included."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -34,6 +36,15 @@ schema:
   logicalType: object
   description: 'Wide table: one row per week and place.'
   dataGranularityDescription: week and place
+  context:
+    instructions: "Read one place and week."
+    constraints:
+      - id: levels-are-cdcs-own
+        constraint: "Do not work out a level from a rate. CDC's thresholds are its own and are not in the table."
+      - id: levels-are-not-numbers
+        constraint: "Do not compare levels as numbers. They are categories."
+      - id: rates-not-added
+        constraint: "Do not add rates without saying that the sum is not a rate."
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/vdzy-6i9v.json

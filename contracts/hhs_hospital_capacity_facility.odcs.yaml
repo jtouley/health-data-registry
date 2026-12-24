@@ -35,6 +35,11 @@ description:
   - type: businessDefinition
     url: docs/adr/0002-primary-sources-only.md
     description: The maintainer's dated exception that lets this one source be read from a copy
+context:
+  instructions: "Weekly figures for single hospitals in Michigan, from the last release in the copy (8 March 2024). HHS calls the data preliminary."
+  constraints:
+    - id: not-a-place-figure
+      constraint: "Do not give a hospital's figures as its city's or county's. Its patients may live anywhere."
 servers:
 - id: api_delphi_cmu_edu
   server: api.delphi.cmu.edu
@@ -54,6 +59,15 @@ schema:
     adult-only bed counts, admissions by age band, suspected-only admissions and vaccination counts. They are kept in the
     stored file and not read here.'
   dataGranularityDescription: hospital x reporting week
+  context:
+    instructions: "Read one figure for one hospital and week, with the days reported beside it. Columns ending in _avg are averages per day; admissions and visits are totals for the week."
+    constraints:
+      - id: suppressed-is-not-zero
+        constraint: "Do not read a suppressed figure as 0. HHS hides every sum or average under four."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.ct.gov/d/vvtn-9xef"}
+      - id: averages-are-not-totals
+        constraint: "Do not set a daily average beside a weekly total as the same thing, or add averages across weeks without saying what the sum is."
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.ct.gov/d/vvtn-9xef

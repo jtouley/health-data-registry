@@ -15,6 +15,13 @@ description:
     - {type: businessDefinition, url: "https://www.cdc.gov/nndss/infectious-disease/weekly-and-annual-disease-data-tables.html", description: "CDC: the annual tables moved to CDC Stacks in January 2025"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html", description: "Publication criteria for the finalized data, cited by note 2"}
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/", description: "National surveillance case definitions, cited by note 2"}
+context:
+  instructions: "CDC's finalized annual counts of notifiable diseases by reporting area, 2023 only for now. There are no rates and no age, sex or county breakdown."
+  constraints:
+    - id: not-the-weekly-tables
+      constraint: "Do not merge these counts with the weekly provisional tables (cdc_nndss_weekly). They are a separate source, shown beside each other."
+    - id: gbd-candida-is-broader
+      constraint: "Do not use a GBD Candida figure as a C. auris figure. GBD's group covers more than C. auris."
 servers:
   - id: stacks_cdc_gov
     server: stacks.cdc.gov
@@ -28,6 +35,15 @@ schema:
     logicalType: object
     description: "Long table: one row per printed cell of Table 2, that is per reporting area, condition and year."
     dataGranularityDescription: "table_year x reporting_area x condition"
+    context:
+      instructions: "Read one condition, area and year as printed, with the legend code beside any cell that has no number."
+      constraints:
+        - id: codes-are-not-zero
+          constraint: "Do not fill in a number for a cell printed '—', N or U. A '—' means the jurisdiction did not submit any cases to CDC."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113"}
+        - id: total-rows
+          constraint: "Do not add the region, US-residents, US-territories or Total rows to the areas they cover without saying so."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113"}
     customProperties:

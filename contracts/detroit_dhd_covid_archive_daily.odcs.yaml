@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes", description: "The dashboard's Dashboard Notes tab (not opened; see openQuestions)"}
+context:
+  instructions: "Daily COVID-19 cases in Detroit from the city's archived dashboard. The dashboard does not give the case definition or say what its date means."
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -25,6 +27,11 @@ schema:
     logicalType: object
     description: "One row per day for the daily case bars (case_status 'Confirmed'), and one per day for the chart's 7-day average line (case_status empty; not read by any metric)."
     dataGranularityDescription: "disease date (day) x chart layer"
+    context:
+      instructions: "Read one day, or add days and say how many had no number."
+      constraints:
+        - id: marker-is-not-a-number
+          constraint: "Do not count a day shown as '<16' as 0, or give a number for it. The dashboard hides it."
     customProperties:
       - property: conformedDimensions
         value:

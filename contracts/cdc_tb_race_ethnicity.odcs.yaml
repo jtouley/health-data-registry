@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html", description: "The publisher's table page: the table, its four footnotes and its notes on denominators and on '--' (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html", description: "CDC's technical notes for the report: the case definition, how cases are counted and tabulated, what the U.S. total covers, and how rates are calculated (read 2026-12-02)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/index.html", description: "The report's list of data tables"}
+context:
+  instructions: "Tuberculosis cases and rates by race and ethnicity for the 50 states and DC together. There are no state rows. The groups changed over the years."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -26,6 +28,17 @@ schema:
     logicalType: object
     description: "One row per printed year and column group (after the structural step described under servers): 32 printed rows on 2026-12-12 (1993 to 2024), each made into 10 rows, so 320 rows."
     dataGranularityDescription: "year x race and ethnicity"
+    context:
+      instructions: "Read one group's cases or rate in one year. 'Total cases' is CDC's own total."
+      constraints:
+        - id: dashes-are-not-zero
+          constraint: "Do not read '--' as 0. CDC's note says it means data are not available."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"}
+        - id: groups-do-not-replace-total
+          constraint: "Do not use the groups added together in place of 'Total cases' without saying so, or add rates without saying that the sum is not a rate."
+        - id: rates-are-crude
+          constraint: "Do not compare rates between groups that differ in age without saying that the rates are crude."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"}
     customProperties:

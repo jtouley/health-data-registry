@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_state_rates
 name: STI Surveillance 2023 - Rates by State and Territory
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://stacks.cdc.gov/view/cdc/255132", description: "CDC Stacks record of the 2023 report and its supporting files (the data package is cdc_255132_DS12.zip), read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf", description: "The 2023 report: the notes beside each map (pages 43, 97-98, 139 and 171), Technical Notes (pages 308-315: rate denominators page 314, congenital syphilis reporting page 310) and the state tables' footnotes, read 2026-12-02"}
+context:
+  instructions: "Published rates of four STIs by place and year. There are no case counts, no sex and no confidence intervals."
 servers:
   - id: stacks_cdc_gov
     server: stacks.cdc.gov
@@ -25,6 +27,15 @@ schema:
     logicalType: object
     description: "One row per condition, year and place (each state, DC, American Samoa, Guam, the Northern Mariana Islands, Puerto Rico and the US Virgin Islands): the rate as CDC published it or CDC's code in its place, and the map category CDC put it in."
     dataGranularityDescription: "condition x year x state_name (the primary key: unique over all four files, 2,240 rows, 56 places x 10 years x 4 conditions, checked 2026-12-02)"
+    context:
+      instructions: "Read one condition, place and year."
+      constraints:
+        - id: na-is-not-zero
+          constraint: "Do not read NA as a rate of 0. It means no rate is available."
+        - id: congenital-syphilis-differs
+          constraint: "Do not set a congenital syphilis rate beside another rate without saying that it is per 100,000 live births, not per 100,000 population."
+        - id: rates-not-added
+          constraint: "Do not add rates across places, conditions or years without saying that the sum is not a rate."
     customProperties:
       - property: totalRows
         value: none

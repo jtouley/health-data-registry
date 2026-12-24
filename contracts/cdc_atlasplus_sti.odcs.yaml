@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_sti
 name: "NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis by state, race/ethnicity, sex and age group, 2000-2024"
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://gis.cdc.gov/api/AtlasPlus/getFootnotes", description: "AtlasPlus's technical notes, section 6 (STI): years and places, provisional 2024, race/Hispanic ethnicity, interpreting chlamydia and gonorrhea rates, cell suppression and rates (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://gis.cdc.gov/api/AtlasPlus/getInitData/0", description: "AtlasPlus's codebook: every id's label (varvals) and variable type (vartypes), and the valid combinations per disease (read 2026-12-12); fetched with every refresh and kept in the same snapshot"}
     - {type: businessDefinition, url: "https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js", description: "AtlasPlus's page script: the order of the 16 values in each sourcedata row (indicator, year, geography, suppression, race, sex, age group, transmission category, rate, cases, population, then five interval fields), the structural fact this contract reads by position (read 2026-12-12)"}
+context:
+  instructions: "Reported STIs from CDC's AtlasPlus for the US, its states and territories. 2024 is provisional and national only. County figures are not here."
 servers:
   - id: gis_cdc_gov
     server: gis.cdc.gov
@@ -26,6 +28,13 @@ schema:
     logicalType: object
     description: "One row per sourcedata row AtlasPlus sent for the nine declared requests: one STI x year x place x race/ethnicity x sex x age group (all transmission categories). The codebook's own records, fetched before and after the requests, are kept in the same raw load and decode these rows; they are not rows of this table."
     dataGranularityDescription: "indicator x year x geography x race/ethnicity x sex x age group"
+    context:
+      instructions: "Read one infection, year, place and group as published. 'All races/ethnicities', 'Both sexes' and 'All age groups' sit beside their parts."
+      constraints:
+        - id: suppressed-is-not-zero
+          constraint: "Do not read a suppressed or unavailable figure as 0."
+        - id: groups-overlap
+          constraint: "Do not add across groups without saying that totals sit beside their parts, age groups overlap and the parts need not reach the total."
     customProperties:
       - property: totalRows
         value: none

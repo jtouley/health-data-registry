@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_national
 name: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -15,6 +15,11 @@ description:
     - {type: businessDefinition, url: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf", description: "CMS's Hospital downloadable database data dictionary, October 2026: the HAI measures' description, the HAI (State) table's columns and the Measure ID list (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://data.cms.gov/provider-data/dataset/y9us-9xdf", description: "CMS's Footnote Crosswalk: the text of each footnote code (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf", description: "CDC's NHSN SIR guide (2015 baseline, updated March 2024): what an SIR is and how it is calculated (read 2026-12-11)"}
+context:
+  instructions: "One national value for each healthcare-associated infection measure, for one reporting period."
+  constraints:
+    - id: one-may-be-a-benchmark
+      constraint: "Do not present the national value as a measured national result. Every value was exactly 1, and CMS does not say whether it is an observed ratio or the benchmark."
 servers:
   - id: data_cms_gov
     server: data.cms.gov
@@ -28,6 +33,11 @@ schema:
     logicalType: object
     description: "One row per HAI measure for one reporting period: 6 rows on 2026-12-11 (HAI_1_SIR to HAI_6_SIR; 01/01/2025 to 12/31/2025)."
     dataGranularityDescription: "measure_id x reporting period"
+    context:
+      instructions: "Read one measure for the period."
+      constraints:
+        - id: ratios-not-pooled
+          constraint: "Do not average or add ratios across measures or periods without saying that the result is not an infection ratio."
     customProperties:
       - property: totalRows
         value: none

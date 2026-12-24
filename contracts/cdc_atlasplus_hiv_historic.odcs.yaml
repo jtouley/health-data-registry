@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hiv_historic
 name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
-version: 0.3.1
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://www.cdc.gov/nchhstp/about/atlasplus.html", description: "The AtlasPlus page: the 'Historical data access' section, the extract and its ReadMe, CDC's statement that they are no longer updated, and CDC's suggested citation (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf", description: "CDC's ReadMe for the extract: the indicators, years, preliminary years, levels of stratification, national cell suppression and the glossary of gender identity terms (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nchhstp/media/files/2025/05/AtlasPlus_historic-data-extract_20250430_1.csv", description: "The extract's own rows 1-19: title, description, rows per indicator with their year ranges, and CDC's footnotes, among them 'The 'Sex' column is used for either sex assigned at birth or gender identity' (read 2026-12-12)"}
+context:
+  instructions: "National HIV indicators from an AtlasPlus extract that CDC no longer updates. 2023 and 2024 are preliminary, and so is 2022 for deaths and prevalence."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -25,6 +27,15 @@ schema:
     logicalType: object
     description: "One row per indicator x year x geography (the United States) x age group x race/ethnicity x gender identity category x transmission category: 237,496 rows on 2026-12-12, the 'Total Rows' CDC prints in the file's summary. Read from CDC's CSV from its header on row 21, as published; the adapter adds the file's address, fingerprint and fetch time."
     dataGranularityDescription: "indicator x year x geography x age group x race/ethnicity x gender identity (CDC's 'Sex') x transmission category"
+    context:
+      instructions: "Read one indicator, year and group as published. Every 'All ...' category and 'Ages 13 years and older' sits beside its parts."
+      constraints:
+        - id: not-available-is-not-zero
+          constraint: "Do not read 'Data not available' as 0."
+        - id: groups-overlap
+          constraint: "Do not add across groups without saying that totals sit beside their parts, age groups overlap and the parts need not reach the total."
+        - id: sex-column-is-gender-identity
+          constraint: "Do not call the Sex column sex assigned at birth. In this file it holds gender identity."
     customProperties:
       - property: totalRows
         value: none

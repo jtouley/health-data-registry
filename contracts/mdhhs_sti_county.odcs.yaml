@@ -28,6 +28,8 @@ description:
   - type: termsOfUse
     url: "https://www.michigan.gov/som/footer/policies"
     description: "michigan.gov's policies: copying needs the State's prior written permission (read 2026-12-11)"
+context:
+  instructions: "Reported chlamydia, gonorrhea and syphilis by sex for Michigan and its counties, by county of residence. Rates are crude, not age-adjusted."
 servers:
 - id: vitalstats_michigan_gov
   server: vitalstats.michigan.gov
@@ -48,6 +50,15 @@ schema:
   description: "One row per page, printed table row and year: on each page 4 infections x (Total, Male, Female, and on the\
     \ case pages Female/Male Ratio) rows plus a blank footer row, each pivoted into 24 years (2001-2024)."
   dataGranularityDescription: place x statistic x printed row (infection x sex) x year
+  context:
+    instructions: "Read one place, infection, sex and year. Michigan has its own row."
+    constraints:
+      - id: star-is-not-a-number
+        constraint: "Do not give a number for a rate printed '*'. MDHHS's notes say it does not meet standards of reliability or precision."
+      - id: counties-and-sexes
+        constraint: "Do not use counties added together in place of Michigan's own row, or Male and Female in place of Total, without saying so. Total includes unknown sex."
+      - id: margin-is-not-an-interval
+        constraint: "Do not call the margin printed after a rate a confidence interval. MDHHS's notes do not say what it is."
   customProperties:
   - property: totalRows
     value: "sex = 'Total' OR (area_type = 'S' AND sex IN ('Male', 'Female'))"

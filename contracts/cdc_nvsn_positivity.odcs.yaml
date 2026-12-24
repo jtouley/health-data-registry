@@ -18,6 +18,8 @@ description:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/kipu-qxy8.json
     description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+context:
+  instructions: "Percent of enrolled children who tested positive for each respiratory virus, at surveillance sites only. The numbers tested are not given."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -31,6 +33,15 @@ schema:
   logicalType: object
   description: 'Long table: one row per week, virus and age group.'
   dataGranularityDescription: MMWR week, virus and age group
+  context:
+    instructions: "Read one virus, age group and week."
+    constraints:
+      - id: small-denominators
+        constraint: "Do not give a footnoted percent without saying that it is based on fewer than 10 patients."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kipu-qxy8.json"}
+      - id: percents-not-added
+        constraint: "Do not add percents across viruses, ages or weeks without saying that the sum is not a percent positive."
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/kipu-qxy8.json
