@@ -86,7 +86,10 @@ def test_no_server_tool_has_a_place_code_list() -> None:
     listed = asyncio.run(server.call_tool("list_sources", {}))
     asked = asyncio.run(server.call_tool("describe_dataset", {"source_id": "census_ansi_state"}))
     assert not [i for i in REFERENCE_LISTS if i in str(listed)]
-    assert "no dataset" in str(asked).lower() or "no source" in str(asked).lower()
+    said = asked.content[0].text  # type: ignore[union-attr]
+    refusal, catalogued = said.split("catalogued:")
+    assert "unknown dataset 'census_ansi_state'" in refusal  # the ordinary answer
+    assert not [i for i in REFERENCE_LISTS if i in catalogued]
 
 
 def test_census_place_list_says_iso_has_no_city_codes() -> None:
