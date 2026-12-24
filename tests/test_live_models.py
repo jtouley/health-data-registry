@@ -35,7 +35,7 @@ from health_data_registry.live import (
     models_for,
 )
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, load_registry, load_yaml
 from health_data_registry.release_gate import expected_from
 from health_data_registry.store import Manifest
 
@@ -81,14 +81,14 @@ def test_each_live_only_source_has_three_layers_off_on_the_lake(reg: Registry, d
         assert (
             tg.LIVE_CONFIG + "\n" in files[path]
         )  # disabled unless the var says so: never built on the lake
-        (model,) = yaml.safe_load(files[path.with_suffix(".yml")])["models"]
+        (model,) = load_yaml(files[path.with_suffix(".yml")])["models"]
         assert tg.LIVE_TAG in model["config"]["tags"]
         assert model["config"].get("materialized", materialized) == materialized
     # The mart is generated from its model contract, reading int_<id> (contracts/models).
     _contract_path, mart = tg.live_mart(reg, ds)
     assert tg.mart_source(mart) == dataset_id
     assert f"{{{{ ref('int_{dataset_id}') }}}}" in files[models[-1][0]]
-    raw = {t["name"]: t for t in yaml.safe_load(files[tg.SOURCES_FILE])["sources"][0]["tables"]}
+    raw = {t["name"]: t for t in load_yaml(files[tg.SOURCES_FILE])["sources"][0]["tables"]}
     assert raw[dataset_id]["meta"]["live_only"] is True
     assert all(raw[ds.id]["meta"]["live_only"] is False for ds in tg.stored(reg))  # written on every source
 
@@ -117,7 +117,7 @@ def test_every_model_a_lake_build_leaves_off_is_tagged_live_only(reg: Registry) 
     }
     assert set(off) == tg.live_model_names(reg)
     for name, path in off.items():
-        model = yaml.safe_load(path.with_suffix(".yml").read_text(encoding="utf-8"))["models"][0]
+        model = load_yaml(path.with_suffix(".yml").read_text(encoding="utf-8"))["models"][0]
         assert tg.LIVE_TAG in model["config"]["tags"], name
 
 
@@ -164,8 +164,9 @@ def test_a_live_model_may_use_only_relations_and_its_config(reg: Registry) -> No
 def test_compiled_differences_names_a_missing_or_changed_model(reg: Registry, tmp_path: Path) -> None:
     files = tg.generate(reg)
     compiled = tmp_path / "compiled" / "health_data_registry"
+    contracts = tg.model_contracts(REPO)
     for ds in tg.live_only(reg):
-        for model, _m in tg.live_model_files(reg, ds):
+        for model, _m in tg.live_model_files(reg, ds, contracts):
             sql = files[model].replace(tg.LIVE_CONFIG, "")
             sql = sql.replace(f"{{{{ source('raw', '{ds.id}') }}}}", f'"ci"."raw"."{ds.id}"')
             for ref in ("stg", "int"):
@@ -435,7 +436,7 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
     checks = tg.mart_checks(yml)
     assert _mart(dataset_id)["checks"] == checks
-    doc = yaml.safe_load(yml)["models"][0]
+    doc = load_yaml(yml)["models"][0]
     not_null = [
         c["name"]
         for c in doc["columns"]
@@ -795,9 +796,10 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
     """A flag the source contract declares mayBeEmpty (empty wherever its count is published), and the meaning
     intermediate derives from it, are expected empty on a clean read: the mart's schema gives them no not-all-empty
     warning, as the source's own fill-rate check gives none, so a clean live read carries no false caveat."""
+    contracts = tg.model_contracts(REPO)
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
-        _path, contract = tg.live_mart(reg, ds)
+        _path, contract = tg.live_mart(reg, ds, contracts)
         inherited = tg.mart_may_be_empty(contract, reg)
         warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
         assert not inherited & warned
@@ -884,10 +886,12 @@ def test_a_one_level_per_place_test_without_its_columns_stops_make_contracts() -
 def test_a_flag_column_gets_no_filled_warning_as_the_fill_rate_check_gives_none(reg: Registry) -> None:
     """A flag column (flagFor) is empty wherever its count is published, so the source's fill-rate check skips it
     and the mart's schema gives it no not-all-empty warning either; a clean live read carries no false caveat."""
+    contracts = tg.model_contracts(REPO)
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
-        inherited = tg.mart_may_be_empty(tg.live_mart(reg, ds)[1], reg)
+        mart = tg.live_mart(reg, ds, contracts)[1]
+        inherited = tg.mart_may_be_empty(mart, reg)
         flags = {c.name for c in ds.contract.columns if c.flag_for is not None}
         warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
         assert not flags & warned, dataset_id
-        assert flags & {str(p["name"]) for p in tg._mart_properties(tg.live_mart(reg, ds)[1])} <= inherited
+        assert flags & {str(p["name"]) for p in tg._mart_properties(mart)} <= inherited
