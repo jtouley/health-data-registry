@@ -18,6 +18,8 @@ server lists is called on that lake.
 
 Everything it writes is under transform/target/gate-normal/ (ignored). Exit 1, with the gate's reason and the end of
 dbt's output, when the gate would hold the build.
+
+Run from the repo root as a module (`python -m scripts.gate_normal_build`), so tests/ can be imported.
 """
 
 from __future__ import annotations
@@ -28,14 +30,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from health_data_registry import build_manifest, release_gate
+from health_data_registry.publish import export_public
+from health_data_registry.registry import load_registry
+from tests import ingest_smoke_helpers as smoke
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))  # the smoke test's samples are under tests/
-
-from health_data_registry import build_manifest, release_gate  # noqa: E402
-from health_data_registry.publish import export_public  # noqa: E402
-from health_data_registry.registry import load_registry  # noqa: E402
-from tests import ingest_smoke_helpers as smoke  # noqa: E402
-
 TRANSFORM = ROOT / "transform"
 WORK = TRANSFORM / "target" / "gate-normal"
 LAKE = ROOT / "tests" / "fixtures" / "transform"
