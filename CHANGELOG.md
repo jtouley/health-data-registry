@@ -8,6 +8,27 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.6] - 2026-12-24
+
+### Added
+
+- An answer now says when the publisher sent records that couldn't be read (in a CSV file or a data portal feed) and
+  so aren't in the figures. The publisher's file is kept as sent, and the other records are read.
+- An answer now says when a new full copy of a source has less than half the rows of the copy before it, or when the
+  publisher has started sending fields the registry doesn't read yet.
+
+### Changed
+
+- A data check that ran and failed now qualifies an answer instead of holding the data back: you get the figures with
+  the failure described beside them. A copy is still held back when a check could not run, when it has no rows, or
+  when a check on the registry's own processing fails.
+- A value the registry can't use no longer keeps a whole source out. The row stays with that cell empty, and the
+  answer says how many rows are affected.
+- If a load ever reads as one row per person, it is now saved and flagged rather than discarded. It is never shown or
+  published, and the copy before it stays.
+- Version 0.1.6 needs a data release built for it. It refuses older data releases, and older versions refuse the new
+  one. If you run your own copy, update it when you move to the new data.
+
 ## [0.1.5] - 2026-12-23
 
 ### Added
@@ -2301,7 +2322,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.6
 [0.1.5]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.5
 [0.1.4]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.4
 [0.1.3]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.3
