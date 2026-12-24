@@ -2275,12 +2275,6 @@ def dim_place_sql(contract: Contract) -> str:
         "coalesce(who.who_region, keyed.who_region)"
         "{% else %}keyed.who_region{% endif %}"
     )
-    parent_key = (
-        "{% if var('live_only_models', false) %}"
-        "case when keyed.place_level = 'country' and who.who_region is not null "
-        "then 'WHO-' || who.who_region else keyed.parent_key end"
-        "{% else %}keyed.parent_key{% endif %}"
-    )
     header = f"-- {HEADER.format(src=str(MODEL_CONTRACTS / 'dim_place.odcs.yaml'))}\n"
     body = [
         "-- One row per place. Existing keys stay: the contract's places list (geo.py reads it too) plus every\n",
@@ -2384,7 +2378,7 @@ def dim_place_sql(contract: Contract) -> str:
         "    keyed.place_key,\n",
         "    keyed.place_name,\n",
         "    keyed.place_level,\n",
-        f"    {parent_key} as parent_key,\n",
+        "    keyed.parent_key,\n",
         "    keyed.territory_of,\n",
         "    keyed.fips,\n",
         "    keyed.postal,\n",

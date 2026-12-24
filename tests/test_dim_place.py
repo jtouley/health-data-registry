@@ -71,7 +71,7 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
     georgia_country = con.execute(
         "select place_name, iso_alpha3, who_region, parent_key from dim_place where place_key = 'GEO'"
     ).fetchone()
-    assert georgia_country == ("Georgia", "GEO", "EUR", "WHO-EUR")
+    assert georgia_country == ("Georgia", "GEO", "EUR", None)  # a country is part of no place, WHO or not
     usa = con.execute("select iso_alpha3, who_region from dim_place where place_key = 'USA'").fetchone()
     assert usa == ("USA", "AMR")
     # No key is dropped when WHO and ANSI staging are empty: the contract spine still lists them.

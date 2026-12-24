@@ -413,7 +413,7 @@ select
     keyed.place_key,
     keyed.place_name,
     keyed.place_level,
-    {% if var('live_only_models', false) %}case when keyed.place_level = 'country' and who.who_region is not null then 'WHO-' || who.who_region else keyed.parent_key end{% else %}keyed.parent_key{% endif %} as parent_key,
+    keyed.parent_key,
     keyed.territory_of,
     keyed.fips,
     keyed.postal,
