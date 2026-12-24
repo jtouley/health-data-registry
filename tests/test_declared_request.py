@@ -42,28 +42,10 @@ from health_data_registry.store import (
     write_ndjson,
 )
 from tests.adapters.helpers import HOST, entry, fetch_of
+from tests.declared_request_helpers import BODY, SEASONS, request
 
 API = f"https://{HOST}/toy/data"
 CSV = b"title line\nREGION,WEEK,% ILI\nNation,1,2.5\n"
-
-# A body shaped like a public download endpoint's: fixed values, and one declared empty list a parameter fills.
-BODY: dict[str, Any] = {
-    "AppVersion": "Public",
-    "Source": [{"ID": 1, "Name": "Toy"}],
-    "RegionTypeId": 3,
-    "Regions": [{"ID": 0, "Name": ""}],
-    "Seasons": [],
-}
-SEASONS: dict[str, Any] = {
-    "at": "/Seasons",
-    "first": 64,
-    "last": 66,
-    "each": {"ID": "number", "Name": "text"},
-}
-
-
-def request(**overrides: Any) -> dict[str, Any]:
-    return {"method": "POST", "encoding": "json", "params": [SEASONS], "bodies": [BODY], **overrides}
 
 
 def post_entry(**overrides: Any) -> CatalogEntry:
@@ -186,12 +168,13 @@ def test_no_get_catalog_entry_writes_out_a_request() -> None:
     posts = set()
     for ds in reg:
         dumped = ds.entry.source.config().model_dump(mode="json")
+        dumped = dumped.get("atlasplus", dumped)  # dashboard_export keeps its request in the flavour's block
         if getattr(ds.entry.source.config(), "request", None) is None:
             assert "request" not in dumped, ds.id
         else:
             assert "request" in dumped, ds.id
             posts.add(ds.id)
-    assert posts == {"cdc_fluview_ilinet"}
+    assert posts == {"cdc_fluview_ilinet", "cdc_atlasplus_sti"}
 
 
 def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -> None:

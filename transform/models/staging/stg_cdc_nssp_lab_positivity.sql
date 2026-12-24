@@ -2,14 +2,14 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "pathogen" AS "pathogen",
-  CAST(CAST(NULLIF(trim("mmwr_week_start"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_start",
-  CAST(CAST(NULLIF(trim("mmwr_week_end"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_end",
-  "geography_type" AS "geography_type",
-  "geography_value" AS "geography_value",
-  CASE WHEN CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in test_count that has a fraction, so it isn''t a whole count') END AS "test_count",
-  CASE WHEN CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in positive_count that has a fraction, so it isn''t a whole count') END AS "positive_count",
-  CAST(NULLIF(trim("percent_pos"), '') AS DOUBLE) AS "percent_pos",
+  CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
+  TRY_CAST(TRY_CAST(NULLIF(trim("mmwr_week_start"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_start",
+  TRY_CAST(TRY_CAST(NULLIF(trim("mmwr_week_end"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_end",
+  CASE WHEN trim("geography_type") <> '' THEN "geography_type" END AS "geography_type",
+  CASE WHEN trim("geography_value") <> '' THEN "geography_value" END AS "geography_value",
+  CASE WHEN TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "test_count",
+  CASE WHEN TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "positive_count",
+  TRY_CAST(NULLIF(trim("percent_pos"), '') AS DOUBLE) AS "percent_pos",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nssp_lab_positivity') }}

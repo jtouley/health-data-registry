@@ -322,3 +322,57 @@ def test_every_copy_of_the_key_check_counts_the_same_way() -> None:
     ]
     loops = {_key_loop(r) for r in runs}
     assert len(loops) == 1, loops
+
+
+def test_the_rank_containers_output_folder_is_a_size_capped_tmpfs() -> None:
+    # Code under test can't fill the runner's disk through /out (#484): the folder is a tmpfs, capped above the
+    # most the harness reads.
+    from eval import routing
+
+    script = SCRIPT.read_text(encoding="utf-8")
+    cap = re.search(r'^OUT_CAP="(\d+)m"$', script, flags=re.MULTILINE)
+    assert cap, "routing_container.sh names the output folder's cap in MiB"
+    assert int(cap.group(1)) * 1024 * 1024 > routing.MAX_RUN_BYTES
+    rank = script[script.index("  rank)") :]
+    mount = 'sudo mount -t tmpfs -o "size=$OUT_CAP,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" tmpfs "$out"'
+    assert mount in rank and rank.index(mount) < rank.index("docker run")
+    assert '-v "$out:/out"' in rank
+
+
+def test_the_rank_step_mounts_the_cap_before_the_container_runs(tmp_path: Path) -> None:
+    # Stand-ins for sudo, mountpoint, docker and uv record what the script asks for, in order.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "calls.log"
+    for tool, code in (("sudo", 0), ("docker", 0), ("uv", 0), ("mountpoint", 1)):
+        (bin_dir / tool).write_text(
+            f'#!/bin/bash\necho "{tool} $*" >> "$CALLS"\nexit {code}\n', encoding="utf-8"
+        )
+        (bin_dir / tool).chmod(0o755)
+    for name in ("checkout", "venv", "out"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "rank.py").write_text("", encoding="utf-8")
+    (tmp_path / "q.jsonl").write_text("", encoding="utf-8")
+    (tmp_path / "rank.sh").write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+    proc = subprocess.run(
+        ["/bin/bash", "rank.sh", "rank", "checkout", "venv", "rank.py", "q.jsonl", "out", "quiet"],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "CALLS": str(log)},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    calls = log.read_text(encoding="utf-8").splitlines()
+    tools = [c.split()[0] for c in calls if not c.startswith("uv ")]
+    assert tools == ["mountpoint", "sudo", "docker"], calls
+    sudo = calls[[c.split()[0] for c in calls].index("sudo")]
+    assert sudo.startswith("sudo mount -t tmpfs -o size=16m,mode=0700,uid=") and sudo.endswith(
+        f"tmpfs {(tmp_path / 'out').resolve()}"
+    )
+
+
+def test_the_sealed_cleanup_unmounts_the_output_folders_before_removing_them() -> None:
+    run = steps("sealed")[-1]["run"]
+    assert 'for d in "$RUNNER_TEMP"/sealed/out-*; do' in run
+    assert run.index('sudo umount "$d"') < run.index('rm -rf "$RUNNER_TEMP/sealed"')

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_surveillance_network_not_null
   - name: season
     data_type: varchar
     description: Respiratory surveillance season, written like 2025-26.
@@ -69,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_season_not_null
   - name: date_type
     data_type: varchar
     description: Whether the row is for one week (Week Ending Date) or a whole season (Season). The column label
@@ -82,8 +84,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_date_type_not_null
   - name: date
     data_type: varchar
     description: Week-ending date as YYYY-MM-DD for weekly rows, or the season (e.g. 2025-26) for season rows. Kept
@@ -95,8 +98,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_date_not_null
   - name: age_category
     data_type: varchar
     description: Age group of hospitalized patients. The all-ages label is Overall on every rate row (Weekly Rate,
@@ -110,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_age_category_not_null
   - name: race
     data_type: varchar
     description: Race and ethnicity group, or All. Labels differ between rate rows (e.g. 'Black, NH') and clinical
@@ -123,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_race_not_null
   - name: sex
     data_type: varchar
     description: 'Sex of patients: Female, Male or All.'
@@ -135,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_sex_not_null
   - name: state
     data_type: varchar
     description: RESP-NET surveillance site, named by state (the site's catchment area, not necessarily the whole
@@ -148,8 +155,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_state_not_null
   - name: data_type
     data_type: varchar
     description: 'What the estimate is: Weekly Rate or Cumulative Rate of hospitalization, or the percent of hospitalized
@@ -162,8 +170,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_data_type_not_null
   - name: estimate_type
     data_type: varchar
     description: 'Unit of the estimate: Rate per 100,000 or Percent.'
@@ -174,8 +183,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_respnet_estimate_type_not_null
   - name: rate_type
     data_type: varchar
     description: 'For rates: Observed (crude), Age-Adjusted, or Estimated; empty for percent rows (column label:

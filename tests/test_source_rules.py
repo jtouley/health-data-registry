@@ -18,6 +18,7 @@ SOURCE_TESTS = (
     "cdc_nssp_lab_positivity",
     "cdc_nwss_wval",
     "cdc_rsv_adult_coverage",
+    "hhs_hospital_capacity_facility",
     "nchs_resp_deaths_pct",
 )
 

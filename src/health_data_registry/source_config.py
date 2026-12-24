@@ -215,6 +215,15 @@ def match_whole(pattern: str, text: str) -> Any:
 # --------------------------------------------------------------------------------------------- per-type blocks
 
 
+class SocrataAskBy(Strict):
+    """A table too big to read whole on a question (a source read live): each read asks SODA only for the rows of the
+    states the question names, and of its years where it gives them. A question naming no state reads nothing."""
+
+    place_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # the publisher's column holding the state
+    place_values: Literal["postal_lower"]  # how that column writes a state: its two-letter code, lower case
+    date_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # a text or date column written YYYY-MM-DD...
+
+
 class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
@@ -224,14 +233,20 @@ class SocrataConfig(Strict):
     # wide for one link (NHSN's 322); staging still reads only the contract's columns. Declared here, so a reviewer
     # sees it and it is part of the source's method digest.
     select: Literal["contract", "all"] = "contract"
+    max_pages: int = cap(10_000, ceiling=10_000)
+    ask_by: SocrataAskBy | None = None
 
     @model_serializer(mode="wrap")
     def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # The default isn't written out, so the method digest (and so the snapshot identity) of every Socrata source
-        # that doesn't set it stays what it was before the setting existed.
+        # The defaults aren't written out, so the method digest (and so the snapshot identity) of every Socrata
+        # source that doesn't set them stays what it was before the settings existed.
         data: dict[str, Any] = handler(self)
         if self.select == "contract":
             data.pop("select", None)
+        if self.max_pages == 10_000:
+            data.pop("max_pages", None)
+        if self.ask_by is None:
+            data.pop("ask_by", None)
         return data
 
 
@@ -893,45 +908,43 @@ class ListingYears(Strict):
 _TEMPLATE_FIELDS: Final = frozenset({"host", "year", "page", "session"})
 
 
+class NumberedHeading(Strict):
+    """A heading that may start with the item's number: ``pattern`` matches the record's ``field`` whole, with two
+    groups, the number and the title. The title (stored as ``title``) is the second group only when the first is
+    the page's own number; otherwise it is the whole heading, so a title such as "HIV-1 - a review" is never cut."""
+
+    field: str
+    pattern: str
+    title: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=2)
+
+
 class ItemNumber(Strict):
-    """The number the listing prints for an item must be the number its own page prints (listing consistency).
-
-    ``link_text_pattern`` matches the item link's text on the listing whole, and ``field_pattern`` the item record's
-    ``field`` whole; each has one group, the number. A number on one side only, or two different numbers, means
-    the listing and its item pages disagree, and the crawl is refused rather than pairing the wrong pages.
-
-    ``also`` names other fields of the item record that print the same number (field -> pattern with one group,
-    matched whole), such as the number at the start of a page's heading beside the number in its sidebar: each
-    must give the listing's number too, so a page that prints two numbers is refused rather than read by one."""
+    """The item's number: read from the item record's ``field`` (``field_pattern``, one group, matched whole), and
+    compared with the number the listing's link text (``link_text_pattern``) and the ``heading`` print, where they
+    print one. ``number_like`` says which leading words are numbers at all. None of this refuses a page: a number
+    that is missing or differs is named in the record (adapters.html_table.item_records) for the contract's
+    quality rule."""
 
     link_text_pattern: str
     field: str
     field_pattern: str
-    also: dict[str, str] = Field(default_factory=dict, max_length=5)
+    number_like: str
+    heading: NumberedHeading | None = None
 
     @field_validator("link_text_pattern", "field_pattern")
     @classmethod
     def _pattern(cls, v: str) -> str:
         return safe_pattern(v, groups=1)
 
-    @field_validator("also")
+    @field_validator("number_like")
     @classmethod
-    def _also(cls, v: dict[str, str]) -> dict[str, str]:
-        for pattern in v.values():
-            safe_pattern(pattern, groups=1)
-        return v
-
-    @model_serializer(mode="wrap")
-    def _unset_also_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # also isn't written out when unset, so the method digest of a listing that doesn't use it stays as it was.
-        data: dict[str, Any] = handler(self)
-        if not data.get("also"):
-            data.pop("also", None)
-        return data
-
-    def patterns(self) -> list[tuple[str, str]]:
-        """Each record field that prints the item's number, with the pattern that reads it: ``field`` first."""
-        return [(self.field, self.field_pattern), *self.also.items()]
+    def _like(cls, v: str) -> str:
+        return safe_pattern(v)
 
 
 class ListingConfig(Strict):
@@ -954,6 +967,11 @@ class ListingConfig(Strict):
     # listing was asked for (1-based; unset: not checked), and the item number the listing and the page share.
     item_year_group: int | None = Field(default=None, ge=1, le=9)
     item_number: ItemNumber | None = None
+    # An element every item page of the site holds: a reply without it is a challenge or error page, and stops the
+    # crawl. Unset: a page with none of ``fields`` is taken for one.
+    page_selector: str | None = None
+    # Fields every item page should print: one read as empty is named in parse_problems, never refused.
+    expected: list[str] = Field(default_factory=list)
 
     @field_validator("url_template")
     @classmethod
@@ -990,10 +1008,10 @@ class ListingConfig(Strict):
             check_selector(sel)
         return v
 
-    @field_validator("item_link_selector", "results_count_selector")
+    @field_validator("item_link_selector", "results_count_selector", "page_selector")
     @classmethod
-    def _selectors(cls, v: str) -> str:
-        return check_selector(v)
+    def _selectors(cls, v: str | None) -> str | None:
+        return None if v is None else check_selector(v)
 
     @model_validator(mode="after")
     def _year_group(self) -> ListingConfig:
@@ -1278,6 +1296,52 @@ class HtmlTableConfig(Strict):
 GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "Group", "YTD")
 
 
+# What a pdf_table row read by ``cells: lines`` holds beside LONG_FIELDS, each as printed (adapters/pdf_lines.py): the
+# table's title, the heading above the block, the label the block's own is set in under, the block's label, the
+# line's measure, the note at the right, the page's footnotes, and (metadata) the page's number in the file and the
+# line's place among the report's lines of values, from 1.
+LINE_FIELDS: Final[tuple[str, ...]] = (
+    "table_title", "section", "parent_label", "row_label", "measure", "row_note", "page_notes", "page_number",
+    "row_number",
+)  # fmt: skip
+
+
+class PdfLines(Strict):
+    """The reviewed facts of a table that prints one measure to a line (``cells: lines``): each pattern matches a
+    whole printed text. A block of lines starts at ``first_measure``; ``strata`` are the measures printed under a
+    ``strata_heading`` inside a block, where the measure column is empty, and read as "<heading>: <measure>"."""
+
+    title: str  # the line naming the table; words above the first one are not read
+    # the word heading the measure column; None where no word does, and a line of column headers alone heads a table
+    measure_header: str | None = Field(min_length=1)  # null, said outright: the measure column has no header
+    column_pattern: str  # each value column's header
+    measures: str
+    first_measure: str = Field(min_length=1)
+    strata_heading: str | None = None
+    strata: str | None = None
+    # add the PDF's character spacing after every glyph (pdf_tables.read_pdf): for a report that spaces a row of
+    # figures out to its columns that way, which otherwise reads as one number
+    char_spacing: bool = False
+    # don't read characters painted white (pdf_tables.read_pdf): for a report that hides leftover text that way
+    skip_white_text: bool = False
+    # a line of words that finishes the label of the block above it (a label's explanation in parentheses, printed
+    # under its one line of values), where it would otherwise head the block below
+    label_below: str | None = None
+
+    @field_validator("title", "column_pattern", "measures", "strata_heading", "strata", "label_below")
+    @classmethod
+    def _patterns(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> PdfLines:
+        if not match_whole(self.measures, self.first_measure):
+            raise ValueError("lines.first_measure must be one of lines.measures")
+        if (self.strata_heading is None) != (self.strata is None):
+            raise ValueError("lines.strata_heading and lines.strata are declared together")
+        return self
+
+
 class PdfTableSpec(Strict):
     """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1).
 
@@ -1288,9 +1352,13 @@ class PdfTableSpec(Strict):
     joined with a space, and a header of several levels gives each column its stacked cells joined with
     ``header_separator``. A ruled table may have no group column (``group_header: null``); its rows are then
     grouped, for reconciliation only, by ``section_rows``: a row whose label matches heads the rows under it,
-    up to the next such row (a region and its states)."""
+    up to the next such row (a region and its states).
+    ``lines``: nothing is drawn, and each place or group is a block of lines, one measure to a line, with the
+    periods across (pdf_lines.parse_lines); what its lines look like is declared in ``lines``, its rows are always
+    long and hold LINE_FIELDS, and of the settings below only ``suppression_marks`` applies."""
 
-    cells: Literal["geometry", "ruled"] = "geometry"
+    cells: Literal["geometry", "ruled", "lines"] = "geometry"
+    lines: PdfLines | None = None
     group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])
@@ -1318,6 +1386,13 @@ class PdfTableSpec(Strict):
 
     @model_validator(mode="after")
     def _cells(self) -> PdfTableSpec:
+        if (self.cells == "lines") != (self.lines is not None):
+            raise ValueError(
+                "a table read by lines (cells: lines) declares them in table.lines, and no other does"
+            )
+        unused = self.model_fields_set - {"cells", "lines", "suppression_marks"}
+        if self.cells == "lines" and unused:
+            raise ValueError(f"a table read by lines takes no {sorted(unused)[0]}")
         if self.cells == "geometry" and (
             self.group_header is None or self.section_rows is not None or self.header_separator is not None
         ):
@@ -1409,6 +1484,10 @@ class PdfTableConfig(Strict):
     max_pdf_bytes: int = cap(10_000_000, ceiling=50_000_000)
     max_pdf_pages: int = cap(30, ceiling=200)
 
+    def added_fields(self) -> list[str]:
+        """The metadata this source's table adds to each row, which the contract must declare."""
+        return ["page_number", "row_number"] if self.table.cells == "lines" else []
+
     @field_validator("index_link_pattern")
     @classmethod
     def _pattern(cls, v: str) -> str:
@@ -1449,6 +1528,15 @@ class PdfTableConfig(Strict):
             raise ValueError(
                 "a ruled table with no group column checks its subtotals only within sections; with "
                 "reconcile.total_rows, declare the rows heading them in table.section_rows"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _by_lines(self) -> PdfTableConfig:
+        if self.table.cells == "lines" and (self.layout != "long" or self.reconcile is not None):
+            raise ValueError(
+                "a table read by lines has layout: long, and no reconcile block: check its printed totals with the "
+                "contract's quality rules"
             )
         return self
 

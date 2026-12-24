@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_respnet.odcs.yaml
     contract_id: fct_cdc_respnet
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -45,8 +45,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_network_not_null
   - name: season
     data_type: varchar
     description: The respiratory season, written like 2025-26.
@@ -57,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_season_not_null
   - name: period_kind
     data_type: varchar
     description: Whether the row covers one week or a whole season, as CDC wrote it.
@@ -69,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_period_kind_not_null
   - name: period
     data_type: varchar
     description: The week-ending date for weekly rows, or the season for season rows, as CDC wrote it. Text, because
@@ -82,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_period_not_null
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is, read from the publisher''s period kind (the source contract''s date_type):
@@ -108,9 +112,9 @@ models:
             equals: Season
           then: season
         otherwise: as published (see period_kind)
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_respnet_period_grain_not_null
     - accepted_values:
         name: fct_cdc_respnet_period_grain_declared
         arguments:
@@ -130,8 +134,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_site_not_null
   - name: place_key
     data_type: varchar
     description: 'The site''s name in upper case without dots: the key to match its state. A site is never the whole
@@ -143,8 +148,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_place_key_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'What a site covers: a RESP-NET site''s catchment counties, not necessarily the whole state, and
@@ -156,8 +162,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_partial_place_note_not_null
   - name: is_total_row
     data_type: boolean
     description: True on rows for all sites of a network together (site Overall, COVID-NET, FluSurv-NET or RSV-NET;
@@ -171,8 +178,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_is_total_row_not_null
   - name: age_group
     data_type: varchar
     description: 'The age group of the hospitalized patients, as CDC wrote it. The all-ages label is Overall on
@@ -188,8 +196,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_age_group_not_null
   - name: race_ethnicity
     data_type: varchar
     description: The race and ethnicity group, or All, as CDC wrote it. Labels differ between rate rows (such as
@@ -201,8 +210,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_race_ethnicity_not_null
   - name: sex
     data_type: varchar
     description: 'The patients'' sex: Female, Male or All.'
@@ -213,8 +223,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_sex_not_null
   - name: measure
     data_type: varchar
     description: 'What the estimate measures: the weekly or cumulative rate of hospitalization, or the percent of
@@ -227,8 +238,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_measure_not_null
   - name: unit
     data_type: varchar
     description: 'The estimate''s unit, as CDC wrote it: a rate per 100,000 site catchment population, or a percent
@@ -240,8 +252,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_unit_not_null
   - name: rate_type
     data_type: varchar
     description: 'For rates, how the rate was made: observed (crude), age-adjusted, or estimated; empty on percent
@@ -290,9 +303,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_respnet_value_status_not_null
     - accepted_values:
         name: fct_cdc_respnet_value_status_declared
         arguments:
@@ -300,6 +313,20 @@ models:
           - '''published'''
           - '''not published: the publisher''''s cell is empty'''
           quote: false
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and
+      subject to change as more data become available.", quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_period_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
@@ -311,8 +338,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -324,5 +352,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_respnet_raw_sha256_not_null

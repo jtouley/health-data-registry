@@ -16,7 +16,15 @@ from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, archive,
 from health_data_registry.adapters.archive import ArchiveRefused, Caps, SafeZip, read_member, read_members
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.adapters.xlsx import XlsxRefused
-from tests.adapters.helpers import HOST, Site, entry, published, xlsx_bytes, zip_bytes
+from tests.adapters.helpers import (
+    HOST,
+    Site,
+    entry,
+    flags_on_load_refuses_live,
+    published,
+    xlsx_bytes,
+    zip_bytes,
+)
 
 URL = f"https://{HOST}/toy/data"
 CSV = b'County,Year,Cases\nWayne,2024,"1,204"\nOakland,2024,*\n'
@@ -228,6 +236,9 @@ CASES = [
 def test_https_file(case: Case) -> None:
     e = entry("https_file", case.block, **case.source)
     site = Site({URL: case.content})
+    if case.refused is RowLevelRefused:
+        flags_on_load_refuses_live(e, site, max_rows=case.max_rows)
+        return
     if case.refused is not None:
         with pytest.raises(case.refused, match=case.match):
             list(pages(e, site, max_rows=case.max_rows))
@@ -577,8 +588,9 @@ def test_json_caps_bytes_and_records() -> None:
 
 def test_json_row_level_records_are_refused_by_the_core_guard() -> None:
     doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": [{"Site": "CA"}]}'
+    assert any(p.person_level for p in pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
     with pytest.raises(RowLevelRefused):
-        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc}), live=True))
 
 
 def test_json_publisher_fields_read_the_newest_year() -> None:

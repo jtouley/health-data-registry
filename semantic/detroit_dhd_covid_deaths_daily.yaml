@@ -1,0 +1,35 @@
+dataset: detroit_dhd_covid_deaths_daily
+# 0.1.0: first draft. The daily bars only, as detroit_dhd_covid_archive_daily reads them for cases.
+# 0.2.0: a weekly series adds the days into MMWR weeks, for a question that says weekly.
+version: 0.2.0
+dimensions:
+  - {name: case_status, column: case_status, type: categorical, non_additive: true, non_additive_reason: "the daily bars sit beside the 7-day average line of the same days", description: "The case status label on the daily bars ('Confirmed'); empty on the 7-day average line."}
+  - {name: death_date, column: death_date, type: time, non_additive: false, description: "The date of death."}
+  - {name: week_ending, column: death_date, type: time, grain: week, bucket: mmwr_week, non_additive: false, description: "The Saturday ending the MMWR week (Sunday to Saturday) that holds the day."}
+measures:
+  - {name: deaths, column: deaths, kind: count, unit: "deaths", description: "COVID-19 deaths in Detroit on the day; empty where the dashboard shows '<16'."}
+metrics:
+  - name: daily_covid19_deaths
+    description: "COVID-19 deaths in Detroit, added up over the days asked for that have a number. Almost every day after early May 2020 is shown as '<16', so a longer period's sum is far below the true number of deaths; suppressed_rows says how many days had no number (never counted as 0)."
+    measure: deaths
+    aggregation: sum
+    exclude_total_rows: false
+    # The daily bars only: the chart's 7-day average rows have no case status and are never added.
+    filters: ["case_status = 'Confirmed'"]
+series:
+  - condition: covid19
+    label: "COVID-19 deaths in Detroit by date of death (Detroit Health Department, archived dashboard)"
+    metric: daily_covid19_deaths
+    measure: deaths
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: death_date
+    asked_with: ["death", "deaths", "died", "die", "mortality", "fatal", "fatalities"]
+  - condition: covid19
+    label: "Weekly COVID-19 deaths in Detroit, by week ending Saturday (Detroit Health Department, archived dashboard)"
+    metric: daily_covid19_deaths
+    measure: deaths
+    place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    place_is: Detroit
+    time_dimension: week_ending
+    asked_with: ["weekly death", "weekly deaths", "week deaths", "weeks deaths", "weekly died", "weekly mortality", "weekly fatalities", "MMWR deaths"]

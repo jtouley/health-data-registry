@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: stg_croi_abstracts_index
-  description: One row per abstract and conference year.
+  description: One row per abstract page of a conference year.
   config:
     materialized: table
     contract:
@@ -13,22 +13,22 @@ models:
   meta:
     contract: contracts/croi_abstracts_index.odcs.yaml
     contract_id: croi_abstracts_index
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
-    - abstract_number
-    - year
+    - page_url
   data_tests:
   - one_row_per_key:
-      name: stg_croi_abstracts_index_one_row_per_abstract_number_year
+      name: stg_croi_abstracts_index_one_row_per_page_url
       arguments:
         columns: *id001
   columns:
   - name: abstract_number
     data_type: varchar
     description: The abstract or electronic poster number CROI gives it, as the abstract page's sidebar prints it
-      (e.g. 957); the listing's number and the heading's must be the same, or the crawl stops. Numbers restart each
-      meeting, so read it with the year. Not CROI's internal page id.
+      such as 957,, as printed; empty when the page shows none. A listing link or heading that prints another number
+      is named in parse_problems. Numbers restart each meeting, so read it with the year. Not CROI's internal page
+      id.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -36,8 +36,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_croi_abstracts_index_abstract_number_filled
+        config:
+          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at, the year the listing was searched for
@@ -49,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_year_not_null
   - name: conference
     data_type: varchar
     description: The conference, as named in the catalog entry (the same on every row), so CROI's rows sit beside
@@ -62,11 +66,13 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_conference_not_null
   - name: title
     data_type: varchar
-    description: The abstract's title as its page's heading prints it, after the number and dash.
+    description: The abstract's title as its page's heading prints it, without the abstract's own number and dash
+      where the heading starts with them (2025 on); empty when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -74,8 +80,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_croi_abstracts_index_title_filled
+        config:
+          severity: warn
   - name: authors
     data_type: varchar
     description: Authors' names exactly as CROI lists them on the abstract page.
@@ -93,8 +102,8 @@ models:
           severity: warn
   - name: session_type
     data_type: varchar
-    description: How the work was presented, as the page's own session-type class names it (e.g. poster or oral-abstract),
-      written as CROI writes it.
+    description: How the work was presented, as the page's own session-type class names it (for example poster or
+      oral-abstract), written as CROI writes it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -109,7 +118,7 @@ models:
           severity: warn
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published, e.g. (P-A1) and its topic.
+    description: The session's number and title as published, such as (P-A1) and its topic.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -124,8 +133,8 @@ models:
           severity: warn
   - name: category
     data_type: varchar
-    description: The topic CROI filed the abstract under, as the page's own category class names it (e.g. hiv-prevention),
-      written as CROI writes it.
+    description: The topic CROI filed the abstract under, as the page's own category class names it (for example
+      hiv-prevention), written as CROI writes it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -150,8 +159,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_page_url_not_null
   - name: poster_url
     data_type: varchar
     description: Link to the poster PDF on CROI's site, as the page links it, when there is one; the PDF itself
@@ -229,6 +239,17 @@ models:
         name: stg_croi_abstracts_index_geography_tags_filled
         config:
           severity: warn
+  - name: parse_problems
+    data_type: varchar
+    description: What the registry couldn't read from this abstract's page, field by field, in plain words; empty
+      when everything was read. Metadata the registry adds; it holds no text from the page.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: parse_problems
+      unit: null
+      codes: []
+      missing_codes: []
   - name: source_url
     data_type: varchar
     description: The page this row was read from (the abstract's page; the same link as page_url, both read from
@@ -240,8 +261,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_source_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of that page as received; the bytes are kept only in the private area of the maintainer's
@@ -253,8 +275,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_raw_sha256_not_null
   - name: retrieved_at
     data_type: timestamp
     description: Date and time (UTC) this registry read the abstract's page on CROI's site; the 'accessed' date
@@ -266,8 +289,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_index_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: 'The version of the source''s private store this row was read from: ''private-'' and a digest of

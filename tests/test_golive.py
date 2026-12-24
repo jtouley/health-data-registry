@@ -16,14 +16,14 @@ import duckdb
 import pytest
 import yaml
 
-from health_data_registry import golive
+from health_data_registry import golive, hosted
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
-from tests.test_publish import write_hub_registry
+from tests.publish_helpers import write_hub_registry
 
 pytestmark = pytest.mark.usefixtures("golive_enforced")
 
@@ -98,12 +98,11 @@ def test_the_committed_config_says_what_hard_rule_17_says() -> None:
     cfg = golive.load_config(REPO)
     q = cfg.question_sets
     assert (q.required_passing_sets, q.min_correct_rate, q.min_answered_rate) == (3, 0.8, 1.0)
-    gf = cfg.grandfathered
-    assert gf is not None and gf.release.endswith("@release-2026-11-25") and gf.decided == "2026-12-02"
-    assert sorted(gf.datasets) == [
-        "cdc_haicviz_cdi", "cdc_nhsn_ar_hai", "cdc_nndss_weekly", "cdc_respnet", "census_county_pop",
-    ]  # fmt: skip
-    assert {e.contract_version for e in gf.datasets.values()} == {"0.1.0"}
+    # Which datasets are kept from an earlier release, if any, is the config's to say (hard rule 16); each one it
+    # names is a hosted dataset, so a renamed or removed one can't stay on the list unnoticed.
+    if (kept := cfg.grandfathered) is not None:
+        hosted = {ds.id for ds in load_registry(REPO) if ds.entry.hosted}
+        assert set(kept.datasets) <= hosted
 
 
 def test_the_export_contract_names_exactly_the_run_fields() -> None:
@@ -696,38 +695,39 @@ def test_a_passed_source_with_no_lake_copy_still_stops_the_export(
         export_public(reg, tmp_path / "empty-lake", str(tmp_path / "out"), run_date=RUN)
 
 
-def test_the_hosted_engine_still_holds_back_a_restricted_source_that_hasnt_passed(tmp_path: Path) -> None:
-    """sharp-edges on #837: ADR 0024 serves the `hosting: public` sources; a restricted one (read live, or from a
-    private store) that hasn't passed is still not read on the hosted server until the maintainer decides it. The
-    stdio server and the CLI read it as before."""
-    from health_data_registry import query
-
+def test_the_hosted_engine_reads_a_restricted_source_that_hasnt_passed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0027: no question set holds a source back on the hosted server, restricted ones included."""
     reg = load_registry(REPO)
     ds = next(d for d in reg if not d.entry.hosted and not d.golive.ready and d.entry.tier == "live")
-    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
-    with pytest.raises(QueryRefused) as e:
-        eng._obtain(ds)
-    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in e.value.next_step
-    assert "No numbers were read" in str(e.value) and ds.entry.source.landing_url not in str(e.value)
-    # The rate tools leave such a source out beside one they can read (analysis.Unread): the note keeps its step.
-    from health_data_registry.analysis import Unread
-    from health_data_registry.tools import NEXT_STEP_HEADING
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=True, hosted=True)
+    read: list[str] = []
+    monkeypatch.setattr(eng, "_fetch_live", lambda d, fallback=None: read.append(d.id))
+    monkeypatch.setattr(eng, "_reconnect", lambda: None)
+    eng._obtain(ds)
+    assert read == [ds.id]
 
-    unread = Unread()
-    unread.add(ds, e.value)
-    for note in (*unread.notes(), unread.sentences()):
-        assert f"{NEXT_STEP_HEADING} {e.value.next_step}" in note, note
-        assert note.count(ds.entry.source.landing_url) == 1, note
-    assert eng.not_served_reason(ds.id) == query.RESTRICTED_NOT_CHECKED
-    local = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
-    assert local.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED
-    import dataclasses
 
-    passed = dataclasses.replace(
-        reg, datasets={**reg.datasets, ds.id: dataclasses.replace(ds, golive=golive.GoLive(True))}
-    )
-    eng2 = Engine(registry=passed, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
-    assert eng2.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED
+def test_a_source_is_switched_off_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = toy_root(tmp_path)
+    add_dataset(root, "toy_new")
+    reg = load_registry(root)
+    monkeypatch.delenv("HDR_SOURCES_OFF", raising=False)
+    assert reg.switched() is reg
+    monkeypatch.setenv("HDR_SOURCES_OFF", "toy_new")
+    # What is off is readable in the hosted log, whose filter withholds every other logger's words.
+    served = hosted._served(reg)
+    assert set(reg.datasets) - set(served.datasets) == {"toy_new"}
+    said = next(r for r in caplog.records if "switched off" in r.getMessage())
+    assert hosted.PrivacyFilter().filter(said) and "HDR_SOURCES_OFF: toy_new" in said.getMessage()
+    # A mistyped id never leaves a source on unnoticed: the server doesn't start, and says which.
+    monkeypatch.setenv("HDR_SOURCES_OFF", "toy_new; [no_such_source]")
+    with pytest.raises(hosted.StartRefused, match="no_such_source"):
+        hosted._served(reg)
+    assert "toy_new" in reg.datasets  # validate, refresh and publishing see every source
 
 
 def test_a_release_built_from_another_contract_text_carries_the_note(tmp_path: Path) -> None:
@@ -754,7 +754,7 @@ def test_hosted_discovery_shows_a_release_published_before_it_passed_as_servable
     other, so discovery never marks it not yet live (#868 made discovery and reads agree by refusing both; now
     neither refuses)."""
     from health_data_registry import tools
-    from tests.test_contract_compatibility import _release
+    from tests.contract_compatibility_helpers import _release
 
     ds_id = "cdc_arbonet_wnv"
     reg = _served(load_registry(REPO), {ds_id: True})
@@ -780,7 +780,7 @@ def test_hosted_discovery_fails_closed_under_time(tmp_path: Path, monkeypatch: p
     """#868's review, kept: running out of time while discovery asks the hub release about a source stops the call
     (deadline.DeadlineExceeded), never reads as servable."""
     from health_data_registry import deadline
-    from tests.test_contract_compatibility import _release
+    from tests.contract_compatibility_helpers import _release
 
     reg = _served(load_registry(REPO), {"cdc_arbonet_wnv": True})
     ds = reg.get("cdc_arbonet_wnv")

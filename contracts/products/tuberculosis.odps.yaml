@@ -21,25 +21,27 @@ description:
     counts are different counts, never added together or ranked. Never add rates, and never add the United States
     row to the areas beside it.
   limitations: >-
-    No Detroit or abroad yet: the Detroit Health Department's TB counts and WHO's TB incidence estimates
-    (who_gho_tb_incidence, whose terms forbid storing it) are read live, and the live read does not run product
-    views yet (#589). WHO's figures, when they join, are read per question, kept in memory only, and shown with
+    No Detroit or abroad yet: the Detroit Health Department's TB counts are in a private store and WHO's TB
+    incidence estimates (who_gho_tb_incidence, whose terms forbid storing it) are read live, and neither runs
+    product views yet (#589). WHO's figures, when they join, are read per question, kept in memory only, and shown with
     WHO's terms. Every contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, tuberculosis, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.3.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_tb_reporting_areas
     version: 0.2.0
     contractId: fct_cdc_tb_reporting_areas
+# END generated ports
 outputPorts:
   - name: tb_nndss_weekly
     description: >-
       Weekly provisional TB cases by state, New York City and territory (CDC NNDSS), with CDC's flag and what it
       means.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: tb_nndss_weekly
     customProperties:
       - {property: firstPort, value: true}
@@ -57,4 +59,4 @@ customProperties:
     description: Sources this product will read once each has a view.
     value:
       - {source: who_gho_tb_incidence, why: "read live only (WHO's terms: in memory, never stored, its terms shown); a view over a live-only mart waits for the live read to run views (#589)"}
-      - {source: detroit_dhd_epi_annual, why: "read live; a view over a live-only mart waits for the live read to run views (#589)"}
+      - {source: detroit_dhd_epi_annual, why: "a private store; a view over a live-only mart waits for that read to run views (#589)"}

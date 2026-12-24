@@ -58,9 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_tb_race_ethnicity_year_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_race_ethnicity_year_printed
         arguments:
@@ -93,8 +93,9 @@ models:
       codes: []
       missing_codes: []
       made_by: column_groups
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_tb_race_ethnicity_race_ethnicity_not_null
   - name: cases
     data_type: bigint
     description: 'Number of verified cases of TB disease counted in the United States that year in the group (column
@@ -233,8 +234,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_tb_race_ethnicity_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 fingerprint of the page's bytes as CDC sent them (metadata the adapter adds).
@@ -245,8 +247,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_tb_race_ethnicity_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the page was fetched, in UTC (metadata the adapter adds).
@@ -257,8 +260,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_tb_race_ethnicity_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -19,7 +19,6 @@ import pytest
 from health_data_registry.adapters import method_digest
 from health_data_registry.query import Engine, QueryRefused, compile_metric, envelope
 from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
-from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, sha256_file, write_ndjson
 from tests.conftest import CATALOG, raw_fetch, write_registry
 
@@ -265,6 +264,7 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
             "data_from": "lake",
             "release_id": None,
             "release_ref": None,
+            "release_commit": None,
             "release_contract_version": None,
             "release_files": {},
         },
@@ -367,6 +367,7 @@ def test_build_snapshot_manifest_and_pointer(est: tuple[Registry, Engine, Path],
         "layouts": {},
         "method": {"type": "socrata", "digest": method},
         "contract_sha256": reg.get("toy_cases").contract_sha256,
+        "rebuilt_from": None,
     }
     assert (lake / "datasets" / "toy_cases" / "LATEST").read_text() == m.snapshot_id + "\n"
     assert sorted(p.name for p in lake.iterdir()) == [
@@ -394,13 +395,13 @@ def test_build_snapshot_refusals(est: tuple[Registry, Engine, Path], tmp_path: P
         build_snapshot(tmp_path, reg.get("toy_cases"), [], [])
     f = tmp_path / "bad.ndjson"
     write_ndjson(f, [{**RECS[0], "place": None}, {**RECS[1], "place": None}])
-    with pytest.raises(
-        PublisherDataRefused,
-        match="^toy_cases: the publisher's data has 2 empty values in place, which the contract requires$",
-    ):
-        build_snapshot(tmp_path, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/x.json", [])], [f])
+    kept = build_snapshot(
+        tmp_path, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/x.json", [])], [f], partial=True
+    )
+    assert kept.silver["problems"] == [
+        ["place", "a value is always expected here, and the publisher sent none that can be read", 2]
+    ]
     assert not list(tmp_path.glob(".toy_cases-*"))
-    assert latest_snapshot(tmp_path, "toy_cases") is None
 
 
 def test_flags_and_whole_counts_load_as_published(est: tuple[Registry, Engine, Path]) -> None:

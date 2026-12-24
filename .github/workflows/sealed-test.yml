@@ -339,14 +339,15 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
       - name: Install age and the locked dependencies
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends age
-          age --version | tee "$RUNNER_TEMP/age-version.txt"
+          harness/scripts/install_age.sh | tee "$RUNNER_TEMP/age-version.txt"
           # The harness runs the driver, so it installs the eval group (the Claude API client), which is not a
           # default group; the server never needs it.
           (cd harness && uv sync --locked --no-dev --group eval)
@@ -628,15 +629,16 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
       - name: Install age and the locked dependencies
         working-directory: harness
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends age
-          age --version
+          scripts/install_age.sh
           uv sync --locked --no-dev
 
       - name: Fetch the ciphertext

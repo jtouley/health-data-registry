@@ -32,8 +32,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_near_zero_running_totals_states_not_null
   - name: label
     data_type: varchar
     description: Condition, as NNDSS names it.
@@ -44,8 +45,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_near_zero_running_totals_label_not_null
   - name: year
     data_type: bigint
     description: MMWR year whose running total is near zero.
@@ -56,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_near_zero_running_totals_year_not_null
   - name: latest_week
     data_type: bigint
     description: The latest MMWR week published for this area, condition and year, where the running total is read.
@@ -68,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_near_zero_running_totals_latest_week_not_null
   - name: ytd
     data_type: bigint
     description: Year-to-date count at that week, as published (empty when the publisher left it empty).
@@ -111,8 +115,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_near_zero_running_totals_prior_year_ytd_not_null
   - name: reason
     data_type: varchar
     description: Why the row is in the queue, in plain words.
@@ -123,5 +128,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_near_zero_running_totals_reason_not_null

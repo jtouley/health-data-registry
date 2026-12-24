@@ -55,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_data_file_not_null
   - name: sti
     data_type: varchar
     description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
@@ -84,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_year_not_null
   - name: year_status
     data_type: varchar
     description: 'Whether CDC calls the year''s count final or provisional: ''provisional as of August 14, 2025''
@@ -104,9 +106,9 @@ models:
             equals: 2024*
           then: provisional as of August 14, 2025
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_year_status_not_null
     - accepted_values:
         name: fct_cdc_sti_annual_year_status_declared
         arguments:
@@ -127,8 +129,9 @@ models:
       missing_codes: []
       derived_by:
         value: USA
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_place_key_not_null
   - name: sex
     data_type: varchar
     description: 'The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing
@@ -204,8 +207,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -217,8 +221,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
@@ -229,5 +234,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_raw_sha256_not_null

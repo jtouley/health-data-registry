@@ -11,6 +11,8 @@ select
   "outbreak_cases" as "outbreak_cases",
   "total_cases_flag" as "total_cases_flag",
   "outbreak_cases_flag" as "outbreak_cases_flag",
+  "read_date" as "read_date",
+  "revised_after" as "revised_after",
   "is_total_row" as "is_total_row",
   case when "total_cases" is not null then 'published' when nullif(trim(cast("total_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "total_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "total_cases_status",
   case when "outbreak_cases" is not null then 'published' when nullif(trim(cast("outbreak_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "outbreak_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "outbreak_cases_status",

@@ -1,5 +1,6 @@
 id: cdc_haicviz_mugsi
 title: HAICViz - MuGSI
+summary: "HAICViz - MuGSI (carbapenem-resistant Enterobacterales and Acinetobacter baumannii case and death rates, Emerging Infections Program)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Healthcare-Associated Infections Community Interface (HAIC), Multi-site Gram-negative Surveillance Initiative (MuGSI)"
 level: federal

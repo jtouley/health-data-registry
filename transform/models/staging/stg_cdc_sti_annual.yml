@@ -63,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_annual_data_file_not_null
   - name: sti
     data_type: varchar
     description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
@@ -94,8 +95,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_annual_year_not_null
   - name: sex
     data_type: varchar
     description: 'The sex, as CDC writes it, file by file: ''Men'', ''Women'' or ''Total'' in the rate files (Total:
@@ -203,8 +205,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_annual_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -216,8 +219,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_annual_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the file was fetched (UTC).'
@@ -228,8 +232,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_annual_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

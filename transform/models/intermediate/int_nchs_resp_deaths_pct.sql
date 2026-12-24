@@ -3,5 +3,6 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  CASE WHEN nullif(trim("provisional"), '') IS NOT NULL THEN 'provisional: the publisher marks this row ' || '"' || nullif(trim("provisional"), '') || '"' ELSE 'not marked provisional: the publisher marks its provisional rows, and doesn''t say an unmarked row is final' END AS "period_status"
 from {{ ref('stg_nchs_resp_deaths_pct') }} as stg

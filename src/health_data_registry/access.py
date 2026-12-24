@@ -83,8 +83,8 @@ def normalise(href: str, base: str | None = None) -> str:
     once and re-encoded, so ``%2e%2e`` can't hide a ``..``; the host lower case.
     """
     text = href.strip()
-    url = urljoin(base, text) if base else text
     try:
+        url = urljoin(base, text) if base else text
         parts = urlsplit(url)
         port = parts.port
     except ValueError as e:

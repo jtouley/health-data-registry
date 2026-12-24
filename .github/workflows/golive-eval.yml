@@ -95,8 +95,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -249,8 +250,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install the locked dependencies, and age when sealing with it
@@ -393,8 +395,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -419,7 +422,7 @@ jobs:
             --include "golive/readiness/*" > /dev/null
           mkdir -p lake/ops
           if [ -d "$RUNNER_TEMP/ops-copy/golive/readiness" ]; then
-            cp -r "$RUNNER_TEMP/ops-copy/golive/readiness" lake/ops/
+            cp -R "$RUNNER_TEMP/ops-copy/golive/readiness" lake/ops/
           fi
           # Registrations of every set sealed in this run: main's lines first, in main's order, then each new line
           # once, so the file only grows.
@@ -488,8 +491,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked; contract_check needs no eval group)

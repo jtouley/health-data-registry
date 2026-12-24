@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
     contract_id: detroit_dhd_epi_annual
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   columns:
@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_epi_annual_view_not_null
   - name: worksheet
     data_type: varchar
     description: 'The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear,
@@ -42,8 +43,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_epi_annual_worksheet_not_null
   - name: location_label
     data_type: varchar
     description: 'Which place the figures are for, as the chart''s legend names it: ''Detroit Case Rate'' (the City
@@ -55,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_epi_annual_location_label_not_null
   - name: year
     data_type: bigint
     description: Calendar year the cases are counted in.
@@ -67,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_epi_annual_year_not_null
   - name: cases
     data_type: bigint
     description: Cases of the condition counted for the place in the year, as the chart's tooltip gives them.
@@ -124,6 +128,32 @@ models:
         config:
           severity: warn
           where: nullif(trim(cases_flag), '') is not null
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_epi_annual_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_revised_after
+      unit: null
+      codes: []
+      missing_codes: []
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

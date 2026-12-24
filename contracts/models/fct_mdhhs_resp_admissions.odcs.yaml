@@ -1,0 +1,178 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_resp_admissions
+name: Fact - Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of mdhhs_resp_admissions as the publisher sent it, each measure with a status saying whether
+    it was published.
+  usage: 'The table every answer about mdhhs_resp_admissions reads. The source is read live and never stored (ADR
+    0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it from
+    int_mdhhs_resp_admissions only on CI''s synthetic fixtures.'
+  limitations: The same limits as the source contract (contracts/mdhhs_resp_admissions.odcs.yaml).
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_resp_admissions.odcs.yaml
+    description: The source dataset's contract
+schema:
+- name: fct_mdhhs_resp_admissions
+  physicalName: fct_mdhhs_resp_admissions
+  physicalType: table
+  logicalType: object
+  description: 'One row per row the publisher sent for mdhhs_resp_admissions: every row of int_mdhhs_resp_admissions,
+    none removed, added up or filled.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        none: Every row is Michigan as a whole, with no place column.
+      condition:
+        none: The condition is named by the chart and the semantic model, with no condition column.
+      time:
+        column: week_ending
+        grain: week
+  - property: source
+    value: mdhhs_resp_admissions
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard view the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date that ends the week.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: covid_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions associated with COVID-19 in the week.
+    customProperties:
+    - property: role
+      value: measure
+  - name: influenza_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions associated with influenza in the week.
+    customProperties:
+    - property: role
+      value: measure
+  - name: rsv_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions associated with RSV in the week.
+    customProperties:
+    - property: role
+      value: measure
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: the contract declares no total rows.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: covid_admissions_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published covid_admissions in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: covid_admissions
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: influenza_admissions_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published influenza_admissions in this row: ''published'', or why it was
+      not. Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: influenza_admissions
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: rsv_admissions_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published rsv_admissions in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: rsv_admissions
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
+      fetch order.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts mark no value as suppressed or unreliable.'

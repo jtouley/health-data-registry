@@ -25,7 +25,6 @@ from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
-from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import RawFetch
 from tests.adapters.helpers import xlsx_bytes
 
@@ -273,11 +272,11 @@ def test_a_viral_suppression_question_in_wayne_county_is_not_refused() -> None:
 # ------------------------------------------------------------------------------- the footer guard, both ways
 
 
-def test_a_longer_footer_leaves_a_blank_row_as_data_and_the_load_is_refused(tmp_path: Path) -> None:
+def test_a_longer_footer_leaves_a_blank_row_as_data_and_it_is_flagged(tmp_path: Path) -> None:
     """AHEAD's notes grow by one row: the catalog still skips 58, so a blank row before the notes is read as data,
-    with no state, and the load is refused rather than served with a row that isn't AHEAD's."""
-    with pytest.raises(PublisherDataRefused, match="empty value in state"):
-        _loaded(_workbook(ROWS, footer=59))
+    with no state. It is kept and flagged, so every answer says so."""
+    notes = _loaded(_workbook(ROWS, footer=59)).notes()
+    assert any("no usable value in state" in n for n in notes)
 
 
 def test_a_shorter_footer_cuts_a_data_row_and_the_completeness_rule_fails() -> None:

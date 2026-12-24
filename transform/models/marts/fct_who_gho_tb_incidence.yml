@@ -51,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_id_not_null
   - name: indicator_code
     data_type: varchar
     description: GHO indicator code; always MDG_0000000020 (incidence of tuberculosis per 100,000 population per
@@ -64,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_indicator_code_not_null
   - name: spatial_dim_type
     data_type: varchar
     description: 'Kind of place: COUNTRY, REGION (WHO region), WORLDBANKINCOMEGROUP or GLOBAL.'
@@ -76,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_spatial_dim_type_not_null
   - name: spatial_dim
     data_type: varchar
     description: 'Place code: ISO 3166-1 alpha-3 for countries (e.g. USA), WHO region code (e.g. AMR for the Americas),
@@ -89,8 +92,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_spatial_dim_not_null
   - name: parent_location_code
     data_type: varchar
     description: WHO region code of the country (e.g. AMR); empty for aggregate rows.
@@ -131,8 +135,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_time_dim_not_null
   - name: value_text
     data_type: varchar
     description: 'WHO''s display string: estimate followed by the bounds in brackets, e.g. ''2.9 [2.3-3.5]''. Kept
@@ -239,8 +244,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_is_total_row_not_null
   - name: numeric_value_status
     data_type: varchar
     description: 'Whether the publisher published numeric_value in this row as a number: ''published''; ''not published
@@ -269,8 +275,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_numeric_value_status_not_null
   - name: low_status
     data_type: varchar
     description: 'Whether the publisher published low in this row as a number: ''published''; ''not published as
@@ -299,8 +306,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_low_status_not_null
   - name: high_status
     data_type: varchar
     description: 'Whether the publisher published high in this row as a number: ''published''; ''not published as
@@ -329,8 +337,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_high_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -342,8 +351,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -355,5 +365,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_tb_incidence_raw_sha256_not_null

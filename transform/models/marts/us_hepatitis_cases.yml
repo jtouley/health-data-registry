@@ -68,8 +68,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_heptracker
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_source_id_not_null
   - name: condition
     data_type: varchar
     description: 'The viral hepatitis condition as CDC names it: Hepatitis A, Acute, Chronic or Perinatal Hepatitis
@@ -81,8 +82,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_condition_not_null
   - name: place
     data_type: varchar
     description: 'The place the row covers, by CDC''s grouping: on an Area row the state or DC as CDC names it (stratum),
@@ -97,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_place_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the place column names: ''nation'' for CDC''s nationwide Total, ''state'' for
@@ -111,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_place_level_not_null
   - name: year
     data_type: bigint
     description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report
@@ -124,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_year_not_null
   - name: grouping
     data_type: varchar
     description: 'The grouping category: Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth,
@@ -138,8 +143,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_grouping_not_null
   - name: stratum
     data_type: varchar
     description: 'The value of the grouping: for Area, Total (nationwide) or a state or DC; an age group in years;
@@ -152,8 +158,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_stratum_not_null
   - name: case_or_death
     data_type: varchar
     description: 'Always ''Case'' in this port: cases reported to NNDSS. CDC''s ''Death'' rows (from NVSS death
@@ -165,9 +172,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: us_hepatitis_cases_case_or_death_not_null
     - accepted_values:
         name: us_hepatitis_cases_case_or_death_declared
         arguments:
@@ -221,8 +228,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_count_status_not_null
   - name: rate
     data_type: double
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave
@@ -264,8 +272,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_rate_status_not_null
   - name: is_total_row
     data_type: boolean
     description: True for CDC's nationwide 'Total' area row (the contract's totalRows), which sits beside the states;
@@ -277,8 +286,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from (hard rule 8).
@@ -289,8 +299,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -302,5 +313,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: us_hepatitis_cases_raw_sha256_not_null

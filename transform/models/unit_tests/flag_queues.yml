@@ -76,6 +76,27 @@ unit_tests:
       rows:
         - {states: Idaho, label: "Candida auris, clinical", year: 2025, latest_week: 5, ytd: null, ytd_flag: "-", prior_year_ytd: 21}
 
+  - name: flag_near_zero_running_totals_bounds
+    model: flag_near_zero_running_totals
+    description: >-
+      Both limits are inclusive and read from the project vars (near_zero_ytd_max 1, near_zero_prior_year_min 10 in
+      dbt_project.yml), with no override here, so this ties the vars to the SQL (#323).
+    given:
+      - input: ref('int_cdc_nndss_weekly')
+        rows:
+          # ytd 1 after 10: on both bounds, listed.
+          - {states: OHIO, states_key: OHIO, is_total_row: false, year: 2024, week: 10, label: "Candida auris, clinical", m3: 10, m3_flag: null}
+          - {states: OHIO, states_key: OHIO, is_total_row: false, year: 2025, week: 10, label: "Candida auris, clinical", m3: 1, m3_flag: null}
+          # ytd 2 after 10: one over the year-to-date limit, not listed.
+          - {states: IOWA, states_key: IOWA, is_total_row: false, year: 2024, week: 10, label: "Candida auris, clinical", m3: 10, m3_flag: null}
+          - {states: IOWA, states_key: IOWA, is_total_row: false, year: 2025, week: 10, label: "Candida auris, clinical", m3: 2, m3_flag: null}
+          # ytd 0 after 9: one under the prior-year floor, not listed.
+          - {states: UTAH, states_key: UTAH, is_total_row: false, year: 2024, week: 10, label: "Candida auris, clinical", m3: 9, m3_flag: null}
+          - {states: UTAH, states_key: UTAH, is_total_row: false, year: 2025, week: 10, label: "Candida auris, clinical", m3: 0, m3_flag: null}
+    expect:
+      rows:
+        - {states: OHIO, label: "Candida auris, clinical", year: 2025, latest_week: 10, ytd: 1, ytd_flag: null, prior_year_ytd: 10}
+
   - name: flag_cauris_clinical_screening_swap_lists_reporting_areas_only
     model: flag_cauris_clinical_screening_swap
     given:

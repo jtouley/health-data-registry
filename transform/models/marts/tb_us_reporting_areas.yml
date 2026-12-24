@@ -55,8 +55,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_tb_reporting_areas
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_source_id_not_null
   - name: table_row
     data_type: bigint
     description: 'The row''s position among the table''s printed rows, 1 for the United States row: CDC''s printed
@@ -68,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_table_row_not_null
   - name: year
     data_type: bigint
     description: 'The year the reporting area verified and counted the cases: 2023 or 2024.'
@@ -80,8 +82,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_year_not_null
   - name: reporting_area
     data_type: varchar
     description: The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New
@@ -131,8 +134,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_place_level_not_null
   - name: place_label
     data_type: varchar
     description: 'The reporting area''s name to show: CDC''s own name without its footnote marker (''United States'',
@@ -171,8 +175,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_row_kind_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s United States row: the total of the 50 states and DC (New York as New York State
@@ -185,8 +190,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_is_total_row_not_null
   - name: cases
     data_type: bigint
     description: Number of verified cases of TB disease the reporting area counted that year, as CDC printed it.
@@ -214,8 +220,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_cases_status_not_null
   - name: incidence_rate
     data_type: double
     description: 'CDC''s TB incidence rate: cases that year per 100,000 population, crude, printed to one decimal.
@@ -242,8 +249,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_rate_status_not_null
   - name: cases_percent_change
     data_type: double
     description: CDC's percentage change in cases from 2023 to 2024, as printed. It describes the pair of years,
@@ -303,8 +311,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_condition_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the year a reporting area verified and counted its cases.'
@@ -315,8 +324,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
@@ -328,8 +338,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_interval_note_not_null
   - name: coverage_note
     data_type: varchar
     description: Which places the table covers and what the United States row is, in the source contract's own words
@@ -341,8 +352,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -354,8 +366,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the page the row was read from: the exact bytes CDC sent.'
@@ -366,5 +379,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: tb_us_reporting_areas_raw_sha256_not_null

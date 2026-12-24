@@ -1,0 +1,121 @@
+# Dated reads of the dashboards the publisher overwrites (the catalog entries with `history`; the maintainer's
+# decision of 23 Dec 2026): each is kept in its own PRIVATE Hugging Face dataset, never in a public release, the
+# public lake or git.
+#
+# The job runs every day and `health-data-registry ingest --scheduled` (ingest.py) reads only a source whose catalog cadence
+# (`history.read_every_days`) has passed since its last stored read, so a missed or failed day is made up the next.
+# The earlier reads are downloaded first: a read that changed nothing is noted as checked, not stored again, and a
+# later read never rewrites an earlier one. One source at a time (max-parallel), one page at a time at the catalog's
+# pace. Only rows as the dashboard shows them are stored, with each page's sha256; raw answers aren't kept.
+#
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN.
+#
+# A pull request that changes this file runs the same reads on GitHub's runners with no token: nothing is downloaded or
+# uploaded, the rows stay on the runner, and a dashboard that can't be read is named in a warning. It is how a change
+# here is shown to read the publishers before it runs for real.
+name: Dashboard fill
+
+on:
+  schedule:
+    # Every day, 09:23 UTC (04:23 Eastern): outside the hours clinicians use the hosted server.
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/fill-dashboards.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: List the dashboards to read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      # A source the catalog marks blocked (history.blocked) isn't read on the schedule, so it never turns it red; the
+      # catalog entry says why. A run by hand, or of a pull request, still tries it.
+      - name: List the catalog's dated private stores
+        id: list
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          scheduled=""
+          if [ "$EVENT" = "schedule" ]; then scheduled=--scheduled; fi
+          uv run --no-sync health-data-registry ingest-jobs dashboard ${scheduled:+"$scheduled"} >> "$GITHUB_OUTPUT"
+
+  fill:
+    # A literal name (the Trusted gate can't read an expression); GitHub adds the source to it: "Fill a dashboard (<id>)".
+    name: Fill a dashboard
+    needs: plan
+    if: needs.plan.outputs.sources != '[]'  # an empty matrix is a workflow error, not a day with nothing to do
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Playwright's image for the version uv.lock pins, by digest (tests/test_playwright_image.py).
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      options: --shm-size=1g
+    concurrency:
+      group: fill-dashboards-${{ matrix.source }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      # One page load at a time: several of these are on one host.
+      max-parallel: 1
+      matrix:
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+      SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Inside the container the workspace has its own path, so the lake is named here.
+      - name: Name the lake
+        run: echo "HDR_LAKE=$GITHUB_WORKSPACE/lake" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+
+      - name: Install dependencies (locked) with the browser extra
+        run: uv sync --locked --no-dev --extra browser
+
+      # Without the earlier reads a read could not be compared with them, so a failed download fails the job.
+      # Restores the earlier reads, reads when due, builds the marts over them and keeps both (ingest.py). A pull
+      # request only tries the read: no token, nothing restored or kept.
+      - name: Read ${{ matrix.source }}
+        id: read
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        timeout-minutes: 45
+        env:
+          HF_TOKEN: ${{ github.event_name != 'pull_request' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }}
+          DUE: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+          KEEP: ${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && '--no-store' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${DUE:+"$DUE"} ${KEEP:+"$KEEP"}
+
+      - name: Report a dashboard this pull request could not read
+        if: github.event_name == 'pull_request' && steps.read.outcome == 'failure'
+        run: |
+          echo "::warning::$SOURCE could not be read on this runner; the read step's log says why."
+          echo "### $SOURCE: could not be read" >> "$GITHUB_STEP_SUMMARY"

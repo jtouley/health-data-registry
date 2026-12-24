@@ -414,14 +414,20 @@ class _PlanRegistry:
         return iter(self.datasets.values())
 
 
+def _write_config(root: Path, **ci: Any) -> dict[str, Any]:
+    """control_plane/golive.yaml under ``root`` with these ci settings; the document written."""
+    doc = ci_config_doc(**ci)
+    (root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    return doc
+
+
 def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_under_the_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    doc = ci_config_doc(
-        max_datasets_per_run=3, priority=["d_e", "gone", "d_live", "d_private", "d_c", "d_nomart"]
+    _write_config(
+        tmp_path, max_datasets_per_run=3, priority=["d_e", "gone", "d_live", "d_private", "d_c", "d_nomart"]
     )
-    (tmp_path / golive.CONFIG_PATH).parent.mkdir(parents=True)
-    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
     monkeypatch.setattr(
         golive, "missing_models", lambda ds, root, cfg: ["no mart model"] if ds.id == "d_nomart" else []
     )
@@ -469,9 +475,7 @@ def test_the_plan_rotates_by_attempts_skips_pending_passes_and_cools_down(
 ) -> None:
     """#719: fewest attempts at the current contract text first, then the oldest; #830: a dataset whose passing runs
     wait in an open bot pull request is not run again; #459: ci.cooldown holds back one that keeps failing."""
-    doc = ci_config_doc(max_datasets_per_run=2)
-    (tmp_path / golive.CONFIG_PATH).parent.mkdir(parents=True)
-    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    doc = _write_config(tmp_path, max_datasets_per_run=2)
     monkeypatch.setattr(golive, "missing_models", lambda ds, root, cfg: [])
     monkeypatch.setattr(golive.Run, "passes", lambda self, cfg: self.score >= 0.8)
     reg = cast(Registry, _PlanRegistry(tmp_path, {i: (False, True) for i in ("d_a", "d_b", "d_c", "d_d")}))
@@ -603,6 +607,19 @@ def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> N
     assert h.next_seq(log) == 2
 
 
+def test_the_harness_logs_whether_a_real_call_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Through a real server, so the MCP client's own field names are read (is_error, once isError)."""
+    from eval import mcp_harness as h
+
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
+    calls = tmp_path / "calls.json"
+    answered = {"tool": "search_datasets", "args": {"topic": "legionella"}}
+    calls.write_text(json.dumps([answered, {"tool": "no_such_tool", "args": {}}]))
+    log = tmp_path / "log.jsonl"
+    assert h.main(["--server-dir", str(REPO), "--log", str(log), "batch", str(calls)]) == 0
+    assert [json.loads(x)["is_error"] for x in log.read_text().splitlines()] == [False, True]
+
+
 def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: Registry, lake: Path) -> None:
     from health_data_registry import context_pack
 
@@ -624,18 +641,17 @@ def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: 
 def test_a_run_against_uncommitted_server_changes_is_refused(tmp_path: Path, registry: Registry) -> None:
     f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
     lines = f["calls"].read_text().splitlines()
-    lines[0] = json.dumps(
-        {"drive_header": {"run_id": "r" * 32, "server_commit": "b" * 40, "server_dirty": True}}
-    )
-    f["calls"].write_text("\n".join(lines) + "\n")
-    with pytest.raises(g.RunError, match="uncommitted changes"):
-        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
-    # The harness's own records carry the flag on every call.
-    lines[0] = json.dumps({"drive_header": {"run_id": "r" * 32, "server_commit": "b" * 40}})
-    lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
-    f["calls"].write_text("\n".join(lines) + "\n")
-    with pytest.raises(g.RunError, match="uncommitted changes"):
-        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    header = {"run_id": "r" * 32, "server_commit": "b" * 40}
+    # In the driver's header, or, for the harness's own records, on every call.
+    for dirty_header, dirty_call in ((True, False), (False, True)):
+        lines[0] = json.dumps(
+            {"drive_header": {**header, **({"server_dirty": True} if dirty_header else {})}}
+        )
+        if dirty_call:
+            lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
+        f["calls"].write_text("\n".join(lines) + "\n")
+        with pytest.raises(g.RunError, match="uncommitted changes"):
+            g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
 
 
 def test_a_private_file_is_new_owner_only_and_never_through_a_link(tmp_path: Path) -> None:

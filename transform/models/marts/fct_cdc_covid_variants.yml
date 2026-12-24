@@ -62,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_release_date_not_null
   - name: region
     data_type: varchar
     description: 'The place as CDC writes it: USA for the United States, or an HHS region''s number, 1 to 10 (other
@@ -75,8 +76,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_region_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is for: ''nation'' for the USA row, ''hhs_region'' for an HHS region
@@ -136,9 +138,9 @@ models:
             equals: '10'
           then: hhs_region
         otherwise: not stated
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_place_level_not_null
     - accepted_values:
         name: fct_cdc_covid_variants_place_level_declared
         arguments:
@@ -157,8 +159,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_week_end_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR year of the period's last week (the MMWR calendar, matched on week_end); empty only where
@@ -218,9 +221,9 @@ models:
             equals: weekly
           then: 1 week
         otherwise: as CDC labels it
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_period_grain_not_null
     - accepted_values:
         name: fct_cdc_covid_variants_period_grain_declared
         arguments:
@@ -240,8 +243,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_time_interval_not_null
   - name: period_end
     data_type: date
     description: The Saturday that ends the period, as published. The period's start is not published; CDC defines
@@ -253,8 +257,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_period_end_not_null
   - name: variant
     data_type: varchar
     description: The SARS-CoV-2 variant (Pango lineage) as CDC names it, or Other. Some names cover their subvariants,
@@ -266,8 +271,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_variant_not_null
   - name: model_type
     data_type: varchar
     description: 'CDC''s kind of estimate: empiric (the unweighted share of sequenced specimens, CDC''s current
@@ -279,8 +285,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_model_type_not_null
   - name: is_nowcast
     data_type: boolean
     description: 'True on a Nowcast row (model_type smoothed): CDC''s model-based projection of the share, made
@@ -300,8 +307,9 @@ models:
             equals: smoothed
           then: true
         otherwise: false
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_is_nowcast_not_null
   - name: is_newest_release_for_period
     data_type: boolean
     description: 'True on a row from the newest release that covers its place, period end, kind of estimate and
@@ -326,8 +334,9 @@ models:
           - week_ending
           - model_type
           - time_interval
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_is_newest_release_for_period_not_null
   - name: share
     data_type: double
     description: 'The variant''s share of sequenced SARS-CoV-2 specimens in the place and period, 0 to 1, as CDC
@@ -426,9 +435,9 @@ models:
             equals: '0.0'
           then: published
         otherwise: published; CDC gives no reliability flag
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_value_status_not_null
     - accepted_values:
         name: fct_cdc_covid_variants_value_status_declared
         arguments:
@@ -449,8 +458,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -462,5 +472,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_variants_raw_sha256_not_null

@@ -25,21 +25,23 @@ description:
     Provisional weekly counts only: CDC's finalized annual tables (cdc_nndss_annual_tables, #374) join when that
     source merges. Every contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, notifiable-diseases, nndss, surveillance, weekly]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.3.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_nndss_annual
-    version: 0.2.0
+    version: 0.3.0
     contractId: fct_cdc_nndss_annual
+# END generated ports
 outputPorts:
   - name: nndss_weekly_cases
     description: >-
       Weekly provisional cases of every nationally notifiable condition by state, New York City and territory
       (CDC NNDSS), with the year-to-date count and CDC's flag and what it means. The US and regional total rows are
-      in the port too, marked by is_total_row and never added to their parts.
+      in the port too, marked by is_total_row and never added to their parts. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, the counts are deaths of children under 18, not cases.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: nndss_weekly_cases
     customProperties:
       - {property: firstPort, value: true}
@@ -48,9 +50,9 @@ outputPorts:
       Provisional cases of every notifiable condition label per reporting area and MMWR year, read at the label's
       last week with a number and labelled year-end, running total, incomplete or not published, with next year's
       restated figure beside it. The US and regional total rows are in the port too, marked by is_total_row and never
-      added to their parts.
+      added to their parts. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, the counts are deaths of children under 18, not cases.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: nndss_annual_cases
 customProperties:
   - property: question

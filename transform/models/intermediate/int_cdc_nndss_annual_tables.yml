@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
-    contract_version: 0.1.1
+    contract_version: 0.2.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -188,7 +188,10 @@ models:
       was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note 2). Labels
       whose counts are not new cases of disease: ''Candida auris, Screening‡'' counts people found to carry C. auris
       on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical
-      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence'').'
+      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence''). Labels whose counts
+      are deaths, not cases: ''Influenza-​associated pediatric mortality'' counts deaths of children with influenza
+      reported to CDC, not cases of influenza; ''Varicella mortality'' counts deaths from varicella (chickenpox)
+      reported to CDC, not cases of varicella.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -199,10 +202,20 @@ models:
       not_incidence:
         Candida auris, Screening‡: people found to carry C. auris on screening swabs (colonisation), not new cases
           of disease in the population; for C. auris, the clinical cases take a rate
+      counts_deaths:
+        Influenza-​associated pediatric mortality: deaths of children with influenza reported to CDC, not cases
+          of influenza
+        Varicella mortality: deaths from varicella (chickenpox) reported to CDC, not cases of varicella
+      counts_deaths_ages:
+        Influenza-​associated pediatric mortality:
+        - 0
+        - 17
   - name: cases
     data_type: bigint
     description: Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234'
-      is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero.
+      is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero. Under
+      influenza-associated pediatric mortality (deaths of children under 18) and varicella mortality (deaths at
+      any age), this counts deaths, not cases.
     meta:
       logical_type: integer
       physical_type: BIGINT

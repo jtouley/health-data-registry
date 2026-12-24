@@ -1,0 +1,101 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added or averaged.
+dataset: cdc_nhsn_admission_levels
+version: 0.1.0
+dimensions:
+- name: week_ending
+  column: weekendingdate
+  type: time
+  grain: week
+  non_additive: true
+  non_additive_reason: weekly rates and levels are never added
+  description: The Saturday that ends the MMWR week.
+- name: place
+  column: jurisdiction
+  type: categorical
+  non_additive: true
+  non_additive_reason: the USA row sits beside the states
+  description: USA or a state or territory.
+- name: c19_level
+  column: totalconfc19newadmper100klevel
+  type: categorical
+  non_additive: true
+  non_additive_reason: a category is not added
+  description: CDC's COVID-19 admission level.
+  per_figure: true
+- name: flu_level
+  column: totalconfflunewadmper100klevel
+  type: categorical
+  non_additive: true
+  non_additive_reason: a category is not added
+  description: CDC's Influenza admission level.
+  per_figure: true
+- name: rsv_level
+  column: totalconfrsvnewadmper100klevel
+  type: categorical
+  non_additive: true
+  non_additive_reason: a category is not added
+  description: CDC's RSV admission level.
+  per_figure: true
+measures:
+- name: c19_rate
+  column: totalconfc19newadmper100k
+  kind: rate
+  unit: per 100,000 population
+  description: New confirmed COVID-19 admissions per 100,000, as first reported.
+- name: flu_rate
+  column: totalconfflunewadmper100k
+  kind: rate
+  unit: per 100,000 population
+  description: New confirmed Influenza admissions per 100,000, as first reported.
+- name: rsv_rate
+  column: totalconfrsvnewadmper100k
+  kind: rate
+  unit: per 100,000 population
+  description: New confirmed RSV admissions per 100,000, as first reported.
+metrics:
+- name: c19_weekly_admission_rate
+  description: Weekly COVID-19 admission rate per 100,000 as first reported, with CDC's admission level.
+  measure: c19_rate
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for these rates.
+- name: flu_weekly_admission_rate
+  description: Weekly Influenza admission rate per 100,000 as first reported, with CDC's admission level.
+  measure: flu_rate
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for these rates.
+- name: rsv_weekly_admission_rate
+  description: Weekly RSV admission rate per 100,000 as first reported, with CDC's admission level.
+  measure: rsv_rate
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for these rates.
+series:
+- condition: COVID-19 hospital admission level
+  label: COVID-19 new hospital admissions per 100,000 and CDC's admission level, as first reported (NHSN)
+  metric: c19_weekly_admission_rate
+  measure: rate
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: &id001 [admission level, admission levels, first reported]
+  case_status: laboratory-confirmed
+- condition: Influenza hospital admission level
+  label: Influenza new hospital admissions per 100,000 and CDC's admission level, as first reported (NHSN)
+  metric: flu_weekly_admission_rate
+  measure: rate
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  case_status: laboratory-confirmed
+- condition: RSV hospital admission level
+  label: RSV new hospital admissions per 100,000 and CDC's admission level, as first reported (NHSN)
+  metric: rsv_weekly_admission_rate
+  measure: rate
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  case_status: laboratory-confirmed

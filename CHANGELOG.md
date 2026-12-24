@@ -8,6 +8,462 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.5] - 2026-12-23
+
+### Added
+
+- New source, draft (contract not yet reviewed): `cdc_nssp_ed_demographics`, CDC's National Syndromic Surveillance
+  Program's weekly percent of US emergency department visits for COVID-19, influenza, RSV and the three combined, by
+  age group, sex and race and ethnicity. `get_series` answers for one age group, sex or group under CDC's own labels
+  (ask for emergency department visits, or name the source).
+- New sources, draft: `cdc_nwss_measles`, `cdc_nwss_h5` and `cdc_nwss_mpox`, CDC's wastewater sample results for
+  measles, avian influenza A(H5) and mpox by sampling site. Some results come from WastewaterSCAN under
+  non-commercial terms, so these are read live from CDC and never published. They are too large to read whole, so
+  each question reads only the states it names (and its years); a question naming no state is told to name one.
+- New sources, draft: `cdc_covidnet_clinical` and `cdc_rsvnet_clinical`, the underlying conditions, likely reason for
+  admission and demographic make-up of COVID-19 and RSV hospitalizations in COVID-NET and RSV-NET. Their monthly rates
+  per 100,000 are loaded too, but no `get_series` answer reads them yet: `query_sql` does. The weekly and cumulative
+  rates and outcome percents already in `cdc_respnet` are not loaded a second time.
+- New source, draft: `cdc_nvsn_positivity`, CDC's New Vaccine Surveillance Network's weekly percent of enrolled
+  children with acute respiratory illness positive for RSV, influenza, SARS-CoV-2 and six other viruses, by age group,
+  since 2017. CDC's 12-month table of the same network repeats these all-ages percents and is not loaded.
+- New source, draft: `cdc_nhsn_nursing_home_resp`, weekly COVID-19, influenza and RSV infections, hospitalizations
+  and vaccination among nursing home residents from CDC's National Healthcare Safety Network, by state and nation.
+- New source, draft: `cdc_nhsn_admission_levels`, weekly COVID-19, influenza and RSV hospital admission rates per
+  100,000 with CDC's admission level (Very Low to Very High), as first reported and never revised. Plain admission
+  questions still go to the revised figures in `cdc_nhsn_hrd`.
+- Detroit Health Department dashboards a clinician can ask about, each read live with its source: respiratory
+  emergency visits by age and by race and ethnicity, respiratory immunization coverage and doses, measles cases
+  and MMR coverage, COVID-19 cases by ZIP code, COVID-19 vaccination by place, age and sex, hospital bed
+  occupancy, and the HIV Ending the Epidemic and Ryan White figures. Dates the dashboard shows without a year
+  are left as open questions. The measles MMR-by-ZIP map is not read, because its worksheet is not a
+  population count.
+- Michigan Department of Health and Human Services dashboards a clinician can ask about, each read live
+  with its source: respiratory immunization coverage and doses statewide, by age and on the county
+  maps; older-adult RSV vaccine and infant RSV antibody coverage; and respiratory emergency-visit shares and admissions. Dates the dashboard
+  shows without a year stay open questions. A marked figure is stored empty, with its mark shown.
+- Michigan's HIV mortality dashboard, read live: yearly all-cause deaths among persons with HIV with the chart's figure for each category, mortality by sex, and the
+  leading causes of death, as the front-page charts show them. The dashboard does not state what some of the rates
+  are per, so that stays an open question.
+- Five Detroit Health Department dashboards and Michigan's measles dashboard can now be kept as dated private
+  copies, never published: the Detroit ones are read once a week. Weeks a dashboard has since dropped stay, and an
+  answer says when a figure was revised between reads.
+- Detroit's daily COVID-19 cases and deaths can be asked for by week ("weekly COVID-19 cases in Detroit"). Each
+  week says how many of its days have no number; those are never counted as 0. A year of weekly figures is its MMWR year.
+- Michigan measles cases by county can be asked for by the date the dashboard was read, with "Wayne County,
+  Michigan" or "Wayne". The measles dashboard isn't answering at present, so it isn't read on a schedule and its figures may not be available here. A change
+  between two read dates is not a count of cases by date of illness.
+
+### Changed
+
+- IDWeek, SHEA, APIC and ICID abstract text is now kept whenever an open bibliographic service returns it, whatever
+  its licence. Each row still records the licence. APIC's abstracts have no text from those services, so they stay
+  title and link.
+- `get_trend` and `check_signal` never pick or combine figures that share a period (groups, sampling sites, units,
+  clinical items): each series is fitted or checked on its own row and named, and where nothing tells two figures
+  apart it says so instead. `get_rate` names each series too.
+- A weekly trend is fitted over the latest 8 weeks, not the latest 8 rows.
+- A long question takes no longer as sources are added: the breakdown words are read from it once.
+- A CROI page the registry can't read in full no longer holds back its whole meeting year. The abstract is listed
+  with what could be read (a title, number or text may be blank), and the search says how many there are.
+- Conference abstract search now gives each abstract's text with its authors, journal, licence and link, online
+  as well as on your own computer. Cite what you use and put it in your own words.
+
+### Fixed
+
+- CROI abstracts from 2022 to 2024 can be indexed. Those years print the title without the abstract's number, which
+  had stopped each year at its first page.
+- Conference abstract search (IDWeek, SHEA, APIC, ICID) works on the online server again, both from the prior
+  work search and from a direct query.
+- Michigan county syphilis, gonorrhea and chlamydia figures answer on the online server again, instead of
+  saying the question needed too much memory.
+- Michigan STI questions answer much faster on the online server.
+- Paging through a long answer on the online server keeps working after the server restarts.
+
+## [0.1.4] - 2026-12-23
+
+### Security
+
+- The weekly drift check and sitemap snapshots run in Playwright's own container image, pinned by digest and
+  matching the Playwright version `uv.lock` pins, instead of downloading Chromium unverified at run time (#348).
+- The routing check and the sealed TEST eval install one pinned `age` release, checked against its sha256
+  (`scripts/install_age.sh`), instead of whatever the Ubuntu archive has; the routing ranker's output folder is a
+  16 MiB tmpfs, so code under test can't fill the runner's disk (#484).
+- The hosted server's egress-proxy opt-in now names the proxy it vouches for:
+  `HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>`, the host and port `HDR_HTTPS_PROXY` names. A declaration for another
+  proxy is void, and the old `HDR_PROXY_ENFORCES_ALLOWLIST=1` (or any value that isn't `host:port`) is read as not
+  set, with a warning that names the expected form, so a stale opt-in never vouches for a new proxy. An operator
+  behind a proxy sets the new value before upgrading (docs/dev/hosting.md).
+- A hub release is now read at the exact commit its release tag names when the server resolves it, and every file
+  comes from that commit. `get_provenance` records the commit beside the tag, so a moved tag can't change what an
+  answer read (#6).
+- The server now downloads a hub release's `build.json` and checks it: its fingerprint, its layout, and that its
+  build id matches what it says the build read. A damaged or mismatched file is refused in plain words instead of
+  being named in provenance (#365).
+- The hosted server's query child now limits its data segment (`RLIMIT_DATA`) to the same bound as its address
+  space, reports its own memory use back to the server, and the server warns, and its health page says so, when it
+  runs as root, where read-only cache files don't protect the data.
+
+### Added
+
+- New source, draft (contract not yet reviewed): `cdc_atlasplus_sti`, CDC's NCHHSTP AtlasPlus STI data: reported
+  chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or
+  late, and congenital) cases and CDC's own rates, 2000-2024, for the United States, every state, DC and five
+  territories, by race/ethnicity, sex and age group and their crossings, read from AtlasPlus's data service in nine
+  declared requests (ADR 0023). `get_series` answers by sex ("women"), race/ethnicity ("non-Hispanic Black",
+  "Hispanic") and age group under CDC's own labels; every race group but Hispanic/Latino is non-Hispanic, as
+  AtlasPlus's notes say. AtlasPlus's suppression code is kept on every row with its meaning. Congenital syphilis
+  rates are per 100,000 live births. Mart `fct_cdc_atlasplus_sti`, generated from its model contract.
+- Staging extension `codebook_decode`: decodes a publisher's integer codes by its own codebook records in the same
+  load, matched on the code and its variable type. A code the codebook doesn't list keeps its code and a label that
+  says so ("not in CDC's codebook of <date>: code <n>"), counted by a warning-level rule. The codebook's records
+  stay in the raw layer; staging counts only the data rows it stages (`StagingStep.raw_rows_where`).
+- New sources, draft (contracts not yet reviewed): `cdc_hiv_diagnoses_characteristics` and
+  `cdc_hiv_prevalence_characteristics`. They hold HIV diagnoses and persons living with diagnosed HIV in the
+  United States, 2020 to 2024, by sex, age group, race/ethnicity, transmission category and region. Each figure
+  is a count with CDC's rate per 100,000, from Tables 1a and 12a of CDC's NHSS data release workbook.
+  `get_series` answers a question about women, men, an age group or a race/ethnicity group (such as Hispanic/Latino or Black/African American) from CDC's own rows (`sex`, `age_group`, `race_ethnicity`), and
+  five years give `get_trend` a trend to fit. CDC's categories, subtotals and Total are kept exactly as printed,
+  and are never added together. Prevalence answers only a question about prevalence or people living with HIV.
+  Each mart row carries CDC's caution on counts under 12 and CDC's note on 2020 (COVID-19).
+- The `wide_to_long` staging step can put one part of each key in a column of its own (`key_part`): the year
+  `2020` of the printed key `2020 (COVID-19 pandemic)a`, which is kept as printed beside it.
+- A weekly crawl report: the share of scheduled sources pulled on time against a 99% target, the error budget over
+  four weeks, and the reason each missed source gave. It is kept on one GitHub issue.
+- A crawl that failed is tried again an hour later, then four hours after that, running only the jobs that failed. One
+  publisher being down for a morning no longer costs the week's data release.
+- Detroit's COVID-19 deaths by date of death, March 2020 to February 2026, from the Detroit Health Department's
+  archived dashboard. The dashboard shows most days only as "<16", and answers say how many days had no number.
+- Detroit's COVID-19 cases and deaths by age, sex, race and ethnicity, as totals for the whole pandemic, from the same
+  dashboard.
+- COVID-19 and influenza patients, admissions and beds for each Michigan hospital, week by week from August 2020 to
+  February 2024 (for example Sinai-Grace Hospital). The figures are HHS's, read from Carnegie Mellon University's copy
+  because HHS took its own file down, and every answer says so.
+- MDHHS's HIV Trends Report tables: new HIV diagnoses in Michigan each year, with MDHHS's own rates, for the state,
+  the Detroit metro area, the local health departments, metro areas and cities, and by sex, race, age and
+  transmission category. The city of Detroit and the Detroit Health Department's wider area are separate places.
+  The 2016-2025 edition answers by default; the 2015-2024 edition is a source of its own, never mixed with it.
+- `find_unloaded_data` also lists Tableau, Power BI and ArcGIS dashboards found on the health pages the weekly
+  scan opened, when the catalog does not already hold them. Finding a dashboard never loads it.
+- PDF reports that print one measure to a line, with nothing drawn between the figures, can be read as tables: every
+  figure, label, note and footnote is kept as printed.
+- Where a publisher prints a note about a figure, such as its own trend, the answer shows it beside the figure.
+- A respiratory viruses data product (`contracts/products/respiratory_viruses.odps.yaml`) with its first port,
+  `respnet_hospitalization_rates`: CDC RESP-NET's hospitalization rates per 100,000 for COVID-19, influenza and RSV,
+  a view of every rate row of `fct_cdc_respnet`. No tool reads it yet; it is built and tested in every dbt build.
+- The hosted server answers from every source, including WHO, AHEAD, Michigan and Detroit. Until now it held those
+  back until test questions had passed (ADR 0027). `HDR_SOURCES_OFF` switches a source off by name.
+- WHO figures can be asked for by country name ("Kenya", "South Korea", "Türkiye"), not only by code, and answers
+  show the name.
+- A question about Detroit reads the Detroit Health Department's emergency department and COVID-19 figures.
+- The WHO tuberculosis and HIV sources say which countries WHO leaves out (India has no tuberculosis row).
+- WHO's HIV estimates can be asked for by sex.
+- `get_series` answers with the nearest figures held when it has no exact match: another source, the state for a city
+  or county, everyone for a group, another measure or other years. The answer's notes say what differs. When no source
+  here publishes the figure, a note says it may be a research gap and where to check first.
+- Where a source publishes shares of 1, answers say them as percents too, and changes in percentage points.
+- MDHHS's Annual Review of STI Trends tables: chlamydia, gonorrhea, primary and secondary syphilis and latent
+  syphilis diagnoses in Michigan each year, with MDHHS's own rates, by age, race and sex, and by local health
+  department, and syphilis counts by exposure group. The 2016-2025 edition answers by default; the 2015-2024 edition
+  is a source of its own, never mixed with it.
+- Each data refresh also saves a private copy of the publisher's own notes about every source, and the weekly crawl
+  report says which notes changed or couldn't be read.
+- After each data release, the weekly crawl report says which public sources the online tool and the next release
+  of the server can't read, and what fixes each.
+- A weekly job re-reads saved health department documents, keeps each new edition beside the earlier ones, and
+  records which catalogued sources need to be pulled again. Finding a file never adds it to an answer.
+
+### Changed
+
+- One publisher being down no longer holds back the week's data release: that source stays at its last good pull,
+  dated as it was pulled. Any source can also be pulled on its own, at any time, and published.
+- Raw publisher files are archived in the private lake after every refresh. A missing Hugging Face token now fails the
+  refresh instead of passing with nothing published.
+- On the hosted server, `choose_output_format` and `get_publication_outlook`, which need no data engine, run
+  beside it under the same deadline and counters, so a slow one never holds up a data question. At most
+  `HDR_ENGINE_FREE_CALLS` (default 2) run at once; one more is told the server is busy.
+- When `get_rate` can't work out a rate for a place you asked about, such as a health department's area that Census
+  doesn't count, it now names the publisher's own rate for it in a note. The rows and columns stay as they were.
+- `get_series` groups the figures it offers by the words to ask with, so a source with many of them names every kind.
+- MDHHS's HIV source answers a question about "HIV" with everyone's figures and names its transmission, risk and other
+  group figures, instead of returning them all.
+- The NNDSS data marts (`fct_cdc_nndss_weekly`, `fct_cdc_nndss_annual`, `fct_cdc_nndss_annual_tables`) and every
+  product view built from them now carry a `counts_what` column that says `deaths` for CDC's mortality conditions
+  and `cases` for every other condition (#1019). The descriptions of the NNDSS count columns, and of the two
+  all-condition data product ports, name the mortality conditions whose counts are deaths, so `describe_dataset`
+  says so too. No row is dropped and no number changes.
+- `serve --http` on an address other machines can reach logs a warning at start when `HDR_SIGNING_KEY` is unset,
+  since page pins then stop working after every restart.
+- In a source that covers one state, a city or county is found with or without the state after it: "Flint",
+  "Flint, MI" and "Flint, Michigan" are the same place.
+- The dataset discovery settings and the sitemap list are read from a private dataset,
+  not from the repository (the old discovery settings file there is unread and is removed next). A copy of the registry without access to it can't show the list of public data that isn't
+  loaded yet, and says so.
+- `query_sql` qualifies every way of combining rows, not only sums (#214, #298). A count (including a plain
+  `count(*)`), `count_if`, a largest or smallest value, an average, a product or a rank across places that takes in
+  the publisher's total rows (such as the national row beside the states) now says so in the method notes, with the
+  same figure without the total rows in a column beside it (or the `WHERE` to leave them out for a rank). An
+  average, largest or smallest value of a count with no number says it reads the reported values only, with how many
+  had no number beside it, and an average or product of weekly counts across weeks says that each week's count can
+  be low because late reports go into the year-to-date count. `count_if` and a sum of ones now give one answer on
+  one table.
+- `query_sql` now refuses `initcap()`, column names ending in `_without_total_rows`, `_values_with_no_number`, or
+  `_suppressed_rows`, and two output columns with the same name when guard columns are added beside them.
+- A `query_sql` answer that may read *C. auris* screening rows (any label the source's contract declares is not
+  incidence) now carries that declaration's reason in its caveats, with the clinical cases' label to ask for
+  beside it, so a rate worked out in SQL from screening detections says what it is (#217).
+- When you ask for one place by sex, race or age, `suggest_datasets` now says a source can't split its figures that
+  way even if a source for some other state could.
+- `compare_rates` on a split that MDHHS's STI trends tables print only as joined groups (race by sex) now names the
+  groups to ask for.
+- Figures from a private PDF now show every note that goes with them, such as the counties a district health
+  department serves.
+- Each fact about a dataset is written in one file. `make contracts` now writes the hub product's output ports from
+  the catalog and contracts, the topic products' input ports and versions, and each data product view's columns from
+  its mart, and the private-store fill lists its sources from the catalog.
+
+### Fixed
+
+- A trend no longer reads part of a year as a whole year. HIV diagnoses in Michigan for 2018-2026 looked like a fall
+  of 3.8% a year because 2026 ran only through June; the trend now stops at 2025 (0.2% a year) and shows the 2026
+  count so far beside it. This holds for every source: a year that had not ended when its figures were fetched, or
+  that the publisher says stops part way, is never fitted, whatever `include_provisional` says (#594).
+- Asking for an age group a vaccination coverage source doesn't hold no longer says the rows "are for everyone". The
+  answer names the groups it does hold (for RSV: '75+ years' and '50-74 years (high risk)'), and each semantic model
+  says which of its series is one group's own figure (a breakdown with `own_groups`) (#289).
+- An age written into the condition ("RSV vaccination adults 65 and older") now gets a next step that works: ask for
+  the vaccination with that age group.
+- "Td or Tdap vaccination" and "Zoster (Shingles) vaccination" reach their coverage series.
+- The questions that change how a number reads are quoted beside it: the jump in the CRE case rate from 2015 to 2016,
+  the single Pennsylvania and Oregon rows for Lyme disease in 1992 and 1993, the Lyme case definitions, and the
+  unconfirmed scale of RSV coverage, which is no longer restated as fact.
+- A trend with too few points says what to do next.
+- A publisher's statement that its whole table is provisional or may be revised is now on every row of FluView
+  ILINet, RESP-NET (running totals included), the two NCHS COVID-19 death tables, the HHS hospital capacity file, NSSP
+  laboratory positivity and NORS outbreaks (#191). These sources need a re-pull and a release that passes the gate
+  before a server with these contracts reads them.
+- Child (24 months) and teen (13-17) coverage are declared as one age's figures, so no other age group is answered
+  as them.
+- Rows a publisher says it may revise are flagged so by the rate tools.
+- How places are assigned no longer tells a physician to "see openQuestions".
+- Where a publisher advises against comparing places, comparing years or reading a trend with its figures, or urges
+  care, `get_rate`, `compare_rates`, `get_trend`, `age_adjust` and `check_signal` now say so in one plain sentence
+  with the publisher's own words, and still give the figure. Among others, this covers CDC's West Nile and other
+  ArboNET counts, HIV figures for 2020 and preliminary years, flu-like illness, and Lyme disease from 2022 in
+  its county table and the finalized annual tables. Where the
+  publisher discourages putting certain years in a trend, the same trend without them is shown beside the first (#623).
+- A PDF or other file that the browser starts as a download is kept as the fetch result, so a source marked
+  `browser: true` can read it.
+- A large page, such as a health department's sitemap, is no longer saved empty because the browser closed too soon.
+- `get_series` said no source reports "childhood vaccination", though CDC's survey of young children is loaded. A
+  question about vaccination that names no vaccine now gets every coverage series of the ages it names, and
+  "childhood MMR" is read as a question about the vaccine. A question naming a vaccine and an age group a series
+  doesn't cover still gets the figure, with a note of the ages it is of (#204).
+- Issues that the project's own workflows open (refresh, drift, sitemap, discovery, fuzzing, routing, branch
+  hygiene, mutation survivors, live checks and CI time) now carry a type, an area and a priority label, or
+  `needs-triage`, so they reach the triage queue (#343).
+- A failed release opens, or comments on, one "Release failed" issue, and a failed Space deploy one "Space deploy
+  failed" issue, instead of showing only on the Actions tab (#530).
+- A failed CI run on a push to main, or the nightly run, opens or comments on one "main is red" issue naming the run
+  and its failed jobs. It is not a check: nothing waits for it (#998).
+- The weekly refresh keeps a blocked load's lake, so its raw bytes reach the private raw archive for inspection;
+  a blocked source is still never published (#152).
+- The CROI crawl ends before it crawls when run from any branch but main, so a branch run can't cut CROI's 120 s
+  crawl delay short for the next main run (#941).
+- `suggest_datasets` no longer leads a plain question about a disease (polio, varicella, hepatitis A or B) with a
+  vaccination coverage source named after the vaccine. Coverage still answers a question that asks about
+  vaccination.
+- The CROI crawl accepts abstract pages whose address carries no year. One such page used to stop its whole year.
+- A yearly count added up from days with no number said so only when a rate could be worked out. It now always does.
+- An answer about deaths no longer says a source counts no cases when it does.
+- The nightly live checks wait before their one retry of a failed check, so a publisher's rate limit can reset
+  first. The wait is read from `control_plane/live_checks.yaml` (`retry_wait_s`); without it the job runs
+  no check and says which setting is missing.
+- The nightly live checks' public tracking issue no longer quotes failure messages for sources whose licence
+  forbids publishing their data, such as WHO's: it captures child pytest output so restricted values never reach the public job log, and names the check with a note that its details are not quoted.
+- `make changelog` now points the `[Unreleased]` link at the changes since the version it just released.
+- CDC NNDSS's pediatric influenza, pediatric COVID-19 and varicella mortality figures are now served as deaths, not
+  cases (#471). `get_series` with measure "deaths" finds them, and `suggest_datasets` can offer NNDSS for a question
+  about these deaths. Pediatric deaths are of children under 18 (CDC's case definitions), so a rate from them divides
+  by the population of those ages where one is loaded, and says so when it can't; no all-ages GBD call is suggested
+  beside them. A question about everyone's influenza or COVID-19 deaths still says NNDSS doesn't hold them. No
+  published number changes.
+- Figures arrived with nothing saying that something about them isn't yet confirmed. A source's open questions
+  with its publisher (how a flag reads, what a jump between years means, which case definition a year uses)
+  reached only describe_dataset and list_caveats. Every answer that returns figures from such a source now says
+  how many questions about how its figures read are not yet confirmed, and that describe_dataset sets out each
+  one: get_series, get_aligned_with_gbd, query_sql, the rate, comparison, trend, age-adjustment and signal tools,
+  and the published-figure answers. The published-figure answers also carry every general caveat of the source,
+  where before they kept only the first three (#289).
+- An open question can now carry its own wording for a physician (`plain`), which answers quote, and the
+  conditions whose figures it may change (`affects: {conditions: [...]}`), so it travels only with answers about
+  them (#1063). Questions without a physician's wording are counted, never quoted.
+- `query_sql` pages of a UNION, INTERSECT or EXCEPT over `SELECT *` now come in one fixed order, so a later page
+  no longer asks you to start again from page 1 because tied rows came back in a different order.
+- The hosted server answers "busy, try again in a minute" when too many slow hub downloads are still running after
+  their questions timed out, instead of starting yet another one.
+- Provisional rows said they had no status. NCHS marks every 2025-26 row of its weekly percent of deaths
+  '(provisional)' and the contract names that column, but every answer row said "the publisher marks no
+  provisional or final status". Each row now carries the publisher's own mark, read from the contract's
+  `idDimensions.provisionalFlag` (for any dataset, not only NCHS), and a row without it says it is unmarked, never
+  final. A total over several rows says how many of them are marked. A publisher's statement for a whole table is
+  now declared as `idDimensions.datasetStatus` and quoted on every row (#191): NREVSS test positivity ("All data
+  are provisional and subject to change."; contract 0.2.0, re-pull).
+- The facts for NREVSS test positivity and NCHS's weekly percent of deaths now carry the same period status, and a
+  row's part-year or footnote mark is read first, beside its status, never hidden by it.
+- Detroit's respiratory dashboard was refused in any week with nothing suppressed.
+- Detroit's yearly tuberculosis, syphilis, chlamydia and hepatitis C figures can be asked for as "Detroit"; until now
+  the question found no rows.
+- A county or city question suggests the GBD call for its state, the nearest place GBD has.
+- An SQL answer says what each interval bound it reads is, such as the lower 95% bound of new infections.
+- compare_rates compares one group (women, say) between two years or two places.
+- The margin MDHHS prints beside each STI rate is shown, with a note that MDHHS doesn't say what it is.
+- A change in Detroit's emergency visit shares, published as fractions, is no longer described as percentage points.
+- Detroit's dashboards answer in about half the time, and a passing gateway error is tried again instead of failing.
+- WHO doesn't say what level its HIV range is, so answers no longer call it a 95% interval as if WHO did.
+- A WHO figure printed as "<0.01" is marked as a limit; until now it was shown as exactly 0.01.
+- A question about one source is no longer refused because the Census population file couldn't be read.
+- A comparison of two places or years uses the publisher's own rates when the counts give no ratio.
+- `compare_rates` can set one week of a weekly series beside another (`week` and `other_week`).
+- A dashboard that opens without its data is opened once more before the answer says it couldn't be read.
+- Dashboards that send a large answer (Michigan's respiratory immunization dashboard sends about 30 MB) or answer
+  slowly (Detroit's) are now read instead of looking empty, and a map with a mark that has no location is read with
+  that mark's place left empty.
+- The hub's data product file called Detroit's five dashboards and MDHHS's measles dashboard "private tier". They are
+  read live and never stored, so they now read "Listed, not hosted" with the catalog's tier, `live`, as the other
+  sources read live do. MDHHS's STI tables were still described as never stored; they are kept in a private store.
+- The weekly refresh can rebuild a source's last good pull under a newer contract from the pull's own saved bytes,
+  dated as it was pulled, so a publisher outage after a contract change no longer stops the release.
+
+## [0.1.3] - 2026-12-22
+
+Data releases publish again: checks that belong to sources read live or kept private no longer hold them back. The
+server reads CDC's SARS-CoV-2 variant proportions as they are now labelled, `suggest_datasets` handles places and
+"per 100,000" questions better, and every answer words its next step the same way. The page fetcher, the file
+readers and the statistics refuse malformed input in plain words.
+
+### Security
+
+- `browser_fetch` now checks redirect chains on all subresource responses (not only documents and captured paths),
+  names stray host(s) on `redirect_refused`, checks `Content-Length` before reading response bodies, and validates
+  `HDR_HTTPS_PROXY` (preserving IPv6 brackets) through the same parser as `fetch`.
+- `private.stored_rows` validates partition names against `_PARTITION`, `private.swap_in` restores an interrupted
+  `.old` backup before downloading and preserves the existing cache if renaming fails, and `private.purge` also
+  removes leftover `.old` and `.new` hub cache siblings.
+- Trusted gate (`ratchet.py`): tighten four checks — flag removed or narrowed `pull_request` trigger filters
+  (`paths`, `paths-ignore`, `branches`, `branches-ignore`, `types`) on required-check workflows (allowlistable from
+  `main`), fingerprint pre-commit top-level (`exclude`, `files`, `default_stages`) and per-hook execution/scope keys
+  (including `language`, `always_run`, `pass_filenames`, `repo`, `rev`), detect top-level assignment, `+=`, import,
+  and star-import bindings for collection hooks and `pytest_plugins` in `conftest.py`, and include `_pytest.outcomes`
+  `skip`/`xfail`/`importorskip` in `ImportFrom` alias resolution.
+
+### Added
+
+- A cognitive complexity gate (complexipy) in the commit hooks and CI's Checks job: a function a change adds may not
+  score over 15, and an edited function over 15 may not score higher than at the merge base of the base branch.
+  Functions the change leaves alone pass, so code already over the limit passes until it is touched. A moved file
+  or a renamed function counts as new.
+- The Trusted gate flags a new or changed collection hook in a `conftest.py` (`pytest_ignore_collect`,
+  `pytest_collection_modifyitems` and the others that decide which tests run), as it does a test deselection; an
+  entry allows one version of the hook (#1045).
+
+### Changed
+
+- Building a release re-checks that every raw file a snapshot cites still matches its sha256. It also records a
+  digest of the tables the build wrote, for that build and dbt run, in the build's manifest. A later build of the
+  same inputs that wrote other tables is held.
+- Pull-request fuzzing (ClusterFuzzLite, about 25 minutes of runner time) now starts only when a change touches a
+  module the fuzz harnesses can run, the harnesses or their builder, not for every change under `src/`. A test keeps
+  the list equal to the harnesses' imports.
+- CI's dbt build on the fixtures now runs in a job of its own ("dbt build"), beside Checks instead of inside it, and
+  its two bad-fixture scenarios run side by side. Checks (the hooks and the Projects kit) no longer waits for dbt, and
+  dbt no longer shares four cores with the hooks. "CI result" requires both.
+- The research index's column roles (the abstract text with its tier and licence, the PubMed ids, the attribution
+  fields and each enriching API's provenance columns) are declared in each conference's catalog entry
+  (`research_columns`) and read by the harvester and the publish checks, no longer written in code. The registry
+  checks at load that every column named is one the contract declares (#1066).
+- CLAUDE.md and the developer docs match the gate audit (the maintainer's decision of 20 Dec 2026): an allowlist
+  entry lands with the change that needs it, except one for a loosened required check or a removed hook; the
+  Trusted gate's rule list drops the test-count, budget and mutation rules; release, Dependabot, allowlist-only and
+  one-value control-plane config pull requests get `/code-review` only, plus one area review when they touch
+  workflows, the ruleset, a main-only allowlist entry, or the fetch, SQL-sandbox or hosted-server code; CI runs everything on every run; branch hygiene has no
+  `pre-pr/` rules.
+- CLAUDE.md's "How changes land": one pull request per workstream, one commit per section, squash-merged; a
+  workstream splits only where a hard rule or the Trusted gate's gate-file rule requires it.
+- Every review finding is either fixed in the pull request or noted in it as a nit, and nothing else: no follow-up
+  issues (CLAUDE.md and the fix-round skill).
+- The npm release job checks PyPI for the new version every 10 seconds instead of every 30, so it publishes up to 20
+  seconds sooner after PyPI has the release. It still gives up after 40 minutes.
+- Answers now label the next step one way, "What to do next:", in notes as well as in declines, so one reply no
+  longer says both "Next step:" and "What to do next:" (#954). A restricted source the hosted server doesn't read
+  yet gives the publisher's own page once, under "What to do next:", instead of inside the message, including when
+  a rate or trend answer leaves it out beside another source.
+- The parts printed beside a table in plain text now come under plain headings instead of field names: "How to
+  present these figures", "Outside this registry (ask another connector)", "IHME GBD connector call to run next",
+  "Literature connectors to search", "Counts over the reporting areas" and "Review worksheet" (#954). When no
+  source could be read, the reply no longer prints the decline's code. `fmt="json"` keeps every key and code
+  as before.
+- Pull-request fuzzing (ClusterFuzzLite) now runs 5 minutes, shared among the harnesses a change reaches, instead of
+  20 (the maintainer's decision of 20 Dec 2026), and its job times out after 20 minutes instead of 45. The Thursday
+  batch run, which fuzzes each harness for much longer, is unchanged.
+- CI's test shards now split the suite by whole test files instead of single tests. Each shard collects only
+  its own files, so a runner no longer spends its first minute collecting the tests the other nine run, and a test
+  module's setup runs on one shard instead of all ten. Locally a shard with coverage went from about 129 s to about
+  72 s. The weights in `tests/shard_weights.json` are now per file, and the coverage floor is unchanged.
+- CI's offline tests run in 6 shards instead of 10 (the gate audit's G3, the maintainer's decision of 20 Dec 2026),
+  balanced on test times measured afresh after the #1001 test speed-ups: four fewer runners per CI run.
+- The Trusted gate is simpler (the gate audit, the maintainer's decision of 20 Dec 2026). It no longer counts tests,
+  CI time budgets or mutation jobs. An allowlist entry lands with the change that needs it, and the gate's summary
+  lists every entry a change adds. In `tests/`, a `noqa` or type-ignore that names its code passes. Skips are found
+  in the code itself, so a string that mentions one is not a skip. The hook-bypass rule no longer reads prose. Its
+  own files are now just `ratchet.py` and `trusted-gate.yml`, and tests may change with them.
+
+### Removed
+
+- CI time budgets: `ci/budgets.yml`, its "Budgets only tighten" step, its commit hook and its tests (the gate
+  audit, the maintainer's decision of 20 Dec 2026). The nightly CI time run still flags a job that got slower,
+  judged against main's own last 20 green runs, and fails no CI run.
+- The merge-queue machinery: CI no longer narrows a pull request's run, so every run runs everything with the
+  coverage floor; `scripts/merge_queue.py`, `scripts/ci_probe.py`, the CI probes and the `merge_group` triggers in
+  CI and CodeQL are gone (main has no merge queue).
+- The Python-version handshake between CI's jobs, constant since the project became 3.13-only.
+- Branch hygiene's `pre-pr/` rules: no `pre-pr/` branches are left, so a closed pull request now only tags a merged
+  head (closes #135).
+- `tests/test_ci_concurrency.py`, which asserted workflow text, and the allowlist entries nothing matches any more.
+- The Trusted gate's `merge_group` trigger (the gate audit's G7): main has no merge queue, and a queue would run the
+  queued commit's copy of the workflow. The gate now runs on `pull_request_target` only.
+
+### Fixed
+
+- The weekly release is no longer held for the tests of the live-only and private-tier models, which a lake build
+  leaves out. Any other test with no result still holds the release.
+- A quality rule's value that contains the text `{object}` stays a value. Before, it was read as the table's name.
+- SARS-CoV-2 variant proportions (CDC) no longer hold back the weekly data release. CDC labels 34 Nowcast rows
+  with the variant NA and doesn't say what NA means. Those rows are now served under CDC's own label, with a
+  caveat that CDC hasn't confirmed what the label means.
+- SARS-CoV-2 variant proportions (CDC) list ST.1, the lineage CDC first published in its release of
+  18 December 2026.
+- `suggest_datasets`: a place the server can't look up no longer turns the whole answer into "unknown". The places
+  it can read keep their answers. The place it can't read gets its own feasibility part, with the exact spelling
+  to use for a county written without its state ("Wayne County, Michigan"). When two states are named, it shows
+  both spellings and chooses neither. A county written with its state, with or without a comma ("Wayne County
+  Michigan", "Wayne and Oakland counties, Michigan"), still asks about that state's county (#904).
+- `suggest_datasets`: a rate question worded without "rate", such as "per 100,000" or "how common", now names the
+  Census population as the denominator, and their words are never read as a condition. The phrasings are their own
+  key in `semantic/_question_words.yaml`, so the sources that fit keep their order (#925).
+- `suggest_datasets`: a rate asked per something other than people, such as "per 100,000 live births", is no longer
+  offered a Census population as its denominator, and "live births" is no longer read as a condition. The bases come
+  from the units the semantic models declare, and the words for people from `people_words` in
+  `semantic/_question_words.yaml` (#1067).
+- `adapters/xlsx` refuses negative shared-string indices; `adapters/tableau` validates both `paneIndices` and
+  `columnIndices` and converts malformed UTF-8, chunk-length, segment, and index shapes into `TableauLayoutError`;
+  `adapters/socrata` moves `max_pages` into `SocrataConfig` (default omitted from serialized config), raises
+  `SocrataPageLimitError` (`too_many_pages`) when exceeded, and converts malformed JSON/metadata into
+  `LayoutError`; `adapters/html` counts text nodes against `MAX_NODES` and memoizes descendant selector matching.
+- Statistical helpers (`stats.py`) now refuse `NaN`/`Inf` inputs and guard against exponential overflow and
+  weight/draw underflow with `StatsError` instead of raising unhandled `OverflowError`, `ValueError`, or
+  `ZeroDivisionError`.
+
 ## [0.1.2] - 2026-12-20
 
 One Python, 3.13, everywhere; `get_aligned_with_gbd` says how each row relates to GBD and no longer puts a GBD
@@ -1845,7 +2301,10 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.5
+[0.1.4]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.4
+[0.1.3]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.3
 [0.1.2]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.2
 [0.1.1]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.1
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0

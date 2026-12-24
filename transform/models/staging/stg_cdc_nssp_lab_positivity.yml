@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - pathogen
@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_lab_positivity_pathogen_not_null
   - name: mmwr_week_start
     data_type: date
     description: The Sunday that starts the MMWR week the specimens were collected in (column mmwr_week_start; results
@@ -48,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_lab_positivity_mmwr_week_start_not_null
   - name: mmwr_week_end
     data_type: date
     description: The Saturday that ends the MMWR week the specimens were collected in (column mmwr_week_end).
@@ -60,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_lab_positivity_mmwr_week_end_not_null
   - name: geography_type
     data_type: varchar
     description: 'The kind of place, as published: ''state'' in every row (the dataset description says results
@@ -73,8 +76,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_lab_positivity_geography_type_not_null
   - name: geography_value
     data_type: varchar
     description: 'The state or territory, as its two-letter postal code: the 50 states, DC, Puerto Rico (PR), Guam
@@ -87,8 +91,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_lab_positivity_geography_value_not_null
   - name: test_count
     data_type: bigint
     description: 'Number of NAAT tests for the virus classified as positive or negative that week in the state:

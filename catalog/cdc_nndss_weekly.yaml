@@ -1,5 +1,6 @@
 id: cdc_nndss_weekly
 title: NNDSS Weekly Data
+summary: "NNDSS weekly provisional counts of notifiable infectious diseases."
 agency: CDC
 publisher: Centers for Disease Control and Prevention, Office of Public Health Data, Surveillance, and Technology (National Notifiable Diseases Surveillance System)
 level: federal

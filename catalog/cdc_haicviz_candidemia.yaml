@@ -1,5 +1,6 @@
 id: cdc_haicviz_candidemia
 title: "HAICViz - Candidemia: Candida bloodstream infections in CDC's Emerging Infections Program sites, 2009-2019"
+summary: "HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Healthcare-Associated Infections Community Interface (HAIC), Candida Bloodstream Infections Activity"
 level: federal

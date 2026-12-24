@@ -1,8 +1,12 @@
 dataset: cdc_schoolvaxview_kindergarten
+# Kindergarten coverage is of kindergartners. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [kindergarten], said: "kindergartners"}
 # 0.2.0: the time dimension declares its grain (school_year), so the analysis tools read the period as declared.
 # 0.3.0: vaccination coverage named like a disease (hepatitis B, polio, varicella) answers only a question that asks
 # about vaccination or coverage, and is labelled "Kindergarten <vaccine> vaccination coverage".
-version: 0.3.0
+# 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
+version: 0.4.0
+vaccination_coverage: [kindergarten_coverage]
 # Every metric reads one published percent or count (aggregation none): nothing is added up. School years are
 # separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:

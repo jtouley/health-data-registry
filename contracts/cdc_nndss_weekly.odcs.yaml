@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.6.1
+version: 0.7.1
 status: draft
 domain: infectious_disease
 description:
@@ -142,6 +142,12 @@ schema:
           - property: incidenceCounterpart
             value: {"Candida auris, screening": "Candida auris, clinical"}
             description: "For each notIncidence label, the label whose counts are the incidence figure put beside it (ADR 0018). An exact structural fact from CDC's Candida auris 2023 case definition (CSTE position statement 22-ID-05), which defines the clinical and screening subtypes as the two kinds of C. auris case NNDSS reports. The value depends on the exact label 'Candida auris, clinical' (see cauris_labels_present)."
+          - property: countsDeaths
+            value: {"COVID-19-associated pediatric mortality": "deaths of children with COVID-19 reported to CDC, not cases of COVID-19", "Influenza-associated pediatric mortality": "deaths of children with influenza reported to CDC, not cases of influenza"}
+            description: "Condition labels whose counts are deaths, not cases, so get_series, the rate tools and suggest_datasets serve their series under the deaths measure (#471); every other label's counts stay cases. An exact structural fact from CDC's own condition names: each is notified as a death ('mortality'), with its own case definition (https://ndc.services.cdc.gov/case-definitions/covid-19-associated-pediatric-mortality/ and https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/, each defining a death). The value depends on the exact labels; a maintainer confirms it (see openQuestions)."
+          - property: countsDeathsAges
+            value: {"COVID-19-associated pediatric mortality": {min: 0, max: 17}, "Influenza-associated pediatric mortality": {min: 0, max: 17}}
+            description: "For each countsDeaths label whose case definition limits the ages counted, those ages, so a rate from them divides by the population of the same ages where one is loaded, never by everyone silently. From CDC's case definitions: COVID-19-associated pediatric mortality is 'Death in an individual <18 years of age resulting from an illness clinically compatible with COVID-19' (https://ndc.services.cdc.gov/case-definitions/covid-19-associated-pediatric-mortality/, read 2026-12-20); for influenza-associated pediatric mortality, 'Influenza-associated deaths in all persons aged <18 years should be reported' and a death 'should not be reported if' it 'occurs in a person 18 years or older' (https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/, read 2026-12-20)."
           - property: labelCrosswalk
             value:
               - earlier: "Carbapenemase-producing carbapenem-resistant Enterobacteriaceae"
@@ -181,7 +187,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Cases reported for this condition and area in this MMWR week (publisher column 'Current week'). Empty only where the flag column m1_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0."
+        description: "Cases reported for this condition and area in this MMWR week (publisher column 'Current week'). Empty only where the flag column m1_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m1}
@@ -225,7 +231,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Highest weekly count in the previous 52 weeks for this condition and area, counting only weeks when the condition was reportable there (publisher footnote). A maximum: never add it up."
+        description: "Highest weekly count in the previous 52 weeks for this condition and area, counting only weeks when the condition was reportable there (publisher footnote). A maximum: never add it up. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m2}
@@ -244,7 +250,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Cumulative cases so far in this MMWR year up to and including this week (year to date). Cumulative: take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0."
+        description: "Cumulative cases so far in this MMWR year up to and including this week (year to date). Cumulative: take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m3}
@@ -272,7 +278,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Cumulative cases in the previous MMWR year up to the same week, as published in this week's table. The codebook doesn't say whether it counts the same thing as that year's own year-to-date (m3); for some conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty only where the flag column m4_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0."
+        description: "Cumulative cases in the previous MMWR year up to the same week, as published in this week's table. The codebook doesn't say whether it counts the same thing as that year's own year-to-date (m3); for some conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty only where the flag column m4_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m4}
@@ -453,6 +459,7 @@ customProperties:
           - {document: "NCBI Taxonomy, id 498019: Candidozyma auris (Satoh & Makimura) Q.M. Wang, Yurkov, Boekhout & F.Y. Bai, 2024", url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=498019"}
   - property: openQuestions
     value:
+      - "countsDeaths reads 'COVID-19-associated pediatric mortality' and 'Influenza-associated pediatric mortality' as deaths from CDC's condition names (each notified as a death, with its own case definition at https://ndc.services.cdc.gov/), so their series are served as deaths (#471). A maintainer confirms it against the case definitions."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
       - "Is next year's prior-year year-to-date (m4) a like-for-like restatement of a year's own year-to-date (m3)? Nothing in the codebook says so, and for Candida auris, clinical they differ widely (m3 at the year's last week vs next year's m4 at its last week, live data 2026-11-24: California 2023 1275 vs 551; Georgia 2023 390 vs 191; Georgia 2024 651 vs 365; Michigan 2023 103 vs 110; live data 2026-11-25: United States 2022 1,319 at 2022 week 52 vs 1,001 in the 2023 table; Illinois 2022 165 vs 403). The 2022 gaps run both ways (down for the United States, up for Illinois) across the 2023 change from confirmed and probable to confirmed only (caseStatusByCondition), and CDC doesn't say which status its 2023 table counts for 2022, so the change alone doesn't explain them; no cause is read from a gap's direction. Until a domain reviewer answers (semantic resolution_policy: require_domain_review), both are returned as separate observations (year_end_ytd, provisional; subsequent_year_restatement, unverified_restatement) and neither is called final."

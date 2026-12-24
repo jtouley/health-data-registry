@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_sle
 name: "ArboNET St. Louis encephalitis virus disease: human cases by state of residence and year, 2003-2025"
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -211,7 +211,7 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete file as a dated, append-only load: CDC finalizes each season the following year and replaces the file at the same address (finalized as of September 16, 2026, on 2026-12-11), so earlier years can change."
   - {property: geographyBasis, value: "the patient's state of residence (CDC: 'Surveillance data are reported by county of residence, not the location (county or state) of exposure'); the states and DC as present"}
-  - {property: unreliableRule, value: {kind: none, description: "None stated: the file suppresses no count. CDC's advice that non-neuroinvasive disease is under-reported and not for comparisons across places or years is in the catalog caveats (list_caveats, describe_dataset) and in the count's measureMeaning, which get_series shows; get_rate, compare_rates and get_trend don't carry it yet (the same follow-up as cdc_arbonet_wnv)."}}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file suppresses no count. CDC's advice that non-neuroinvasive disease is under-reported and not for comparisons across places or years is in the catalog caveats (list_caveats, describe_dataset), in the count's measureMeaning (get_series), and in the semantic model's publisher_advice, which the analysis tools say, with the neuroinvasive figure beside it."}}
   - property: openQuestions
     value:
       - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."

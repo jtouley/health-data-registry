@@ -75,7 +75,7 @@ Intent → tool. Each tool's own description carries its arguments and caveats.
 locations=[...], year_start=..., year_end=..., source_id=...)
   how common per 100,000 here: get_rate(condition=..., year=..., locations=[...])
   higher here than there, or now than then: compare_rates(condition=..., location=..., year=..., \
-other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series)
+other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series, with other_week=... to compare two weeks)
   is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
   does age explain a difference: age_adjust(condition=..., location=..., year=...)
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
@@ -305,7 +305,7 @@ Guard = Callable[[str, Callable[[], Out], Fmt], Out]
 def build_server(
     registry: Registry | None = None, engine: Engine | None = None, *, guard: Guard | None = None
 ) -> MCPServer:
-    reg = registry or load_registry()
+    reg = registry or load_registry().switched()
     # Built at start, so a missing or broken dim_gbd_scope model contract stops the server here, never mid-answer.
     _ = reg.gbd_scopes
     eng = engine or Engine(registry=reg, lake=lake_root())
@@ -338,7 +338,8 @@ def build_server(
         last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
         named once in the notes. geography_level:
         nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
-        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
+        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place),
+        hospital (one hospital building, not the place its patients live in)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -489,13 +490,14 @@ def build_server(
         other_group: str | None = None,
         page: int | None = None,
         pin: str | None = None,
+        other_week: int | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it higher here than there, now than then, or in one group than another? Rate ratio and rate
         difference with 95% intervals, between two places in one year (other_location), one place in two years
         (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
         publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
-        week to compare (default: the latest week both sides have). Two groups of a published rate: group_by (a
+        week to compare (default: the latest week both sides have); with other_week, that week against another. Two groups of a published rate: group_by (a
         dimension describe_dataset lists, e.g. sex), group and other_group.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
@@ -504,7 +506,7 @@ def build_server(
             lambda: analysis.compare_rates(
                 reg, eng, condition=condition, location=location, year=year, other_location=other_location,
                 other_year=other_year, source_id=source_id, week=week, group_by=group_by, group=group,
-                other_group=other_group, page=page, pin=pin, fmt=fmt,
+                other_group=other_group, other_week=other_week, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -532,7 +534,7 @@ def build_server(
         change. Rates from counts that are not incidence (C. auris screening) are fitted when asked and labelled
         so, with the clinical trend beside. weeks: for a weekly series, how many of the latest weeks to fit
         (default 8). include_provisional: for counts, kept for older calls (it adds nothing); for a publisher's own
-        figures, true also fits a period still in progress.
+        weekly figures, true also fits a week still in progress; a part year is never fitted.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
@@ -703,7 +705,7 @@ def build_server(
         years: str | None = None,
         conference: str | None = None,
         count_by: list[str] | None = None,
-        with_text: bool = False,
+        with_text: bool = True,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -715,8 +717,9 @@ def build_server(
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
         SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
-        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. A CROI
-        abstract comes with a short excerpt beside its link, never the whole text. The answer says which
+        Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false
+        gives the short list without the text): cite it and put its findings in your own words. A CROI abstract's
+        text comes with CROI's copyright line. The answer says which
         conferences and years it searched, in full, in part or not at all, and how many abstracts matched in each,
         never presents a partial list as complete and never says "no match" for a year that isn't fully indexed;
         no match never shows that a topic is unstudied."""
@@ -730,13 +733,14 @@ def build_server(
 
     @tool
     def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
-        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the
-        maintainer's own list of Michigan sources. For each: what it is and who publishes it, how current it is (as
-        the publisher says), whether it may be the same data as a source already loaded, whether it may hold one row
-        per person (then it is listed by name and columns only, and never loaded), and an automated screen's rating,
-        which is a suggestion not yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations").
-        None of these can answer a question here yet: use it to find data worth adding, or to send a researcher to
-        the publisher's page."""
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the
+        maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't
+        loaded. For each: what it is and who publishes it, how current it is (as the publisher says), whether it
+        may be the same data as a source already loaded, whether it may hold one row per person (then it is listed
+        by name and columns only, and never loaded), and an automated screen's rating, which is a suggestion not
+        yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
+        answer a question here yet: use it to find data worth adding, or to send a researcher to the publisher's
+        page. Finding a dashboard never loads it."""
         return safe(
             "find_unloaded_data",
             lambda: tools.find_unloaded_data(reg, eng, topic=topic, limit=limit, fmt=fmt),

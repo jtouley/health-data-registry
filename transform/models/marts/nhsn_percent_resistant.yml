@@ -67,8 +67,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_nhsn_ar_hai
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_source_id_not_null
   - name: year
     data_type: bigint
     description: Calendar year for which the isolate counts and the pooled percent resistant are calculated.
@@ -79,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_year_not_null
   - name: place_level
     data_type: varchar
     description: 'The geographic level of the row, exactly as CDC labels it (source in the source): national, region
@@ -93,8 +95,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_place_level_not_null
   - name: place
     data_type: varchar
     description: United States, one of the nine census divisions, or a state (50 states, DC and Puerto Rico), exactly
@@ -107,8 +110,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_place_not_null
   - name: infection_type
     data_type: varchar
     description: 'The healthcare-associated infection the isolate came from (event_type in the source): central
@@ -121,8 +125,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_infection_type_not_null
   - name: phenotype
     data_type: varchar
     description: 'The organism and its resistance pattern, exactly as CDC labels it, such as methicillin-resistant
@@ -134,8 +139,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_phenotype_not_null
   - name: age_group
     data_type: varchar
     description: Adults (18 and over) or pediatric patients (under 18), by age on the infection date (CLABSI, CAUTI)
@@ -147,8 +153,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_age_group_not_null
   - name: sex
     data_type: varchar
     description: Patient sex (male or female), or 'All Sexes (total)', as CDC labels it.
@@ -159,8 +166,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_sex_not_null
   - name: teaching_status
     data_type: varchar
     description: Whether the hospital trains medical students and residents, given only for general acute care hospitals;
@@ -172,8 +180,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_teaching_status_not_null
   - name: hospital_size
     data_type: varchar
     description: Large (200 or more beds) or small (under 200 beds), given only for general acute care hospitals;
@@ -185,8 +194,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_hospital_size_not_null
   - name: facility_type
     data_type: varchar
     description: Acute care hospital, inpatient rehabilitation facility or long-term acute care hospital; or all
@@ -198,8 +208,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_facility_type_not_null
   - name: surgical_procedure
     data_type: varchar
     description: The NHSN inpatient surgical procedure (surgical site infections only), or all procedures (procedure
@@ -211,8 +222,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_surgical_procedure_not_null
   - name: unit_type
     data_type: varchar
     description: 'The hospital unit: ICU, neonatal ICU, oncology unit or another unit (ward, step-down, mixed acuity);
@@ -224,8 +236,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_unit_type_not_null
   - name: isolates_tested
     data_type: bigint
     description: 'Isolates tested for susceptibility, as reported to NHSN: the denominator of percent_resistant.
@@ -348,8 +361,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_value_status_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True for a national or regional row, or a row on any stratifier''s ''All ...'' margin (all infection
@@ -363,8 +377,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_is_total_row_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', a calendar year.'
@@ -375,8 +390,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_period_grain_not_null
   - name: coverage_note
     data_type: varchar
     description: 'Where the figures come from, on every row so no answer leaves it out: whether places are by facility
@@ -391,8 +407,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -404,8 +421,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -417,5 +435,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nhsn_percent_resistant_raw_sha256_not_null

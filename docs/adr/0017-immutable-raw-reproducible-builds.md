@@ -181,7 +181,7 @@ run rather than describes the data. `outputs.json` holds one hash per model and 
   impact check from using-dbt-for-analytics-engineering). A model whose hash didn't move on the fixtures can still
   break on real data, so review reads that list, not only the changed hashes.
 - **Nightly, on the real lake.** A scheduled job takes the last served build, runs `rebuild <build_id>` from the
-  private raw archive (`HDR_RAW_DATASET`), and compares every hash. A mismatch opens one issue, like the refresh's
+  private raw archive, and compares every hash. A mismatch opens one issue, like the refresh's
   failure issue, and the next release is held until it is closed.
 - **Replay instead of refetch.** Rebuilding a snapshot from raw needs no network. A replay getter serves each
   `source_url` in the manifest from `raw/<sha256>`, in the manifest's `raw_sha256` order, and restores each fetch's

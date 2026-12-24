@@ -36,6 +36,7 @@ that it declares none.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -100,6 +101,10 @@ class Rule:
     # The column's mayBeEmpty: an all-empty column is then expected, so a value rule on it passes rather than
     # counting as not evaluated.
     may_be_empty: bool = False
+    # The rule's customProperties.wholeLoad: it states what the publisher's whole load holds (an exact count of a
+    # finished release, say). A load that differs fails it like any rule; only the dbt build of the synthetic
+    # fixtures, a few made-up rows, takes it as a warning (transform_gen.py).
+    whole_load: bool = False
 
     def bound_text(self) -> str:
         words = {
@@ -120,14 +125,48 @@ def _number(value: Any) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
+OBJECT = "{object}"
+# A SQL comment, a double-quoted name or a single-quoted string, matched left to right, so an apostrophe inside a
+# comment or a name (Men's) is never taken for the start of a string.
+_TOKEN = re.compile(r"--[^\n]*|/\*.*?\*/|\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'", re.DOTALL)
+
+
+def _protect(m: re.Match[str]) -> str:
+    text = m.group(0)
+    if text.startswith("'") and OBJECT in text:
+        return "(" + text.replace(OBJECT, "{' || 'object}") + ")"
+    return text
+
+
+def object_sql(query: str, relation: str = OBJECT) -> str:
+    """`query` with its {object} placeholder replaced by `relation`, outside string literals only (#570). A quoted
+    value that holds the text {object} (an accepted label, say) is rewritten as the same value, built in two parts,
+    so it is never read as the relation, here or by the dbt test that replaces {object} in this text again."""
+    protected = _TOKEN.sub(_protect, query)
+    return protected.replace(OBJECT, relation)
+
+
 def _guard_rule_sql(query: str, columns: frozenset[str], where: str) -> None:
     """A sql rule must be one read-only SELECT over {object} that query_sql's guard accepts."""
     try:
-        guard_sql(query.replace("{object}", GUARD_TABLE), allowed_tables={GUARD_TABLE: columns})
+        guard_sql(object_sql(query, GUARD_TABLE), allowed_tables={GUARD_TABLE: columns})
     except SqlRefused as e:
         raise QualityRuleInvalid(
             f"{where}: a sql rule is one read-only SELECT over {{object}} ({e.message})"
         ) from e
+
+
+def _whole_load(item: Mapping[str, Any], where: str) -> bool:
+    """A rule's customProperties.wholeLoad (Rule.whole_load)."""
+    props = {
+        c.get("property"): c.get("value")
+        for c in item.get("customProperties") or []
+        if isinstance(c, Mapping)
+    }
+    whole = props.get("wholeLoad", False)
+    if not isinstance(whole, bool):
+        raise QualityRuleInvalid(f"{where}: wholeLoad must be true or false")
+    return whole
 
 
 def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: frozenset[str]) -> Rule:
@@ -158,15 +197,19 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
             raise QualityRuleInvalid(f"{where}: {comparator} takes [low, high] with low at most high")
     elif not _number(bound):
         raise QualityRuleInvalid(f"{where}: {comparator} takes a number")
+    whole = _whole_load(item, where)
     description = str(item.get("description") or "").strip()
     if not description:
         raise QualityRuleInvalid(f"{where}: every quality rule needs a description quoting its source")
     if kind == "sql":
         query = str(item.get("query") or "")
-        if "{object}" not in query or not query.lstrip().upper().startswith("SELECT"):
+        if OBJECT not in object_sql(query) or not query.lstrip().upper().startswith("SELECT"):
             raise QualityRuleInvalid(f"{where}: a sql rule is one SELECT over {{object}}")
         _guard_rule_sql(query, columns, where)
-        return Rule(rid, kind, description, dimension, severity, comparator, bound, column, query=query)
+        return Rule(
+            rid, kind, description, dimension, severity, comparator, bound, column, query=query,
+            whole_load=whole,
+        )  # fmt: skip
     metric = str(item.get("metric") or "")
     if metric not in LIBRARY_METRICS:
         raise QualityRuleInvalid(
@@ -179,7 +222,19 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         valid = tuple((item.get("arguments") or {}).get("validValues") or ())
         if not valid:
             raise QualityRuleInvalid(f"{where}: invalidValues needs arguments.validValues from the codebook")
-    return Rule(rid, kind, description, dimension, severity, comparator, bound, column, metric, valid)
+    return Rule(
+        rid,
+        kind,
+        description,
+        dimension,
+        severity,
+        comparator,
+        bound,
+        column,
+        metric,
+        valid,
+        whole_load=whole,
+    )
 
 
 def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:
@@ -267,10 +322,17 @@ def _lit(value: Any) -> str:
 def measure_sql(rule: Rule, relation: str) -> str:
     """One SELECT returning the single number a rule compares, over `relation` (a quoted name or a dbt ref).
 
-    The read path runs it on a snapshot or live table; the generated dbt test runs the same text on the model.
+    The read path runs it on a snapshot or live table; the generated dbt test runs the same text on the model. It
+    is built over the {object} placeholder, then object_sql puts the relation in, so a quoted value holding the
+    text {object} (a contract's own query, or an accepted label) stays a value (#570).
     """
+    return object_sql(_measure_sql(rule), relation)
+
+
+def _measure_sql(rule: Rule) -> str:
+    relation = OBJECT
     if rule.kind == "sql":
-        return str(rule.query).replace("{object}", relation)
+        return str(rule.query)
     if rule.metric == "rowCount":
         return f"SELECT count(*) FROM {relation}"  # noqa: S608 - quoted contract identifiers, literal codes
     c = _q(str(rule.column))
@@ -407,17 +469,11 @@ class QualityReport:
 
     @property
     def blocking(self) -> bool:
-        """True when an error-severity rule failed or was not evaluated, any rule could not run, or a check
-        never ran (an expected check with no result, or no result at all)."""
-        return (
-            any(
-                r.get("status") == "fail"
-                or (r.get("status") == NOT_EVALUATED and r.get("severity") == "error")
-                for r in self.results
-            )
-            or bool(self.rule_errors)
-            or self.unchecked
-        )
+        """True when a check never ran: an error-severity rule was not evaluated, a rule could not run, or an
+        expected check has no result (or the record has none at all). A check that ran and failed never blocks: it
+        qualifies the answer (ADR 0018, #243)."""
+        unevaluated = any(map(_leaves_nothing_judged, self.results))
+        return unevaluated or bool(self.rule_errors) or self.unchecked
 
     @property
     def unchecked(self) -> bool:
@@ -425,8 +481,21 @@ class QualityReport:
         return self.ran_nothing or bool(self.never_ran)
 
 
+def _failed_and_holds(r: Mapping[str, Any]) -> bool:
+    return r.get("status") == "fail" and _leaves_nothing_judged(r)
+
+
+def _leaves_nothing_judged(r: Mapping[str, Any]) -> bool:
+    """An error-severity rule that was not evaluated, or no rows at all: a copy with no rows leaves nothing for any
+    check to judge, so it never replaces the served one."""
+    if r.get("status") == NOT_EVALUATED:
+        return r.get("severity") == "error"
+    return r.get("status") == "fail" and r.get("test") == HAS_ROWS
+
+
 class QualityBlocked(ValueError):
-    """A snapshot failed an error-severity rule, or a rule could not run: it is never served or published."""
+    """A snapshot has a check that never ran, or no rows: it is never served or published. A check that ran and
+    failed doesn't raise this; it qualifies the answer (QualityReport.blocking)."""
 
 
 def expected_ids(contract: Any) -> tuple[str, ...]:
@@ -479,6 +548,19 @@ NO_CHECKS_RAN = (
 )
 
 
+class PersonLevelFlagged(QualityBlocked):
+    """A load the row guard reads as one row per person (hard rule 4's detection): it is stored whole, with the
+    flag in its manifest, and nothing is deleted; it isn't served or published until masking on read is built."""
+
+
+def person_level_message(dataset_id: str, reason: str) -> str:
+    return (
+        f"{dataset_id}: this load reads as one row per person ({reason.rstrip('.')}). It was saved and flagged, and "
+        "nothing was deleted; it isn't served or published until masking on read is built, so the copy before it "
+        "stays."
+    )
+
+
 def blocked_message(
     dataset: str, quality: Mapping[str, Any] | None, *, expected: Sequence[str]
 ) -> str | None:
@@ -487,10 +569,10 @@ def blocked_message(
     `expected` is required: the contract's current checks (expected_ids). A caller with no contract passes ()
     and says so, so failing closed never depends on remembering an optional argument.
 
-    Four kinds, named apart: a failed error-severity rule (a data failure), an error-severity value rule with
-    no values to judge, a rule that could not run (a metric error), and a check with no result (never
-    evaluated: missing from the record, or with a status no run writes). Each leaves the copy unchecked or
-    failing: it is kept for inspection, but LATEST stays where it was and export-public refuses it. A missing or
+    Four kinds, named apart: a copy with no rows, an error-severity value rule with no values to judge, a rule
+    that could not run (a metric error), and a check with no result (never evaluated: missing from the record, or
+    with a status no run writes). Each leaves the copy unchecked or empty: it is kept for inspection, but LATEST
+    stays where it was and export-public refuses it. Any other failed rule only qualifies. A missing or
     malformed record, one no contract-rules run wrote, or one with no result at all, blocks too (#222).
     """
     report = _report(quality, expected)
@@ -535,7 +617,7 @@ def _blocking_parts(report: QualityReport, q: Mapping[str, Any]) -> list[str]:
     if not report.blocking:  # the one definition of what blocks, for a fresh build and a rerun alike
         return []
     results = report.results
-    failed = [str(r.get("test")) for r in results if r.get("status") == "fail"]
+    failed = [str(r.get("test")) for r in results if _failed_and_holds(r)]
     unjudged = [
         str(r.get("test"))
         for r in results

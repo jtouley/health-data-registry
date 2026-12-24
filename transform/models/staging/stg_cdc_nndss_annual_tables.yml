@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
-    contract_version: 0.1.1
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - table_year
@@ -63,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_table_year_not_null
   - name: reporting_area
     data_type: varchar
     description: 'Reporting area as printed: a state, New York City, the District of Columbia, a territory, a census
@@ -79,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_reporting_area_not_null
   - name: condition
     data_type: varchar
     description: 'The notifiable condition as printed in the column header, its lines joined with a space and footnote
@@ -89,7 +91,10 @@ models:
       was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note 2). Labels
       whose counts are not new cases of disease: ''Candida auris, Screening‡'' counts people found to carry C. auris
       on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical
-      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence'').'
+      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence''). Labels whose counts
+      are deaths, not cases: ''Influenza-​associated pediatric mortality'' counts deaths of children with influenza
+      reported to CDC, not cases of influenza; ''Varicella mortality'' counts deaths from varicella (chickenpox)
+      reported to CDC, not cases of varicella.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -100,12 +105,23 @@ models:
       not_incidence:
         Candida auris, Screening‡: people found to carry C. auris on screening swabs (colonisation), not new cases
           of disease in the population; for C. auris, the clinical cases take a rate
-    constraints:
-    - type: not_null
+      counts_deaths:
+        Influenza-​associated pediatric mortality: deaths of children with influenza reported to CDC, not cases
+          of influenza
+        Varicella mortality: deaths from varicella (chickenpox) reported to CDC, not cases of varicella
+      counts_deaths_ages:
+        Influenza-​associated pediatric mortality:
+        - 0
+        - 17
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_condition_not_null
   - name: cases
     data_type: bigint
     description: Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234'
-      is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero.
+      is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero. Under
+      influenza-associated pediatric mortality (deaths of children under 18) and varicella mortality (deaths at
+      any age), this counts deaths, not cases.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -161,8 +177,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_printed_table_not_null
   - name: failed_checks
     data_type: varchar
     description: 'The reader''s checks of the printed table against its own printed totals (a region or U.S. Territories
@@ -190,8 +207,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 fingerprint of the PDF's bytes as CDC Stacks sent them (hard rule 8).
@@ -202,8 +220,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the PDF was fetched (UTC).
@@ -214,8 +233,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_annual_tables_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

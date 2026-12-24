@@ -9,8 +9,9 @@ open an issue first to agree the change.
   when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
   for the type and area. An issue opened from the website or the API without all three gets `needs-triage`
   ([`issue-triage.yml`](.github/workflows/issue-triage.yml)) until the maintainer labels it. Issues that the
-  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it: GitHub
-  starts no workflow for them.
+  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it, because
+  GitHub starts no workflow for them, so each workflow gives its issues a type, an area and a priority (or
+  `needs-triage`) itself.
 - **Vulnerabilities:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Conduct:** see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
@@ -37,7 +38,7 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
 - **At commit:** whitespace, LF line endings, YAML, TOML and JSON checks, merge markers, large files, private keys,
   data files, file names that differ only in case, broken symlinks, and shebangs that match the executable bit; no
   commit on main; ruff and mypy; actionlint with shellcheck on workflows; `uv.lock` in step with `pyproject.toml`;
-  CI budgets only tighten; every changed contract carries its version bump and owner decision
+  every changed contract carries its version bump and owner decision
   (`make contract-versions`); the files `make contracts` and `make docs` generate are current (run the target and
   stage what it wrote, and leave no untracked file where they read); `health-data-registry validate`; and every
   catalogued source has its dbt models (`tests/test_model_completeness.py`).
@@ -99,6 +100,11 @@ A dataset is added in one pull request with four parts:
 4. **Blind questions**: 8 to 10 clinician questions written by someone who has not seen the connector, each answer
    computed twice (Polars and independent SQL), sealed with a hash under `eval/sealed/`. The author of the contract
    does not write them.
+
+Each fact about a dataset is written in one of the first three files, once. `make contracts` writes everything that
+repeats it: the staging and intermediate models, the condition lists and the dataset's port in the hub's data product.
+A mart's columns need one more file, its model contract
+([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
 
 `make check-contracts` must pass against the live source. A dataset is merged only after the maintainer has reviewed
 the contract against the publisher's documentation, and the maintainer records that review with

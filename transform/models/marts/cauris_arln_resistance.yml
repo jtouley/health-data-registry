@@ -56,8 +56,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_arln_cauris
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_source_id_not_null
   - name: year
     data_type: bigint
     description: Year of specimen collection (CDC's profile page).
@@ -68,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_year_not_null
   - name: place
     data_type: varchar
     description: The place by its two-letter postal code as CDC writes it (a state, DC, or US for the United States);
@@ -99,8 +101,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_place_level_not_null
   - name: arln_region
     data_type: varchar
     description: The AR Lab Network region (not a census region) as CDC writes it, or National on the United States
@@ -128,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_condition_not_null
   - name: antifungal_class
     data_type: varchar
     description: Azole, Echinocandin, Polyene, or 'Pan R' for the pan-resistant row, as CDC writes it.
@@ -140,8 +144,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_antifungal_class_not_null
   - name: drug
     data_type: varchar
     description: The antifungal resistance is read against, or CDC's combined 'Micafungin Or Anidulafungin' and
@@ -153,8 +158,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_drug_not_null
   - name: isolates_tested
     data_type: bigint
     description: 'C. auris isolates the AR Lab Network tested against the drug: isolates, not people or cases.'
@@ -165,8 +171,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_isolates_tested_not_null
   - name: resistant_isolates
     data_type: bigint
     description: Tested isolates with a minimum inhibitory concentration at or above CDC's tentative breakpoint
@@ -178,8 +185,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_resistant_isolates_not_null
   - name: share_resistant
     data_type: double
     description: 'Share of tested isolates resistant, as CDC publishes it: a proportion from 0 to 1 (the publisher''s
@@ -191,8 +199,9 @@ models:
       unit: proportion (0-1)
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_share_resistant_not_null
   - name: is_total_row
     data_type: boolean
     description: True on the United States row, which is the total of the state rows and the rows with no state
@@ -204,8 +213,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_is_total_row_not_null
   - name: geography_id
     data_type: bigint
     description: CDC's own identifier for the place (354 for the rows with no state); an identifier, never a number
@@ -217,8 +227,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_geography_id_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the share: none, on every row, so an answer never implies an
@@ -230,8 +241,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_interval_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -243,8 +255,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -256,5 +269,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cauris_arln_resistance_raw_sha256_not_null

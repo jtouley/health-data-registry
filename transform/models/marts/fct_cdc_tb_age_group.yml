@@ -49,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_year_not_null
   - name: age_group
     data_type: varchar
     description: 'CDC''s column group as headed: ''Total cases'' (all ages), an age group in years (''0─4'' to ''≥65'')
@@ -62,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_age_group_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s ''Total cases'' row: the year''s total, which sits beside the groups and is never
@@ -75,8 +77,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_is_total_row_not_null
   - name: cases
     data_type: bigint
     description: Number of verified cases of TB disease in the United States that year in the group, as CDC printed
@@ -111,9 +114,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_cases_status_not_null
     - accepted_values:
         name: fct_cdc_tb_age_group_cases_status_declared
         arguments:
@@ -176,9 +179,9 @@ models:
             - Unknown or missing
           then: 'not published: CDC prints no rate column for this group'
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_rate_status_not_null
     - accepted_values:
         name: fct_cdc_tb_age_group_rate_status_declared
         arguments:
@@ -201,8 +204,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_condition_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the year a reporting area verified and counted its cases.'
@@ -215,8 +219,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
@@ -230,8 +235,9 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for this figure
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_interval_note_not_null
   - name: coverage_note
     data_type: varchar
     description: Which places the table covers, in the source contract's own words (its geographyBasis), on every
@@ -246,8 +252,9 @@ models:
       derived_by:
         value:
           sourceContract: geographyBasis
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -259,8 +266,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the page the row was read from: the exact bytes CDC sent.'
@@ -271,5 +279,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_age_group_raw_sha256_not_null

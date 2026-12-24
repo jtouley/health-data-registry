@@ -139,7 +139,7 @@ def test_a_year_bound_finds_the_period_ending_in_that_year(
     real: tuple[Registry, Engine], ds: str, words: str
 ) -> None:
     """The period is a date read from CMS's MM/DD/YYYY text (dateFormat), so a year bound finds the 12-month
-    period that ends in it, and a year before it finds nothing."""
+    period that ends in it; a year before it finds nothing, so the period held is given and said not to be asked."""
     reg, eng = real
     places = ["Michigan"] if ds == STATE else []  # the national file has one row per measure, no place
     hit = tools.get_series(reg, eng, condition=words, locations=places, source_id=ds, year_start=2025,
@@ -148,7 +148,7 @@ def test_a_year_bound_finds_the_period_ending_in_that_year(
     miss = tools.get_series(
         reg, eng, condition=words, locations=places, source_id=ds, year_end=2024, fmt="json"
     )
-    assert "rows" not in miss or not [r for r in _table(miss) if r["value"] is not None], miss
+    assert isinstance(miss, dict) and "for the years held, not the years asked" in miss["notes"][0], miss
 
 
 def test_a_comparison_reads_the_sir_and_never_a_ratio_of_limits(real: tuple[Registry, Engine]) -> None:
