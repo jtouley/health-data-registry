@@ -107,6 +107,20 @@ def test_the_release_gate_never_expects_a_live_only_model_from_the_lake(reg: Reg
     assert not any(name.startswith(LIVE) for name in expected.tests)
 
 
+def test_every_model_a_lake_build_leaves_off_is_tagged_live_only(reg: Registry) -> None:
+    """The gate excuses a disabled model's tests only when the model carries the tag, so every model the live var
+    turns off needs it, the hand-written marts over stored reads too, and is named by live_model_names."""
+    off = {
+        p.stem: p
+        for p in (reg.root / "transform" / "models").rglob("*.sql")
+        if tg.LIVE_CONFIG in p.read_text(encoding="utf-8")
+    }
+    assert set(off) == tg.live_model_names(reg)
+    for name, path in off.items():
+        model = yaml.safe_load(path.with_suffix(".yml").read_text(encoding="utf-8"))["models"][0]
+        assert tg.LIVE_TAG in model["config"]["tags"], name
+
+
 def _render(text: str, dataset_id: str) -> str:
     """The dbt model as Jinja renders it, with source() and ref() naming the in-memory relations, config() and the
     var on, as dbt's compile does (make transform checks dbt's own compiled SQL the same way)."""

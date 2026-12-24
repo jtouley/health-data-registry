@@ -193,14 +193,23 @@ def is_private(ds: Dataset) -> bool:
 
 
 def live_model_names(registry: Registry) -> set[str]:
-    """The dbt models that are disabled on the lake: every live-only source's staging, intermediate and mart, and
-    its period models (int_<id>_by_<period>), which read its intermediate."""
-    return {
+    """The dbt models that are disabled on the lake: every live-only source's staging, intermediate and mart, its
+    period models (int_<id>_by_<period>), which read its intermediate, and every hand-written mart over a live-only
+    source's stored reads."""
+    names = {
         path.stem
         for ds in live_only(registry)
         for path in [*(p for p, _m in live_model_files(registry, ds)), *period_models(ds), *pair_models(ds)]
         if path.suffix == ".sql"
     }
+    ids = {ds.id for ds in live_only(registry)}
+    return names | {c.id for _p, c in model_contracts(registry.root) if ids & set(stored_read_sources(c))}
+
+
+def stored_read_sources(contract: Contract) -> list[str]:
+    """The sources a hand-written mart declares it computes from stored reads (OVER_STORED_READS), else none."""
+    declared = _custom_props((contract.raw.get("schema") or [{}])[0]).get(OVER_STORED_READS)
+    return [] if declared is None else list(declared["sources"])
 
 
 def source_fields(contract: Contract) -> list[str]:
@@ -3601,6 +3610,7 @@ def generate(registry: Registry) -> dict[Path, str]:
     models, views = filled_contracts(registry.root)
     out.update(views)
     by_id = {c.id: c for _p, c in models}
+    live_names = live_model_names(registry)
     out.update(product_files(registry, ports_of(models)))
     for path, contract in models:
         layer = model_layer(contract)
@@ -3651,7 +3661,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 contract,
                 contract.id,
                 str(path),
-                [layer],
+                _hand_written_tags(layer, contract.id, live_names),
                 column_tests=derived_by_tests(contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
@@ -3692,6 +3702,11 @@ def generate(registry: Registry) -> dict[Path, str]:
     if live_ids:
         out[LIVE_MODELS_FILE] = live_models_file(registry, out)
     return out
+
+
+def _hand_written_tags(layer: str, name: str, live_names: set[str]) -> list[str]:
+    """A hand-written model's tags: live_only when a lake build leaves it off, so the gate excuses its tests."""
+    return [layer, LIVE_TAG] if name in live_names else [layer]
 
 
 def _raw_versions(text: str) -> dict[str, tuple[str, list[str]]]:
