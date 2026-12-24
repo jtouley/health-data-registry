@@ -71,14 +71,14 @@ def split[T](
 
 def load_weights(path: Path) -> Callable[[str], float]:
     """A test file's recorded seconds from tests/shard_weights.json (by its path from the repository root, e.g.
-    "tests/test_fetch.py"), else its `default_s`. A file that is missing or malformed is an error: CI's shards must
-    all balance from the same weights."""
+    "tests/test_fetch.py"), else its `default_s`, or 0 for a live check in tests/integration/ (CI runs none of its
+    tests). A file that is missing or malformed is an error: CI's shards must all balance from the same weights."""
     doc = json.loads(path.read_text(encoding="utf-8"))
     default = float(doc["default_s"])
     recorded = {str(k): float(v) for k, v in doc["files"].items()}
     if default <= 0 or any(v < 0 for v in recorded.values()):
         raise ValueError(f"{path.name}: weights are seconds, default_s above 0 and no entry below 0")
-    return lambda name: recorded.get(name, default)
+    return lambda name: recorded.get(name, 0.0 if name.startswith("tests/integration/") else default)
 
 
 def find_test_files(roots: Sequence[Path], patterns: Sequence[str], base: Path) -> list[str]:

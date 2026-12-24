@@ -72,6 +72,7 @@ def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
     weights = sharding.load_weights(ROOT / "tests" / "shard_weights.json")
     assert weights("tests/not_a_test_file.py") > 0  # a file not listed weighs the default
     assert weights("tests/test_fetch.py") > 0
+    assert weights("tests/integration/test_live_new.py") == 0  # CI runs none of its tests
     path = tmp_path / "w.json"
     path.write_text('{"default_s": 0.5, "files": {"tests/test_a.py": 9}}', encoding="utf-8")
     weights = sharding.load_weights(path)
