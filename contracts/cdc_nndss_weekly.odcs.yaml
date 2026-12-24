@@ -17,6 +17,17 @@ description:
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/", description: "National surveillance case definitions, cited by the publisher"}
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/", description: "Candida auris 2023 case definition (CSTE position statement 22-ID-05): two subtypes, clinical and screening, each with Confirmed as its only case classification; a person with a clinical case is not counted as a screening case thereafter (read 2026-12-17)"}
     - {type: businessDefinition, url: "https://wonder.cdc.gov/wonder/help/nndss.html", description: "CDC WONDER's NNDSS help: the publisher's notes on the weekly tables, among them how cases are assigned to a reporting jurisdiction and the Candida auris, clinical footnote (read 2026-12-17)"}
+context:
+  instructions: "Weekly, provisional counts of notifiable diseases reported to CDC by US states, New York City, DC and the territories, from 2022. Use it for how many cases of a condition a place has reported so far in a year, and say which week a count runs through. A case counts in the jurisdiction that reports it to CDC."
+  constraints:
+    - id: counts-are-provisional
+      constraint: "Do not present a count as final. CDC revises counts in later weeks."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
+    - id: no-rates-or-breakdowns
+      constraint: "Do not give a rate, or an age, sex or county breakdown, as CDC's. These tables have none."
+    - id: gbd-candida-is-broader
+      constraint: "Do not use a GBD Candida figure as a C. auris figure. GBD's group covers more than C. auris."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -30,6 +41,38 @@ schema:
     logicalType: object
     description: "One row per reporting area, MMWR year, MMWR week and condition."
     dataGranularityDescription: "reporting area x MMWR year x MMWR week x condition"
+    context:
+      instructions: "One row is one area, MMWR year, MMWR week and condition. For a year's count, read m3 at the latest week that has a number. For the US or one state, read its own row, ignoring case in area names: MICHIGAN became Michigan in 2025. A flag explains an empty count; through 2024 '-' also sits beside real numbers, which stand."
+      constraints:
+        - id: dash-is-not-zero
+          constraint: "Do not count an empty value flagged '-' as 0. The jurisdiction did not submit any cases to CDC, so it means not reported."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
+        - id: sum-of-weeks-is-not-the-year
+          constraint: "Do not give counts added across weeks as a year's count without saying what is wrong with the sum: weekly counts (m1) miss late reports, and year-to-date counts (m3, m4) repeat earlier weeks."
+        - id: later-figure-does-not-replace
+          constraint: "Do not use the next year's figure for a year (m4) in place of that year's own (m3), or call either final. CDC does not say they count the same thing."
+        - id: summary-areas
+          constraint: "Do not add summary areas (location2 filled) to the areas they contain without saying so. New York excludes New York City, which has its own row."
+        - id: labels-overlap
+          constraint: "Do not add condition labels together without saying that cases may be counted twice. Some labels are Confirmed, Probable and Total series of one condition."
+        - id: cauris-screening-is-not-incidence
+          constraint: "Do not add C. auris clinical and screening counts without saying so, or call a screening rate incidence. Screening counts people found to carry it."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/"}
+        - id: cauris-2023-definition
+          constraint: "Do not read a change in C. auris from 2022 to 2023 as disease alone. From 2023 CDC counts confirmed cases only."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wonder.cdc.gov/wonder/help/nndss.html"}
+        - id: mortality-labels-are-deaths
+          constraint: "Do not call counts under the two pediatric mortality labels cases. They are deaths."
+      verifiedStatements:
+        - question: "How many clinical C. auris cases did Michigan report each year?"
+          answer: "SELECT year, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far FROM cdc_nndss_weekly WHERE upper(states) = 'MICHIGAN' AND label = 'Candida auris, clinical' GROUP BY year ORDER BY year"
+        - question: "How many cases of Legionnaires' disease were reported in the US each year?"
+          answer: "SELECT year, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far FROM cdc_nndss_weekly WHERE upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS') AND label = 'Legionellosis' GROUP BY year ORDER BY year"
+        - question: "Which areas reported clinical C. auris cases in 2024, and which have no number?"
+          answer: "SELECT states, m3 AS cases_so_far, m3_flag AS flag FROM cdc_nndss_weekly WHERE year = 2024 AND week = 52 AND label = 'Candida auris, clinical' AND location1 IS NOT NULL ORDER BY m3 DESC NULLS LAST, states"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
     customProperties:
