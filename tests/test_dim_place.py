@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 
 from health_data_registry import geo
 from health_data_registry import transform_gen as tg
+from health_data_registry.registry import load_registry
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -128,7 +130,6 @@ def _contracts() -> list[tuple[Path, Any]]:
 
 def _queue(dataset: str, rows: str, columns: str) -> set[str]:
     """One source's part of flag_unmapped_places, run over a few synthetic rows and a small dim_place."""
-    from health_data_registry.registry import load_registry
 
     registry = load_registry(REPO)
     ds = registry.get(dataset)
@@ -169,7 +170,6 @@ def test_a_source_that_declares_no_places_still_matches_by_name_and_postal_code(
 
 
 def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
-    from health_data_registry.registry import load_registry
 
     reg = load_registry(REPO)
     sql = tg.unmapped_places_sql(reg)
@@ -197,7 +197,6 @@ def test_a_declaration_made_for_matching_says_nothing_about_coverage(dataset: st
     """Listing labels for dim_place claims no place: whether the source covers Puerto Rico, Guam or Taiwan stays
     unknown (hard rules 1 and 2)."""
     from health_data_registry import coverage
-    from health_data_registry.registry import load_registry
 
     held = coverage.declared_coverage(load_registry(REPO).get(dataset))
     assert [held.holds(key) for key in ("US-72", "US-66", "US-26", "TWN")] == [None] * 4
@@ -219,3 +218,36 @@ def test_every_mart_has_the_place_key_or_says_why_not() -> None:
             silent.append(contract.id)
         assert not (keyed and excused), contract.id
     assert silent == []
+
+
+def test_a_fixed_place_never_keys_a_row_about_a_part_of_it() -> None:
+    """A source with one declared place gives its mart that key only where a row is that place. Where the source
+    contract declares a finer unit (a column for a ZIP code, census tract, district, neighbourhood, sewershed or
+    facility, or a grain that says so), the mart says which rows are the place (placeKeyWhere) or takes no key
+    (noPlaceKey). Contracts mark no column as a finer place, so this reads their column names and grain: a finer
+    unit named some other way is for review to catch."""
+    finer = re.compile(
+        r"(?<![a-z])(zip|census tract|tract|district|neighbou?rhood|sewershed|facility)(?![a-z])"
+    )
+    registry, checked = load_registry(REPO), {}
+    for _path, contract in _contracts():
+        source = tg.mart_source(contract)
+        if source is None or tg.model_layer(contract) != "marts" or tg.mart_view(contract) is not None:
+            continue
+        ds = registry.get(source)
+        if ds.contract.conformed is None or ds.contract.conformed.match != "fixed":
+            continue
+        obj = ds.contract.raw["schema"][0]
+        declared = [p["name"] for p in obj["properties"]] + [obj.get("dataGranularityDescription") or ""]
+        if not finer.search(" ".join(declared).lower().replace("_", " ")):
+            continue
+        props = tg._schema_props(contract)
+        if props.get(tg.NO_PLACE_KEY):
+            checked[source] = tg.NO_PLACE_KEY
+            assert tg._mart_prop(contract, tg.PLACE_KEY) is None, source
+        else:
+            assert props.get(tg.PLACE_KEY_WHERE), f"{contract.id} gives rows about part of a place its key"
+            checked[source] = tg.PLACE_KEY_WHERE
+            sql = tg.mart_sql(contract, str(_path), registry)
+            assert re.search(r"case when .+ then 'US-[^']+' end as \"place_key\"", sql), source
+    assert set(checked.values()) == {tg.NO_PLACE_KEY, tg.PLACE_KEY_WHERE}  # both kinds are in the repo today
