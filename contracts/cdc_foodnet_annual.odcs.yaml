@@ -15,7 +15,7 @@ description:
 servers:
   - id: wwwn_cdc_gov
     server: wwwn.cdc.gov
-    type: custom
+    type: api
     location: https://wwwn.cdc.gov/FoodNetFast/api/annualsummary/Results
 schema:
   - name: cdc_foodnet_annual

@@ -31,7 +31,8 @@ Rules carried over from the earlier contract work (ADR017):
 ## Which field holds which fact (note of 24 Dec 2026, #1152)
 
 A fact goes in the standard's own field where ODCS v3.2.0 has one, and in `customProperties` only where it doesn't.
-It has one home: the code reads it there, and it isn't repeated.
+It has one home: the code reads it there, and it isn't repeated, but for the two copies named below, each kept in step
+by a test or a generator.
 
 | Fact | Where it goes |
 |---|---|
@@ -39,7 +40,7 @@ It has one home: the code reads it there, and it isn't repeated.
 | What a flag code means, where it doesn't | `customProperties.flagCodes`, marked "Known codes, list may not be complete" |
 | What a reader or an AI tool must not do with the data | `context.constraints`, one each, with `authoritativeDefinitions` for its source |
 | How to use the data, in a few sentences | `context.instructions`: on the contract for what holds everywhere, on the table for what is specific to it |
-| Questions people ask of it | `context.verifiedStatements`, with an `answer` only where someone has checked it |
+| Questions people ask of it | `context.verifiedStatements`, with an `answer` only where its result has been compared with the publisher's own figures |
 | What the code acts on, such as the code that means "not reported" | A custom property (`noCasesCode`): `context` guides a reader and enforces nothing |
 
 - **`enum` lists the codes the publisher documents.** Its codebook, legend or column text has to give the list. A
@@ -50,6 +51,8 @@ It has one home: the code reads it there, and it isn't repeated.
   already declare, and it doesn't repeat a column's description. Where our tools give a figure with a note (ADR 0018), it says "not without saying ...", never a
   flat ban.
 - A mart repeats its source's `enum` on the flag columns it passes on. `make contracts` writes it.
+- An `invalidValues` rule repeats its column's `enum`, because ODCS has no rule that reads the `enum`. The rule drives
+  the data check and the `enum` the meanings; a test fails if the two lists differ.
 - `validate` checks every contract against the official ODCS v3.2.0 JSON schema, kept in
   `src/health_data_registry/schemas/`. Nothing is fetched.
 

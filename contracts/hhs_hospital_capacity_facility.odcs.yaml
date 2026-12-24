@@ -43,7 +43,7 @@ context:
 servers:
 - id: api_delphi_cmu_edu
   server: api.delphi.cmu.edu
-  type: custom
+  type: api
   location: https://api.delphi.cmu.edu/epidata/covid_hosp_facility/
   description: 'Carnegie Mellon University''s Delphi Epidata API, one CSV per request, no key. The request names 144 Michigan
     hospitals and one HHS release (publication_dates=20240308). The answer is kept whole; staging reads the columns below.

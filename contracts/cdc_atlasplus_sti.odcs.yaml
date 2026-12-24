@@ -15,11 +15,11 @@ description:
     - {type: businessDefinition, url: "https://gis.cdc.gov/api/AtlasPlus/getInitData/0", description: "AtlasPlus's codebook: every id's label (varvals) and variable type (vartypes), and the valid combinations per disease (read 2026-12-12); fetched with every refresh and kept in the same snapshot"}
     - {type: businessDefinition, url: "https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js", description: "AtlasPlus's page script: the order of the 16 values in each sourcedata row (indicator, year, geography, suppression, race, sex, age group, transmission category, rate, cases, population, then five interval fields), the structural fact this contract reads by position (read 2026-12-12)"}
 context:
-  instructions: "Reported STIs from CDC's AtlasPlus for the US, its states and territories. 2024 is provisional and national only. County figures are not here."
+  instructions: "Reported STIs from CDC's AtlasPlus for the US, its states and territories. As of August 14, 2025, 2024 is provisional and national only. County figures are not here."
 servers:
   - id: gis_cdc_gov
     server: gis.cdc.gov
-    type: custom
+    type: api
     location: https://gis.cdc.gov/api/AtlasPlus/qtOutputData
 schema:
   - name: cdc_atlasplus_sti

@@ -56,6 +56,10 @@ schema:
           constraint: "Do not add summary areas (location2 filled) to the areas they contain without saying so. New York excludes New York City, which has its own row."
         - id: labels-overlap
           constraint: "Do not add condition labels together without saying that cases may be counted twice. Some labels are Confirmed, Probable and Total series of one condition."
+        - id: legionellosis-is-broader
+          constraint: "Do not give a Legionellosis count as Legionnaires' disease without saying that it also counts Pontiac fever and extrapulmonary legionellosis. NNDSS does not publish Legionnaires' disease on its own."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ndc.services.cdc.gov/"}
         - id: cauris-screening-is-not-incidence
           constraint: "Do not add C. auris clinical and screening counts without saying so, or call a screening rate incidence. Screening counts people found to carry it."
           authoritativeDefinitions:
@@ -69,10 +73,10 @@ schema:
       verifiedStatements:
         - question: "How many clinical C. auris cases did Michigan report each year?"
           answer: "SELECT year, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far FROM cdc_nndss_weekly WHERE upper(states) = 'MICHIGAN' AND label = 'Candida auris, clinical' GROUP BY year ORDER BY year"
-        - question: "How many cases of Legionnaires' disease were reported in the US each year?"
+        - question: "How many cases of legionellosis were reported in the US each year?"
           answer: "SELECT year, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far FROM cdc_nndss_weekly WHERE upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS') AND label = 'Legionellosis' GROUP BY year ORDER BY year"
         - question: "Which areas reported clinical C. auris cases in 2024, and which have no number?"
-          answer: "SELECT states, m3 AS cases_so_far, m3_flag AS flag FROM cdc_nndss_weekly WHERE year = 2024 AND week = 52 AND label = 'Candida auris, clinical' AND location1 IS NOT NULL ORDER BY m3 DESC NULLS LAST, states"
+          answer: "SELECT states, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far, CASE WHEN count(m3) = 0 THEN arg_max(m3_flag, week) END AS flag FROM cdc_nndss_weekly WHERE year = 2024 AND label = 'Candida auris, clinical' AND location1 IS NOT NULL GROUP BY states ORDER BY cases_so_far DESC NULLS LAST, states"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
     customProperties:

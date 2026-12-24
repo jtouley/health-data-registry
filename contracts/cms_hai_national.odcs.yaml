@@ -19,11 +19,11 @@ context:
   instructions: "One national value for each healthcare-associated infection measure, for one reporting period."
   constraints:
     - id: one-may-be-a-benchmark
-      constraint: "Do not present the national value as a measured national result. Every value was exactly 1, and CMS does not say whether it is an observed ratio or the benchmark."
+      constraint: "Do not present the national value as a measured national result. Every value was exactly 1 on 2026-12-11, and CMS does not say whether it is an observed ratio or the benchmark."
 servers:
   - id: data_cms_gov
     server: data.cms.gov
-    type: custom
+    type: api
     location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/yd3s-jyhd
     description: "The metadata record, which names the current CSV (Healthcare_Associated_Infections-National.csv); the metastore_url extension reads the link from it."
 schema:

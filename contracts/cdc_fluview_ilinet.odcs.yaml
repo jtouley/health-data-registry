@@ -26,7 +26,7 @@ context:
 servers:
   - id: gis_cdc_gov
     server: gis.cdc.gov
-    type: custom
+    type: api
     location: https://gis.cdc.gov/flu2/PostPhase02DataDownload
     description: "FluView Interactive's download endpoint: it answers only a POST with a JSON body (ADR 0021; the bodies are declared in the catalog entry), with a zip holding one member, ILINet.csv: one title line, then the header row."
 schema:

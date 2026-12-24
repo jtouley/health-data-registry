@@ -20,7 +20,7 @@ context:
 servers:
   - id: data_cms_gov
     server: data.cms.gov
-    type: custom
+    type: api
     location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/k2ze-bqvw
     description: "The metadata record, which names the current CSV (Healthcare_Associated_Infections-State.csv); the metastore_url extension reads the link from it."
 schema:

@@ -666,8 +666,8 @@ location crosswalk), so it never answers a question on its own.
      complete". Never both: the registry refuses it.
    - **What must not be done with the data** goes in `context.constraints`, each citing its source: on the contract
      for what holds everywhere, on the table for the rest. State only what the contract already declares.
-   - **A server that is a web page or a file download** is `type: custom` with its `location`; ODCS has no `https`
-     type.
+   - **A server** that answers queries is `type: api`; a web page or a file download is `type: custom`. Both carry a
+     `location`. ODCS has no `https` type.
    - **An exact row count** is `mustBe: n`. `mustBeBetween` leaves out both ends.
 
    `validate` checks the file against the official ODCS schema (`odcs_schema.py`) and names the place that doesn't fit.
