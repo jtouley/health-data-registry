@@ -12,18 +12,12 @@ from health_data_registry import checkpoint
 from health_data_registry.crawl import override_notes
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.store import RawFetch
-from tests.ingest_helpers import crawl, response
+from tests.ingest_helpers import Recording, crawl, response
 
 
-class Echo:
-    """A getter whose answer depends on every argument it is sent, and that counts the requests."""
-
-    def __init__(self) -> None:
-        self.asked = 0
-
-    def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
-        self.asked += 1
-        return response(f"{url} {args} {sorted(kwargs.items())}")
+def echo(url: str, *args: Any, **kwargs: Any) -> RawFetch:
+    """An answer that depends on every argument sent."""
+    return response(f"{url} {args} {sorted(kwargs.items())}")
 
 
 def test_requests_that_differ_in_an_argument_never_share_a_saved_response(tmp_path: Path) -> None:
@@ -34,13 +28,13 @@ def test_requests_that_differ_in_an_argument_never_share_a_saved_response(tmp_pa
         ((), {"page": 1}),
         ((), {"page": 2}),
     ]
-    first, again = Echo(), Echo()
+    first, again = Recording(echo), Recording(echo)
     get = crawl(tmp_path).wrap(first)
     got = [get("u", *args, **kwargs).content for args, kwargs in calls]
-    assert got == [Echo()("u", *args, **kwargs).content for args, kwargs in calls]
+    assert got == [echo("u", *args, **kwargs).content for args, kwargs in calls]
     resumed = crawl(tmp_path).wrap(again)
     assert [resumed("u", *args, **kwargs).content for args, kwargs in calls] == got
-    assert (first.asked, again.asked) == (len(calls), 0)
+    assert (len(first.urls), len(again.urls)) == (len(calls), 0)
 
 
 def test_another_scope_or_other_declarations_are_another_crawl(tmp_path: Path) -> None:
@@ -97,17 +91,14 @@ class Binding:
     robots_overrides: list[str] = []
 
     def __init__(self) -> None:
-        self.asked: list[str] = []
+        self.bound = Recording()
 
     def __call__(self, url: str) -> RawFetch:
         return response(f"unbound {url}")
 
     def for_source(self, source: str) -> Any:
-        def bound(url: str) -> RawFetch:
-            self.asked.append(url)
-            return response(f"{source} {url}")
-
-        return bound
+        self.bound.answer = lambda url: response(f"{source} {url}")
+        return self.bound
 
 
 def test_a_getter_bound_to_a_source_saves_its_place_too(tmp_path: Path) -> None:
@@ -125,7 +116,7 @@ def test_a_crawl_that_replays_nothing_asks_again_bound_or_not(tmp_path: Path) ->
     bound = get.for_source("one")
     bound("u")
     bound("u")
-    assert inner.asked == ["u", "u"] and not get.has("u")
+    assert inner.bound.urls == ["u", "u"] and not get.has("u")
 
 
 def test_the_wrapped_getter_keeps_what_else_it_says(tmp_path: Path) -> None:

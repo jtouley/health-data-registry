@@ -17,6 +17,7 @@ from health_data_registry.crawl import refresh_dataset
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.store import FetchLog, RawFetch
 from tests.conftest import RECORDS, raw_fetch
+from tests.ingest_helpers import Recording
 
 WHEN = datetime(2026, 12, 1, tzinfo=UTC)
 ROOMY = 10**12  # more disk than any ceiling, so the config's own ceiling is what caps
@@ -119,15 +120,8 @@ def test_only_a_large_file_of_a_type_that_reads_files_stays_on_disk(
     assert (got.content, got.path) == ((b"", spooled) if on_disk else (b"0123456789", None))
 
 
-class Toy:
-    """The toy publisher, noting the addresses asked for."""
-
-    def __init__(self) -> None:
-        self.urls: list[str] = []
-
-    def __call__(self, url: str) -> RawFetch:
-        self.urls.append(url)
-        return raw_fetch(url, RECORDS if "offset=0" in url else [])
+def toy_publisher(url: str) -> RawFetch:
+    return raw_fetch(url, RECORDS if "offset=0" in url else [])
 
 
 def test_a_refresh_reads_the_contract_fields_up_to_the_row_limit_into_its_lake(
@@ -136,7 +130,7 @@ def test_a_refresh_reads_the_contract_fields_up_to_the_row_limit_into_its_lake(
     lakes: list[Path | None] = []
     pages = adapters.pages
     monkeypatch.setattr(adapters, "pages", lambda *a, **kw: lakes.append(kw.get("lake")) or pages(*a, **kw))
-    ds, get = registry.get("toy_cases"), Toy()
+    ds, get = registry.get("toy_cases"), Recording(toy_publisher)
     made = refresh_dataset(ds, tmp_path, get, max_rows=1)
     assert made.partial and lakes == [tmp_path]
     (url,) = get.urls
@@ -145,7 +139,7 @@ def test_a_refresh_reads_the_contract_fields_up_to_the_row_limit_into_its_lake(
 
 def test_a_load_read_over_robots_txt_says_so_beside_its_records(tmp_path: Path, registry: Registry) -> None:
     read_over = ["https://data.cdc.gov/resource/toy0-toy0.json"]
-    get = crawl.PoliteGetter(get=Toy(), overridden=read_over)
+    get = crawl.PoliteGetter(get=toy_publisher, overridden=read_over)
     made = refresh_dataset(registry.get("toy_cases"), tmp_path, get)
     meta = tmp_path / "raw_records" / "toy_cases" / f"{made.snapshot_id}.meta.json"
     assert json.loads(meta.read_text(encoding="utf-8"))["robots_overrides"] == read_over
