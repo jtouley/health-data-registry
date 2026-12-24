@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import functools
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import jinja2
@@ -118,13 +120,19 @@ def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:
     assert sources_without_place(load_registry(REPO)) == []
 
 
+@functools.cache
+def _contracts() -> list[tuple[Path, Any]]:
+    """The repo's model contracts, parsed once for every queue test."""
+    return tg.model_contracts(REPO)
+
+
 def _queue(dataset: str, rows: str, columns: str) -> set[str]:
     """One source's part of flag_unmapped_places, run over a few synthetic rows and a small dim_place."""
     from health_data_registry.registry import load_registry
 
     registry = load_registry(REPO)
     ds = registry.get(dataset)
-    spec = tg._derived_keys(tg.model_contracts(REPO)).get(dataset)
+    spec = tg._derived_keys(_contracts()).get(dataset)
     part = tg._unmapped_place_part(ds) if spec is None else tg._unmapped_derived_part(ds, spec)
     con = duckdb.connect()
     con.execute(

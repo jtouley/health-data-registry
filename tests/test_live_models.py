@@ -8,6 +8,7 @@ intermediate, then the mart, and answers from the mart. These tests use syntheti
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -147,7 +148,7 @@ def test_the_live_read_runs_the_dbt_models_own_sql(reg: Registry, dataset_id: st
     """The SQL in live_models.yml is each dbt model's text rendered with only its relations renamed."""
     compiled = compiled_models_file()["datasets"][dataset_id]
     assert compiled["contract_version"] == reg.get(dataset_id).contract.version
-    models = tg.live_model_files(reg, reg.get(dataset_id))
+    models = tg.live_model_files(reg, reg.get(dataset_id), _contracts())
     for model, (path, materialized) in zip(compiled["models"], models, strict=True):
         assert model["dbt_model"] == path.as_posix()
         assert model["materialized"] == materialized
@@ -158,11 +159,17 @@ def test_the_live_read_runs_the_dbt_models_own_sql(reg: Registry, dataset_id: st
         assert [ln for ln in rendered.splitlines() if ln] == [ln for ln in model["sql"].splitlines() if ln]
 
 
+@functools.cache
+def _contracts() -> list[tuple[Path, Any]]:
+    """The repo's model contracts, parsed once: parsing them for each source took most of these tests' time."""
+    return tg.model_contracts(REPO)
+
+
 def _without_the_key(reg: Registry, dataset_id: str, committed: str) -> str:
     """The live mart's text, after checking that the dbt mart differs from it only by place_key: the same select
     lines in the same order, plus the key's own column and join. The live read has no dim_place, so it runs none
     of the join, and no answer changes."""
-    path, mart = tg.live_mart(reg, reg.get(dataset_id))
+    path, mart = tg.live_mart(reg, reg.get(dataset_id), _contracts())
     live, dbt = (
         tg._with_live_config(tg.mart_sql(mart, str(path), reg, keyed=keyed)) for keyed in (False, True)
     )
@@ -464,7 +471,7 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     can't list different checks: the row count against intermediate, each enforced not-null column, each
     declared status's accepted values and the warnings. One check is the live read's own: not-null on a derived
     place_key, which the live read fills on every row and dbt's build may leave empty (no dim_place live)."""
-    path, _contract = tg.live_mart(reg, reg.get(dataset_id))
+    path, _contract = tg.live_mart(reg, reg.get(dataset_id), _contracts())
     yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
     # A generated place_key is in dbt's mart alone, so its checks are dbt's alone (transform_gen.generated_key).
     dbt_only = {"place_key"} if tg.generated_key(_contract) else set()
