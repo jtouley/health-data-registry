@@ -147,41 +147,37 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 
 
 # #913's three bumps (gbdScope, metadata since #950), each read against the text the current hub release was built with.
-# The two NNDSS bumps were followed by #471's countsDeaths (a schema-class change, 0.7.0 and 0.2.0), so their earlier
-# releases are no longer served without a rebuild: NNDSS_AFTER_471 below checks that instead.
+# The NNDSS bumps were followed by #471's countsDeaths (a schema-class change, 0.7.0 and 0.2.0), so their earlier
+# releases are no longer served without a rebuild: REBUILD below checks that instead.
+# #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too: a release built with
+# #471's text is still read.
 THIRTEEN = {
-    "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
+    "cdc_nndss_weekly": (
+        "0.7.0",
+        "0.7.1",
+        "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
+    ),
 }
-NNDSS_AFTER_471 = {
+# Release texts no longer read without a rebuilt release: #471's countsDeaths, and #1116's place declarations (both
+# schema-class changes; arln, nssp ed trajectories and the annual tables were read with no decision until #1116).
+REBUILD = {
     "cdc_nndss_weekly": (
         "0.6.0",
-        "0.7.0",
+        "0.7.1",
         "d4573e59a2b60c9b067abdb3c0c44810913a97e898a1449c47cc82f73320b5d2",
     ),
     "cdc_nndss_annual_tables": (
-        "0.1.0",
+        "0.2.0",
         "0.3.0",
-        "82ec0d4b625c0e71a3398b579a4c1381158e8a51b7fd4022d97ba8ec7777d7de",
+        "2792dfee45f952f5c6be721b55d10a1e92d0e91ff4b9f29ace6f25321836feba",
+    ),
+    "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
+    "cdc_nssp_ed_trajectories": (
+        "0.1.1",
+        "0.2.0",
+        "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
     ),
 }
-# #977's bump (measureMeaning and an open question, metadata under #995), landed before this change.
-THIRTEEN["cdc_nssp_ed_trajectories"] = (
-    "0.1.1",
-    "0.2.0",
-    "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
-)
-
-
-def _assert_schema_bump_refuses_earlier_release(
-    ds_id: str, old: str, new: str, old_sha: str, tmp_path: Path
-) -> None:
-    ds = load_registry(ROOT).get(ds_id)
-    assert ds.contract.version == new
-    assert (old, old_sha) not in ds.metadata_from and (old, old_sha) not in ds.compatible_from
-    released = _release(tmp_path / "release", ds_id, old, old_sha)
-    with pytest.raises(HubError) as refused:
-        Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
-    assert refused.value.code == "contract_mismatch"
 
 
 @pytest.mark.parametrize("ds_id", sorted(THIRTEEN))
@@ -189,16 +185,26 @@ def test_913s_metadata_bumps_are_served_from_the_earlier_release_with_no_decisio
     ds_id: str, tmp_path: Path
 ) -> None:
     old, new, old_sha = THIRTEEN[ds_id]
-    # Place mapping is a schema change, so #913's earlier release is no longer read without a rebuild.
-    _assert_schema_bump_refuses_earlier_release(ds_id, old, new, old_sha, tmp_path)
+    ds = load_registry(ROOT).get(ds_id)
+    assert ds.contract.version == new
+    assert (old, old_sha) in ds.metadata_from and (old, old_sha) not in ds.compatible_from
+    released = _release(tmp_path / "release", ds_id, old, old_sha)
+    _, m = Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
+    assert m.release_contract_version == old
 
 
-@pytest.mark.parametrize("ds_id", sorted(NNDSS_AFTER_471))
-def test_471s_schema_change_stops_serving_the_earlier_nndss_release(ds_id: str, tmp_path: Path) -> None:
-    """#471's countsDeaths is not a metadata change, so the text #913's release was built with no longer reads
-    without a rebuilt release, though it stays kept: the hosted server refuses it rather than serve deaths as cases."""
-    old, new, old_sha = NNDSS_AFTER_471[ds_id]
-    _assert_schema_bump_refuses_earlier_release(ds_id, old, new, old_sha, tmp_path)
+@pytest.mark.parametrize("ds_id", sorted(REBUILD))
+def test_a_schema_change_stops_serving_the_earlier_release(ds_id: str, tmp_path: Path) -> None:
+    """A change that isn't metadata means the text a release was built with no longer reads without a rebuilt
+    release, though it stays kept: the hosted server refuses it rather than, say, serve deaths as cases."""
+    old, new, old_sha = REBUILD[ds_id]
+    ds = load_registry(ROOT).get(ds_id)
+    assert ds.contract.version == new
+    assert (old, old_sha) not in ds.metadata_from and (old, old_sha) not in ds.compatible_from
+    released = _release(tmp_path / "release", ds_id, old, old_sha)
+    with pytest.raises(HubError) as refused:
+        Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
+    assert refused.value.code == "contract_mismatch"
 
 
 def test_the_release_must_record_the_kept_texts_own_sha256(tmp_path: Path) -> None:

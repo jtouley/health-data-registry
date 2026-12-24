@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -48,6 +48,10 @@ schema:
           organismResistance: null
           period: [season, date]
           provisionalFlag: null
+          datasetStatus:
+            status: provisional
+            statement: "Data are preliminary and subject to change as more data become available."
+            source: "https://www.cdc.gov/resp-net/dashboard/index.html"
         description: "Condition is the virus network (COVID-NET, FluSurv-NET, RSV-NET, Combined). The dataset description says all counted hospitalizations are laboratory-confirmed, so there is one case status and no status column. No organism subtype or resistance field. Period is season plus week-ending date. No provisional column."
     quality:
       - id: rows_raw_to_staging
@@ -211,7 +215,7 @@ customProperties:
       - "Which counties make up each state's catchment area, and how have they changed by season? The RESP-NET methods pages (www.cdc.gov) were not fetched."
       - "What populations are the denominators (which census estimates, which vintage)?"
       - "Age-adjusted rates: which standard population? Needed before any comparison with GBD (GBD world standard)."
-      - "Are recent weeks provisional and how far back are they revised? Not stated in the dataset metadata."
+      - "How far back are weeks revised? Not stated in the dataset metadata (CDC's RESP-NET dashboard says the data are preliminary and subject to change; see datasetStatus)."
       - "Is a COVID-NET/FluSurv-NET/RSV-NET row with state equal to the network name the same as state = Overall, or a different (e.g. clinical-sample) aggregate?"
       - "Should the adapter split date into a DATE week_ending column plus season rows, or keep text?"
       - "Season bounds: CDC states none. In the published weeks (load of 2026-12-02) each season runs from the week ending in early October to the week ending a year later (2025-26: 2025-10-04 to 2026-10-03; 2020-21 and 2025-26 have 53 weeks), and 2018-19's weeks run 2018-10-06 to 2019-05-04 only. The semantic model reads a season's total as its cumulative rate at its last published week; with no restatement, every season's figure is shown as provisional. Does CDC define the season's weeks, and are 2018-19's summer weeks missing or outside surveillance?"

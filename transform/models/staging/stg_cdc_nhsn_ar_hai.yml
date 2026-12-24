@@ -56,8 +56,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_source_not_null
   - name: year
     data_type: bigint
     description: Calendar year for which number resistant, number tested and pooled percent resistant are calculated
@@ -69,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_year_not_null
   - name: geography
     data_type: varchar
     description: United States, one of the nine census divisions, or a state (50 states, DC and Puerto Rico). Small
@@ -83,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_geography_not_null
   - name: event_type
     data_type: varchar
     description: 'Type of healthcare-associated infection the isolate came from: central line-associated bloodstream
@@ -97,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_event_type_not_null
   - name: phenotype
     data_type: varchar
     description: 'Organism and resistance pattern, e.g. methicillin-resistant Staphylococcus aureus or carbapenem-resistant
@@ -110,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_phenotype_not_null
   - name: age_category
     data_type: varchar
     description: Adults (18 and over) or pediatrics (under 18), by age at the infection date (CLABSI, CAUTI) or
@@ -123,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_age_category_not_null
   - name: sex
     data_type: varchar
     description: Patient sex (male or female) or both sexes combined.
@@ -135,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_sex_not_null
   - name: teaching_hospital
     data_type: varchar
     description: Whether the hospital trains medical students and residents; only available for general acute care
@@ -148,8 +155,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_teaching_hospital_not_null
   - name: hospital_size
     data_type: varchar
     description: Large (200 or more beds) or small (under 200 beds) facility; only for general acute care hospitals;
@@ -161,8 +169,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_hospital_size_not_null
   - name: facility
     data_type: varchar
     description: 'Facility type: acute care hospital, inpatient rehabilitation facility or long-term acute care
@@ -174,8 +183,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_facility_not_null
   - name: procedure
     data_type: varchar
     description: NHSN inpatient surgical procedure type (SSI only), or all procedures.
@@ -186,8 +196,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_procedure_not_null
   - name: location
     data_type: varchar
     description: 'Hospital unit type: ICU, neonatal ICU, oncology unit or other unit (ward, step-down, mixed acuity);
@@ -199,8 +210,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_ar_hai_location_not_null
   - name: isolates_tested
     data_type: bigint
     description: Number of isolates tested for susceptibility to the antimicrobial, as reported to NHSN (column

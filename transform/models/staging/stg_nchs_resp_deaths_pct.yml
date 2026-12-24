@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_data_as_of_not_null
   - name: start_date
     data_type: date
     description: The first day of the week (column 'First date of data period').
@@ -47,8 +48,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_start_date_not_null
   - name: end_date
     data_type: date
     description: The last day of the week (column 'Last date of data period').
@@ -59,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_end_date_not_null
   - name: year
     data_type: integer
     description: The MMWR year of reporting (column 'Year of reporting').
@@ -71,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_year_not_null
   - name: month
     data_type: integer
     description: The month of reporting (column 'Month of reporting').
@@ -83,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_month_not_null
   - name: mmwr_week
     data_type: integer
     description: The MMWR week of reporting, 1 to 53 (column 'MMWR week of reporting').
@@ -95,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_mmwr_week_not_null
   - name: weekending_date
     data_type: date
     description: The Saturday that ends the week of reporting (column 'Week-ending date for the week of reporting').
@@ -107,8 +113,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_weekending_date_not_null
   - name: state
     data_type: varchar
     description: 'The jurisdiction of residence, as published: ''United States'' in every row (column ''Jurisdiction
@@ -120,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_state_not_null
   - name: demographic_type
     data_type: varchar
     description: 'The kind of demographic group: Age Group, Race/Ethnicity or Sex (column description ''[Age, Race/Ethnicity,
@@ -133,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_demographic_type_not_null
   - name: demographic_values
     data_type: varchar
     description: 'The demographic group, as NCHS labels it: an age group (''0-17 years'', ''18-64 years'', ''65+
@@ -147,8 +156,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_demographic_values_not_null
   - name: pathogen
     data_type: varchar
     description: 'The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together (column
@@ -160,8 +170,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_pathogen_not_null
   - name: deaths
     data_type: bigint
     description: Number of deaths involving the cause in the week and group (column description); empty where NCHS
@@ -189,8 +200,9 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_resp_deaths_pct_total_deaths_not_null
   - name: percent_deaths
     data_type: double
     description: Percent of all deaths in the week and group that involved the cause (column 'Percent of deaths

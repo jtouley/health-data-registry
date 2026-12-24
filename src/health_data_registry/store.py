@@ -18,6 +18,8 @@ lake/ planted in a folder a clinician opens is never read (issue #74).
                                          dbt staging models in transform/ read; full loads only, never partial
     builds/<build_id>/build.json         a transform build's manifest (build_manifest.py), written by the release
                                          gate when the build passes; builds/LATEST names it until a hold
+    landing/<id>/<load>.json             one load's manifest of what arrived (landing.py), kept whatever a parse or a
+                                         check then finds
     fetch_log/source=<id>/run_date=<YYYY-MM-DD>.jsonl
                                          one row per fetch attempt, ok or error: URL, time, status, bytes,
                                          sha256, the error in plain words and its code
@@ -52,13 +54,15 @@ import duckdb
 
 from health_data_registry.quality import (
     WHOLE_RUN,
+    PersonLevelFlagged,
     QualityBlocked,
     QualityReport,
     blocked_message,
     expected_ids,
+    person_level_message,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
-from health_data_registry.staging import Staged, check_snapshot, write_parquet
+from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
 # Manifest fields the read path fills from a hub release; a snapshot's own manifest.json never carries them.
@@ -85,6 +89,8 @@ class RawFetch:
     method: str = "GET"
     request_sha256: str | None = None
     request_index: int | None = None  # which declared body (0-based, in declared order)
+    # A large file left on disk (lake/raw/<sha256>) for a type that parses it in chunks; ``content`` is then empty.
+    path: Path | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -133,6 +139,12 @@ class Manifest:
     # The sha256 of the contract file the snapshot was built with (registry.Dataset.contract_sha256): the exact
     # text a maintainer's compatibility decision names. None on snapshots made before it was recorded.
     contract_sha256: str | None = None
+    # The snapshot this one was rebuilt from, out of that load's saved bytes with nothing fetched
+    # (crawl.rebuild_dataset); None for a load that was fetched.
+    rebuilt_from: str | None = None
+    # Why the row guard reads this load as one row per person ("" when it doesn't): what tagging and masking on
+    # read will use. A flagged load is stored and never made LATEST (ADR 0029).
+    person_level: str = ""
 
     @staticmethod
     def read(path: Path) -> Manifest:
@@ -433,6 +445,10 @@ def build_snapshot(
     notes: Sequence[str] = (),
     provenance: dict[str, str] | None = None,
     robots_overrides: Sequence[str] = (),
+    rebuilt_from: str | None = None,
+    rejected: Sequence[Mapping[str, str]] = (),
+    unread: int = 0,
+    person_level: str = "",
 ) -> Manifest:
     """Normalise newline-delimited JSON record files (publisher field names, raw values) into a snapshot.
 
@@ -461,7 +477,10 @@ def build_snapshot(
     def keep() -> None:
         if not partial and ds.entry.licence.redistribution:
             meta = load_metadata(ds, snapshot_id, fetches, robots_overrides=robots_overrides)
-            keep_raw_records(lake, ds, snapshot_id, records_files, meta)
+            kept = keep_raw_records(lake, ds, snapshot_id, records_files, meta)
+            if rejected:  # beside the load, and no *.ndjson, so it is never read as one
+                lines = "".join(json.dumps(dict(r)) + "\n" for r in rejected)
+                kept.with_name(f"{snapshot_id}.rejected.jsonl").write_text(lines, encoding="utf-8")
 
     if (out / "manifest.json").is_file():  # the same inputs were snapshotted already: never overwrite
         keep()  # a load kept before its metadata was recorded gets it now
@@ -470,7 +489,11 @@ def build_snapshot(
         # the contract's current rules run again on the kept file, which is never rewritten.
         # The caller gets that fresh verdict too, so a refresh never reports a stale record (the file on disk keeps
         # the one written at build time).
-        judged = replace(existing, quality=judge_snapshot(out, ds))
+        judged = replace(
+            existing,
+            quality=judge_snapshot(out, ds),
+            person_level=_first(person_level, existing.person_level),
+        )
         _promote(lake, ds, judged)
         return judged
     tmp = Path(tempfile.mkdtemp(prefix=f".{ds.id}-", dir=lake))
@@ -483,13 +506,9 @@ def build_snapshot(
             raw = f"read_json({files}, format='newline_delimited', columns={cols})"
             # A full load must carry every declared field: read_json fills a missing one with NULL, so a renamed
             # publisher field would otherwise load as an all-empty column. A partial sample is not checked.
+            present = None if partial else fields_in(con, files)
             report = stage_entry(
-                con,
-                ds.entry,
-                ds.contract,
-                raw,
-                table=ds.id,
-                present=None if partial else fields_in(con, files),
+                con, ds.entry, ds.contract, raw, table=ds.id, present=present, flag_person_level=True
             )
             write_parquet(con, ds.contract, ds.id, str(tmp / "data.parquet"))
         finally:
@@ -512,13 +531,19 @@ def build_snapshot(
             partial=partial,
             layouts=dict(layouts or {}),
             method=method,
-            notes=[*notes, *staged.notes()],
+            person_level=_first(person_level, staged.staging.person_level),
+            rebuilt_from=rebuilt_from,
+            notes=[
+                *notes,
+                *_rejected_note(max(unread, len(rejected))),
+                *_changes(lake, ds, report, present),
+                *staged.notes(),
+            ],
             quality=staged.quality.as_dict(),
-            silver=staged.staging.as_dict(),
+            silver={**staged.staging.as_dict(), **({"fields": sorted(present)} if present else {})},
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
         )
-        stored = {k: v for k, v in asdict(manifest).items() if k not in READ_PATH_ONLY}
-        (tmp / "manifest.json").write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
+        (tmp / "manifest.json").write_text(_manifest_text(manifest), encoding="utf-8")
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp.replace(out)
     finally:
@@ -528,6 +553,48 @@ def build_snapshot(
     _promote(lake, ds, manifest)
 
     return manifest
+
+
+def _first(*reasons: str) -> str:
+    """The first of these person-level reasons that says anything, or ""."""
+    return next((r for r in reasons if r), "")
+
+
+def _manifest_text(manifest: Manifest) -> str:
+    """manifest.json's text. Only a flagged load carries ``person_level``: any other is written as before."""
+    left_out = READ_PATH_ONLY if manifest.person_level else (*READ_PATH_ONLY, "person_level")
+    return json.dumps({k: v for k, v in asdict(manifest).items() if k not in left_out}, indent=2) + "\n"
+
+
+def _rejected_note(unread: int) -> list[str]:
+    if not unread:
+        return []
+    return [
+        f"{unread:,} record(s) the publisher sent couldn't be read and aren't in these figures; the publisher's "
+        "file is kept as sent, with where each one is and why."
+    ]
+
+
+def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
+    """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
+    or a field the publisher didn't send then."""
+    from health_data_registry.landing import ingestion
+
+    before = latest_snapshot(lake, ds.id)
+    if before is None or present is None:
+        return []
+    old = before[1]
+    notes = []
+    config = None if ds.root is None else ingestion(ds.root)
+    if config is not None and report.row_count < old.row_count * (1 - config.row_drop_warn_fraction):
+        notes.append(
+            f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "
+            "missing."
+        )
+    fields = old.silver.get("fields")
+    if fields and (new := sorted(present - set(fields))):
+        notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
+    return notes
 
 
 def load_metadata(
@@ -627,10 +694,13 @@ def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
 
 
 def _promote(lake: Path, ds: Dataset, manifest: Manifest) -> None:
-    """Point LATEST at a new snapshot, unless a contract rule blocks it (an error-severity failure or a rule that
-    could not run): then the snapshot and its raw records stay on disk for inspection, LATEST keeps naming the
+    """Point LATEST at a new snapshot, unless a check never ran (QualityReport.blocking): then the snapshot and its raw records stay on disk for inspection, LATEST keeps naming the
     copy before it, and QualityBlocked says why. A partial development sample is never published, so its rules
-    are reported as caveats only. A check of the contract's that has no result never ran, so it blocks too."""
+    are reported as caveats only. A check of the contract's that has no result never ran, so it blocks too.
+
+    A load flagged person-level is kept the same way and is never made LATEST, partial or not."""
+    if manifest.person_level:
+        raise PersonLevelFlagged(person_level_message(ds.id, manifest.person_level))
     reason = (
         None
         if manifest.partial

@@ -9,7 +9,7 @@ id_areas: [hiv, stis, hepatitis, tb]
 years: {start: 2022, end: 2026}  # the years the crawl indexes (source.html_table.listing.years); CROI's search goes back to 2014
 geography: [world]
 shape: registry
-grain: "One row is one CROI abstract in one conference year (abstract number plus year): its title, authors as published, session, links to its page and poster on CROI's site, and our own rule-based tags. No abstract text."
+grain: "One row is one CROI abstract page of one conference year: its number and title as printed, authors as published, session, links to its page and poster on CROI's site, and our own rule-based tags. No abstract text."
 refresh: annual
 licence:
   id: croi-metadata-index
@@ -41,7 +41,9 @@ source:
   # One crawl builds both private stores: croi_abstracts_index and croi_abstracts_text share this block exactly
   # (private_listing.group). Structure read 24 Nov 2026: 10 results a listing page, "1277 Results" above them; on
   # each abstract page the heading "<number> - <title>", the body in the article's entry-content, and a sidebar of
-  # labelled blocks.
+  # labelled blocks. Before 2025 (read 23 Dec 2026) the heading and the listing's link print the title alone; the
+  # sidebar still prints the number. Nothing below refuses a page: the crawl saves it, and what can't be read from
+  # it is left empty and counted by the contract's quality rules.
   html_table:
     shape: listing
     listing:
@@ -51,24 +53,24 @@ source:
       item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
       item_path_pattern: "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9][a-z0-9-]*)/"
       item_year_group: 1  # <number>-<year> must be of the listing's own year; a title address carries none
-      # The listing's link reads "<number> - <title>"; that number must be the page's own Abstract Number, and the
-      # number at the start of its heading.
+      # The number is the sidebar's "Abstract Number". Where the heading starts with that number and a dash, the
+      # title is what follows; otherwise the whole heading is the title, so "HIV-1 - ..." is never cut.
       item_number:
         link_text_pattern: "(?s)\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+.+"
         field: "Abstract Number"
         field_pattern: "\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s*"
-        also: {heading_number: "([A-Za-z0-9][A-Za-z0-9.-]*)"}
+        number_like: "[0-9]+"
+        heading:
+          field: heading
+          pattern: "([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+(.+)"
+          title: title
+      # Every abstract page is a WordPress "single-abstract" page; a reply without that is not one, and stops the crawl.
+      page_selector: "body.single-abstract"
+      expected: [body, Authors]
       results_count_selector: "p.abstract-search-results-count"
       results_count_pattern: "(?i)\\s*([0-9,]+)\\s+results?\\s*"
       fields: {heading: "h1.entry-title"}
   extensions:
-    # The heading's number and title, each exactly as printed (the whole heading is kept as `heading` too).
-    - name: text_parts
-      hook: parse
-      args:
-        selector: "h1.entry-title"
-        pattern: "([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+(.+)"
-        into: [heading_number, title]
     - {name: block_text, hook: parse, args: {fields: {body: "article.abstract div.entry-content"}}}
     - name: sidebar_fields
       hook: parse
@@ -77,7 +79,6 @@ source:
         label_selector: "h4"
         value_selector: "div.abstract-sidebar-text"
         labels: ["Abstract Number", "Session Title", "Authors"]
-        required: ["Abstract Number"]
     - name: page_attributes
       hook: parse
       args:
@@ -87,11 +88,11 @@ source:
           poster_url: {selector: "a[title]", where: {title: "Download Poster"}, kind: href, href_prefix: "https://www.croiconference.org/"}
 codebook_url: https://www.croiconference.org/search-abstracts/
 caveats:
-  - "Metadata index; abstract text © CROI Foundation, personal non-commercial use, linked not hosted. Read each abstract and poster on CROI's site through its link."
+  - "Metadata index; abstract text © CROI Foundation, kept in its own private store. Each abstract and poster is also on CROI's site through its link."
   - "Kept in this source's private store only, until the maintainer confirms the metadata may be redistributed; never in a public release."
   - "Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent."
   - "An abstract is not a peer-reviewed paper; many are never published in full."
-  - "Crawled with `health-data-registry crawl-listing croi_abstracts_index` at CROI's own pace (one request per robots.txt crawl delay, 120 s), in slices, for the five most recent conference years. A year is stored only when every abstract CROI's listing counts has been read; until then the index doesn't hold that year, and find_prior_work says it was not searched rather than that nothing matched."
+  - "Crawled with `health-data-registry crawl-listing croi_abstracts_index` at CROI's own pace (one request per robots.txt crawl delay, 120 s), in slices, for the five most recent conference years. A year is stored only when every abstract page CROI's listing counts has been saved; until then the index doesn't hold that year, and find_prior_work says it was not searched rather than that nothing matched. A page that couldn't be read in full is kept with what could be read."
 contract: contracts/croi_abstracts_index.odcs.yaml
 semantic_model: semantic/croi_abstracts_index.yaml
 status: draft

@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: reference
 description:
-  purpose: "The Census Bureau's 2020 ANSI list of incorporated places and census designated places, used only to key places (ADR 0028). ISO 3166 has no codes for cities, so cities use these Census place codes."
+  purpose: "The Census Bureau's 2020 ANSI list of incorporated places and census designated places, used only to key places (ADR 0030). ISO 3166 has no codes for cities, so cities use these Census place codes."
   usage: "Join on state FIPS plus place FIPS. A city name is used only together with its state. ISO has no city codes; this contract says so."
   limitations: "2020 codes. Census designated places are statistical, not governments. A place in more than one county lists those counties in COUNTIES."
   authoritativeDefinitions:
@@ -42,7 +42,7 @@ schema:
           organismResistance: null
           period: null
           provisionalFlag: null
-        description: "A place-code list (ADR 0028): no condition, case definition, case status or organism, and no period column."
+        description: "A place-code list (ADR 0030): no condition, case definition, case status or organism, and no period column."
     quality:
           - id: one_row_per_state_and_place_fips
             dimension: uniqueness

@@ -116,3 +116,31 @@ def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engi
     for sent, row in zip(RECORDS, kept, strict=True):
         assert {k: row[k] for k in sent} == sent
     assert kept[-1].get("estimate") in (None, "")
+
+
+def test_a_race_row_nchs_does_not_show_comes_back_with_its_flag_and_meaning(tmp_path: Path) -> None:
+    """#809, NCHS footnote NA_NHANES08: estimates by race and Hispanic origin for August 2021-August 2023 are not
+    shown (flag ^). The registry's load ends at 2017-2018, so this synthetic row stands in for that later cycle:
+    get_series must return it with its flag, an empty estimate (never 0, hard rule 2) and the flag's meaning."""
+    reg = load_registry(ROOT)
+    black = "Black only, non-Hispanic"
+    records = [
+        *RECORDS,
+        _row(HSV2, "Race and Hispanic origin", black, "2017-2018", ("40.1", "35.0", "45.2"), None),
+        _row(HSV2, "Race and Hispanic origin", black, "2021-2023", None, "^"),
+    ]
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/v7tk-n6v3.json", records)], [f]
+    )
+    out = tools.get_series(reg, Engine(registry=reg, lake=lake), condition="HSV-2", source_id=DS,
+                           race_ethnicity=black, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and "rows" in out, out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    got = {r[at["year"]]: (r[at["value"]], r[at["flag"]]) for r in out["rows"]}
+    assert got == {"2017-2018": (40.1, None), "2021-2023": (None, "^")}
+    meaning = "estimates by race and Hispanic origin for August 2021-August 2023 are not shown"
+    assert any(f"'^' = {meaning}" in n for n in out["notes"]), out["notes"]

@@ -252,7 +252,8 @@ through one getter built by `crawl.fetcher`, which owns, in one place:
   (`tools.refusal` on main; #27 adds `query.live_refusal`) and the CLI give the same plain-words refusal whatever the
   type (ADR 0012).
 - **Listing checkpoints:** a resumable listing crawl keeps its checkpoints in the lake (`$HDR_LAKE`, never in git:
-  hard rule 5), not in a `crawl_state/` folder. Only a completed crawl whose kept items equal the listing's total
+  hard rule 5), not in a `crawl_state/` folder. It saves each item page's bytes as sent and parses them only when
+  rows are built from them (hard rule 15), so a parsing change needs no new crawl. Only a completed crawl whose kept items equal the listing's total
   builds a full snapshot: its raw bytes are every run's pages and its `retrieved_at` is the latest fetch across the
   resumed runs. An interrupted crawl builds no snapshot, unless it was run with `--max-rows`, which marks it partial
   as today.

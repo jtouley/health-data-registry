@@ -4,7 +4,7 @@ agency: US Census Bureau
 publisher: US Census Bureau, Geography Division
 level: federal
 country: US
-# A place-code reference list (hard rule 11, ADR 0028): used only to key places, never a topic of its own,
+# A place-code reference list (hard rule 11, ADR 0030): used only to key places, never a topic of its own,
 # never a denominator. census_county_pop and census_state_pop_age stay the denominators.
 research_areas: [reference]
 years: {start: 2020, end: 2020}
@@ -36,7 +36,7 @@ source:
     delimiter: "|"
 codebook_url: https://www.census.gov/library/reference/code-lists/ansi.html
 caveats:
-  - "A place-code list, used only to key places (ADR 0028). It is never a condition, a series, a rate or a denominator."
+  - "A place-code list, used only to key places (ADR 0030). It is never a condition, a series, a rate or a denominator."
   - "These are 2020 Census codes. A later vintage can add, drop or rename a place; answers key from the loaded copy."
   - "ISO 3166 has no codes for cities, so cities are keyed from this Census place list, not from ISO (ANSI page, read 2026-12-23). A place that lies in more than one county lists those counties in COUNTIES, separated by ~~~."
 gbd:
@@ -44,7 +44,7 @@ gbd:
   causes: []
 conditions:
   dimension: null
-  source: "A place-code list: this source has no conditions and answers no disease question on its own (ADR 0028)."
+  source: "A place-code list: this source has no conditions and answers no disease question on its own (ADR 0030)."
   labels: []
 contract: contracts/census_ansi_place.odcs.yaml
 semantic_model: semantic/census_ansi_place.yaml

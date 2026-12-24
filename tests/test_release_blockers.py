@@ -407,7 +407,7 @@ def test_the_screening_declaration_comes_from_the_contract() -> None:
 # ------------------------------------------------------------------------------- 5. refresh fails closed
 
 
-def test_refresh_all_exits_non_zero_when_a_load_fails_a_blocking_check(
+def test_refresh_all_serves_a_load_that_fails_a_data_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     from health_data_registry import cli
@@ -416,20 +416,16 @@ def test_refresh_all_exits_non_zero_when_a_load_fails_a_blocking_check(
     from tests.quality_helpers import RULED
 
     root = write_hub_registry(tmp_path / "reg")
-    (root / "contracts" / "toy_cases.odcs.yaml").write_text(RULED)  # an error-severity rule the rows fail
+    (root / "contracts" / "toy_cases.odcs.yaml").write_text(
+        RULED
+    )  # an error-severity rule the rows fail: it qualifies
     monkeypatch.setenv("HDR_REGISTRY", str(root))
     monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
     monkeypatch.setenv("HDR_HUB", "off")
     monkeypatch.setattr(cli, "_fetcher", lambda reg, log=None: lambda url: raw_fetch(url, RECORDS))
-    assert cli.main(["refresh", "--all"]) == 1
-    assert (
-        "FAIL toy_cases: toy_cases: the error-severity check cases_under_5000 failed"
-        in capsys.readouterr().err
-    )
-    # A development sample is kept for local use, but a failed blocking check still fails the command.
-    assert cli.main(["refresh", "--all", "--max-rows", "5"]) == 1  # was 0
-    err = capsys.readouterr().err
-    assert "FAIL toy_cases: " in err and "cases_under_5000 failed" in err and "development sample" in err
+    assert cli.main(["refresh", "--all"]) == 0
+    assert (tmp_path / "lake" / "datasets" / "toy_cases" / "LATEST").exists()
+    assert cli.main(["refresh", "--all", "--max-rows", "5"]) == 0
 
 
 # ------------------------------------------------------------------------------- the guard's sum rules, directly
@@ -551,8 +547,6 @@ def test_only_the_guards_own_error_is_read_as_an_empty_value() -> None:
 @pytest.mark.parametrize(
     ("quality", "says"),
     [
-        ({"tool": "contract-rules", "results": [{"test": "r1", "status": "fail", "severity": "error"}]},
-         "r1 failed"),
         ({"tool": "contract-rules", "rule_errors": [{"test": "r2", "error": "x", "severity": "error"}]},
          "r2 could not run"),
         ({}, "no data checks have run on this development sample"),

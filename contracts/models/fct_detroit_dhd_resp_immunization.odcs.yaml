@@ -1,0 +1,204 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_detroit_dhd_resp_immunization
+name: Fact - Detroit respiratory immunization coverage and doses
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of Detroit respiratory immunization coverage and doses (detroit_dhd_resp_immunization)
+    as the publisher sent it, each measure with a status saying whether it was published.
+  usage: 'The table every answer about detroit_dhd_resp_immunization reads. The source is read live and never
+    stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt
+    builds it from int_detroit_dhd_resp_immunization only on CI''s synthetic fixtures.'
+  limitations: The same limits as the source contract (contracts/detroit_dhd_resp_immunization.odcs.yaml).
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/detroit_dhd_resp_immunization.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_detroit_dhd_resp_immunization
+  physicalName: fct_detroit_dhd_resp_immunization
+  physicalType: table
+  logicalType: object
+  description: 'One row per row the publisher sent for detroit_dhd_resp_immunization: every row of int_detroit_dhd_resp_immunization,
+    none removed, added up or filled.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        none: The dashboard covers the City of Detroit only, with no place column.
+      condition:
+        column: vaccine
+        keyedBy: label
+      time:
+        column: week_ending
+        grain: week
+  - property: source
+    value: detroit_dhd_resp_immunization
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: vaccine
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The vaccine, as the dashboard codes it: Influenza, COVID-19, RSV-50+ (shown as RSV-Adult
+      Vaccine) or RSV-Infant (shown as RSV-Infant Antibody).'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The age group on the Coverage by Age chart, as labelled. Empty on the weekly charts.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The week-ending date on the weekly charts. Empty on Coverage by Age.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Cumulative coverage as the chart's data carry it. Empty on Doses by Week.
+    customProperties:
+    - property: role
+      value: measure
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on coverage, exactly as shown. None was shown on 2026-12-23.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Doses administered in the week. Empty on the coverage charts.
+    customProperties:
+    - property: role
+      value: measure
+  - name: doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on the week's doses, exactly as shown. None was shown on 2026-12-23.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: the contract declares that this table has no total rows.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: coverage_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published coverage in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: coverage
+            filled: true
+          then: published
+        - when:
+            column: coverage_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - coverage_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: doses_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published doses in this row: ''published'', or why it was not. Every
+      row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: doses
+            filled: true
+          then: published
+        - when:
+            column: doses_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - doses_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated
+      in fetch order.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'

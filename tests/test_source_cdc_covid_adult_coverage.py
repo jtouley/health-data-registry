@@ -15,12 +15,12 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import series_for
 from tests.conftest import raw_fetch
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_covid_adult_coverage"
@@ -121,13 +121,6 @@ def test_each_asked_with_word_beside_the_disease_reaches_both_series(word: str) 
         assert len([s for d, s in series_for(reg, question) if d.id == DS]) == 2, question
 
 
-@pytest.mark.parametrize("question", ["vaccination", "childhood vaccination coverage", *ASKED_WITH])
-def test_a_bare_vaccination_question_gets_no_adult_coverage(question: str) -> None:
-    """Gate words alone name no vaccine (#256), so the out-of-scope childhood vaccination trial gets nothing here."""
-    reg = load_registry(ROOT)
-    assert [s.label for d, s in series_for(reg, question) if d.id == DS] == [], question
-
-
 def test_a_county_question_is_declined() -> None:
     reg = load_registry(ROOT)
     q = "COVID-19 vaccination coverage by county in Michigan"
@@ -185,6 +178,16 @@ def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path, rule: str
     assert m.quality["rule_errors"] == []
 
 
-def test_an_estimate_over_100_blocks_the_copy(tmp_path: Path) -> None:
-    with pytest.raises(QualityBlocked, match="estimate_within_0_to_100"):
-        _build(tmp_path, [*RECORDS, rec("Iowa", "State", "2025-11-01", est="100.5")])
+def test_an_estimate_over_100_qualifies_the_copy(tmp_path: Path) -> None:
+    *_, m = _build(tmp_path, [*RECORDS, rec("Iowa", "State", "2025-11-01", est="100.5")])
+    assert any("estimate_within_0_to_100" in test for test in failed_checks(m))
+
+
+def test_a_source_holding_the_age_group_asked_answers_with_it(tmp_path: Path) -> None:
+    reg, eng, _, _ = _build(tmp_path, RECORDS)
+    out = tools.get_series(
+        reg, eng, condition="COVID-19 vaccination", locations=["United States"], age_group="65+", fmt="json"
+    )
+    i = out["columns"].index("value")
+    assert [r[i] for r in out["rows"]] == [30.2]
+    assert "NOT EXACTLY" not in out["notes"][0]

@@ -14,10 +14,11 @@ up each column (``paneColumnsData``). This module reads those structures and not
   also read its flag; a page that would drop the marker is refused.
 - a count the chart carries as a number while the dashboard shows it suppressed on the same mark (a tooltip
   reading "<16") is read as suppressed too, where the catalog entry declares which field carries its marker
-  (``suppressed_by``).
+  (``suppressed_by``). The view also declares the words it writes for a hidden figure (``suppression_words``).
+  A marker field may hold a number, one of those words or the "<6" form; anything else stops the read.
 - each worksheet's column list is hashed (``layout_hash``) and must equal the hash in the catalog entry, so a
   redesigned dashboard stops the load instead of shifting a column.
-- a worksheet whose grain is one person is refused (adapters/row_guard.py).
+- a worksheet whose grain is one person is flagged, and refused on a live read (adapters.guard_page).
 - workbook files (.twb, .twbx) are never downloaded. ``<view>.csv`` is not used: on the Detroit Health
   Department's server a dashboard view's .csv answered 404 (checked 2026-11-24); bootstrapSession works everywhere.
 
@@ -35,8 +36,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
-from health_data_registry.adapters.row_guard import check_grain
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
 # Tableau names an aggregated field after its aggregation: "SUM(Cases)", "AGG(Count Suppressed)", "CNT(Id)".
@@ -46,10 +46,14 @@ AGGREGATED: Final = re.compile(r"^[A-Z]+\(")
 # The aggregations that make a number of a group (not a date part such as YEAR(...) or MDY(...)): the fields whose
 # flag the drift check lists as served before any marker has appeared.
 COUNTING: Final = re.compile(r"^(SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(")
+NULL_MARKER: Final = "%null%"
+# What a marker field holds when its figure is shown: a plain number, with grouping commas or a percent sign.
+SHOWN_FIGURE: Final = re.compile(r"\s*-?(?=\.?\d)(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?\s*%?\s*")
 ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
 VIEW_FIELD: Final = "view"
+PERIOD_FIELD: Final = "period"
 
 
 class TableauLayoutError(LayoutError):
@@ -196,9 +200,13 @@ def _viz_models(chunks: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, A
 
 
 def _lookup(full: Mapping[str, list[Any]], data_type: str, index: int, *, alias: bool) -> Any:
-    """One value from the dictionary. Alias indices below zero point into the string list (Tableau's encoding)."""
-    if alias and index < 0:
-        values, index = full.get("cstring", []), -index - 1
+    """One value from the dictionary. An index below zero points into the string list (Tableau's encoding): display
+    text for an alias, and for a value only the marker Tableau gives a mark that has none, read as empty."""
+    if index < 0:
+        strings, at = full.get("cstring", []), -index - 1
+        if not alias and at < len(strings) and strings[at] == NULL_MARKER:
+            return None
+        values, index = (strings, at) if alias else ([], index)
     else:
         values = full.get(data_type, [])
     if not 0 <= index < len(values):
@@ -290,21 +298,56 @@ def _flag_suppressed(record: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def apply_suppressed_by(record: Mapping[str, Any], suppressed_by: Mapping[str, str]) -> dict[str, Any]:
-    """Empty a count wherever the dashboard shows its declared marker field suppressed ("<16") on the same mark.
+def _shown_mark(record: Mapping[str, Any], field: str, words: Sequence[str], where: str) -> str | None:
+    """The mark a declared marker field shows on this record, or None where it shows a figure or nothing.
 
-    The count's own field and its alias are emptied and ``<count> flag`` holds the marker as shown, so the number
-    behind a suppressed bar is never read.
+    Words are compared trimmed and whatever their case. Any other text stops the read, so a new spelling or a new
+    word is reviewed before a figure beside it is read.
+    """
+    if mark := record.get(field + FLAG_SUFFIX):
+        return str(mark)
+    known = {w.casefold() for w in words}
+    found = None
+    for key in (field, field + ALIAS_SUFFIX):
+        value = record.get(key)
+        text = "" if value is None else str(value).strip()
+        if text.casefold() in known:
+            found = text
+        elif text and text != NULL_MARKER and not SHOWN_FIGURE.fullmatch(text):
+            raise TableauLayoutError(
+                f"{where}: the field {field} shows {text!r}, which is neither a figure nor a mark the catalog "
+                "entry declares; the catalog entry needs review before this dashboard is read"
+            )
+    return found
+
+
+def _store_empty(record: dict[str, Any], field: str, mark: str) -> None:
+    """Empty a marked field and its display text and flag it; a mark of another chart layer has no such field."""
+    keys = [k for k in (field, field + ALIAS_SUFFIX) if k in record]
+    for k in keys:
+        record[k] = None
+    if keys:
+        record[field + FLAG_SUFFIX] = mark
+
+
+def apply_suppressed_by(
+    record: Mapping[str, Any],
+    suppressed_by: Mapping[str, str],
+    words: Sequence[str] = (),
+    where: str = "this dashboard",
+) -> dict[str, Any]:
+    """Store a marked figure empty, with the mark in ``<field> flag``, for each declared marker field.
+
+    A figure is marked where its marker field shows one of the view's declared words or the "<6" form. The marker
+    field itself is emptied and flagged the same way.
     """
     out = dict(record)
     for count, marker_field in suppressed_by.items():
-        marker = record.get(marker_field + FLAG_SUFFIX)
-        if not marker or (count not in record and count + ALIAS_SUFFIX not in record):
-            continue  # nothing shown suppressed, or this mark (another layer of the chart) has no such count
-        for k in (count, count + ALIAS_SUFFIX):
-            if k in out:
-                out[k] = None
-        out[count + FLAG_SUFFIX] = marker
+        marker = _shown_mark(record, marker_field, words, where)
+        if marker is None:
+            continue
+        for field in (marker_field, count):
+            _store_empty(out, field, marker)
     return out
 
 
@@ -325,15 +368,33 @@ def _check_flags_kept(dataset: str, where: str, record: Mapping[str, Any], wante
             )
 
 
+def _check_declared_captions(dataset: str, view: TableauView, sheets: Mapping[str, Worksheet]) -> None:
+    """Refuse a suppressed_by field that no worksheet of the view has: a misspelled or renamed marker field would
+    otherwise read as "nothing suppressed" and serve the hidden number (hard rule 4)."""
+    captions = {c for name in view.worksheets if name in sheets for c in sheets[name].captions}
+    missing = sorted({x for pair in view.suppressed_by.items() for x in pair} - captions)
+    if captions and missing:
+        raise TableauLayoutError(
+            f"{dataset}: no worksheet of view {view.view} has the field {', '.join(missing)}, which the catalog "
+            "entry reads suppression from; the catalog entry needs review before this dashboard is read"
+        )
+
+
 def view_url(entry: CatalogEntry, view: str) -> str:
     base = entry.source.api_url.rstrip("/")
     return f"{base}/{view}?:embed=y&:showVizHome=no"
 
 
+def _view_tags(view: TableauView) -> dict[str, str]:
+    """What the adapter writes on every row of a view: its name and, where the catalog declares one, its period."""
+    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {})}
+
+
 def pages(
     entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
 ) -> Iterator[Page]:
-    """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet."""
+    """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet
+    (and with the period, where the catalog declares the view's)."""
     spec = entry.source.tableau
     if spec is None:  # pragma: no cover - the catalog model requires it for this portal
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
@@ -342,6 +403,7 @@ def pages(
     for view in spec.views:
         raw = fetcher(view_url(entry, view.view))
         sheets = read_worksheets(raw.content)
+        _check_declared_captions(entry.id, view, sheets)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
         tables: list[GuardTable] = []
@@ -357,16 +419,16 @@ def pages(
                     f"{entry.id}: the worksheet {ws_name!r} in view {view.view} was redesigned (its columns are "
                     f"now {', '.join(c.caption for c in ws.columns)}); the contract needs review before it is read"
                 )
-            # Guarded here, by its captions, before anything is projected; adapters.pages guards it again, with
-            # the page, through the core (hard rule 4 has no opt-out).
-            check_grain(f"{entry.id}: {view.view}/{ws_name}", ws.captions, ws.by_caption())
+            # The row guard reads each worksheet by its captions: adapters.guard_page, on the tables below.
             tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
             for r in ws.records:
                 rec = {
-                    VIEW_FIELD: view.view,
+                    **_view_tags(view),
                     WORKSHEET_FIELD: ws_name,
-                    **apply_suppressed_by(r, view.suppressed_by),
+                    **apply_suppressed_by(
+                        r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
+                    ),
                 }
                 if wanted is not None:
                     _check_flags_kept(entry.id, f"{view.view}/{ws_name}", rec, wanted)
@@ -393,5 +455,6 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
-        out |= {count + FLAG_SUFFIX for count in view.suppressed_by}
+        out |= {f + FLAG_SUFFIX for pair in view.suppressed_by.items() for f in pair}
+        out |= set(_view_tags(view))
     return out

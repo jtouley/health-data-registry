@@ -69,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_vaccine_not_null
   - name: geography_type
     data_type: varchar
     description: 'The kind of place (column ''Geography Type''): HHS Regions/National, States/Local Areas, or Counties.'
@@ -81,8 +82,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_geography_type_not_null
   - name: geography
     data_type: varchar
     description: 'The place the estimate is for (column ''Geography''): United States, an HHS region (''Region 1''
@@ -96,8 +98,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_geography_not_null
   - name: fips
     data_type: varchar
     description: 'The place''s code (column ''FIPS''): the 2-digit state FIPS code for a state, the 5-digit county
@@ -111,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_fips_not_null
   - name: year_season
     data_type: varchar
     description: The flu season the estimate is for, such as 2024-25 (column 'Season/Survey Year'); county rows
@@ -124,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_year_season_not_null
   - name: through_month
     data_type: integer
     description: 'The month through which coverage is counted, 1 (January) to 12 (December), as CDC numbers it (column
@@ -140,8 +145,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_through_month_not_null
   - name: dimension_type
     data_type: varchar
     description: 'What the group is defined by (column ''Dimension Type''): ''Age'' or ''Race and Ethnicity'' for
@@ -154,8 +160,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_dimension_type_not_null
   - name: dimension
     data_type: varchar
     description: 'The group the estimate is for (column ''Dimension''): an age group (such as ''>=6 Months'', ''6
@@ -169,8 +176,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluvaxview_coverage_dimension_not_null
   - name: coverage_estimate
     data_type: double
     description: Estimated percent of the group vaccinated against influenza from the start of the season through

@@ -209,7 +209,9 @@ customProperties:
     value:
       - "Licence: no licence field in the Socrata metadata (2026-11-25); public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
       - "Unit and denominator: the table states no unit. CDC's MuGSI page gives incidence in cases per 100,000 persons; is every value here per 100,000 catchment residents, which census estimates are used, and are the rates crude? Assumed crude per 100,000, not confirmed from the table."
-      - "Which EIP sites and counties run MuGSI for CRE and for CRAB each year, and when did the catchment change? The CRE case rate jumps from 2.96 (2015) to 7.92 (2016): a change in sites, case definition or method? Must come from the MuGSI reports, not inferred."
+      - question: "Which EIP sites and counties run MuGSI for CRE and for CRAB each year, and when did the catchment change? The CRE case rate jumps from 2.96 (2015) to 7.92 (2016): a change in sites, case definition or method? Must come from the MuGSI reports, not inferred."
+        plain: "The CRE case rate rises from 2.96 (2015) to 7.92 (2016) per 100,000. Whether that is a real rise or a change in the surveillance sites, the case definition or the method isn't known, so don't report it as a rise in CRE."
+        affects: {conditions: ["CRE"]}
       - "Case definition: CRE and CRAB as MuGSI defines them (carbapenem resistance criteria, incident-case window, specimen sources) and the years each applies are in CDC's annual reports, not the data; add as caseDefinitions after a maintainer reads them."
       - "Death Rates: deaths among cases within what window (in hospital, 30 days)? Not stated in the table."
       - "Do the groups of one view add up to its 'All cases' row (age groups, sexes, culture sources, CRE species)? Not stated. totalRows marks the labelled totals and nothing is added."

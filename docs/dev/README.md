@@ -433,12 +433,17 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   changed test file. Without stats (`make mutate` locally), mutmut's stats run covers the test files that reach
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
-  `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 8 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
-  for `registry.py`; a shard's job limit is 60 minutes). When a run would need more shards than the 256 jobs one
-  matrix can run, the planner grows the shard size in steps, every module's in proportion, until they fit, up to
-  `MAX_SHARD_TARGET` (about 10 minutes of mutants a shard), which keeps the slowest shard inside the job limit;
-  past it the listing fails and says so. No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
+  `<module>#<k>of<n>@<split>~<size>`: the changed functions, split by function, and a big function by the last digit of
+  its mutant numbers. The planner works out the shard size from the work and `control_plane/mutation.toml` (hard rule
+  16): the smallest size, at or above `min_shard_minutes`, whose shards fit `jobs_per_run`, and never so large that
+  a shard could pass `shard_minutes`, the shard job's own time limit, at the measured `mutants_per_minute` (slower
+  modules get smaller shards, `slow_modules`). Only when the work doesn't fit even at the largest size is the plan
+  partial: whole modules while they fit. `--list` still succeeds and names every module it left out, the plan job
+  warns, and "Mutation result" ends red, so the base does not move. The next run takes what was left out first, so
+  successive runs rotate through the modules. A partial run covers only the modules it planned: no run covers the
+  whole range, scores are never added up across runs, and a module too big to fit a run by itself is never mutated
+  (the report names it). A local run has no job limit. The throughput figures are from 25 Nov 2026 and are refreshed
+  by hand, when a shard job's duration disagrees with them, in a pull request that changes only that file. The split comes from the module's source and the changed functions alone, read with the
   same Python 3.13 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`
@@ -476,7 +481,11 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
 - **Checks**: contract versions bumped (`make contract-versions`), then in parallel every pre-commit hook (ruff,
   mypy, actionlint, generated files current and the rest) and the Claude Projects kit.
 - **dbt build**, on a runner of its own: `make transform` on the fixtures. Its two bad-fixture scenarios run side
-  by side.
+  by side. Then `scripts/dbt_corrupt_raw.py` changes one source's pinned records file and checks that its staging
+  model fails with the raw plugin's refusal, that everything built on it is skipped and that the gate names both,
+  and `scripts/live_mart_parity.py` checks that every live mart check gives dbt's verdict, as built and once broken.
+  Beside all of that, `scripts/gate_normal_build.py` runs `dbt build` as the weekly refresh does, with the live-only
+  and private-tier models off, and checks that the release gate passes it.
 - **Tests**: `pytest -n auto` (one worker per core), in 6 shards on Python 3.13, on runners of their own
   (`tests/sharding.py`: `--shard K/N` collects and runs only the test files of the Kth of N shares, so the shards
   run each test once and none spends time collecting the others' files). Shares are whole files:
@@ -556,7 +565,7 @@ change is skipped. A red run never moves the base: the next run covers its range
 
 - **Plan** lists the shards (`scripts/mutate_changed.py --list`). **Mutation stats** collects mutmut's stats over
   every test once, on this commit, and every shard starts from them. **Mutation tests (shard)** runs one shard,
-  at most 6 at once, each with a 60-minute limit. **Mutation result** applies the 70% floor to the total and fails
+  at most 6 at once, each with the `shard_minutes` limit. **Mutation result** applies the 70% floor to the total and fails
   closed, as above.
 - **Survivors** open or update one issue per originating pull request or commit (label `mutation-survivors`,
   title "Mutation survivors from #N"): the newest commit since the base that changed a line of the survivor's
@@ -565,8 +574,10 @@ change is skipped. A red run never moves the base: the next run covers its range
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
 - **Know what a run covers before starting it.** With no schedule, the range since the last green run keeps
   growing between runs, and a red run never moves the base, so a run after a long gap or a red run can mean
-  hundreds of shards (at most 6 at once, up to 60 minutes each). The base can't move forward: that would skip
-  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green.
+  hundreds of shards (at most 6 at once, up to `shard_minutes` each). The base can't move forward: that would skip
+  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green. That
+  isn't possible while the plan is partial, which ends red whatever the survivors: it takes more capacity (a second
+  matrix, or a longer `shard_minutes`).
   Follow-up #856 weighs a maintainer-chosen later base, marked partial.
 - **Mutation gates nothing** (hard rule 13; the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule."). No pull
   request, merge, data refresh, hub publish, v-tag release or Space deploy waits for a mutation run or a survivor
@@ -624,13 +635,18 @@ area-level covariates that explain its rates, such as social vulnerability
 location crosswalk), so it never answers a question on its own.
 
 1. `catalog/<id>.yaml`: agency, publisher, level, years, geography, shape, grain, refresh cadence, licence and
-   terms, citation, source host and dataset, codebook URL, caveats, and the GBD cause and location crosswalk.
+   terms, citation, source host and dataset, codebook URL, caveats, the GBD cause and location crosswalk, and a
+   one-line `summary`, which the hub's data product shows (the title when unset).
 2. `contracts/<id>.odcs.yaml` (ODCS v3.2.0): every column with its type and unit, codes, missing and suppression
    codes, total rows, and quality rules that assert only what the codebook states. A fact that changes a number
    comes only from the publisher's codebook, an exact structural fact, or a maintainer's reviewed declaration;
    anything else is an open question in the contract ([ADR 0007](../adr/0007-odcs-contracts-and-semantic-models.md)).
 3. `semantic/<id>.yaml`: dimensions, measures and metrics, each with its aggregation rule. Frequency counts are
-   summed with total rows excluded; rates and estimates are never summed. Declare the other names physicians use
+   summed with total rows excluded; rates and estimates are never summed. Trends and signals
+   never join figures that share a period: declare `separates: true` on a dimension whose values are never one series
+   even when their periods differ (units, sampling sites, clinical items), `per_figure: true` on a fact of one figure
+   (a sample's identifier), and `week_ends: sunday` on a weekly time dimension dated by the Sunday that ends it.
+   A live-only Socrata table too large to read whole declares `socrata.ask_by`. Declare the other names physicians use
    for the publisher's condition labels under `condition_synonyms`: an older or common name, an abbreviation, the
    organism, or a wider label that holds the condition asked for (`kind: part_of`, such as Legionnaires' disease
    within legionellosis). Each synonym needs the `source` page from the publisher's own codebook or case
@@ -657,6 +673,14 @@ make check-contracts
 uv run health-data-registry refresh <id> --max-rows 500
 make check
 ```
+
+What repeats those files is generated or read from them, never written again: `make contracts` writes the dataset's
+output port in `contracts/health-data-registry.odps.yaml`, and `refresh.yml` (`hosting: public`) and `fill-private.yml`
+(`private_store: records`) list their sources from the catalog. A dataset read from a host the hub's file doesn't
+describe yet needs an input port there, by hand. A topic product (`contracts/products/`) lists its output ports by
+hand, each a view; its input ports and every version are generated. A new view's contract declares its `view`, its
+own `source_id` column and, where it selects labels, its own words for that column: `make contracts` writes the
+mart's other columns into it, and keeps them current. A change they bring still needs the view's version bump.
 
 The same pull request ships the source's dbt models on every layer (the maintainer's decision of 2 Dec 2026),
 live-only sources included, whose models run in memory on each live read:

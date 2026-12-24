@@ -1,0 +1,27 @@
+dataset: detroit_dhd_covid_vax_age
+version: 0.1.0
+dimensions:
+- name: age_group
+  column: age_group
+  type: categorical
+  description: Age group.
+- name: administration_level
+  column: administration_level
+  type: categorical
+  description: Administration level.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: "proportion (0 to 1) as published; the dashboard shows it as a percent"
+  description: Coverage.
+metrics:
+- name: age_coverage
+  description: Coverage for one age group and level.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: No interval.
+series: []

@@ -33,8 +33,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_postal_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text.
@@ -45,8 +46,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_state_fips_not_null
   - name: county_fips
     data_type: varchar
     description: Three-digit county FIPS code within the state, as text so the leading zeros stay (the ANSI page's
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_county_fips_not_null
   - name: county_ns
     data_type: varchar
     description: County National Standards (GNIS) code, as published.
@@ -70,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_county_ns_not_null
   - name: county_name
     data_type: varchar
     description: County name and legal/statistical area description as published (for example Wayne County). Names
@@ -83,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_county_name_not_null
   - name: class_fips
     data_type: varchar
     description: FIPS class code (for example H1 for an active county), as published.
@@ -95,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_class_fips_not_null
   - name: functional_status
     data_type: varchar
     description: Functional status (for example A for an active government), as published.
@@ -107,8 +113,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_functional_status_not_null
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by the Census Bureau: the address of the file this row was read from.'
@@ -119,8 +126,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by the Census Bureau: the sha256 fingerprint of the file''s raw bytes.'
@@ -131,8 +139,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by the Census Bureau: when the file was fetched (UTC).'
@@ -143,8 +152,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_county_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

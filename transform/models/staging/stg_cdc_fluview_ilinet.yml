@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - region_type
@@ -71,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_region_type_not_null
   - name: region
     data_type: varchar
     description: 'The place (column ''REGION''): an HHS region (''Region 1'' to ''Region 10''), or a state or jurisdiction
@@ -87,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_region_not_null
   - name: mmwr_year
     data_type: integer
     description: 'The MMWR (epidemiological) year of the week (column ''YEAR''). A flu season spans two: the 2025-26
@@ -102,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_mmwr_year_not_null
   - name: mmwr_week
     data_type: integer
     description: The MMWR week within the year, 1 to 52, or 53 in a 53-week year (column 'WEEK'). Each MMWR week
@@ -115,8 +118,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_mmwr_week_not_null
   - name: week_end
     data_type: date
     description: 'The Saturday that ends the row''s MMWR week, worked out in staging from the published MMWR year
@@ -602,8 +606,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the downloaded zip''s raw bytes, as
@@ -615,8 +620,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the download was fetched (UTC).'
@@ -627,8 +633,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_fluview_ilinet_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

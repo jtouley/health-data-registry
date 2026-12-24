@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: int_observed_places_dataset_id_not_null
   - name: place_key
     data_type: varchar
     description: The place's conformed key (dim_place).
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: int_observed_places_place_key_not_null
   - name: year
     data_type: bigint
     description: The year the rows are for.
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: int_observed_places_year_not_null
   - name: row_count
     data_type: bigint
     description: How many of the source's rows name this place and year.
@@ -70,5 +73,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: int_observed_places_row_count_not_null

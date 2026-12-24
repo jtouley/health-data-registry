@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -301,12 +302,48 @@ def test_the_words_that_name_one_city(asked: str, same: bool) -> None:
 def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
     """The Detroit Health Department's sources have one figure, for Detroit, as their contracts declare."""
     reg = load_registry()
-    for source in ("detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily"):
+    for source in (
+        "detroit_dhd_resp_ed_weekly",
+        "detroit_dhd_covid_archive_daily",
+        "detroit_dhd_resp_ed_demographics",
+        "detroit_dhd_resp_immunization",
+        "detroit_dhd_measles_cases",
+        "detroit_dhd_measles_vaccination",
+        "detroit_dhd_covid_zip",
+        "detroit_dhd_covid_vax_age",
+        "detroit_dhd_covid_vax_sex",
+        "detroit_dhd_covid_hospital",
+        "detroit_dhd_ehe",
+        "detroit_dhd_ryan_white",
+    ):
         ds = reg.get(source)
         assert {p.key for p in ds.contract.conformed_places} == {"US-26163/detroit"}
         for s in ds.semantic.series:
             assert not tools.not_by_place(s, ["Detroit"]) and tools.not_by_place(s, ["Michigan"])
             assert tools.elsewhere(s, ["Detroit", "Michigan"]) == ["Michigan"]
+
+
+def test_a_figure_for_michigan_answers_for_it_and_no_other_place() -> None:
+    """MDHHS statewide dashboard sources have one figure, for Michigan, as their contracts declare."""
+    reg = load_registry()
+    for source in (
+        "mdhhs_resp_imm_summary",
+        "mdhhs_resp_imm_covid_state_coverage",
+        "mdhhs_resp_imm_flu_state_coverage",
+        "mdhhs_resp_admissions",
+        "mdhhs_resp_ed_overall",
+    ):
+        ds = reg.get(source)
+        assert {p.key for p in ds.contract.conformed_places} == {"US-26"}
+        for s in ds.semantic.series:
+            assert not tools.not_by_place(s, ["Michigan"]) and tools.not_by_place(s, ["Ohio"])
+            assert tools.elsewhere(s, ["Michigan", "Ohio"]) == ["Ohio"]
+
+
+@pytest.mark.parametrize("source", ["mdhhs_resp_imm_rsv_infant", "mdhhs_resp_imm_rsv_older"])
+def test_a_source_with_county_maps_declares_the_state_and_each_county(source: str) -> None:
+    keys = {p.key for p in load_registry().get(source).contract.conformed_places}
+    assert {"US-26", "US-26163"} <= keys
 
 
 def test_detroit_asked_with_another_place_still_gets_its_figure() -> None:
@@ -385,7 +422,10 @@ def test_a_daily_count_is_read_by_year_and_a_part_year_says_so(monkeypatch: pyte
         "source": {},
         "method": "",
     }
-    eng = cast(Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out))
+    fetched = SimpleNamespace(retrieved_at="2026-11-24T12:00:00+00:00")
+    eng = cast(
+        Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out, manifest=lambda _id: fetched)
+    )
     rows, missing = analysis.read_series(eng, ds, s, ["Detroit"], None, None)
     assert missing == [] and [(o.year, o.value, o.suppressed) for o in rows] == [
         (2021, 50, 1),
@@ -453,3 +493,45 @@ def test_a_range_whose_level_the_publisher_doesnt_state_is_never_called_its_95_p
     hiv, tb = reg.get("who_gho_hiv_incidence"), reg.get("who_gho_tb_incidence")
     assert "level isn't stated" in published.interval_note(hiv, hiv.semantic.series[0])
     assert published.interval_note(tb, tb.semantic.series[0]) == "the publisher's own 95% interval"
+
+
+def test_a_note_for_a_figure_is_said_beside_it_with_any_flag() -> None:
+    note = SimpleNamespace(name="figure_note")
+    flag = SimpleNamespace(name="flag")
+    for given, want in (((None, None), ["fell"]), ((flag, None), ["*; fell"])):
+        said = _cell_flag_sql("n", cast(Any, given[0]), None, None, None, cast(Any, note))
+        rows = duckdb.sql(f"SELECT {said} FROM (VALUES (5, '*', 'fell')) t(n, flag, figure_note)").fetchall()
+        assert [r[0] for r in rows] == want
+
+
+def test_a_place_in_a_one_state_source_is_matched_with_or_without_the_state_and_by_its_other_names() -> None:
+    col = load_registry().get("mdhhs_sti_county").contract.column("place")
+    michigan, ohio = geo.place("Michigan"), geo.place("Ohio")
+    named = replace(col, asked_as=(("Harbour HD", "Harbour health department"),))
+    key = tools._place_key(named, michigan)
+    assert key("Flint, Michigan") == key("Flint, MI") == key("flint") == "flint"
+    assert key("Wayne County, Michigan") == key("Wayne County")
+    assert key("Harbour HD") == key("harbour hd, MI") == key("Harbour health department")
+    assert (
+        key("Flint, Ohio") != key("Flint") and key("Michigan") == "Michigan"
+    )  # another state's place never matches
+    assert tools._place_key(named, ohio)("Flint, Michigan") != "flint"
+    assert (
+        tools._place_key(named)("Flint, Michigan") != "flint"
+    )  # a source of many states needs the state said
+
+
+def test_only_a_source_that_declares_one_state_drops_the_state_from_a_place() -> None:
+    reg = load_registry()
+    assert tools._only_state(reg.get("mdhhs_sti_county")) == geo.place("Michigan")
+    assert tools._only_state(reg.get("cdc_hiv_surveillance_report")) is None
+
+
+def test_note_for_names_another_column(tmp_path: Path) -> None:
+    bad = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: noteFor, value: nothing}]",
+    )
+    write_registry(tmp_path, contract=bad)
+    with pytest.raises(RegistryError, match="noteFor"):
+        load_registry(tmp_path)

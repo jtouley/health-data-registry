@@ -1,0 +1,4 @@
+{"view": "Summary", "worksheet": "# sum admin_c", "Vaccine Type (alias)": "COVID-19", "ATTR(Week End Date) (alias)": "01/03/2026", "SUM(Cumulative Cvg) (alias)": "1.5", "SUM(Cumulative Cvg) flag": null, "SUM(Cumulative) (alias)": "10", "SUM(Cumulative) flag": null}
+{"view": "Summary", "worksheet": "# sum admin_f", "Vaccine Type (alias)": "Influenza", "ATTR(Week End Date) (alias)": "01/03/2026", "SUM(Cumulative Cvg) (alias)": null, "SUM(Cumulative Cvg) flag": "<16", "SUM(Cumulative) (alias)": null, "SUM(Cumulative) flag": "<16"}
+{"view": "Summary", "worksheet": "Cvg BarC", "Measure Names (alias)": "Cumulative Cvg", "SUM(Cumulative Cvg) (alias)": "1.5", "SUM(Cumulative Cvg) flag": null}
+{"view": "Summary", "worksheet": "Cvg BarC", "Measure Names (alias)": "(AVG(100))", "SUM(Cumulative Cvg) (alias)": null, "SUM(Cumulative Cvg) flag": null}

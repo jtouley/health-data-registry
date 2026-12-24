@@ -23,7 +23,7 @@ import pytest
 from health_data_registry import analysis, tools
 from health_data_registry.hub import NOT_ON_HUB_PHRASE, HubError, not_on_hub_message
 from health_data_registry.query import Engine
-from health_data_registry.registry import Dataset, Registry, load_registry
+from health_data_registry.registry import Breakdown, Dataset, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -621,9 +621,10 @@ def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(
 
 
 def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:
-    # COVID vaccine coverage has one series for all adults and one for 65+ (two filters differ): no age split.
+    # COVID vaccine coverage has one series for all adults and one for 65+: the groups are named, never offered as a
+    # split of every age.
     can, why = _why(reg, "COVID-19 vaccination coverage by age group")["cdc_covid_adult_coverage"]
-    assert can == "no" and "doesn't publish its figures by age group" in why
+    assert can != "yes" and "has series by age group for '18+ years', '65+ years' only" in why
 
 
 def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -> None:
@@ -632,7 +633,11 @@ def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -
     for ds in reg:
         for kind in ("sex", "age_group"):
             why, _ = tools._subgroup_reason(reg, ds, kind)
-            assert (why == "") == any(b.by == kind for b in ds.semantic.breakdowns), (ds.id, kind, why)
+            # A split printed only inside another (sex within race) is none on its own.
+            split = any(
+                b.by == kind and not b.own_groups and b.printed_within is None for b in ds.semantic.breakdowns
+            )
+            assert (why == "") == split, (ds.id, kind, why)
 
 
 def test_a_source_with_no_subgroup_declared_still_says_so(reg: Registry) -> None:
@@ -705,3 +710,61 @@ def test_describe_lists_the_group_and_subgroup_metrics_a_series_is_answered_thro
     assert metrics["candidemia_incidence_by_sex"]["used_for"] == ["by sex"]
     row = next(r for r in out["conditions"] if r["metric"] == "candidemia_incidence")
     assert row["group_metric"] == "candidemia_incidence_by_group"
+
+
+def test_a_rate_unit_is_no_topic_word_and_a_number_is_one_word() -> None:
+    """'per 100,000' is one number: a question's rate unit doesn't match every source that prints a rate on the
+    words '100' and '000' (the #1072 routing check)."""
+    words = tools._tokens("Lyme incidence per 100,000 in 2022, 1,250 cases")
+    assert {"lyme", "incidence", "1250", "2022"} <= words
+    assert not {"per", "100", "000", "100000", "250"} & words  # the rate's unit matches no source (#858)
+
+
+def test_an_age_written_into_the_condition_gets_a_next_step_that_works(reg: Registry) -> None:
+    out = tools.unknown_condition(reg, "RSV vaccination adults 65 and older", "json")
+    assert "Ask get_series for 'RSV vaccination' with age_group '65+'" in str(out["next_step"])
+    other = tools.unknown_condition(reg, "gremlin fever adults 65 and older", "json")
+    assert "age_group" not in str(other.get("next_step"))
+
+
+@pytest.mark.parametrize(
+    ("question", "label"),
+    [
+        ("Td or Tdap vaccination", "Tetanus vaccination coverage (Td or Tdap)"),
+        ("Zoster (Shingles) vaccination", "Shingles (zoster) vaccination coverage"),
+        ("Tdap vaccination", "Tdap vaccination coverage"),
+    ],
+)
+def test_the_publishers_own_vaccine_names_reach_their_series(
+    reg: Registry, question: str, label: str
+) -> None:
+    found = [s.label for d, s in tools.series_for(reg, question) if d.id == "cdc_adult_vax_coverage"]
+    assert len(found) == 1 and found[0].startswith(label), found
+
+
+@pytest.mark.parametrize("extra", [{"metrics": {"a": "b"}}, {"filters": {"a": "b"}}])
+def test_own_groups_re_reads_nothing(extra: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="own_groups takes no metrics or filters"):
+        Breakdown(by="age_group", dimension="age", own_groups=True, source="x", **extra)
+
+
+def test_own_groups_needs_a_series_that_is_one_group(reg: Registry) -> None:
+    semantic = reg.get("cdc_rsv_adult_coverage").semantic
+    sem = semantic.model_dump()
+    sem["breakdowns"][0]["dimension"] = "place"
+    with pytest.raises(ValueError, match="applies to no series"):
+        type(semantic).model_validate(sem)
+
+
+@pytest.mark.parametrize("source", ["cdc_nis_child_coverage", "cdc_nis_teen_coverage"])
+def test_child_and_teen_coverage_declare_their_age(reg: Registry, source: str) -> None:
+    assert any(b.by == "age_group" and b.own_groups for b in reg.get(source).semantic.breakdowns)
+
+
+@pytest.mark.parametrize(("asked", "reads"), [("65+", True), ("75+", False)])
+def test_another_source_counts_only_when_it_holds_the_group_asked(
+    reg: Registry, asked: str, reads: bool
+) -> None:
+    ds = reg.get("cdc_fluvaxview_coverage")
+    kind = tools.BREAKDOWN_KIND["age_group"]
+    assert any(tools._reads_group(reg, ds, s, kind, asked) for s in ds.semantic.series) is reads

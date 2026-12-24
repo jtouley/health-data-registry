@@ -59,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_type_not_null
   - name: year
     data_type: varchar
     description: 'The year as CDC writes it, kept as text, probably the year of illness onset (the page''s charts
@@ -73,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_year_not_null
   - name: state
     data_type: varchar
     description: 'The patient''s state of residence by its two-letter postal code as CDC writes it (a state or DC).
@@ -87,8 +89,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_state_not_null
   - name: reported_cases
     data_type: bigint
     description: Human St. Louis encephalitis virus disease cases of the row's type reported to ArboNET for residents
@@ -101,9 +104,9 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_reported_cases_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_arbonet_sle_cases_at_least_one
         arguments:
@@ -145,8 +148,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -158,8 +162,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the file was fetched (UTC).'
@@ -170,8 +175,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arbonet_sle_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

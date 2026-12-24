@@ -47,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_area_type_not_null
   - name: area_code
     data_type: varchar
     description: 'MDHHS''s code for the place in the page''s address: 0 for Michigan, 1 to 83 for a county in alphabetical
@@ -61,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_area_code_not_null
   - name: statistic
     data_type: varchar
     description: 'Which page the row was read from, as MDHHS''s address names it: N for the number of cases, R for
@@ -74,8 +76,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_statistic_not_null
   - name: table_row
     data_type: bigint
     description: The row's position among the table's body rows on its page, 1 for the first row under the first
@@ -88,8 +91,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_table_row_not_null
   - name: year
     data_type: bigint
     description: The calendar year, 2001 to 2024, as printed in the table's header (MDHHS's pages cover 2001-2024,
@@ -102,8 +106,9 @@ models:
       codes: []
       missing_codes: []
       made_by: wide_to_long
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_year_not_null
   - name: area_heading
     data_type: varchar
     description: 'The page''s heading as printed, naming the statistic and the place: e.g. ''Number of Chlamydia,
@@ -116,8 +121,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_area_heading_not_null
   - name: place
     data_type: varchar
     description: 'The place, as the page''s heading prints it before '' Residents'': ''Michigan'', or ''<name> County,
@@ -130,8 +136,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_place_not_null
   - name: section
     data_type: varchar
     description: 'The infection and statistic block the row sits under, as printed in the spanning row above it:
@@ -144,8 +151,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_section_not_null
   - name: sex
     data_type: varchar
     description: 'The sex group as MDHHS prints it in the row''s first cell: Total (both sexes, including unknown
@@ -248,8 +256,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 fingerprint of the page's bytes as MDHHS sent them, held in memory only (metadata the
@@ -261,8 +270,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the page was fetched, in UTC (metadata the adapter adds).
@@ -273,8 +283,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_sti_county_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

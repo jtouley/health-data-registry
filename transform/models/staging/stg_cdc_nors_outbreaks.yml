@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nors_outbreaks.odcs.yaml
     contract_id: cdc_nors_outbreaks
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   columns:
@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nors_outbreaks_year_not_null
   - name: month
     data_type: integer
     description: Month (1 to 12) of the earliest reported illness onset in the outbreak (column description).
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nors_outbreaks_month_not_null
   - name: state
     data_type: varchar
     description: The state where the exposure occurred, by its full name; 'Multistate' when exposure was in more
@@ -54,8 +56,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nors_outbreaks_state_not_null
   - name: primary_mode
     data_type: varchar
     description: 'Primary mode of transmission (column description), one of the six CDC reports: Food, Water, Person-to-person,
@@ -68,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nors_outbreaks_primary_mode_not_null
   - name: etiology
     data_type: varchar
     description: Genus and species of the identified etiology, as CDC writes it (e.g. 'Norovirus Genogroup II',
@@ -149,8 +153,9 @@ models:
       unit: illnesses
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nors_outbreaks_illnesses_not_null
   - name: hospitalizations
     data_type: bigint
     description: Number of primary cases who were hospitalized (column description). Empty when not reported, never

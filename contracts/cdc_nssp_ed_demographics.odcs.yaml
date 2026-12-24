@@ -1,0 +1,206 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nssp_ed_demographics
+name: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
+version: 0.2.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly percent of US emergency department visits with a COVID-19, influenza, RSV or any-of-the-three diagnosis,
+    among each age group, sex and race and ethnicity group, from CDC's National Syndromic Surveillance Program.
+  usage: Read one virus, group and week as published, or follow one group over the weeks. Never add percents across groups,
+    viruses or weeks.
+  limitations: National only; percents of visits, not counts or rates; coded discharge diagnoses; CDC states no suppression
+    rule and no revision policy in this table.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/7xva-uux8
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/7xva-uux8.json
+    description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/7xva-uux8.json
+  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+schema:
+- name: cdc_nssp_ed_demographics
+  physicalName: cdc_nssp_ed_demographics
+  physicalType: table
+  logicalType: object
+  description: 'Long table: one row per week, virus and demographic group, United States.'
+  dataGranularityDescription: week, virus and demographic group (United States)
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/7xva-uux8.json
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'No all-groups row: every row is one group within one kind of grouping (age, sex, race and ethnicity).
+      14,080 rows on 2026-12-23: 880 weeks x group combinations for 16 group values.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, column: geography, places: {'United States': {key: USA, level: nation}}}
+    description: "Every row is the United States."
+  - property: idDimensions
+    value:
+      condition: pathogen
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_end
+      provisionalFlag: null
+    description: Condition is the virus in pathogen, from coded discharge diagnoses, not a case definition. Period is
+      the MMWR week by its end date.
+  properties:
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: MMWR week ending on day (column description).
+    examples:
+    - '2026-12-12'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: week_end
+  - name: geography
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Jurisdiction for summary value; 'United States' only so far (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: geography
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: COVID-19, Influenza, RSV or Combined (unduplicated patient visits for any one or more of the three),
+      from coded ED discharge diagnoses (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pathogen
+    quality:
+    - id: pathogen_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COVID-19
+        - Influenza
+        - RSV
+        - Combined
+      mustBe: 0
+      description: The column description names four values. A new one is a new virus to catalogue.
+  - name: demographics_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    description: 'Demographic category: age group, sex or race and ethnicity (column description).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: demographics_type
+    quality:
+    - id: group_kind_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - Age Group
+        - Race/Ethnicity
+        - Sex
+      mustBe: 0
+      description: The column description names age, sex and race/ethnicity.
+  - name: demographics_values
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 5
+    description: Value for age, sex, or race/ethnicity, as CDC labels it (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: demographics_values
+  - name: percent_visits
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of visits with the specified pathogen and demographic category, of all visits for the specified
+      geography and demographic category and week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_visits
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: The percent of one demographic group's emergency department visits that had a diagnosis of this virus that
+          week.
+        isNot: 'Not a case count, not a rate per 100,000 and not the share of all emergency department visits: each group''s
+          percent has its own visits as the denominator.'
+    quality:
+    - id: percent_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE percent_visits < 0 OR percent_visits > 100
+      mustBe: 0
+      description: A percent of visits lies between 0 and 100 (column description).
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: Socrata metadata licence 'Public Domain U.S. Government' (read 2026-12-23).
+- property: citation
+  value: Centers for Disease Control and Prevention, National Syndromic Surveillance Program. NSSP Emergency Department
+    Visits for COVID-19, Flu, RSV and Combined, by Demographic Category. https://data.cdc.gov/d/7xva-uux8 (accessed <date>).
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the complete table as a dated, append-only load; CDC does not say whether earlier weeks
+    are revised.
+- property: geographyBasis
+  value: United States as the publisher labels it; which emergency departments report to NSSP is not in the table
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC states no threshold for these figures.
+- property: openQuestions
+  value:
+  - What do 'NH', 'AI/AN' and 'NHOPI' in demographics_values stand for in this table, and are the groups without Hispanic
+    people? The data dictionary does not spell them out, so no group synonym is declared.
+  - What do the sex values 'Other' and 'Invalid' hold?
+  - Are earlier weeks revised in later loads? The dataset page does not say.
+  - Is percent_visits rounded to one decimal by CDC, and does a 0.0 mean no visit or fewer than a rounding unit?
+  - Proposed GBD keys (catalog gbd.causes) align by cause only. A maintainer reviews the mapping.
+dataset: cdc_nssp_ed_demographics

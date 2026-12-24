@@ -106,24 +106,24 @@ def test_a_plain_polio_question_leads_with_poliomyelitis_and_serves_no_coverage(
 
 
 @pytest.mark.parametrize(
-    ("question", "source"),
+    ("question", "lead"),
     [
-        ("polio vaccination coverage in Michigan", "Vaccination Coverage among Young Children"),
-        ("influenza vaccination coverage in Michigan", "Influenza Vaccination Coverage for All Ages"),
+        ("polio vaccination coverage in Michigan", "CDC Vaccination Coverage among Young Children has"),
+        ("influenza vaccination coverage in Michigan", "CDC Vaccination Coverage among Young Children has"),
     ],
 )
-def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: str, source: str) -> None:
+def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: str, lead: str) -> None:
     # A question in a coverage source's gate words is led by that source; a source of the condition's own case
-    # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021).
+    # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021). NIS-Child
+    # declares that it covers Michigan (#1116), so it leads; Michigan's own dashboard and CDC FluVaxView stay offered.
     out = tools.suggest_datasets(_reg(), question, fmt="json")
     assert isinstance(out, dict)
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     named = {r["source_id"]: r for r in rows}
-    lead = out["notes"][1]
-    # NIS-Child now declares Michigan and publishes influenza coverage, so it can lead that question.
-    assert lead.startswith(f"CDC {source}") or lead.startswith(
-        "CDC Vaccination Coverage among Young Children"
-    ), out["notes"]
+    assert out["notes"][1].startswith(lead), out["notes"]
+    if "influenza" in question:
+        for other in ("mdhhs_resp_imm_flu_state_coverage", "cdc_fluvaxview_coverage"):
+            assert named[other]["can_answer"] != "no", named[other]
     assert not any(tools.NOT_ASKED in n for n in out["notes"]), out["notes"]
     nndss = named.get("cdc_nndss_weekly")
     if nndss is not None:

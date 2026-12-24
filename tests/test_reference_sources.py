@@ -1,4 +1,4 @@
-"""Place-code reference lists (hard rule 11, ADR 0028): used only to key places, never an answer of their own.
+"""Place-code reference lists (hard rule 11, ADR 0030): used only to key places, never an answer of their own.
 
 No catalogued reference source is required for these checks: they copy an existing entry and change its research
 area, so the guard can land before the lists themselves.

@@ -88,7 +88,10 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
-  its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
+  its query reads. A private or restricted source's table is the one the server already built and checked in its
+  own memory: the child is handed its column names, exact types and values, and only creates and inserts it (no
+  model or check runs again, and nothing is written to disk); a column holding one value on every row, such as the
+  list of page hashes a read's rows carry, is sent and held once. The child clears its environment (no Space secret reaches it), sends its stdout and stderr to
   `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` and `RLIMIT_DATA` to the same bound
   (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0 and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON
   reply (never pickle) over a pipe, with every row and two content-free numbers it read from `/proc/self/status`
@@ -159,9 +162,9 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
-  (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
-  `HDR_SIGNING_KEY`, else a random per-process key (pins then stop working after a restart, and the clinician is
-  told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
+  (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is derived from the Space secret
+  `HDR_SIGNING_KEY`, else Hugging Face's own `SPACE_SIGNING_SECRET`, else a random per-process key (pins then stop
+  working after a restart, and the clinician is told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
   server at another hub commit; a pin may name only a `release-<date>` tag, never a bare commit. A later page
   whose rows differ from page 1's in number or keys is refused, never mixed; a call that runs out of time is
   refused whole, never answered with the sources it managed to read. The hosted server resolves the newest release once per process,
@@ -211,6 +214,14 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   publisher, as it is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you
   control. Local use (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and
   warns. The Space sets no proxy.
+- **TLS.** Every fetch by `fetch.py` verifies the publisher's certificate chain and host name, needs TLS 1.2 or
+  newer, and applies OpenSSL's strict X.509 checks (`VERIFY_X509_STRICT`, RFC 5280): Python 3.13's default, set
+  explicitly too (`fetch._tls_context`; `tests/test_fetch.py` pins each setting). The browser fetcher
+  (`browser_fetch.py`) uses Chromium's own certificate checks, and the hub reads use `huggingface_hub`'s, so neither
+  goes through these settings. A certificate that fails them ends the fetch as `tls_error` and nothing is fetched.
+  That is the right outcome: report it to the publisher. `HDR_EXTRA_CA_FILE` only adds a CA to trust, with the
+  strict checks still on, so for a re-terminating proxy you control whose certificate fails them, reissue that
+  certificate. Never clear the flag or lower the checks to get a fetch through.
 
 ## Privacy
 
@@ -310,11 +321,16 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    in git and a build without them stops. `deploy-space.yml` fills in both from the release it deploys and
    uploads `space/`. To deploy newer code, cut a release; never point them at a branch.
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
-4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
-   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart or a wake from sleep
-   (without it, `serve --http` on any address but loopback logs a warning at start that it is unset);
+4. Settings, Variables and secrets. Nothing to set for signing: a Space has
+   [`SPACE_SIGNING_SECRET`](https://huggingface.co/docs/hub/spaces-overview), unique to it and the same across
+   restarts, rebuilds and replicas, so pins survive them. To use your own key instead, or rotate it, set the secret
+   `HDR_SIGNING_KEY` (32 or more random characters, for example
+   `python -c "import secrets; print(secrets.token_hex(32))"`). With neither, `serve --http` on any address but
+   loopback logs a warning at start. Set by hand:
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
-   (read-only) for the private stores; `HDR_SOURCES_OFF` to switch sources off. Never put a token or key in a file.
+   (read-only) for the private stores and the
+   [private settings](automation.md#private-settings); `HDR_SOURCES_OFF` to switch sources off. Never put a token or
+   key in a file.
 
    When the server serves a private store, the warm start logs one line after it is done:
    `private stores at start-up: {"<source id>": "<state>", ...}`. It is info when every store is `visible`, and a
@@ -325,7 +341,7 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    | `visible` | The store | Nothing |
    | `token_refused` | A refusal; nothing is read | Renew `HDR_PRIVATE_HF_TOKEN`, or give it read access |
    | `not_private` | A refusal; nothing is read | Make the dataset private on the hub |
-   | `not_visible` | A live read from the publisher for a question that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
+   | `not_visible` | A live read from the publisher: for a dashboard's dated store any question (unless the catalog marks it blocked), for a store of pages one that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
    | `disabled` | As `not_visible` | Re-enable the dataset on the hub |
    | `not_configured` | As `not_visible` | Set both `HDR_PRIVATE_HF_OWNER` (a valid owner name) and `HDR_PRIVATE_HF_TOKEN` |
    | `not_reached` | As `not_visible`, or the store once the hub answers | The hub didn't answer in time; restart the Space to check again. Every store `not_reached` means the hub, not the stores |

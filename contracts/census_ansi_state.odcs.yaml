@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: reference
 description:
-  purpose: "The Census Bureau's 2020 ANSI/FIPS list of states, DC, Puerto Rico and the Island Areas, used only to key places (ADR 0028). Not a population denominator."
+  purpose: "The Census Bureau's 2020 ANSI/FIPS list of states, DC, Puerto Rico and the Island Areas, used only to key places (ADR 0030). Not a population denominator."
   usage: "Join on state FIPS or postal abbreviation to a source that names a US state. US- plus the postal abbreviation is the Census postal code written as ISO 3166-2 writes it."
   limitations: "2020 codes only. The freely associated states are not in this file (57 rows on 2026-12-23)."
   authoritativeDefinitions:
@@ -42,7 +42,7 @@ schema:
           organismResistance: null
           period: null
           provisionalFlag: null
-        description: "A place-code list (ADR 0028): no condition, case definition, case status or organism, and no period column."
+        description: "A place-code list (ADR 0030): no condition, case definition, case status or organism, and no period column."
     quality:
           - id: one_row_per_state_fips
             dimension: uniqueness

@@ -21,7 +21,7 @@ models:
         none: Census place codes. ISO 3166 has no city codes. dim_place city keys are assigned when that dimension
           is rebuilt from this list.
       condition:
-        none: 'A place-code list: it names places, not a disease (ADR 0028).'
+        none: 'A place-code list: it names places, not a disease (ADR 0030).'
       time:
         none: One published code list, not an observation year.
   data_tests:
@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_postal_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_state_fips_not_null
   - name: place_fips
     data_type: varchar
     description: Five-digit place FIPS code within the state.
@@ -64,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_place_fips_not_null
   - name: place_ns
     data_type: varchar
     description: National Standards code.
@@ -76,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_place_ns_not_null
   - name: place_name
     data_type: varchar
     description: Place name as published.
@@ -88,8 +92,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_place_name_not_null
   - name: place_type
     data_type: varchar
     description: Incorporated place or census designated place.
@@ -100,8 +105,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_place_type_not_null
   - name: class_fips
     data_type: varchar
     description: FIPS class code.
@@ -112,8 +118,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_class_fips_not_null
   - name: functional_status
     data_type: varchar
     description: Functional status.
@@ -124,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_functional_status_not_null
   - name: counties
     data_type: varchar
     description: County or counties the place lies in.
@@ -136,8 +144,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_counties_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from, or the live read's stand-in on a live-only source.
@@ -148,8 +157,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of the raw bytes the row was parsed from.
@@ -160,5 +170,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_place_raw_sha256_not_null

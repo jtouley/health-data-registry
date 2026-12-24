@@ -231,3 +231,11 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")
     (row,) = [r for r in _rows(out) if r["source_id"] == DS]
     assert row["can_answer"] == "yes" and row["why"].startswith("fits")
+
+
+def test_a_childs_coverage_at_one_age_is_never_said_to_be_everyones(built: tuple[Registry, Engine]) -> None:
+    reg, eng = built
+    out = tools.get_series(reg, eng, condition="MMR vaccination", age_group="5 years", fmt="json")
+    said = " ".join(out["notes"])
+    assert "no series for age group '5 years'" in said and "'24 Months'" in said
+    assert "everyone" not in said

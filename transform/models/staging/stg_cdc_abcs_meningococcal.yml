@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_meningococcal_year_not_null
   - name: bacteria
     data_type: varchar
     description: 'The bacterium: Neisseria meningitidis (the only value).'
@@ -40,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_meningococcal_bacteria_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures: Case rates, Death rates or Serogroups (rates per 100,000), Number of
@@ -53,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_meningococcal_topic_not_null
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall
@@ -68,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_meningococcal_viewby_not_null
   - name: viewby2
     data_type: varchar
     description: 'The second breakdown: the age group, race group or sex (or Overall) for case rates; Total cases,
@@ -98,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_meningococcal_units_not_null
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit: a rate per 100,000 population, a count, or a Syndromes

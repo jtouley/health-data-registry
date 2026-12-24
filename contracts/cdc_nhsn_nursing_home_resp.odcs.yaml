@@ -1,0 +1,487 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nhsn_nursing_home_resp
+name: Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN)
+version: 0.2.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents,
+    reported to NHSN, by nation, region and state (dataset description, https://data.cdc.gov/api/views/tscn-ryh9.json).
+  usage: Read one figure for one place and week. Never add weeks, or the USA or Region rows to states.
+  limitations: Reporting CMS-certified homes only; flu and RSV from January 2025; counts without population rates.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/tscn-ryh9
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/tscn-ryh9.json
+    description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/tscn-ryh9.json
+  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+schema:
+- name: cdc_nhsn_nursing_home_resp
+  physicalName: cdc_nhsn_nursing_home_resp
+  physicalType: table
+  logicalType: object
+  description: 'Wide table: one row per week and place, with one column per figure.'
+  dataGranularityDescription: week and place
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/tscn-ryh9.json
+  customProperties:
+  - property: totalRows
+    value: jurisdiction = 'USA' OR jurisdiction LIKE 'Region %'
+    description: 'The USA and Region rows are CDC''s own aggregates beside the states (column description: ''Name of country,
+      region, or state'').'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, column: jurisdiction, places: {USA: {key: USA, level: nation}}}
+    description: "USA is the nation; a state or territory is a postal code. Region 1 to Region 10 are queued."
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: survweekend
+      provisionalFlag: null
+    description: Each virus has its own columns. Period is NHSN's Monday to Sunday week by its end date.
+  properties:
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'Name of country, region or state (column description): USA, Region 1 to 10, or a state or territory
+      code.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: jurisdiction
+  - name: survweekend
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Week of data collection, its end date, a Sunday (column description); NHSN's week runs Monday to Sunday
+      (dataset description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: survweekend
+  - name: numres
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Total number of residents residing in a nursing home for at least 1 day during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numres
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Total number of residents residing in a nursing home for at least 1 day during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: faccount
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of nursing homes reporting resident data during the week (column description); this column counts
+      homes, not residents.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: faccount
+    - property: unit
+      value: nursing homes
+    - property: measureMeaning
+      value:
+        is: Number of nursing homes reporting resident data during the week (column description); this column counts homes,
+          not residents.
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: totresuptodate
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents up to date with COVID-19 vaccines during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totresuptodate
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents up to date with COVID-19 vaccines during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: pct_totresuptodate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percentage of residents up to date with COVID-19 vaccines during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_totresuptodate
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: Percentage of residents up to date with COVID-19 vaccines during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+    quality:
+    - id: pct_totresuptodate_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pct_totresuptodate < 0 OR pct_totresuptodate > 100
+      mustBe: 0
+      description: A percent lies between 0 and 100.
+  - name: numresc19postest
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents with a positive test for COVID-19 during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19postest
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents with a positive test for COVID-19 during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresc19posutd
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents positive for COVID-19 during the week who had an up to date vaccine 14 days or more before
+      the test (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19posutd
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents positive for COVID-19 during the week who had an up to date vaccine 14 days or more before the test
+          (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresc19hosppos
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week who had a positive COVID-19 test in the last 10 days (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19hosppos
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week who had a positive COVID-19 test in the last 10 days (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresc19hosputd
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week who had an up to date vaccine 14 days or more before the positive
+      test (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19hosputd
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week who had an up to date vaccine 14 days or more before the positive test
+          (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresfluvacc
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents who have received the season's influenza vaccine (column description). Empty before influenza
+      reporting was required.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluvacc
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents who have received the season's influenza vaccine (column description). Empty before influenza reporting
+          was required.
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: pct_numresfluvacc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percentage of residents who have received the season's influenza vaccine during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_numresfluvacc
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: Percentage of residents who have received the season's influenza vaccine during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+    quality:
+    - id: pct_numresfluvacc_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pct_numresfluvacc < 0 OR pct_numresfluvacc > 100
+      mustBe: 0
+      description: A percent lies between 0 and 100.
+  - name: numresflupostest
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents with a positive test for influenza during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresflupostest
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents with a positive test for influenza during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresfluposvacc
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents positive for influenza who had received the season's vaccine 14 days or more before (column
+      description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluposvacc
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents positive for influenza who had received the season's vaccine 14 days or more before (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresfluhosppos
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week with a positive influenza test in the last 10 days (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluhosppos
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week with a positive influenza test in the last 10 days (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresfluhospvacc
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized who had received the season's influenza vaccine 14 days or more before the positive
+      test (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluhospvacc
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized who had received the season's influenza vaccine 14 days or more before the positive
+          test (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresrsvvacc
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents who have received an RSV vaccine during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvvacc
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents who have received an RSV vaccine during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: pct_numresrsvvacc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percentage of residents who have received an RSV vaccine during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_numresrsvvacc
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: Percentage of residents who have received an RSV vaccine during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+    quality:
+    - id: pct_numresrsvvacc_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pct_numresrsvvacc < 0 OR pct_numresrsvvacc > 100
+      mustBe: 0
+      description: A percent lies between 0 and 100.
+  - name: numresrsvpostest
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents with a positive test for RSV during the week (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvpostest
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents with a positive test for RSV during the week (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresrsvposvacc
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents positive for RSV who had received an RSV vaccine 14 days or more before (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvposvacc
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents positive for RSV who had received an RSV vaccine 14 days or more before (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresrsvhosppos
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week with a positive RSV test in the last 10 days (column description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvhosppos
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized during the week with a positive RSV test in the last 10 days (column description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+  - name: numresrsvhospvacc
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized who had received an RSV vaccine 14 days or more before the positive RSV test (column
+      description).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvhospvacc
+    - property: unit
+      value: residents
+    - property: measureMeaning
+      value:
+        is: Residents hospitalized who had received an RSV vaccine 14 days or more before the positive RSV test (column
+          description).
+        isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
+          nursing homes that reported that week.'
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: Socrata metadata licence 'Public Domain U.S. Government' (read 2026-12-23).
+- property: citation
+  value: Centers for Disease Control and Prevention, National Healthcare Safety Network. Weekly Respiratory Pathogens
+    and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN). https://data.cdc.gov/d/tscn-ryh9 (accessed
+    <date>).
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the complete table as a dated, append-only load.
+- property: geographyBasis
+  value: the nursing homes' jurisdiction, as CDC writes it
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC states no threshold for these figures.
+- property: openQuestions
+  value:
+  - What does an empty cell mean outside the weeks before January 2025?
+  - Which states make each Region? Not in the table.
+  - What population is 'up to date' measured against (all residents in the week)? The column description says residents
+    up to date during the week.
+dataset: cdc_nhsn_nursing_home_resp

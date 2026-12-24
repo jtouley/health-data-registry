@@ -97,16 +97,18 @@ def test_a_new_code_is_kept_and_reported_never_a_failed_load() -> None:
     assert "'1,5', 'NA'" in report.notes()[0]
 
 
-def test_without_an_inline_flag_a_new_code_still_stops_the_load() -> None:
+def test_without_an_inline_flag_a_new_code_is_left_empty_and_flagged() -> None:
     contract = _contract(flag=False)
     assert inline_flag(contract, contract.column("cases")) is None
-    with pytest.raises(duckdb.ConversionException):
-        _stage(contract, ["NA"])
+    rows, report = _stage(contract, ["NA"])
+    assert rows[0][1] is None and report.problems == (
+        ("cases", "the publisher sent something here that isn't a whole number", 1),
+    )
 
 
-def test_a_fraction_in_a_count_still_stops_the_load_with_an_inline_flag() -> None:
-    with pytest.raises(Exception, match="has a fraction"):
-        _stage(_contract(), ["1,234.5"])
+def test_a_fraction_in_a_count_is_never_made_a_count_even_with_an_inline_flag() -> None:
+    rows, _report = _stage(_contract(), ["1,234.5"])
+    assert rows[0][1] is None
 
 
 def test_a_double_keeps_its_decimals_and_drops_only_grouping() -> None:
@@ -172,3 +174,16 @@ def test_the_python_reading_of_digit_grouping_matches_the_sql_one(text: str) -> 
     # The live checks read the publisher's text with ungroup(); staging reads it with ungrouped_sql(). Same rule.
     sql = duckdb.connect().execute(f"SELECT {ungrouped_sql('?', ',')}", [text] * 3).fetchone()
     assert sql is not None and ungroup(text, ",") == sql[0]
+
+
+def test_a_percent_sign_is_taken_off_a_number_only() -> None:
+    contract = _contract([{"property": "percentSign", "value": True}], ptype="DOUBLE", flag_props=[
+        {"property": "inlineCodes", "value": True}])  # fmt: skip
+    rows, _report = _stage(contract, ["12.5%", " 7 % ", "31", "%", "about 5%"])
+    assert [r[1:] for r in rows] == [(12.5, None), (7.0, None), (31.0, None), (None, "%"), (None, "about 5%")]
+
+
+@pytest.mark.parametrize(("value", "ptype"), [(True, "BIGINT"), ("yes", "DOUBLE")])
+def test_percent_sign_goes_on_a_number_with_decimals(value: Any, ptype: str) -> None:
+    with pytest.raises(RegistryError, match="percentSign"):
+        _contract([{"property": "percentSign", "value": value}], flag=False, ptype=ptype)

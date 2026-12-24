@@ -21,7 +21,7 @@ models:
         column: place_key
         keyedBy: key
       condition:
-        none: 'A place-code list: it names places, not a disease (ADR 0028).'
+        none: 'A place-code list: it names places, not a disease (ADR 0030).'
       time:
         none: One published code list, not an observation year.
   data_tests:
@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_postal_not_null
   - name: iso_3166_2
     data_type: varchar
     description: The Census postal abbreviation written as ISO 3166-2 writes a US subdivision (US-MI). ISO's own
@@ -57,8 +58,9 @@ models:
         concat:
         - text: US-
         - postal
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_iso_3166_2_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code.
@@ -69,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_state_fips_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key: US- and the two-digit state FIPS.'
@@ -85,8 +88,9 @@ models:
         concat:
         - text: US-
         - state_fips
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_place_key_not_null
   - name: state_ns
     data_type: varchar
     description: National Standards code.
@@ -97,8 +101,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_state_ns_not_null
   - name: state_name
     data_type: varchar
     description: State name as published.
@@ -109,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_state_name_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from, or the live read's stand-in on a live-only source.
@@ -121,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of the raw bytes the row was parsed from.
@@ -133,5 +140,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_ansi_state_raw_sha256_not_null

@@ -1,65 +1,56 @@
 """The last good pull of each source this refresh didn't pull (.github/workflows/refresh.yml, job last-good).
 
-    uv run python scripts/last_good.py find --repo OWNER/NAME --run-id ID --sources '["a", "b"]'
+    uv run python scripts/last_good.py find --lake kept --run-id ID --sources '["a", "b"]'
     uv run python scripts/last_good.py stale --lake kept --sources '["a", "b"]'
+    uv run python scripts/last_good.py rebuild --lake kept --out again --sources '["a"]'
 
-find: prints one line, "<source> <artifact id> <pulled at>", for each source whose newest good pull is another run's.
-A publisher that is down, or a run that asked for one source, then still gives a whole release, each source at its
-own last good pull and dated as it was pulled; and a rerun of an old refresh never puts back an older pull. This
-run's own pulls are good (the gate judges them next). Another run's is good only when that run was a refresh of a
-commit on main whose release passed the gate and was published. The commit is checked, not the branch name (a tag can be named
-main, and a fork can have a main), so data from code nobody reviewed never stands in; nor does a pull that the gate
-held. Exits 1, naming them, when a source has no such pull: a release must hold every public source.
+find: for each source this run didn't pull, downloads its last published pull from the private hand-off bucket
+(good/, health_data_registry/handoff.py) into --lake and prints "<source> <pulled at>". A publisher that is down, or
+a run that asked for one source, then still gives a whole release, each source at its own last good pull and dated
+as it was pulled. Only the publish job writes good/, after a release from main passed the gate and was uploaded, so
+data from code nobody reviewed, or from a pull the gate held, never stands in. Exits 1, naming them, when a source
+has no such pull: a release must hold every public source.
 
 stale: prints each source whose kept pull this checkout can't publish, such as one made under an earlier contract.
-The workflow pulls those again.
+The workflow rebuilds or pulls those again.
 
-The token is the run's own GITHUB_TOKEN (scripts/_github_api.py).
+rebuild: a new snapshot under --out of each named source's kept pull, read again from the pull's own raw bytes
+under the current contract, with no network (crawl.rebuild_dataset). It is dated as it was pulled. Exits 1 when one
+can't be rebuilt or fails a check, leaving nothing of it under --out; the workflow then asks its publisher. Exits 3
+when the row guard flags a kept pull as person-level (hard rule 4): nothing is deleted and the run goes on; the
+pull is left out of this release (ADR 0029).
+
+find reads HF_TOKEN.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
+import shutil
 import sys
-from functools import cache
+import tempfile
 from pathlib import Path
-
-# A sibling script: Python puts this script's own directory (scripts/) first on sys.path.
-import _github_api
-
-WORKFLOW = ".github/workflows/refresh.yml"
-PUBLISH_JOB = "Check and publish the release"
+from typing import Any
 
 
-def published(get: _github_api.GetJson, repo: str, run_id: int) -> bool:
-    """Whether a run was a refresh of a commit on main that published its release."""
-    run = get(f"/repos/{repo}/actions/runs/{run_id}")
-    if run["path"] != WORKFLOW:
-        return False
-    if get(f"/repos/{repo}/compare/main...{run['head_sha']}")["status"] not in ("identical", "behind"):
-        return False
-    jobs = _github_api.pages(get, f"/repos/{repo}/actions/runs/{run_id}/jobs", "jobs")
-    return any(j["name"] == PUBLISH_JOB and j["conclusion"] == "success" for j in jobs)
+def find(bucket: Any, run_id: str, sources: list[str], lake: Path) -> tuple[list[str], list[str]]:
+    """(a line for each source taken at its last good pull, the sources that have none). A source this run pulled
+    needs no stand-in; the others' last published pulls (handoff.py, good/) are downloaded into `lake`."""
+    from health_data_registry.handoff import GOOD, PULLED, RUNS
 
-
-def find(get: _github_api.GetJson, repo: str, run_id: int, sources: list[str]) -> tuple[list[str], list[str]]:
-    """(a line for each source kept at another run's pull, the sources that have no good pull)."""
-    good = cache(lambda number: published(get, repo, number))
+    pulled = {p.split("/", 4)[3] for p in bucket.files(f"{RUNS}/{run_id}/pull")}
     kept, missing = [], []
-    for source in sources:
-        found = get(f"/repos/{repo}/actions/artifacts?name=lake-{source}&per_page=100")["artifacts"]
-        usable = (
-            a
-            for a in sorted(found, key=lambda a: a["created_at"], reverse=True)
-            if not a["expired"] and (a["workflow_run"]["id"] == run_id or good(a["workflow_run"]["id"]))
-        )
-        artifact = next(usable, None)
-        if artifact is None:
-            missing.append(source)
-        elif artifact["workflow_run"]["id"] != run_id:
-            kept.append(f"{source} {artifact['id']} {artifact['created_at']}")
+    with tempfile.TemporaryDirectory() as tmp:
+        for source in sources:
+            if source in pulled:
+                continue
+            note = bucket.read_json(f"{GOOD}/{source}/{PULLED}", Path(tmp))
+            if note is None:
+                missing.append(source)
+                continue
+            bucket.download(f"{GOOD}/{source}", lake)
+            kept.append(f"{source} {note['retrieved_at']}")
     return kept, missing
 
 
@@ -79,20 +70,50 @@ def stale(lake: Path, sources: list[str]) -> list[str]:
     return out
 
 
-def main(argv: list[str] | None = None, get: _github_api.GetJson | None = None) -> int:
+def rebuild(kept: Path, out: Path, sources: list[str]) -> tuple[list[str], list[str]]:
+    """(the sources whose kept pull couldn't be rebuilt, those flagged person-level), the reasons on stderr."""
+    from health_data_registry.crawl import rebuild_dataset
+    from health_data_registry.publish import lake_snapshots
+    from health_data_registry.quality import PersonLevelFlagged
+    from health_data_registry.registry import load_registry
+
+    registry = load_registry()
+    failed, flagged = [], []
+    for source in sources:
+        with tempfile.TemporaryDirectory() as tmp:  # a rebuild that fails leaves nothing behind
+            try:
+                rebuild_dataset(registry.get(source), kept, Path(tmp))
+                lake_snapshots(registry, Path(tmp), only=[source])
+            except PersonLevelFlagged as e:
+                print(f"::warning::{e}", file=sys.stderr)
+                flagged.append(source)
+                continue
+            except Exception as e:  # whatever else stops it, the publisher is asked instead
+                print(f"{source}: not rebuilt: {e}", file=sys.stderr)
+                failed.append(source)
+                continue
+            shutil.copytree(tmp, out, dirs_exist_ok=True)
+    return failed, flagged
+
+
+def main(argv: list[str] | None = None, api: Any = None) -> int:
     ap = argparse.ArgumentParser(description="The last good pull of each source this run didn't pull")
-    ap.add_argument("command", choices=["find", "stale"])
+    ap.add_argument("command", choices=["find", "stale", "rebuild"])
     ap.add_argument("--sources", required=True, type=json.loads)
-    ap.add_argument("--repo", default="")
-    ap.add_argument("--run-id", type=int, default=0)
+    ap.add_argument("--run-id", default="")
     ap.add_argument("--lake", type=Path, default=Path("kept"))
+    ap.add_argument("--out", type=Path, default=Path("again"))
     args = ap.parse_args(argv)
+    if args.command == "rebuild":
+        failed, flagged = rebuild(args.lake, args.out, args.sources)
+        return 3 if flagged else 1 if failed else 0
     missing: list[str] = []
     if args.command == "stale":
         lines = stale(args.lake, args.sources)
     else:
-        get = get or _github_api.retrying(_github_api.get_json(os.environ.get("GITHUB_TOKEN", "")))
-        lines, missing = find(get, args.repo, args.run_id, args.sources)
+        from health_data_registry.handoff import Bucket, client
+
+        lines, missing = find(Bucket(api or client()), args.run_id, args.sources, args.lake)
     for line in lines:
         print(line)
     if missing:

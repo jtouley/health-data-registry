@@ -25,7 +25,6 @@ from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
-from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import RawFetch
 from tests.adapters.helpers import xlsx_bytes
 
@@ -231,11 +230,11 @@ def test_a_viral_suppression_question_in_michigan_finds_ahead() -> None:
 # ------------------------------------------------------------------------------- the footer guard, both ways
 
 
-def test_a_longer_footer_leaves_a_blank_row_as_data_and_the_load_is_refused(tmp_path: Path) -> None:
+def test_a_longer_footer_leaves_a_blank_row_as_data_and_it_is_flagged(tmp_path: Path) -> None:
     """AHEAD's notes grow by one row: the catalog still skips 58, so a blank row before the notes is read as data,
-    with no state, and the load is refused rather than served with a row that isn't AHEAD's."""
-    with pytest.raises(PublisherDataRefused, match="empty value in state"):
-        _loaded(_workbook(ROWS, footer=59))
+    with no state. It is kept and flagged, so every answer says so."""
+    notes = _loaded(_workbook(ROWS, footer=59)).notes()
+    assert any("no usable value in state" in n for n in notes)
 
 
 def test_a_shorter_footer_cuts_a_data_row_and_the_completeness_rule_fails() -> None:
@@ -302,3 +301,131 @@ def test_the_diagnoses_count_meets_the_real_census_population_aged_13_and_over(t
     mi = found["Michigan"]
     assert mi is not None and mi[0] == expected("26", 2023, 13, None) and mi[1].id == "census_state_pop_age"
     assert found["Puerto Rico"] is None
+
+
+def _diagnoses_years() -> list[dict[str, Any]]:
+    """Michigan and Puerto Rico diagnoses for 2017-2026: 2026 is half a year's count, so a trend that reads it as
+    a full year looks like a decline."""
+    rows: list[dict[str, Any]] = []
+    for year in range(2017, 2026):
+        rows.append(_row("Michigan", year, DX, count=700, rate_per_100000=8.2, population=8500000))
+        rows.append(_row("Puerto Rico", year, DX, count=300, rate_per_100000=10.7, population=2800000))
+    rows.append(_row("Michigan", 2026, DX, count=350, rate_per_100000=4.1, population=8500000))
+    rows.append(_row("Puerto Rico", 2026, DX, count=150, rate_per_100000=5.3, population=2800000))
+    return rows
+
+
+def _with_workbook_hash(reg: Registry, body: bytes) -> None:
+    """The notes statuses apply only when the file hash matches; a synthetic workbook is a different file."""
+    import dataclasses
+
+    sha = hashlib.sha256(body).hexdigest()
+    ds = reg.get(DS)
+    notes = ds.contract.period_statuses
+    assert notes is not None
+    updated = dataclasses.replace(ds.contract, period_statuses=dataclasses.replace(notes, raw_sha256=sha))
+    datasets = reg.datasets
+    assert isinstance(datasets, dict)
+    datasets[DS] = dataclasses.replace(ds, contract=updated)
+
+
+def test_a_part_year_from_the_notes_is_kept_and_qualified(tmp_path: Path) -> None:
+    """#594: 2026 is a part year in AHEAD's notes, not in the year cell. The figure stays; the trend does not
+    read half a year as a full year."""
+    from health_data_registry.period_status import PART_YEAR
+
+    body = _workbook(_diagnoses_years())
+    reg, eng, _ = _store(tmp_path, body)
+    _with_workbook_hash(reg, body)
+    series = tools.get_series(
+        reg, eng, condition="HIV diagnoses", locations=["Michigan"], source_id=DS, fmt="json"
+    )
+    by_year = {int(r["year"]): r for r in _table(series)}
+    assert by_year[2026]["value"] == 350
+    assert str(by_year[2026]["period_status"]).lower().startswith(PART_YEAR)
+    assert "preliminary" in str(by_year[2025]["period_status"])
+    trend = analysis.get_trend(
+        reg, eng, condition="HIV diagnoses", location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict)
+    years = {str(r[2]) for r in trend["rows"]}
+    fitted = [r for r in trend["rows"] if r[3]]
+    assert fitted and all("2026" not in str(r[2]) for r in fitted)
+    assert any("2026" in str(r) and "count so far" in str(r) for r in trend["rows"])
+    rate_trend = analysis.get_trend(
+        reg,
+        eng,
+        condition="HIV diagnosis rate per 100,000",
+        location="Michigan",
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(rate_trend, dict)
+    left = " ".join(str(x) for row in rate_trend["rows"] for x in row) + " ".join(rate_trend["notes"])
+    assert "2026" in left and "covers only through" in left.lower()
+    compared = analysis.compare_rates(
+        reg,
+        eng,
+        condition="HIV diagnosis rate per 100,000",
+        location="Michigan",
+        year=2026,
+        other_year=2025,
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(compared, dict)
+    said = " ".join(str(x) for row in compared["rows"] for x in row) + " ".join(compared["notes"])
+    assert "covers only through" in said.lower()
+    assert years  # the count trend returned rows
+    # The publisher's advice about 2020 and 2025, once each, and the same trend without those years beside the first.
+    assert [str(r[9]).split(";")[0] for r in fitted][1] == "the same trend without 2020 and 2025"
+    assert [r[3] for r in fitted] == [9, 7]
+    said_once = [n for n in trend["notes"] if n.startswith("HHS advises against")]
+    assert len(said_once) == 2
+    assert any("2020" in n and "is discouraged" in n for n in said_once)
+    assert any("2025" in n and "2026" not in n for n in said_once)
+    assert "the publisher calls" in str(by_year[2026]["period_status"])
+    # include_provisional never puts half a year in a fit of whole years.
+    forced = analysis.get_trend(
+        reg, eng, condition="HIV diagnosis rate per 100,000", location="Michigan", source_id=DS,
+        include_provisional=True, fmt="json",
+    )  # fmt: skip
+    assert isinstance(forced, dict) and [r[3] for r in forced["rows"]] == [r[3] for r in rate_trend["rows"]]
+    assert "4.1" in str(forced["rows"][0][11]) and "never fitted" in str(forced["rows"][0][11])
+
+
+def test_a_later_workbook_does_not_inherit_the_earlier_part_year_label(tmp_path: Path) -> None:
+    """The declaration is tied to the file's sha256: a different file is not labelled from the earlier notes."""
+    from health_data_registry.period_status import PART_YEAR, PERIOD_END_UNSTATED
+
+    body = _workbook(_diagnoses_years())
+    reg, eng, _ = _store(tmp_path, body)
+    series = tools.get_series(
+        reg, eng, condition="HIV diagnoses", locations=["Michigan"], source_id=DS, year_start=2026, fmt="json"
+    )
+    status = str(_table(series)[0]["period_status"])
+    assert not status.lower().startswith(PART_YEAR)
+    assert status == PERIOD_END_UNSTATED
+    trend = analysis.get_trend(
+        reg, eng, condition="HIV diagnoses", location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict)
+    assert all("2026" not in str(r[2]) for r in trend["rows"] if r[3])  # still never fitted as a whole year
+
+
+def test_a_second_trend_that_cannot_be_fitted_leaves_the_first_one_standing(tmp_path: Path) -> None:
+    """Every case is in 2020, the year HHS discourages: the years left are all zero, which no trend can be fitted to."""
+    counts = {2018: 0, 2019: 0, 2020: 5, 2021: 0, 2022: 0}
+    rows = [
+        _row(state, year, DX, count=n, population=8500000)
+        for year, n in counts.items()
+        for state in ("Michigan", "Puerto Rico")
+    ]
+    reg, eng, _ = _store(tmp_path, _workbook(rows))
+    trend = analysis.get_trend(
+        reg, eng, condition="HIV diagnoses", location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict) and "refused" not in trend, trend
+    assert [(r[2], r[3]) for r in trend["rows"]] == [("2018-2022", 5)]
+    (why,) = [n for n in trend["notes"] if "is not shown, because" in n]
+    assert "the same trend without 2020" in why and "every count is zero" in why

@@ -38,8 +38,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_lyme_county_1992_2007_year_not_null
   - name: state
     data_type: varchar
     description: The state of residence as a two-letter postal abbreviation (column description), or 'Suppressed'
@@ -51,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_lyme_county_1992_2007_state_not_null
   - name: fips
     data_type: varchar
     description: The county of residence as a five-digit FIPS code, two digits for the state and three for the county
@@ -65,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_lyme_county_1992_2007_fips_not_null
   - name: case_status
     data_type: varchar
     description: 'Surveillance case classification as determined by local and state public health authorities (column
@@ -78,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_lyme_county_1992_2007_case_status_not_null
   - name: sex
     data_type: varchar
     description: 'Patient sex as reported to health authorities (column description): Female, Male, Unknown, or
@@ -91,8 +95,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_lyme_county_1992_2007_sex_not_null
   - name: age_cat_yrs
     data_type: varchar
     description: Patient age group in years, 0-19 or 20+ (column description), or Unknown, or Suppressed when CDC
@@ -104,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_lyme_county_1992_2007_age_cat_yrs_not_null
   - name: frequency
     data_type: bigint
     description: 'Number of Lyme disease cases with this year, county of residence, sex, age group and case status

@@ -4,11 +4,11 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "Code" AS "country_code",
-  "Title" AS "country_name",
+  CASE WHEN trim("Code") <> '' THEN "Code" END AS "country_code",
+  CASE WHEN trim("Title") <> '' THEN "Title" END AS "country_name",
   "ParentCode" AS "who_region",
   "ParentTitle" AS "who_region_name",
-  "Dimension" AS "dimension",
+  CASE WHEN trim("Dimension") <> '' THEN "Dimension" END AS "dimension",
   "ParentDimension" AS "parent_dimension",
   "_snapshot_id",
   "_raw_sha256"

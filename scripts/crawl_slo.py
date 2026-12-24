@@ -49,6 +49,8 @@ NARROWED = " only)"  # how a run of chosen years ends its title (run-name in cra
 Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
 REASON_CHARS = 300
+# The job of a refresh that saves each source's own notes (source_notes.py), and the title of its annotations.
+NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
 @dataclass(frozen=True)
@@ -82,12 +84,8 @@ def settings(path: Path, catalog: Path) -> dict[str, Any]:
         wrong.append("retry_after_hours must be a list of whole hours")
     elif len(waits) + 1 != config["attempts"]:
         wrong.append("retry_after_hours needs one wait before each attempt after the first")
-    for name, rule in config["workflows"].items():
-        sources = rule["sources"]
-        if sources != "public" and not (
-            isinstance(sources, list) and sources and all((catalog / f"{s}.yaml").is_file() for s in sources)
-        ):
-            wrong.append(f"{name}: sources must be public or a list of catalog ids")
+    wrong += [f"{name}: sources must be public, catalog fields with their values, or catalog ids"
+              for name, rule in config["workflows"].items() if not pulled(rule, catalog)]  # fmt: skip
     wrong += [f"{w}: no such workflow" for w in (*config["workflows"], *config["checks"])
               if not (FLOWS / w).is_file()]  # fmt: skip
     if wrong:
@@ -244,17 +242,40 @@ def retry(
     return out, ok
 
 
-def public_sources(catalog: Path) -> list[str]:
-    entries = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(catalog.glob("*.yaml"))]
-    return [e["id"] for e in entries if e.get("hosting") == "public"]
+@cache
+def entries(catalog: Path) -> list[dict[str, Any]]:
+    return [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(catalog.glob("*.yaml"))]
 
 
-def measure(get: Get, config: Mapping[str, Any], public: list[str], at: datetime) -> list[Pull]:
+def _field(entry: Any, path: str) -> Any:
+    for key in path.split("."):
+        entry = entry.get(key) if isinstance(entry, dict) else None
+    return entry
+
+
+def pulled(rule: Mapping[str, Any], catalog: Path) -> list[str]:
+    """The sources a workflow pulls: the ids its rule lists, or every catalog entry holding each value it names
+    ({source.portal: doi}: the entry's source.portal is doi). `public` is {hosting: public}. None when the rule is
+    neither, names a field without a value, or lists an id the catalog doesn't have."""
+    sources = rule["sources"]
+    if isinstance(sources, list):
+        return sources if set(sources) <= {e["id"] for e in entries(catalog)} else []
+    wanted = {"hosting": "public"} if sources == "public" else sources
+    if not isinstance(wanted, dict) or not wanted or None in wanted.values():
+        return []  # no condition holds for every entry, and a field that no entry has reads as None
+    return [e["id"] for e in entries(catalog) if all(_field(e, k) == v for k, v in wanted.items())]
+
+
+def measure(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> list[Pull]:
     out = []
     for workflow, rule in config["workflows"].items():
         found = whole(runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at))
-        sources = public if rule["sources"] == "public" else rule["sources"]
-        out += [pull(get, workflow, rule, s, found) for s in sources]
+        # A source its catalog entry marks blocked has no job: it is a miss, with the entry's own reason.
+        held = {e["id"]: _field(e, "history.blocked") for e in entries(catalog)}
+        out += [
+            Pull(s, workflow, False, held[s]) if held.get(s) else pull(get, workflow, rule, s, found)
+            for s in pulled(rule, catalog)
+        ]
     return out
 
 
@@ -281,9 +302,38 @@ def _plain(text: str) -> str:
     return "`" + text.replace("`", "'") + "`"
 
 
+def notes_lines(get: Get, since: datetime, at: datetime) -> list[str]:
+    """What every refresh since then said of the publishers' notes, from that job's annotations. All of them are
+    given, because a change is said once, and a job that failed is said as a failure."""
+    lines: list[str] = []
+    for run in finished(runs(get, NOTES_FLOW, since, at)):
+        job = jobs(get, run).get(NOTES_JOB)
+        if job is None or job["conclusion"] == "skipped":
+            continue
+        said = [
+            n["message"] for n in get(f"check-runs/{job['id']}/annotations") if n.get("title") == NOTES_TITLE
+        ]
+        found = [f"- {_plain(' '.join(m.split()))}" for m in said]
+        if job["conclusion"] != "success":
+            failed = (
+                f"- **The notes job failed, so its copies may not have been kept:** {_plain(why(get, job))}"
+            )
+            found.insert(0, failed)
+        new = [x for x in found if x not in lines]
+        lines += [*new, f"- [run]({run['html_url']})"] if new else []
+    return lines or ["- No refresh since it was due said anything about them, so nothing is known."]
+
+
+def notes_section(get: Get, config: Mapping[str, Any], at: datetime) -> list[str]:
+    """The report's lines on the publishers' notes, when the refresh is one of the crawls it reports."""
+    if NOTES_FLOW not in config["workflows"]:
+        return []
+    since = last_due(NOTES_FLOW, at - timedelta(days=config["grace_days"]))
+    return ["", "### Publishers' notes", "", *notes_lines(get, since, at)]
+
+
 def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> str:
-    public = public_sources(catalog)
-    weeks = [measure(get, config, public, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
+    weeks = [measure(get, config, catalog, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
     now, grace = weeks[0], timedelta(days=config["grace_days"])
     ok = sum(p.ok for p in now)
     share, target = ok / len(now), config["target"]
@@ -313,6 +363,7 @@ def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> 
         "",
         *(check_line(get, w, last_due(w, at - grace), at) for w in config["checks"]),
     ]
+    lines += notes_section(get, config, at)
     if counts := [(w, r["counts"]) for w, r in config["workflows"].items() if "counts" in r]:
         lines += ["", "### What a pull means here", "", *(f"- `{w}`: {said}." for w, said in counts)]
     scheduled = {p.source for p in now}

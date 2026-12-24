@@ -1,0 +1,18 @@
+{
+  "dataset": "mdhhs_hiv_causes_of_death",
+  "snapshot_id": "20260108T000000Z-000000000125",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/mdhhs_hiv_causes_of_death.json"
+  ],
+  "raw_sha256": [
+    "37ad5e66c5249203eb5a8b79b6572e1e45c83e89392102c598aea8130156d8f7"
+  ],
+  "row_count": 1,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

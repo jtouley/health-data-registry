@@ -1,0 +1,2 @@
+{"view": "ZIPCodeCaseDashboard", "worksheet": "Cases by Zip", "zip_code": "48201", "SUM(Zip case count All) (alias)": "10", "SUM(Zip case count All) flag": null, "SUM(Zip case rate All) (alias)": "1,234", "SUM(Zip case rate All) flag": null}
+{"view": "ZIPCodeCaseDashboard", "worksheet": "Cases by Zip", "zip_code": "48202", "SUM(Zip case count All) (alias)": null, "SUM(Zip case count All) flag": "<5", "SUM(Zip case rate All) (alias)": null, "SUM(Zip case rate All) flag": "<5"}

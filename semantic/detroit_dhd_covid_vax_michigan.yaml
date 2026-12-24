@@ -1,0 +1,23 @@
+dataset: detroit_dhd_covid_vax_michigan
+version: 0.1.0
+dimensions:
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Initiation or completion.
+measures:
+- name: initiation_percent
+  column: initiation_percent
+  kind: percent
+  unit: "proportion (0 to 1) as published; the dashboard shows it as a percent"
+  description: Michigan initiation percent.
+metrics:
+- name: initiation
+  description: Michigan initiation percent.
+  measure: initiation_percent
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: No interval.
+series: []

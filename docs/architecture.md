@@ -42,6 +42,7 @@ from the server's own registry, so it can't drift from what the server serves.
 | `server.py` | The MCP server over stdio; registers the tools and helper prompts; turns any failure into a plain-words refusal |
 | `tools.py` | The data tools: sources, datasets, series, GBD alignment, provenance, caveats, prior work (the conference abstract index), unloaded data and guarded SQL; CSV by default ([tools.md](tools.md) lists every tool) |
 | `analysis.py` | The analysis tools: rates, comparisons, trends, age adjustment and signals, with the source's own flags carried through |
+| `publisher_advice.py` | What a publisher advises against (comparing places or years, reading a trend), said once beside an analysis answer, from the semantic model's `publisher_advice` |
 | `stats.py` | The statistics `analysis.py` uses, standard library only, each method with its published source |
 | `revisions.py`, `worksheet.py` | `compare_publications`: one year's running total as two weekly tables printed it, and its opt-in review worksheet |
 | `publication.py` | `get_publication_outlook`: per-conference base rates from `publication_base_rates.yaml` |
@@ -136,6 +137,7 @@ flowchart LR
    the grain (one raw row makes a declared number of rows, checked on load), or parse a period into one declared
    field from the values they read by a documented rule, keeping those values as sent (`mmwr_week_ending` adds the
    Saturday that ends each published MMWR week, given as its MMWR year and week number, by CDC's MMWR week rule),
+   or add columns that say what a row's printed labels stand for, by declared patterns (`label_columns`),
    but they never change a published value or filter a row; the contract's
    primary key includes any field they add to the grain. Business rules go in intermediate models (also
    generated from the contracts), review queues in `flag_*` models, and dimensions and one fact per source in
@@ -148,12 +150,13 @@ flowchart LR
    Each contract's quality rules run on every snapshot and live read (`quality.py`) and, as named dbt tests,
    in the transform build. Contract SQL passes the same single-SELECT guard as `query_sql` when the contract
    loads, and snapshots are checked on a read-only connection. A failed warn-severity check is a caveat on
-   answers. A failed error-severity check, an error-severity value rule with no values to judge, or a rule that
-   can't run keeps `LATEST` where it is and stops export-public (`QualityBlocked`); a rule that can't run is kept
-   apart for maintainers. A kept snapshot is judged again by the contract's current rules on every refresh and
+   answers, and so is a failed error-severity check. A copy with no rows, an error-severity value rule with no
+   values to judge, or a rule that can't run keeps `LATEST` where it is and stops export-public
+   (`QualityBlocked`); a rule that can't run is kept apart for maintainers. A kept snapshot is judged again by the contract's current rules on every refresh and
    export. The weekly refresh publishes a hub release only when the release gate (`release_gate.py`) finds a
    complete build (every model built, at least one test run) with no failed or skipped node, no check that
-   couldn't run and no failed error-severity test or unit test; otherwise the release already served stays. The gate's state
+   couldn't run, no failed unit test and no failed check of what the project's own SQL built (rows kept, one row
+   per key). A failed check of a publisher's values qualifies the release and opens an issue. Otherwise the release already served stays. The gate's state
    (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is kept between runs in the private ops dataset
    `<owner>/health-data-registry-ops-release-gate` (docs/dev/automation.md).
 5. **DuckDB read-only views.** `store.py` builds views over the snapshot from the contract. Connections are

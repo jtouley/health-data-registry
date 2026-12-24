@@ -1,0 +1,122 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added or averaged.
+dataset: cdc_rsvnet_clinical
+version: 0.1.0
+dimensions:
+- name: season
+  column: season
+  type: time
+  grain: season
+  non_additive: true
+  non_additive_reason: one season's percent can't be added to another's
+  description: Surveillance season.
+  per_figure: true
+- name: period
+  column: date
+  type: time
+  grain: week
+  non_additive: true
+  non_additive_reason: season, month and week rows sit in the same column
+  description: 'The date text CDC writes: a week-ending date, a month or a season.'
+  per_figure: true
+- name: date_type
+  column: date_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: weeks, months and seasons overlap
+  description: Season, Week Ending Date or Year and Month.
+  per_figure: true
+- name: data_type
+  column: data_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: a patient can have several conditions
+  description: The clinical item, such as Asthma, or Demographic Information.
+  separates: true
+- name: age_group
+  column: age_category
+  type: categorical
+  non_additive: true
+  non_additive_reason: age groups overlap
+  description: Age group; All is every age.
+  separates: true
+- name: race_ethnicity
+  column: race
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside each group
+  description: Race and ethnicity; All is everyone.
+  separates: true
+- name: sex
+  column: sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside female and male
+  description: Sex; All is both.
+  separates: true
+- name: rate_type
+  column: rate_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: observed and age-adjusted rates are different measures
+  description: 'For monthly rate rows: Observed, Age-Adjusted or Estimated.'
+- name: site
+  column: state
+  type: categorical
+  non_additive: true
+  non_additive_reason: one value, the whole network
+  description: 'Always RSV-NET: all sites combined.'
+measures:
+- name: patient_percent
+  column: estimate
+  kind: percent
+  unit: '% of hospitalized patients'
+  description: CDC's percent for one clinical item and group.
+metrics:
+- name: percent_of_hospitalized_patients
+  description: Percent among RSV-associated hospitalizations in RSV-NET, as published; never added.
+  measure: patient_percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - estimate_type = 'Percent'
+  uncertainty: none
+  uncertainty_reason: CDC's table gives no interval for these percents.
+series:
+- condition: RSV
+  label: 'RSV hospitalized patients: percent with each clinical characteristic, by season (RSV-NET)'
+  metric: percent_of_hospitalized_patients
+  measure: percent
+  filters:
+    date_type: Season
+    age_group: All
+    race_ethnicity: All
+    sex: All
+  place_coverage: all RSV-NET surveillance sites combined (catchment areas, not the United States)
+  time_dimension: season
+  case_status: laboratory-confirmed
+  asked_with: &id001 [underlying, comorbidity, comorbidities, clinical, demographic, demographics, patients, pregnancy,
+    obesity, asthma, diabetes]
+- condition: RSV
+  label: 'RSV hospitalized patients: percent in each demographic group, by week (RSV-NET)'
+  metric: percent_of_hospitalized_patients
+  measure: percent
+  filters:
+    date_type: Week Ending Date
+    data_type: Demographic Information
+  place_coverage: all RSV-NET surveillance sites combined (catchment areas, not the United States)
+  time_dimension: period
+  case_status: laboratory-confirmed
+  asked_with: *id001
+breakdowns:
+- by: age_group
+  dimension: age_group
+  label: '{label}, {value}'
+  source: the publisher's age_category column
+- by: sex
+  dimension: sex
+  label: '{label}, {value}'
+  source: the publisher's sex column
+- by: race_ethnicity
+  dimension: race_ethnicity
+  label: '{label}, {value}'
+  source: the publisher's race column

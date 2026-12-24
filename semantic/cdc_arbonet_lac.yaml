@@ -1,11 +1,12 @@
 dataset: cdc_arbonet_lac
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft, the pattern of cdc_arbonet_wnv. Every count is read from its one published cell, never added.
 # The two types of case are two series: neuroinvasive disease (CDC's advice is to compare places and years with
 # these) and all disease cases, which includes the neuroinvasive cases and is never added to them. The cumulative
 # 2003-2025 rows are CDC's total rows (the contract's totalRows): a yearly series leaves them out because they are
 # not a year; they stay in the mart and in query_sql. Each state is read by its postal code, and a rate is the
 # count over the Census population of the state of residence (CDC publishes no state incidence in this file).
-version: 0.1.0
+version: 0.2.0
 dimensions:
   - {name: type_of_case, column: type, type: categorical, non_additive: true, non_additive_reason: "all disease cases include the neuroinvasive cases of the same state and year", description: "All disease cases, or Neuroinvasive disease cases."}
   - {name: place, column: state, type: categorical, non_additive: false, description: "The patient's state of residence by postal code."}
@@ -35,3 +36,9 @@ series:
     filters: {type_of_case: "All disease cases"}
     location_dimension: place
     time_dimension: year
+publisher_advice:
+  - limits: [places, years, trend]
+    series: ["La Crosse virus disease, all reported cases (neuroinvasive and non-neuroinvasive) by state of residence (CDC ArboNET)"]
+    beside: "Neuroinvasive La Crosse virus disease (La Crosse virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
+    quote: "Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time."
+    source: https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html

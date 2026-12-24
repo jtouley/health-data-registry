@@ -12,8 +12,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
-- Bound to 127.0.0.1 unless told otherwise; bound anywhere else without HDR_SIGNING_KEY, it warns at start that page
-  pins won't survive a restart (warn_unsigned). The Host and Origin headers are checked (DNS-rebinding protection)
+- Bound to 127.0.0.1 unless told otherwise; bound anywhere else without HDR_SIGNING_KEY or the platform's
+  SPACE_SIGNING_SECRET, it warns at start that page pins won't survive a restart (warn_unsigned). The Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
 - One deadline per tool call (HDR_TOOL_TIMEOUT_S, default 200 s, under claude.ai's 240 s) that caps every
   fetch, retry and download (deadline.py); one call reads the engine at a time, and a call that can't get the
@@ -75,7 +75,7 @@ from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import BUSY, DeadlineExceeded, HelpersBusy, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
-from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, wire_size
+from health_data_registry.paging import MIN_PAGE_CHARS, configured_key, page_budget, wire_size
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
 from health_data_registry.registry import SOURCES_OFF_ENV, Registry, RegistryError
 from health_data_registry.server import Fmt, Out
@@ -161,17 +161,19 @@ def _loopback(host: str) -> bool:
 
 
 def warn_unsigned(host: str, environ: Mapping[str, str] | None = None) -> bool:
-    """Log one warning when the server binds an address other machines can reach and HDR_SIGNING_KEY is unset.
+    """Log one warning when the server binds an address other machines can reach and no signing secret is set
+    (paging.SIGNING_KEY_ENVS).
 
-    Without the secret, page pins are signed with a random per-process key, so every restart or Space wake-up turns
+    Without one, page pins are signed with a random per-process key, so every restart or Space wake-up turns
     the pins clinicians hold into refusals (start again from page 1). The line names the setting only: no address,
     no value. Returns whether it warned."""
     env = os.environ if environ is None else environ
-    if _loopback(host) or env.get(SIGNING_KEY_ENV, "").strip():
+    if _loopback(host) or configured_key(env):
         return False
     log.warning(
-        "%s is unset on a server other machines can reach: page pins are signed with a per-process key and stop "
-        "working after every restart; set it as a secret (docs/dev/hosting.md, step 4)",
+        "%s is unset on a server other machines can reach, and the platform gives no SPACE_SIGNING_SECRET: page pins "
+        "are signed with a per-process key and stop working after every restart; set it as a secret "
+        "(docs/dev/hosting.md, step 4)",
         SIGNING_KEY_ENV,
     )
     return True
@@ -337,16 +339,16 @@ GUARD_KINDS = frozenset({"busy", "poisoned"})
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
     "age_groups_mismatch", "bad_argument", "unknown_tool", "bad_contract_rule", "banded_running_total", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
-    "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
+    "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable", "challenge_page", "disk_full",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "slice_spent", "damaged", "dns_failed", "dormant", "duplicate_key",
-    "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
+    "empty", "empty_filter", "empty_read", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
     "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
-    "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
-    "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
+    "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_history", "no_pages", "partial_read",
+    "no_population_by_age", "no_population_by_group", "no_primary_key", "no_reads", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
-    "not_as_sent", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
+    "not_a_year_count", "not_as_sent", "not_modelled", "not_private_tier", "not_select", "only_host_unavailable", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered", "private_store_token_refused",
-    "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
+    "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "read_exists", "redirect_refused",
     "robots_disallowed",
     "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tag_rules_unavailable", "tls_error",
     "slow_function", "too_complex", "too_long", "too_many_pages", "too_many_redirects", "totals_disagree",
@@ -1085,8 +1087,9 @@ def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, st
         return logging.INFO, line
     return logging.WARNING, (
         line
-        + "; a store that is token_refused or not_private refuses every question, and any other store not "
-        "visible is read live from the publisher for a question that names places and refuses the rest. "
+        + "; a store that is token_refused or not_private refuses every question. Any other store not visible is "
+        "read live from the publisher: a dashboard's dated store for any question (unless the catalog marks it "
+        "blocked), a store of pages only for a question that names places, and the rest are refused. "
         "docs/dev/hosting.md gives the fix for each state"
     )
 

@@ -137,7 +137,8 @@ jobs:
           retention-days: 30
 
   # dbt build on the synthetic fixtures (make transform: models, every contract rule as a dbt test, the compiled-SQL
-  # check and the bad-fixture checks), on its own runner.
+  # check, the bad-fixture checks, the live mart checks' parity with dbt's tests, and a corrupt raw object stopping
+  # its staging model), on its own runner.
   dbt:
     name: dbt build
     runs-on: ubuntu-latest

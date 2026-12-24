@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -51,6 +51,10 @@ schema:
           organismResistance: null
           period: mmwr_week
           provisionalFlag: null
+          datasetStatus:
+            status: provisional
+            statement: "ILINet and Influenza/NREVSS Collaborating Laboratory surveillance data are preliminary and subject to change as more data becomes available."
+            source: "https://gis.cdc.gov/grasp/fluview/FluViewPhase2QuickReferenceGuide.pdf"
         description: "One syndrome throughout (influenza-like illness), so no condition column. The case definition is CDC's (fever of 100°F [37.8°C] or greater and a cough and/or a sore throat; without 'without a known cause other than influenza' since 2021-22), stated in the methods, not per row. Period is the MMWR week within its MMWR year. No provisional flag per row: CDC calls the data preliminary as a whole."
     quality:
       - id: rows_raw_to_staging

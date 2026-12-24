@@ -33,13 +33,14 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Literal
 
-from health_data_registry import __version__, naming
+from health_data_registry import __version__, history, naming
+from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import Dataset
 from health_data_registry.store import RawFetch, sha256_file
 
@@ -83,6 +84,9 @@ class PrivateRows:
     # (_rows_kept, _records_kept); for a store of records, also a missing or mismatched manifest, another contract
     # version, or a partition the catalog doesn't declare (_records_kept).
     skipped: list[tuple[str, str]] = field(default_factory=list)
+    # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
+    history_notes: list[str] = field(default_factory=list)
+    overdue: str | None = None  # history.overdue, for get_provenance only
 
     @property
     def complete(self) -> bool:
@@ -202,6 +206,12 @@ def stored_rows(lake: Path, ds: Dataset, partition: str) -> dict[tuple[str, ...]
     return {_key(r, keys): r for r in _read_partition(area(lake, ds.id) / f"{partition}.jsonl")}
 
 
+def keeps_raw(ds: Dataset) -> bool:
+    """Whether a source's raw answers may be stored. A dashboard's (tableau) aren't: only rows as the dashboard
+    shows them, and each answer's sha256, are kept (hard rule 4)."""
+    return ds.entry.source.kind != "tableau"
+
+
 def write_raw_private(lake: Path, ds: Dataset, fetches: Iterable[RawFetch]) -> None:
     """Keep raw API responses in the source's own private area (``raw/<sha256>``, owner-only), never in the shared
     lake/raw/: a response can carry text whose licence keeps it private."""
@@ -281,32 +291,178 @@ def write_records(
         # Only the fields the publisher sent: a field it dropped stays absent, so the read's layout check sees it
         # (staging.absent_fields) as it would on a live read, never a null the store made up.
         kept.append({k: r[k] for k in sorted(r)})
-    write_raw_private(lake, ds, fetches)
-    folder = _private_dir(area(lake, ds.id))
+    if keeps_raw(ds):
+        write_raw_private(lake, ds, fetches)
+    _save_records(_private_dir(area(lake, ds.id)), ds, partition, kept, fetches)
+    return len(kept)
+
+
+def _save_records(
+    folder: Path,
+    ds: Dataset,
+    partition: str,
+    kept: list[dict[str, Any]],
+    fetches: list[RawFetch],
+    **extra: Any,
+) -> None:
+    """Write one partition of records and the manifest that names their pages, the rows first."""
     body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in kept)
-    manifest = {
-        "partition": partition,
-        "rows": len(kept),
-        "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
-        "complete": True,
-        "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "contract_version": ds.contract.version,
-        "harvester_version": __version__,
-        "store": "records",
-        "pages": [
-            {"url": f.url, "sha256": f.sha256, "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat()}
-            for f in fetches
-        ],
-    }
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)
-    mtmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
-    mtmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    mtmp.chmod(0o600)
     tmp.replace(folder / f"{partition}.jsonl")
-    mtmp.replace(_manifest_path(folder, partition))
+    _write_manifest(
+        folder,
+        partition,
+        {
+            "partition": partition,
+            "rows": len(kept),
+            "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            "complete": True,
+            "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "contract_version": ds.contract.version,
+            "harvester_version": __version__,
+            "store": "records",
+            "pages": [
+                {"url": f.url, "sha256": f.sha256, "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat()}
+                for f in fetches
+            ],
+            **extra,
+        },
+    )
+
+
+def _partitions(folder: Path) -> Iterator[tuple[str, bytes, str, dict[str, Any] | None]]:
+    """Each partition of a folder: its name, its bytes, their sha256 and its manifest."""
+    for p in sorted(folder.glob("*.jsonl")):
+        body = p.read_bytes()
+        partition = p.name.removesuffix(".jsonl")
+        yield partition, body, hashlib.sha256(body).hexdigest(), read_manifest(folder, partition)
+
+
+def _records(body: bytes) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in body.decode("utf-8").splitlines() if line.strip()]
+
+
+def history_reads(
+    lake_folder: Path, ds: Dataset
+) -> tuple[list[Read], list[dict[str, Any]], list[tuple[str, str]]]:
+    """The dated reads in one folder of a source with `history`, their manifests, and the partitions left out."""
+    rows, manifests, skipped = [], [], []
+    for partition, body, digest, found in _partitions(lake_folder):
+        why = "stored without its manifest" if found is None else _history_left_out(ds, found, digest)
+        if found is None or why is not None:
+            skipped.append((partition, str(why)))
+            continue
+        records = _records(body)
+        rows.append(Read(str(found["read_date"]), records, tuple(str(d) for d in found.get("checked") or ())))
+        manifests.append({**found, "sha256": digest})
+    return rows, manifests, skipped
+
+
+def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str | None:
+    """Why a dated read is not used, or None. A read made under an earlier contract stays in use while every field
+    it holds is still read and it holds the key: dated reads can't be made again (hard rule 15)."""
+    if not manifest.get("read_date"):
+        return "stored without its manifest"
+    if (other := _not_this_kind(ds, manifest)) is not None:
+        return other
+    if manifest.get("sha256") != digest:
+        return "its rows don't match the manifest that names its pages"
+    held = set(manifest.get("fields") or [])
+    key = ds.entry.history.key if ds.entry.history else []
+    if not set(key) <= held <= _publisher_fields(ds):
+        return (
+            "stored for an earlier definition of this source's fields, which can't be read as the current one"
+        )
+    return None
+
+
+def _publisher_fields(ds: Dataset) -> set[str]:
+    """The publisher fields a source's records hold: its raw fields, without the metadata history.py adds."""
+    from health_data_registry.staging import raw_fields
+
+    return set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))) - METADATA
+
+
+def write_history(
+    lake: Path, ds: Dataset, records: Iterable[Mapping[str, Any]], fetches: list[RawFetch]
+) -> int:
+    """Store one dated read of a source with `history`. A read that found what the newest stored read holds adds no
+    copy: its date is noted in that read's manifest. Otherwise a new partition is written beside the earlier ones,
+    which are never rewritten. No raw answer is stored (keeps_raw). Returns the records written (0 when unchanged).
+    """
+    require_private(ds)
+    if ds.entry.history is None:
+        raise PrivateRefused("no_history", f"{ds.id} keeps no dated reads")
+    if not fetches:
+        raise PrivateRefused("no_pages", f"{ds.id}: a read is stored only with the pages it was read from")
+    allowed = _publisher_fields(ds)
+    kept = [{k: r[k] for k in sorted(r)} for r in records]
+    if not kept:
+        raise PrivateRefused("empty_read", f"{ds.id}: the dashboard gave no rows, so nothing was stored")
+    if extra := sorted({k for r in kept for k in r} - allowed):
+        raise PrivateRefused(
+            "undeclared_field",
+            f"{ds.id}: {', '.join(extra)} is not a field this source reads, so it is never stored",
+        )
+    if any(v is not None and not isinstance(v, str) for r in kept for v in r.values()):
+        raise PrivateRefused(
+            "not_as_sent", f"{ds.id}: a record holds a value that isn't text, so nothing was stored"
+        )
+    _private_dir(private_root(lake))
+    folder = _private_dir(area(lake, ds.id))
+    when = max(f.retrieved_at for f in fetches).astimezone(UTC)
+    today = when.date().isoformat()
+    reads, manifests, _ = history_reads(folder, ds)
+    if reads:
+        newest = max(range(len(reads)), key=lambda i: str(manifests[i]["partition"]))
+        if history.body(reads[newest].records) == history.body(kept):
+            partition = str(manifests[newest]["partition"])
+            manifest = read_manifest(folder, partition) or {}
+            manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
+            _write_manifest(folder, partition, manifest)
+            return 0
+        if lacks := history.partly_empty(ds.entry.history, reads[newest].records, kept):
+            raise PrivateRefused(
+                "partial_read",
+                f"{ds.id}: {lacks}, so nothing was stored and the earlier reads stay as they were",
+            )
+    partition = f"read={when:%Y%m%dt%H%M%S}z"
+    target = folder / f"{partition}.jsonl"
+    if target.exists():
+        raise PrivateRefused("read_exists", f"{ds.id}: the read {partition} is already stored")
+    _save_records(folder, ds, partition, kept, fetches, read_date=today, checked=[], fields=sorted(allowed))
     return len(kept)
+
+
+def write_mart(
+    lake: Path, dataset_id: str, name: str, body: str, manifest: Mapping[str, Any], *, built_at: str
+) -> bool:
+    """Save a mart built from a source's stored reads under its private area (marts/, which no read of the store
+    opens), with a manifest naming those reads. Left as it is when nothing but the build time would change."""
+    folder = _private_dir(_private_dir(area(lake, dataset_id)) / "marts")
+    rows, record = folder / f"{name}.jsonl", folder / f"{name}{MANIFEST_SUFFIX}"
+    if record.is_file() and rows.is_file():
+        held = json.loads(record.read_text(encoding="utf-8"))
+        if {k: v for k, v in held.items() if k != "built_at"} == dict(manifest):
+            return False
+    for path, text in (
+        (rows, body),
+        (record, json.dumps({**manifest, "built_at": built_at}, indent=2, sort_keys=True) + "\n"),
+    ):
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.chmod(0o600)
+        tmp.replace(path)
+    return True
+
+
+def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -> None:
+    tmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
+    tmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(_manifest_path(folder, partition))
 
 
 def write_rows(
@@ -475,15 +631,11 @@ def _read_folder(
     rows: list[dict[str, Any]] = []
     manifests: list[dict[str, Any]] = []
     skipped: list[tuple[str, str]] = []
-    for p in sorted(folder.glob("*.jsonl")):
-        body = p.read_bytes()
-        partition = p.name.removesuffix(".jsonl")
-        digest = hashlib.sha256(body).hexdigest()
-        found = read_manifest(folder, partition)
+    for partition, body, digest, found in _partitions(folder):
         if keep is not None and (why := keep(partition, found, digest)) is not None:
             skipped.append((partition, why))
             continue
-        rows += [json.loads(line) for line in body.decode("utf-8").splitlines() if line.strip()]
+        rows += _records(body)
         m = found or {"partition": partition, "complete": False}
         manifests.append({**m, "sha256": digest})
     return rows, manifests, skipped
@@ -573,7 +725,12 @@ def require_private_repo(repo_id: str, api: Any) -> str | None:
     return str(sha) if sha else None
 
 
-def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:  # pragma: no cover - network
+def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:
+    return download_private(repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}"])
+
+
+def download_private(repo_id: str, token: str, local_dir: Path, patterns: list[str]) -> str | None:
+    """The files matching `patterns` of a dataset that must be private, at the commit returned."""
     from huggingface_hub import HfApi, snapshot_download
 
     revision = require_private_repo(repo_id, HfApi(token=token))
@@ -583,7 +740,7 @@ def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:  # pr
         token=token,
         local_dir=str(local_dir),
         revision=revision,
-        allow_patterns=["*.jsonl", f"*{MANIFEST_SUFFIX}"],
+        allow_patterns=patterns,
     )
     return revision
 
@@ -684,17 +841,38 @@ def _token_refused(error: BaseException | None) -> bool:
 _hub_refused: dict[tuple[str, str], tuple[float, PrivateRefused]] = {}
 
 
+def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None) -> PrivateRows:
+    """One folder's rows as an answer reads them: for a source with `history`, what its dated reads serve."""
+    if ds.entry.history is None:
+        keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
+        rows, manifests, skipped = _read_folder(folder, keep)
+        return PrivateRows(rows, origin, manifests, revision, skipped)
+    reads, manifests, skipped = history_reads(folder, ds)
+    served = history.serve(ds.entry.history, reads)
+    said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
+    late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
+    return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)
+
+
+def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:
+    """What was read, or None for a source with `history` whose every stored read was left out (or holds nothing):
+    an empty answer would read as no cases, so the store counts as not there."""
+    if got is None or ds.entry.history is None or got.rows:
+        return got
+    if got.skipped:
+        _log.warning("no stored read of %s can be used (%d left out)", ds.id, len(got.skipped))
+    return None
+
+
 def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) -> PrivateRows | None:
     """The source's private rows: local area first, then its private hub dataset; None when neither exists.
 
     A hub dataset that isn't private is refused (PrivateRefused), never read.
     """
     require_private(ds)
-    keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
     local = area(lake, ds.id)
     if local.is_dir() and any(local.glob("*.jsonl")):
-        rows, manifests, skipped = _read_folder(local, keep)
-        return PrivateRows(rows, "local", manifests, skipped=skipped)
+        return _usable(ds, _rows_in(local, ds, "local"))
     repo = hf_repo(ds.id)
     token = os.environ.get(HF_TOKEN_ENV, "").strip()
     if repo is None or not token:
@@ -729,10 +907,10 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             )
             return None
         _hub_read_at[repo] = time.monotonic()
-    rows, manifests, skipped = _read_folder(cache, keep) if cache.is_dir() else ([], [], [])
-    if not rows and not skipped:
+    got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
+    if got is None or (not got.rows and not got.skipped):
         return None
-    return PrivateRows(rows, "hub", manifests, _hub_revision.get(repo), skipped)
+    return got
 
 
 # What the start-up check found for one private store's hub dataset (#812): a state, never a token or a reply.

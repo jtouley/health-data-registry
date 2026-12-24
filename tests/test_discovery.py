@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import traceback
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -20,7 +22,7 @@ KEY = "test-key-not-real"
 
 
 # A synthetic config, so a config-only pull request that changes a value in control_plane/discovery.yaml (hard rule
-# 16: it changes alone) never has to change these tests. Only test_the_committed_config_loads reads the real file.
+# 16: it changes alone) never has to change these tests. None of these tests reads the real settings.
 SYNTHETIC: dict[str, Any] = {
     "version": 1,
     "portals": ["data.cdc.gov"],
@@ -38,7 +40,7 @@ SYNTHETIC: dict[str, Any] = {
             "infectious": {"type": "noul", "instructions": "About infectious disease?"},
             "role": {"type": "choice", "instructions": "Its role?",
                      "criteria": {"surveillance": "Counts.", "unrelated": "Not related."}},
-            "population_level": {"type": "noul", "instructions": "Aggregated to places or groups?"},
+            "population_level": {"type": "noul", "instructions": discovery.PERSON_LEVEL_QUESTION},
             "suppression": {"type": "noul", "instructions": "Small counts suppressed?"},
             "usefulness": {"type": "score", "instructions": "How useful?",
                            "criteria": ["None.", "Marginal.", "Some.", "Clear.", "Essential."]},
@@ -136,10 +138,8 @@ def _write_config(tmp_path: Path, **changes: Any) -> Path:
 # ---------------------------------------------------------------------------------------------------- config
 
 
-def test_the_committed_config_loads() -> None:
-    committed = discovery.load_config(
-        ROOT
-    )  # its values are the maintainer's: only that it loads is checked here
+def test_the_settings_file_loads() -> None:
+    committed = discovery.load_config()  # the invented fixture (tests/conftest.py), never the real settings
     assert committed.portals and committed.screen_host in discovery.SCREEN_HOSTS
     assert "population_level" in {q.name for q in committed.questions}
 
@@ -152,8 +152,8 @@ def test_the_stored_columns(config: Config) -> None:
 @pytest.mark.parametrize(
     ("change", "said"),
     [
-        ({"person_level_below": 0}, "between 0 and 1"),
-        ({"person_level_below": 1}, "between 0 and 1"),
+        ({"person_level_below": 0.49}, "floor fixed in code"),
+        ({"person_level_below": 1}, "floor fixed in code"),
         ({"currency__recent_days": 400}, "fewer than"),
         ({"catalog_api__url": "http://{portal}/api/catalog/v1"}, "https URL"),
         ({"catalog_api__url": "https://api.us.socrata.com/api/catalog/v1"}, "own host"),
@@ -186,6 +186,124 @@ def test_a_config_it_cant_use_is_refused_with_the_reason(
     root = _write_config(tmp_path, **change)
     with pytest.raises(DiscoveryError, match=said):
         discovery.load_config(root)
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"portals": ["data.example.com"]}, "government"),
+        ({"screen__max_run_minutes": discovery.MAX_RUN_MINUTES + 1}, "max_run_minutes"),
+    ],
+)
+def test_the_settings_can_never_loosen_a_fixed_limit(
+    tmp_path: Path, change: dict[str, Any], said: str
+) -> None:
+    with pytest.raises(DiscoveryError, match=said):
+        discovery.load_config(_write_config(tmp_path, **change))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"portals": ["data.cdc.gov", "data.cdc.gov"]},
+        {"portals": [f"p{n}.cdc.gov" for n in range(discovery.MAX_PORTALS + 1)]},
+        {"catalog_api__url": "https://{portal}/sentinel-value"},
+        {"catalog_api__url": "https://[{portal}/sentinel-value"},
+        {"screen__url": "https://generativelanguage.googleapis.com:sentinel-value/x"},
+        {"screen__url": "https://[sentinel-value"},
+        {"screen__questions__role__type": ["sentinel-value"]},
+        {"screen__questions__role__type": "sentinel-value"},
+        {"screen__questions__population_level__instructions": "Is it sentinel-value?"},
+        {"screen__questions__sentinel_value": {"type": "nope"}},
+        {"person_level_terms": [["sentinel-value"]]},
+        {"person_level_below": "sentinel-value"},
+    ],
+)
+def test_a_bad_value_is_refused_without_being_printed(tmp_path: Path, changes: dict[str, Any]) -> None:
+    folder = _write_config(tmp_path, **changes)
+    with pytest.raises(DiscoveryError) as refused:
+        discovery.load_config(folder)
+    printed = "".join(traceback.format_exception(refused.value))
+    assert "sentinel-value" not in printed and "sentinel_value" not in printed
+
+
+def test_a_file_that_is_not_yaml_is_refused_without_its_text(tmp_path: Path) -> None:
+    (tmp_path / discovery.CONFIG_PATH).write_text("portals: [sentinel-value", encoding="utf-8")
+    with pytest.raises(DiscoveryError) as refused:
+        discovery.load_config(tmp_path)
+    assert "sentinel" not in "".join(traceback.format_exception(refused.value))
+
+
+def test_the_settings_can_only_add_to_the_person_level_terms(tmp_path: Path) -> None:
+    config = discovery.load_config(_write_config(tmp_path, person_level_terms=["Roster"]))
+    assert set(config.person_level_terms) == {*discovery.PERSON_LEVEL_TERMS, "roster"}
+    stricter = discovery.load_config(_write_config(tmp_path, person_level_below=0.9))
+    assert stricter.person_level_below == 0.9
+
+
+def test_the_listing_stops_at_the_runs_deadline_before_a_page(config: Config) -> None:
+    results = [_result(f"dddd-{n:04d}") for n in range(3)]
+    ticks = iter([0.0, 100.0])
+    listed, cut = discovery.list_portal(
+        "data.cdc.gov", replace(config, page_size=1), get=_listing(results, 1), clock=lambda: next(ticks),
+        deadline=50.0,
+    )  # fmt: skip
+    assert [c.id for c in listed] == ["dddd-0000"] and cut
+    with pytest.raises(DiscoveryError, match="before this listing began"):
+        discovery.list_portal(
+            "data.cdc.gov", config, get=_listing(results, 1), clock=lambda: 51.0, deadline=50.0
+        )
+
+
+def test_a_listing_cut_by_time_keeps_the_unread_rows_and_names_no_portal(config: Config) -> None:
+    end = config.max_run_minutes * 60.0
+    ticks = iter([0.0, 0.0, end + 1, end + 1])
+    previous = {("data.cdc.gov", "dddd-0002"): {"id": "dddd-0002", "domain": "data.cdc.gov"}}
+    _, rows, report = discovery.run(
+        replace(config, page_size=1, portals=("data.cdc.gov", "data.example.gov")), set(), previous, None,
+        get=_listing([_result("dddd-0000"), _result("dddd-0001")], 1), clock=lambda: next(ticks, end + 1),
+        sleep=lambda _s: None, now=NOW,
+    )  # fmt: skip
+    assert [r["id"] for r in rows] == ["dddd-0000", "dddd-0002"]
+    notes = " ".join(report.public_notes)
+    assert "portal 1 of 2 was cut short" in notes and "portal 2 of 2 failed" in notes
+    assert ".gov" not in notes
+
+
+def test_a_refused_listing_is_named_by_position_in_the_public_notes(config: Config) -> None:
+    def refused(url: str) -> bytes:
+        raise fetch.FetchRefused("http_error", f"{url} answered 500", status=500)
+
+    _, _, report = discovery.run(config, set(), {}, None, get=refused, now=NOW)
+    assert list(report.listings_failed) == ["data.cdc.gov"]  # kept, in the private run.json
+    assert ".gov" not in " ".join(report.public_notes)
+    assert "portal 1 of 1 failed (the catalog refused" in " ".join(report.public_notes)
+
+
+def test_one_pace_per_host_serves_the_whole_run(monkeypatch: pytest.MonkeyPatch, config: Config) -> None:
+    paces: list[Any] = []
+
+    def get(host: str, pace: Any) -> Any:
+        paces.append(pace)
+        return _listing([], 1)
+
+    monkeypatch.setattr(discovery, "_get", get)
+    discovery.run(replace(config, portals=("data.cdc.gov", "data.example.gov")), set(), {}, None, now=NOW)
+    assert len(paces) == 2 and paces[0] is paces[1]
+
+
+def test_the_discover_command_says_a_settings_failure_apart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from health_data_registry import cli, private_settings
+
+    monkeypatch.setenv(private_settings.DIR_ENV, str(_write_config(tmp_path, person_level_below=0.1)))
+    assert cli.main(["discover", "--out", str(tmp_path / "run")]) == private_settings.SETTINGS_FAILED
+    assert "floor fixed in code" in capsys.readouterr().err
+
+
+def test_a_government_host_is_asked_at_most_every_ten_seconds() -> None:
+    assert discovery.GOVERNMENT_PACE_S >= 10.0
 
 
 # --------------------------------------------------------------------------------------------------- listing
@@ -612,7 +730,7 @@ def test_a_stopped_screen_leaves_every_later_dataset_unscreened(config: Config) 
 
 
 def test_a_run_that_reaches_its_minutes_stops_screening(config: Config) -> None:
-    ticks = iter([0.0, 0.0, config.max_run_minutes * 60 + 1.0, 1e9, 1e9])
+    ticks = iter([0.0, 0.0, 0.0, config.max_run_minutes * 60 + 1.0, 1e9, 1e9])
     _, rows, report = discovery.run(
         config, set(), {}, KEY, get=_listing([_result("mmmm-0001"), _result("mmmm-0002")], config.page_size),
         post=FakeScreen(), sleep=lambda _s: None, now=NOW, clock=lambda: next(ticks),
@@ -708,8 +826,10 @@ def test_the_discover_command_writes_the_run(monkeypatch: pytest.MonkeyPatch, tm
     from health_data_registry import cli
 
     monkeypatch.delenv(discovery.KEY_ENV, raising=False)
-    config = discovery.load_config(ROOT)
-    monkeypatch.setattr(discovery, "_get", lambda _host: _listing([_result("kkkk-0001")], config.page_size))
+    config = discovery.load_config()
+    monkeypatch.setattr(
+        discovery, "_get", lambda _host, _pace: _listing([_result("kkkk-0001")], config.page_size)
+    )
     assert cli.main(["discover", "--out", str(tmp_path / "run")]) == 0
     report = json.loads((tmp_path / "run" / "run.json").read_text())
     assert report["listed"] == len(config.portals) and report["no_key"] is True
@@ -754,7 +874,7 @@ def test_the_job_outlasts_the_runs_own_minutes() -> None:
     for setup, the listing, the last request and the upload."""
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / "discovery.yml").read_text("utf-8"))
     timeout = wf["jobs"]["discover"]["timeout-minutes"]
-    assert timeout >= discovery.load_config(ROOT).max_run_minutes + 20
+    assert timeout >= discovery.MAX_RUN_MINUTES + 20
 
 
 def test_the_job_reads_only_the_discovery_environments_own_secrets() -> None:

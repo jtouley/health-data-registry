@@ -64,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nrevss_positivity_week_end_not_null
   - name: pathogen
     data_type: varchar
     description: 'The virus tested for: COVID-19 (SARS-CoV-2, the virus that causes COVID-19), Influenza, or RSV
@@ -77,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nrevss_positivity_pathogen_not_null
   - name: percent_test_positivity
     data_type: double
     description: 'Percent of laboratory tests for the virus that were positive in the week, nationally: positive

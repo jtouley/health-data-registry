@@ -134,7 +134,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234' is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero."
+        description: "Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234' is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero. Under influenza-associated pediatric mortality (deaths of children under 18) and varicella mortality (deaths at any age), this counts deaths, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: cell_text}

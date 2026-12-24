@@ -54,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_year_not_null
   - name: fips_code
     data_type: varchar
     description: 'The FIPS code of the place: the two-digit state code on a state row (26 for Michigan), and the
@@ -90,8 +91,9 @@ models:
           - text: 'not keyed (summary level '
           - sumlev
           - text: )
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_fips_code_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text so the leading zero stays (for example 26 for Michigan).
@@ -102,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_state_fips_not_null
   - name: county_fips
     data_type: varchar
     description: Three-digit county FIPS code within the state, as text; 000 on state rows.
@@ -114,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_county_fips_not_null
   - name: summary_level
     data_type: varchar
     description: 'The Census Bureau''s summary level code, as published (SUMLEV): 040 a state or DC, 050 a county
@@ -127,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_summary_level_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is, read from summary_level by the publisher''s file layout: ''state''
@@ -152,9 +157,9 @@ models:
             equals: '050'
           then: county
         otherwise: not in the Census file layout (see summary_level)
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: dim_census_county_pop_place_level_not_null
     - accepted_values:
         name: dim_census_county_pop_place_level_declared
         arguments:
@@ -173,8 +178,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_state_name_not_null
   - name: county_name
     data_type: varchar
     description: County name with its type (for example Wayne County, Orleans Parish); on state rows it repeats
@@ -186,8 +192,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_county_name_not_null
   - name: census_region
     data_type: varchar
     description: 'Census region code, as published: 1 Northeast, 2 Midwest, 3 South, 4 West.'
@@ -198,8 +205,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_census_region_not_null
   - name: census_division
     data_type: varchar
     description: 'Census division code, as published: 1 New England to 9 Pacific.'
@@ -210,8 +218,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_census_division_not_null
   - name: population
     data_type: bigint
     description: 'Estimated resident population of the place on July 1 of the year, in persons, as published (POPESTIMATE<year>).
@@ -223,8 +232,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_population_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True on state rows (summary level 040), which the source contract records as the sum of their
@@ -236,8 +246,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_is_total_row_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>
@@ -273,8 +284,9 @@ models:
           - text: 'not keyed (summary level '
           - sumlev
           - text: )
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_place_key_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the population on July 1 of that year.'
@@ -287,8 +299,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_period_grain_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -300,8 +313,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -313,5 +327,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_county_pop_raw_sha256_not_null

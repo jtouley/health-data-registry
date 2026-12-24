@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_mdhhs_measles_county.odcs.yaml
     contract_id: fct_mdhhs_measles_county
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -24,8 +24,8 @@ models:
       condition:
         none: The map counts measles cases only, with no condition column.
       time:
-        none: The county map shows the current year's reported cases with no date column; the year is in the source
-          contract's description.
+        column: read_date
+        grain: day
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: fct_mdhhs_measles_county_rows_match_int_mdhhs_measles_county
@@ -42,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_view_not_null
   - name: worksheet
     data_type: varchar
     description: The dashboard worksheet the row was read from (Case By Cty Map); for provenance.
@@ -54,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_worksheet_not_null
   - name: county
     data_type: varchar
     description: The Michigan county MDHHS assigns the cases to, by its plain name (e.g. Washtenaw, St. Joseph).
@@ -66,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_county_not_null
   - name: case_indicator
     data_type: varchar
     description: 'The map''s colour key for the county: whether it has outbreak-associated cases, other reported
@@ -138,6 +141,33 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'For a county whose totals differ from the read before: the date of that earlier read. The change
+      is between two read dates, not cases by date of onset. Empty when the totals are the same or there is no earlier
+      read.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: revised_after
+      unit: null
+      codes: []
+      missing_codes: []
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'
@@ -148,8 +178,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_is_total_row_not_null
   - name: total_cases_status
     data_type: varchar
     description: 'Whether the publisher published total_cases in this row: ''published''; ''not published: '' and
@@ -178,8 +209,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - total_cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_total_cases_status_not_null
   - name: outbreak_cases_status
     data_type: varchar
     description: 'Whether the publisher published outbreak_cases in this row: ''published''; ''not published: ''
@@ -208,8 +240,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - outbreak_cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_outbreak_cases_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -221,8 +254,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -234,5 +268,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_measles_county_raw_sha256_not_null

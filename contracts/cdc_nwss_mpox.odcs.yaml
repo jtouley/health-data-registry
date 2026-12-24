@@ -1,0 +1,362 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nwss_mpox
+name: CDC Wastewater Data for Mpox
+version: 0.2.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every wastewater sample result for mpox virus and non-variola orthopoxvirus that CDC's National Wastewater
+    Surveillance System publishes, with whether the target was detected, its concentration, the site's state and counties,
+    and who produced the result (dataset description, https://data.cdc.gov/api/views/xpxn-rzgz.json).
+  usage: Read one sample at one site as published, or a site's samples over time. Never add or average concentrations,
+    and never compare them across sites (CDC's advice).
+  limitations: Samples, not people; only sites that report; mixed units and laboratory methods; some results non-commercial.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/xpxn-rzgz
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/xpxn-rzgz.json
+    description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/xpxn-rzgz.json
+    description: The attached 'CDC Wastewater Public Datasets Data Dictionary and Changelog v1.4' spreadsheet (column
+      descriptions, value sets), read 2026-12-23
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/xpxn-rzgz.json
+  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+schema:
+- name: cdc_nwss_mpox
+  physicalName: cdc_nwss_mpox
+  physicalType: table
+  logicalType: object
+  description: 'Long table: one row per sample result at one site.'
+  dataGranularityDescription: sample, site, collection date and PCR target (gene targets apart)
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/xpxn-rzgz.json
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'No total row: every row is one sample result at one site.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "A wastewater sampling site is a sewershed, not a whole place. The plant's state is not the sewershed.", column: state_territory}
+    description: "How a row's place reaches dim_place."
+  - property: idDimensions
+    value:
+      condition: pcr_target
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: sample_collect_date
+      provisionalFlag: null
+      datasetStatus:
+        status: may be revised
+        statement: Data may be revised as new data becomes available or data processing methods are updated.
+        source: https://data.cdc.gov/api/views/xpxn-rzgz.json
+    description: Condition is the PCR target. A wastewater measurement is not a case, so there is no case definition.
+      Period is the sample collection date.
+  properties:
+  - name: site
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Anonymous, stable identifier for one wastewater treatment plant (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: site
+  - name: state_territory
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: State, DC or territory of the treatment plant, as a two-letter abbreviation, as published (lower case)
+      (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: state_territory
+  - name: source
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Who produced the sample result: State_Territory, CDC_Verily (formerly CDC_Biobot) or WastewaterSCAN,
+      an academic partner group (column description).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: source
+  - name: county_fips
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 5-digit FIPS codes of all counties and county equivalents the site serves, comma-separated (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: county_fips
+  - name: counties_served
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Names of the counties matching county_fips (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counties_served
+  - name: population_served
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Estimated number of people the site serves (column description); not a count of people tested or ill.
+      Never added across sites, whose areas can overlap.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: population_served
+    - property: unit
+      value: people
+  - name: sample_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: Anonymised identifier of the wastewater sample; targets measured in one sample share it (column description).
+      It can repeat across collection dates.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sample_id
+  - name: sample_collect_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: Sample collection date (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sample_collect_date
+  - name: sample_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Grab or composite sample, and the composite's duration and kind (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sample_type
+  - name: sample_matrix
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Wastewater matrix the sample came from (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sample_matrix
+  - name: sample_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the sample was collected: ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system (column
+      description).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sample_location
+  - name: major_lab_method
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Number distinguishing major laboratory methods within a reporting jurisdiction; concentrations measured
+      by different methods may not be comparable, and the number is never compared across sites (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: major_lab_method
+  - name: pcr_target
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    description: The PCR target measured, as published (mpox virus and non-variola orthopoxvirus); NWSS data dictionary
+      value set vs_pcr_target.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pcr_target
+    quality:
+    - id: target_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - hmpxv
+        - hmpxv clade i
+        - hmpxv clade ii
+        - nvo
+      mustBe: 0
+      description: The published targets on 2026-12-23; a new one is a new target to catalogue.
+  - name: pcr_gene_target_agg
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 5
+    description: PCR gene target(s) used to quantify the target (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: pcr_gene_target_agg
+  - name: pcr_target_avg_conc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Concentration of the PCR target per unconcentrated sample, averaged over replicates; 0 if no amplification
+      occurred (column description). The units are in pcr_target_units.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pcr_target_avg_conc
+    - property: measureMeaning
+      value:
+        is: The amount of the target's genetic material in one wastewater sample, in the units beside it.
+        isNot: Not a case count, not a rate and not the number of infected people. Never compared across sampling sites
+          (CDC advises against it) or added.
+    quality:
+    - id: concentration_not_negative
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pcr_target_avg_conc < 0
+      mustBe: 0
+      description: A concentration is zero (no amplification) or positive (column description).
+  - name: pcr_target_units
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Units of the concentration: copies per litre of wastewater or per gram of dry sludge (column description
+      and value set).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pcr_target_units
+    quality:
+    - id: unit_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - copies/l wastewater
+        - copies/g dry sludge
+      mustBe: 0
+      description: The two units published on 2026-12-23. Figures in different units are never compared.
+  - name: lod_sewage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Lowest concentration the assay can reliably detect, back-calculated to the unconcentrated sample (column
+      description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: lod_sewage
+  - name: pcr_target_detect
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation
+      (column description).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pcr_target_detect
+    quality:
+    - id: detect_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - 'yes'
+        - 'no'
+      mustBe: 0
+      description: The column description states yes or no.
+  - name: date_updated
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The 'as of' time of the CDC processing run the table was posted from (column description), as sent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: date_updated
+customProperties:
+- property: licence
+  value: CDC-NWSS-with-WastewaterSCAN-CC-BY-NC-4.0
+- property: licenceSource
+  value: 'The dataset description: State_Territory and CDC_Verily results are CDC''s; WastewaterSCAN results are under
+    Stanford''s CC BY-NC 4.0 and research use needs agreement with its team (read 2026-12-23). Because rows from all sources
+    share one table, the whole source is treated as restricted: read live, never published.'
+- property: citation
+  value: Centers for Disease Control and Prevention, National Wastewater Surveillance System. CDC Wastewater Data for
+    Mpox. https://data.cdc.gov/d/xpxn-rzgz (accessed <date>).
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Read live, in memory only; nothing is stored or published.
+- property: geographyBasis
+  value: 'sampling site: the treatment plant or an upstream location in its sewer system; state_territory is the plant''s
+    state'
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC states no threshold for these figures.
+- property: openQuestions
+  value:
+  - Do the WastewaterSCAN terms apply to these rows as published on data.cdc.gov, and may the rows from the other sources
+    be published on their own? A maintainer's decision; until then the source is read live only.
+  - 'The linear, flow-population and microbe-normalised concentrations (pcr_target_avg_conc_lin, pcr_target_flowpop_lin,
+    pcr_target_mic_lin) are not read: where pcr_target_avg_conc is 0, the linear one holds about half the detection limit,
+    which the column description doesn''t say.'
+  - Laboratory columns (extraction, concentration and PCR methods, controls) are not read; major_lab_method is.
+dataset: cdc_nwss_mpox

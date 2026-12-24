@@ -6,8 +6,8 @@ version: 0.1.0
 status: draft
 domain: reference
 description:
-  purpose: "One row per incorporated place or census designated place on the 2020 Census ANSI place list. ISO 3166 has no city codes, so cities are keyed from this list (ADR 0028)."
-  usage: "Join other tables to this list by the codes it carries. Never served as an answer of its own (ADR 0028)."
+  purpose: "One row per incorporated place or census designated place on the 2020 Census ANSI place list. ISO 3166 has no city codes, so cities are keyed from this list (ADR 0030)."
+  usage: "Join other tables to this list by the codes it carries. Never served as an answer of its own (ADR 0030)."
   limitations: "The same limits as the source contract (contracts/census_ansi_place.odcs.yaml)."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/census_ansi_place.odcs.yaml", description: "The source dataset's contract"}
@@ -23,7 +23,7 @@ schema:
         description: "How this mart is keyed to the conformed dimensions (ADR 0020)."
         value:
           place: {none: "Census place codes. ISO 3166 has no city codes. dim_place city keys are assigned when that dimension is rebuilt from this list."}
-          condition: {none: "A place-code list: it names places, not a disease (ADR 0028)."}
+          condition: {none: "A place-code list: it names places, not a disease (ADR 0030)."}
           time: {none: "One published code list, not an observation year."}
       - {property: source, value: census_ansi_place}
       - {property: totalRows, value: none}

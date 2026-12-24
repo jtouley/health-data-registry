@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_country_country_code_not_null
   - name: country_name
     data_type: varchar
     description: WHO's title for the country or area (for example United States of America, Georgia).
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_country_country_name_not_null
   - name: who_region
     data_type: varchar
     description: WHO region code of the country (AFR, AMR, SEAR, EUR, EMR, WPR). Empty when WHO names no parent
@@ -79,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_country_dimension_not_null
   - name: parent_dimension
     data_type: varchar
     description: Always REGION when WHO names a parent; empty when it does not.

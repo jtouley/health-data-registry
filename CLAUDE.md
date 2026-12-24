@@ -28,15 +28,15 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
-| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`; CI fails if the committed files differ |
-| `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it |
+| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`, and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
+| `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then its checks on that build: the bad-fixture scenarios, a corrupt raw object stopping its staging model, and the live mart checks matching dbt's tests |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
-| `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build passed every error-severity test; logs to `lake/ops/` |
+| `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold); logs to `lake/ops/` |
 
 ## How changes land
 
@@ -155,7 +155,8 @@ These hold for every change:
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
+                  discover, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
                   and one command per data and analysis tool
@@ -173,6 +174,8 @@ src/health_data_registry/
                   the tool runs over the engine's rows
   worksheet.py    compare_publications(worksheet=true): the opt-in review worksheet over the reconciled pairs (#909):
                   describes changes, ranks and leave-out views for a person; concludes nothing
+  publisher_advice.py  what a publisher advises against (comparing places or years, reading a trend), declared in the
+                  semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
@@ -192,7 +195,8 @@ src/health_data_registry/
   staging.py      the one contract-driven typed projection (names, types, missing codes, required, code
                   lists); the lake, the live read and the generated dbt staging models all use it
   transform_gen.py  `make contracts`: writes transform/'s raw sources, staging and intermediate models,
-                  every model schema, the contract rules as dbt tests and the unmapped-labels queue; deletes
+                  every model schema, the contract rules as dbt tests and the unmapped-labels queue, and in contracts/
+                  each view's columns (its mart's) and the ODPS ports that repeat another file (product.py); deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
@@ -217,6 +221,8 @@ src/health_data_registry/
   access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,
                   pace that config can only slow, persisted pace and per-host locks, keys stripped from
                   provenance, live reads clamped to the deadline, the 8-week stop rule
+  ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
+                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -241,14 +247,19 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
-  discovery.py    `discover`, the weekly discovery job (ADR 0025): lists the portals in control_plane/discovery.yaml
+  editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
+  source_notes.py  each refresh: save the notes the catalog and contracts declare, private; counts and ids only
+  document_watch.py  the weekly check of saved publisher documents for new editions and new documents, from the
+                  private source-index dataset; counts only in its log
+  private_settings.py  settings kept out of the repo: read from $HDR_SETTINGS_DIR or the private ops dataset
+  discovery.py    `discover`, the weekly discovery job (ADR 0025): lists the portals its private settings name
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
                   about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
                   dataset
   discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such
-  product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
+  product.py      the ODPS data products: reads them, and writes the hub's output ports from the catalog and contracts
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
   golive.py       the go-live checks (hard rule 17): readiness per dataset and exact contract text, from
@@ -271,7 +282,7 @@ src/health_data_registry/
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators,
                   covariates that explain their rates, and place-code reference lists that key those rows
-                  (hard rule 11, ADR 0028); contracts all draft
+                  (hard rule 11, ADR 0030); contracts all draft
 contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
                   _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
@@ -304,7 +315,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place), hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
@@ -319,7 +330,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
-| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -385,10 +396,16 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    Tests use synthetic data and tiny hand-written fixtures only; live checks fetch at test time, write nothing, and
    are marked `network`.
 6. **Fetches.** Only to catalogued publisher hosts, only over HTTPS. Primary sources only; news and aggregator
-   sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md)). No telemetry.
+   sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md), which records the one exception, a copy
+   of HHS's hospital data). No telemetry.
    - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
      allowed: tool, outcome, latency, the catalogued source id, and row-count and answer-size bands only, never a
      question's text or a parameter's value (the maintainer's decisions of 9 and 12 Dec 2026; #804).
+   - One narrow exception (the maintainer's decision of 23 Dec 2026): the crawl list (the sitemap list and the
+     discovery portals) is a private setting changed without a PR, so the hosts it names aren't catalogued. It
+     covers only finding data (sitemaps and portal catalog listings) on government hosts that pass
+     `registry.is_government_host`. Any data loaded, stored or used in an answer still needs a catalogued host and a
+     reviewed contract ([ADR 0013](docs/adr/0013-browser-fetcher-on-government-hosts.md)).
 7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
    observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version
@@ -400,7 +417,7 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
 11. **Infectious disease, its denominators, its covariates and place-code reference lists** for now
     ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md),
-    [ADR 0028](docs/adr/0028-place-code-reference-lists.md)). Don't add datasets from other fields
+    [ADR 0030](docs/adr/0030-place-code-reference-lists.md)). Don't add datasets from other fields
     until ID passes its evaluation bar. Population denominators (Census) are allowed: they serve only as the
     denominators of infectious-disease rates. Existing `census_county_pop` and `census_state_pop_age` stay
     denominators and are not replaced. Covariates that explain infectious-disease rates (e.g. CDC/ATSDR's
@@ -429,6 +446,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     later, in staging and the dbt models. Metadata we add has its type declared up front in the contract and is
     written in that type, or the load step (`crawl.py` and `store.py`) records it in the snapshot's
     `manifest.json` instead of changing the dataset.
+    - Ingestion gets the data in ([ADR 0029](docs/adr/0029-ingestion-gets-the-data-in.md), proposed): each
+      response is saved and listed before anything reads it, and no parse, grain or format result stops or undoes
+      that. A record or value that can't be read is kept and flagged, never dropped or guessed.
     - Binding now for new load code and for any value a PR's own change touches. Load code that already changes
       values is listed in #104 and moves to staging there; a PR is not wrong for leaving that code untouched.
     - Existing snapshots are never rewritten or migrated.
@@ -440,6 +460,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
+    By the maintainer's decision of 23 Dec 2026, the discovery settings and the sitemap list live in a private
+    Hugging Face dataset instead (`private_settings.py`), and change there without a PR; the limits that protect
+    publishers and keys stay fixed in code.
 17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
     [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
     `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
@@ -461,6 +484,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
       a hash, snapshot id or contract version (the rubric marks each as a defect).
     - Mutation tests gate nothing here (rule 13: an optional manual run).
+18. **Thin surfaces over one core** ([ADR 0028](docs/adr/0028-surfaces-are-thin-adapters.md), #51). The MCP server,
+    the hosted HTTP API and the CLI are thin adapters over one shared core (registry, query, tools). No surface may
+    contain its own query, aggregation, refusal or provenance logic. `tests/test_surfaces.py` checks what a test can
+    (the machinery imports, engine reads and provenance fields, and the same answer through each surface; ADR 0028
+    lists what it can't), and review catches the rest.
 
 ## Skills and how to use them
 

@@ -20,8 +20,35 @@ from health_data_registry.registry import Dataset, Registry, load_registry, pars
 from tests.conftest import CATALOG, CONTRACT, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_dhd_resp_ed_weekly",
-         "mdhhs_measles_county")  # fmt: skip
+LOCAL = (
+    "detroit_dhd_epi_annual",
+    "detroit_dhd_covid_archive_daily",
+    "detroit_dhd_resp_ed_weekly",
+    "detroit_dhd_resp_ed_demographics",
+    "detroit_dhd_resp_immunization",
+    "detroit_dhd_measles_cases",
+    "detroit_dhd_measles_vaccination",
+    "detroit_dhd_covid_zip",
+    "detroit_dhd_covid_vax_places",
+    "detroit_dhd_covid_vax_michigan",
+    "detroit_dhd_covid_vax_age",
+    "detroit_dhd_covid_vax_sex",
+    "detroit_dhd_covid_hospital",
+    "detroit_dhd_ehe",
+    "detroit_dhd_ryan_white",
+    "mdhhs_measles_county",
+    "mdhhs_resp_imm_summary",
+    "mdhhs_resp_imm_summary_places",
+    "mdhhs_resp_imm_covid_state_coverage",
+    "mdhhs_resp_imm_flu_state_coverage",
+    "mdhhs_resp_imm_covid_state_doses",
+    "mdhhs_resp_imm_flu_state_doses",
+    "mdhhs_resp_imm_state_age",
+    "mdhhs_resp_imm_rsv_older",
+    "mdhhs_resp_imm_rsv_infant",
+    "mdhhs_resp_admissions",
+    "mdhhs_resp_ed_overall",
+)  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
@@ -363,19 +390,15 @@ def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) ->
 
 
 # Sources whose contracts declare their places from an exact structural fact (#223): NNDSS's reporting areas, the
-# Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of two Detroit dashboards.
-DECLARES_PLACES = frozenset(
-    {
-        "detroit_dhd_epi_annual",
-        "cdc_nndss_weekly",
-        "census_county_pop",
-        "detroit_dhd_covid_archive_daily",
-        "detroit_dhd_resp_ed_weekly",
-        "mdhhs_measles_county",
-        "cdc_nhsn_ar_hai",
-        "who_gho_tb_incidence",
-    }
-)
+# Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of the Detroit dashboards.
+DECLARES_PLACES = frozenset(LOCAL) | {
+    "cdc_nndss_weekly",
+    "census_county_pop",
+    "detroit_dhd_covid_deaths_daily",
+    "detroit_dhd_covid_demographics",
+    "cdc_nhsn_ar_hai",
+    "who_gho_tb_incidence",
+}
 
 
 @pytest.mark.parametrize(
@@ -393,8 +416,14 @@ DECLARES_PLACES = frozenset(
         ("Population of Michigan in 2022", "census_county_pop", "Michigan"),
         ("Tuberculosis in Detroit 2023", "detroit_dhd_epi_annual", "Detroit"),
         ("COVID-19 cases in Detroit 2021", "detroit_dhd_covid_archive_daily", "Detroit"),
+        ("COVID-19 deaths in Detroit 2021", "detroit_dhd_covid_deaths_daily", "Detroit"),
+        ("COVID-19 deaths in Detroit by race", "detroit_dhd_covid_demographics", "Detroit"),
+        ("COVID-19 cases in Detroit by age group", "detroit_dhd_covid_demographics", "Detroit"),
         ("Influenza emergency department visits in Detroit 2026", "detroit_dhd_resp_ed_weekly", "Detroit"),
+        ("Measles cases in Detroit 2025", "detroit_dhd_measles_cases", "Detroit"),
+        ("Influenza immunization coverage in Detroit 2026", "detroit_dhd_resp_immunization", "Detroit"),
         ("Measles in Michigan 2026", "mdhhs_measles_county", "Michigan"),
+        ("Influenza immunization coverage in Michigan 2026", "mdhhs_resp_imm_flu_state_coverage", "Michigan"),
     ],
 )
 def test_a_question_reaches_its_source(reg: Registry, question: str, source: str, place: str | None) -> None:
@@ -644,6 +673,7 @@ def test_a_detroit_read_with_no_suppressed_count_loads(reg: Registry) -> None:
     ds = reg.get("detroit_dhd_epi_annual")
     rows = [
         {"view": "TB", "worksheet": "TByear", "Location (alias)": place, "YEAR(Year)": "2024",
+         "hdr_read_date": "2026-11-24",
          "SUM(Cases) (alias)": cases, "SUM(Rate)": rate}
         for place, cases, rate in (("Detroit Case Rate", "44", "6.8"), ("Michigan Case Rate", "150", "1.5"))
     ]  # fmt: skip
@@ -721,6 +751,7 @@ def test_an_mdhhs_read_with_no_suppressed_county_loads(reg: Registry) -> None:
     rows = [
         {"view": "CaseMap", "worksheet": "Case By Cty Map", "County (alias)": county,
          "c_Case Indicator (alias)": "Reported Case(s)", "SUM(c_Total Cases Reported) (alias)": total,
+         "hdr_read_date": "2026-11-24",
          "SUM(c_Outbreak Cases) (alias)": outbreak}
         for county, total, outbreak in (("Wayne", "3", "2"), ("Kent", "1", "0"))
     ]  # fmt: skip

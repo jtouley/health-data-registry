@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_croi_abstracts_text
-  description: One row per abstract and conference year.
+  description: One row per abstract page of a conference year.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -31,16 +31,17 @@ models:
   - odcs_check:
       name: croi_abstracts_text_one_page_per_abstract
       arguments:
-        measure_sql: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} GROUP BY abstract_number,
-          year HAVING count(*) > 1)
+        measure_sql: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} WHERE abstract_number IS NOT
+          NULL GROUP BY abstract_number, year HAVING count(*) > 1)
         condition: measured = 0
       config:
-        severity: error
+        severity: warn
         meta:
           dimension: uniqueness
           rule: one_page_per_abstract
           contract: contracts/croi_abstracts_text.odcs.yaml
-          checks: One CROI page per abstract number and year, as in croi_abstracts_index.
+          checks: CROI gives each abstract number to one page in a year. Where two pages print the same number (a
+            themed discussion beside its poster, say) both rows are held; cite either by its link.
   - odcs_check:
       name: croi_abstracts_text_retrieved_at_filled
       arguments:
@@ -53,6 +54,34 @@ models:
           rule: retrieved_at_filled
           contract: contracts/croi_abstracts_text.odcs.yaml
           checks: Every row has the time its page was read (the listing crawl keeps it with every page).
+  - odcs_check:
+      name: croi_abstracts_text_fill_rate_abstract_number
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_number" IS NULL
+          OR trim(CAST("abstract_number" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_abstract_number
+          contract: contracts/croi_abstracts_text.odcs.yaml
+          checks: No row has a value for the abstract or electronic poster number CROI gives it, as the abstract
+            page's sidebar prints it; the same number as in croi_abstracts_index.
+  - odcs_check:
+      name: croi_abstracts_text_fill_rate_abstract_text
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_text" IS NULL
+          OR trim(CAST("abstract_text" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_abstract_text
+          contract: contracts/croi_abstracts_text.odcs.yaml
+          checks: No row has a value for the abstract body as shown on its page (Background, Methods, Results, Conclusions),
+            one paragraph a line, no word changed.
   columns:
   - name: abstract_number
     data_type: varchar
@@ -78,8 +107,8 @@ models:
   - name: abstract_text
     data_type: varchar
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph
-      a line, no word changed. © CROI Foundation; private store only. Shown only as an excerpt of at most 280 characters
-      and half the text, whichever is shorter, beside the abstract's link.
+      a line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in
+      full with its citation and link (the maintainer's decision of 23 Dec 2026).
     meta:
       logical_type: string
       physical_type: VARCHAR

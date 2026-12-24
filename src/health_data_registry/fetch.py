@@ -57,11 +57,13 @@ import ssl
 import threading
 import time
 import zlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Final, Literal
+from pathlib import Path
+from typing import BinaryIO, Final, Literal
 from urllib.parse import SplitResult, urljoin, urlsplit
 
 from health_data_registry import __version__
@@ -115,6 +117,7 @@ class FetchRefused(Exception):
         status: int | None = None,
         location: str | None = None,
         retry_after: float | None = None,
+        final: bool = False,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -122,6 +125,9 @@ class FetchRefused(Exception):
         self.status = status
         self.location = location  # where a redirect pointed, when the fetch stopped at one
         self.retry_after = retry_after  # seconds the publisher asked us to wait (Retry-After on 429 or 503)
+        self.final = (
+            final  # never asked again, whatever the status (a file refused to the browser, a 429 included)
+        )
 
 
 @dataclass(frozen=True)
@@ -137,6 +143,11 @@ class FetchResult:
     retrieved_at: datetime  # UTC
     method: str = "GET"
     request_sha256: str | None = None  # a POST: the sha256 of the exact body bytes sent (hard rule 8)
+    etag: str | None = None  # the publisher's validators, for a conditional request next time
+    last_modified: str | None = None
+    path: Path | None = (
+        None  # with ``spool``: where the body was written as it arrived (``content`` is then empty)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +286,14 @@ def _warn_proxy_once() -> None:
 
 
 def _tls_context(*, proxied: bool) -> ssl.SSLContext:
-    """Verifying TLS context (chain and host name), TLS 1.2 or newer."""
+    """Verifying TLS context (chain and host name), TLS 1.2 or newer, strict X.509 (RFC 5280) checks.
+
+    VERIFY_X509_STRICT is Python 3.13's default; it is set here too, so the check never rests on a default (#1035). A
+    publisher certificate it rejects is a `tls_error`, which fails closed: never clear the flag to get a fetch
+    through (docs/dev/hosting.md, "TLS").
+    """
     context = ssl.create_default_context()
+    context.verify_flags |= ssl.VERIFY_X509_STRICT
     if proxied:
         path = os.environ.get(EXTRA_CA_ENV)
         if path and os.path.isfile(path):
@@ -418,7 +435,7 @@ _GZIP_WBITS: Final = 16 + zlib.MAX_WBITS
 class _BoundedBody:
     """Collects the body, inflating gzip/deflate, never past ``max_bytes`` on the wire or inflated."""
 
-    def __init__(self, content_encoding: str | None, max_bytes: int) -> None:
+    def __init__(self, content_encoding: str | None, max_bytes: int, sink: BinaryIO | None = None) -> None:
         encoding = (content_encoding or "identity").strip().lower()
         self._max = max_bytes
         self._wbits: int | None
@@ -434,6 +451,9 @@ class _BoundedBody:
             )
         self._inflater = zlib.decompressobj(wbits=self._wbits) if self._wbits is not None else None
         self._parts: list[bytes] = []
+        self._write: Callable[[bytes], object] = self._parts.append if sink is None else sink.write
+        # With a sink the body goes to that file as it arrives, never held whole in memory.
+        self.digest = hashlib.sha256()
         self._size = 0
         self._wire = 0
         self._head = b""  # deflate input seen before any output, replayed if it turns out raw
@@ -442,8 +462,8 @@ class _BoundedBody:
         self._size += len(data)
         if self._size > self._max:
             raise _too_large(self._max)
-        if data:
-            self._parts.append(data)
+        self.digest.update(data)
+        self._write(data)
 
     def feed(self, chunk: bytes) -> None:
         self._wire += len(chunk)
@@ -499,11 +519,13 @@ def _read_body(
     deadline: _Deadline,
     max_bytes: int,
     read_timeout: float,
-) -> bytes:
+    sink: BinaryIO | None = None,
+) -> tuple[bytes, str]:
+    """The body and its sha256; with ``sink`` the body is written there and the bytes returned are empty."""
     length = response.getheader("Content-Length")
     if length is not None and length.strip().isdigit() and int(length) > max_bytes:
         raise _too_large(max_bytes)
-    body = _BoundedBody(response.getheader("Content-Encoding"), max_bytes)
+    body = _BoundedBody(response.getheader("Content-Encoding"), max_bytes, sink)
     while not response.isclosed():  # http.client closes it once the whole body is read
         if sock is not None and sock.fileno() != -1:
             sock.settimeout(min(read_timeout, deadline.remaining()))
@@ -512,7 +534,38 @@ def _read_body(
             break
         body.feed(chunk)
         deadline.remaining()
-    return body.finish()
+    content = body.finish()
+    return content, body.digest.hexdigest()
+
+
+def _receive(
+    response: http.client.HTTPResponse,
+    sock: socket.socket | None,
+    deadline: _Deadline,
+    max_bytes: int,
+    read_timeout: float,
+    watchdog: _Watchdog,
+    spool: Path | None,
+) -> tuple[bytes, str, Path | None, int]:
+    """The whole body, its sha256, where it was written and its size. With ``spool`` it is streamed to ``<spool>/<sha256>`` and no bytes are
+    returned; a part file never stays behind, and a file already there is never rewritten."""
+    part = None
+    if spool is not None:
+        spool.mkdir(parents=True, exist_ok=True)
+        part = spool / f".{os.getpid()}.{threading.get_ident()}.part.tmp"
+    try:
+        with part.open("wb") if part is not None else nullcontext() as sink:
+            content, digest = _read_body(response, sock, deadline, max_bytes, read_timeout, sink)
+        if watchdog.fired:  # the read ended because the watchdog cut it, not at the end
+            raise _timed_out()
+        if part is not None and not (part.parent / digest).exists():
+            os.replace(part, part.parent / digest)
+    finally:
+        if part is not None:
+            part.unlink(missing_ok=True)
+    if part is None:
+        return content, digest, None, len(content)
+    return content, digest, part.parent / digest, (part.parent / digest).stat().st_size
 
 
 def retry_after_seconds(value: str | None, *, now: datetime | None = None) -> float | None:
@@ -548,6 +601,7 @@ def fetch(
     body: bytes | None = None,
     content_type: str | None = None,
     read_timeout: float | None = None,
+    spool: Path | None = None,
 ) -> FetchResult:
     """GET ``url`` from a catalogued host over HTTPS, following checked redirects. See the module doc.
 
@@ -566,6 +620,9 @@ def fetch(
         read_timeout: the longest wait for the next bytes of the answer, in seconds, at most ``timeout`` in effect
             (the whole fetch's deadline still caps every wait). ``READ_TIMEOUT_S`` unless a source's catalog entry
             sets its own (``source.read_timeout_s``, ADR 0023: a publisher that answers only after a long query).
+        spool: a folder to stream the body into as it arrives, hashed on the way, as ``<spool>/<sha256>``; the
+            result then names that ``path`` and holds no bytes. A file already there under that name is left as it
+            is (raw objects are never rewritten).
 
     Raises:
         FetchRefused: with a ``code`` and a plain-language ``message``.
@@ -664,9 +721,10 @@ def fetch(
                     else None,
                 )
             content_type = response.getheader("Content-Type")
-            content = _read_body(response, connection.live_socket, deadline, max_bytes, read_timeout)
-            if watchdog.fired:  # the read ended because the watchdog cut it, not at the end
-                raise _timed_out()
+            etag, modified = response.getheader("ETag"), response.getheader("Last-Modified")
+            content, digest, path, size = _receive(
+                response, connection.live_socket, deadline, max_bytes, read_timeout, watchdog, spool
+            )
         except FetchRefused:
             if watchdog.fired:
                 raise _timed_out() from None
@@ -691,10 +749,7 @@ def fetch(
                 response.close()
             connection.close()
 
-        digest = hashlib.sha256(content).hexdigest()
-        logger.info(
-            "fetched: host=%s bytes=%d redirects=%d proxied=%s", host, len(content), hop, proxy is not None
-        )
+        logger.info("fetched: host=%s bytes=%d redirects=%d proxied=%s", host, size, hop, proxy is not None)
         return FetchResult(
             url=original,
             final_url=current,
@@ -705,4 +760,7 @@ def fetch(
             retrieved_at=datetime.now(UTC),
             method=method,
             request_sha256=hashlib.sha256(body).hexdigest() if body is not None else None,
+            etag=etag,
+            last_modified=modified,
+            path=path,
         )

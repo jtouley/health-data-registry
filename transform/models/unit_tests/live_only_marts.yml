@@ -18,9 +18,9 @@ unit_tests:
   - input: ref('int_detroit_dhd_epi_annual')
     format: sql
     rows: |
-      select 'Epi' as "view", 'Legionellosis' as "worksheet", 'Detroit' as "location_label", cast(2023 as bigint) as "year", cast(null as bigint) as "cases", cast(null as double) as "rate", '<6' as "cases_flag", false as "is_total_row", 'fewer than 6 cases' as "cases_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'Epi' as "view", 'Legionellosis' as "worksheet", 'Detroit' as "location_label", cast(2023 as bigint) as "year", cast(null as bigint) as "cases", cast(null as double) as "rate", '<6' as "cases_flag", cast('2021-01-10' as date) as "read_date", cast(null as date) as "revised_after", false as "is_total_row", 'fewer than 6 cases' as "cases_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'Epi', 'Legionellosis', 'Michigan', cast(2023 as bigint), cast(900 as bigint), cast(9.0 as double), cast(null as varchar), false, cast(null as varchar), 's1', 'h1'
+      select 'Epi', 'Legionellosis', 'Michigan', cast(2023 as bigint), cast(900 as bigint), cast(9.0 as double), cast(null as varchar), cast('2021-01-10' as date), cast(null as date), false, cast(null as varchar), 's1', 'h1'
   expect:
     rows:
     - {location_label: Detroit, cases: null, cases_flag: "<6", cases_status: "not published: fewer than 6 cases", rate_status: "not published: the publisher's cell is empty", snapshot_id: s1, raw_sha256: h1}
@@ -33,9 +33,9 @@ unit_tests:
   - input: ref('int_mdhhs_measles_county')
     format: sql
     rows: |
-      select 'Measles' as "view", 'County Map' as "worksheet", 'County A' as "county", cast(null as varchar) as "case_indicator", cast(null as bigint) as "total_cases", cast(null as bigint) as "outbreak_cases", '*' as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag", false as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'Measles' as "view", 'County Map' as "worksheet", 'County A' as "county", cast(null as varchar) as "case_indicator", cast(null as bigint) as "total_cases", cast(null as bigint) as "outbreak_cases", '*' as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag", cast('2021-01-10' as date) as "read_date", cast(null as date) as "revised_after", false as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'Measles', 'County Map', 'County B', 'Cases', cast(3 as bigint), cast(0 as bigint), cast(null as varchar), cast(null as varchar), false, 's1', 'h1'
+      select 'Measles', 'County Map', 'County B', 'Cases', cast(3 as bigint), cast(0 as bigint), cast(null as varchar), cast(null as varchar), cast('2021-01-10' as date), cast(null as date), false, 's1', 'h1'
   expect:
     rows:
     - {county: County A, total_cases_status: "not published: the publisher wrote '*' in its place, a code the contract quotes no meaning for", outbreak_cases_status: "not published: the publisher's cell is empty"}

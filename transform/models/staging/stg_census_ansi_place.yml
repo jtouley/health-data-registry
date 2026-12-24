@@ -33,8 +33,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_postal_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text.
@@ -45,8 +46,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_state_fips_not_null
   - name: place_fips
     data_type: varchar
     description: Five-digit place FIPS code within the state, as text (formerly FIPS55; the ANSI page's example
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_place_fips_not_null
   - name: place_ns
     data_type: varchar
     description: Place National Standards (GNIS) code, as published.
@@ -70,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_place_ns_not_null
   - name: place_name
     data_type: varchar
     description: Place name and legal/statistical area description as published (for example Detroit city). Names
@@ -83,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_place_name_not_null
   - name: place_type
     data_type: varchar
     description: INCORPORATED PLACE or CENSUS DESIGNATED PLACE, as published.
@@ -95,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_place_type_not_null
   - name: class_fips
     data_type: varchar
     description: FIPS class code (for example C5, U1), as published.
@@ -107,8 +113,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_class_fips_not_null
   - name: functional_status
     data_type: varchar
     description: Legal functional status (for example A, S), as published.
@@ -119,8 +126,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_functional_status_not_null
   - name: counties
     data_type: varchar
     description: Name of the county or counties the place lies in. Several counties are separated by ~~~ (ANSI page).
@@ -131,8 +139,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_counties_not_null
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by the Census Bureau: the address of the file this row was read from.'
@@ -143,8 +152,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by the Census Bureau: the sha256 fingerprint of the file''s raw bytes.'
@@ -155,8 +165,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by the Census Bureau: when the file was fetched (UTC).'
@@ -167,8 +178,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_ansi_place_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

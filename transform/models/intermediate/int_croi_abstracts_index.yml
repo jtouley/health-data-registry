@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_croi_abstracts_index
-  description: One row per abstract and conference year.
+  description: One row per abstract page of a conference year.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_index.odcs.yaml
     contract_id: croi_abstracts_index
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -31,18 +31,30 @@ models:
   - odcs_check:
       name: croi_abstracts_index_one_page_per_abstract
       arguments:
-        measure_sql: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} GROUP BY abstract_number,
-          year HAVING count(*) > 1)
+        measure_sql: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} WHERE abstract_number IS NOT
+          NULL GROUP BY abstract_number, year HAVING count(*) > 1)
         condition: measured = 0
       config:
-        severity: error
+        severity: warn
         meta:
           dimension: uniqueness
           rule: one_page_per_abstract
           contract: contracts/croi_abstracts_index.odcs.yaml
-          checks: One row per abstract number and year, the contract's key. The crawl stores a year only when no
-            two of its pages share a number (private_listing.py), so a second page with a number already read that
-            year is reported, never stored over the first.
+          checks: CROI gives each abstract number to one page in a year. Where two pages print the same number (a
+            themed discussion beside its poster, say) both rows are held; cite either by its link.
+  - odcs_check:
+      name: croi_abstracts_index_every_page_parsed
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE parse_problems IS NOT NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: every_page_parsed
+          contract: contracts/croi_abstracts_index.odcs.yaml
+          checks: Every abstract page printed its number, title and other facts in the form the registry reads.
+            Rows of pages that didn't are held as printed, with the unread fields empty and named in parse_problems.
   - odcs_check:
       name: croi_abstracts_index_retrieved_at_filled
       arguments:
@@ -55,6 +67,34 @@ models:
           rule: retrieved_at_filled
           contract: contracts/croi_abstracts_index.odcs.yaml
           checks: Every row has the time its page was read (the listing crawl keeps it with every page).
+  - odcs_check:
+      name: croi_abstracts_index_fill_rate_abstract_number
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_number" IS NULL
+          OR trim(CAST("abstract_number" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_abstract_number
+          contract: contracts/croi_abstracts_index.odcs.yaml
+          checks: No row has a value for the abstract or electronic poster number CROI gives it, as the abstract
+            page's sidebar prints it such as 957,, as printed; empty when the page shows none.
+  - odcs_check:
+      name: croi_abstracts_index_fill_rate_title
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("title" IS NULL OR trim(CAST("title"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_title
+          contract: contracts/croi_abstracts_index.odcs.yaml
+          checks: No row has a value for the abstract's title as its page's heading prints it, without the abstract's
+            own number and dash where the heading starts with them (2025 on); empty when the page has no heading.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_authors
       arguments:
@@ -81,7 +121,7 @@ models:
           rule: fill_rate_session_type
           contract: contracts/croi_abstracts_index.odcs.yaml
           checks: No row has a value for how the work was presented, as the page's own session-type class names
-            it (e.g.
+            it (for example poster or oral-abstract), written as CROI writes it.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_session_title
       arguments:
@@ -94,7 +134,7 @@ models:
           dimension: completeness
           rule: fill_rate_session_title
           contract: contracts/croi_abstracts_index.odcs.yaml
-          checks: No row has a value for the session's number and title as published, e.g.
+          checks: No row has a value for the session's number and title as published, such as (P-A1) and its topic.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_category
       arguments:
@@ -108,7 +148,7 @@ models:
           rule: fill_rate_category
           contract: contracts/croi_abstracts_index.odcs.yaml
           checks: No row has a value for the topic CROI filed the abstract under, as the page's own category class
-            names it (e.g.
+            names it (for example hiv-prevention), written as CROI writes it.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_poster_url
       arguments:
@@ -180,8 +220,9 @@ models:
   - name: abstract_number
     data_type: varchar
     description: The abstract or electronic poster number CROI gives it, as the abstract page's sidebar prints it
-      (e.g. 957); the listing's number and the heading's must be the same, or the crawl stops. Numbers restart each
-      meeting, so read it with the year. Not CROI's internal page id.
+      such as 957,, as printed; empty when the page shows none. A listing link or heading that prints another number
+      is named in parse_problems. Numbers restart each meeting, so read it with the year. Not CROI's internal page
+      id.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -213,7 +254,8 @@ models:
       missing_codes: []
   - name: title
     data_type: varchar
-    description: The abstract's title as its page's heading prints it, after the number and dash.
+    description: The abstract's title as its page's heading prints it, without the abstract's own number and dash
+      where the heading starts with them (2025 on); empty when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -233,8 +275,8 @@ models:
       missing_codes: []
   - name: session_type
     data_type: varchar
-    description: How the work was presented, as the page's own session-type class names it (e.g. poster or oral-abstract),
-      written as CROI writes it.
+    description: How the work was presented, as the page's own session-type class names it (for example poster or
+      oral-abstract), written as CROI writes it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -244,7 +286,7 @@ models:
       missing_codes: []
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published, e.g. (P-A1) and its topic.
+    description: The session's number and title as published, such as (P-A1) and its topic.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -254,8 +296,8 @@ models:
       missing_codes: []
   - name: category
     data_type: varchar
-    description: The topic CROI filed the abstract under, as the page's own category class names it (e.g. hiv-prevention),
-      written as CROI writes it.
+    description: The topic CROI filed the abstract under, as the page's own category class names it (for example
+      hiv-prevention), written as CROI writes it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -324,6 +366,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: geography_tags
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: parse_problems
+    data_type: varchar
+    description: What the registry couldn't read from this abstract's page, field by field, in plain words; empty
+      when everything was read. Metadata the registry adds; it holds no text from the page.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: parse_problems
       unit: null
       codes: []
       missing_codes: []

@@ -16,7 +16,8 @@ import duckdb
 import pytest
 
 from health_data_registry import analysis, quality
-from health_data_registry.query import PERIOD_END_UNSTATED, Engine, period_through_sql
+from health_data_registry.period_status import PERIOD_END_UNSTATED
+from health_data_registry.query import Engine, period_through_sql
 from health_data_registry.registry import Registry, RegistryError, _cross_check, load_registry, parse_contract
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import get_series, series_for
@@ -116,14 +117,17 @@ def test_a_years_deaths_become_a_crude_death_rate(real: tuple[Registry, Engine])
     row = _rate(reg, eng, "COVID-19 deaths", 2025, "Michigan")
     assert row["cases"] == 300 and row["population"] == 10000000, row
     assert row["rate_per_100k"] == pytest.approx(3.0), row
-    assert not row["period_status"], row
+    # NCHS calls 2020 onward provisional, so every row says it (idDimensions.datasetStatus).
+    assert row["period_status"].startswith("provisional: the publisher says of the whole dataset"), row
 
 
 def test_the_year_in_progress_says_how_far_it_runs(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     row = _rate(reg, eng, "Influenza deaths", 2026, "Michigan")
     assert row["cases"] == 12, row
-    assert row["period_status"] == "provisional: covers only through 2026-01-03, not the whole year", row
+    assert row["period_status"].startswith(
+        "provisional: covers only through 2026-01-03, not the whole year; provisional: the publisher says"
+    ), row
     assert any("provisional" in f for f in row["flags"].split("; ") if row["flags"]), row
 
 

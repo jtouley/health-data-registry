@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_antifungal_class_not_null
   - name: drug
     data_type: varchar
     description: 'The antifungal resistance is read against, as CDC writes it: Fluconazole (tentative breakpoint
@@ -72,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_drug_not_null
   - name: year
     data_type: bigint
     description: 'Year of specimen collection (CDC: ''Year classification is defined by specimen collection date'').
@@ -85,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_year_not_null
   - name: state_abbreviation
     data_type: varchar
     description: Two-letter postal code of the state, DC, or 'US' for the United States row. Empty on the rows with
@@ -132,9 +135,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_number_of_isolates_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_arln_cauris_isolates_positive
         arguments:
@@ -160,8 +163,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_number_of_resistant_isolates_not_null
   - name: percent_resistant
     data_type: double
     description: Share of the tested isolates that were resistant, published as a proportion from 0 to 1 (resistant
@@ -173,9 +177,9 @@ models:
       unit: proportion (0-1)
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_percent_resistant_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_arln_cauris_share_between_0_and_1
         arguments:
@@ -201,8 +205,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_classid_not_null
   - name: drugid
     data_type: bigint
     description: CDC's own numeric identifier for the drug or combined category (one per drug on 2026-12-05). An
@@ -214,8 +219,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_drugid_not_null
   - name: eventyearid
     data_type: bigint
     description: CDC's own numeric identifier for the year (301 for 2016 to 309 for 2024 on 2026-12-05). An identifier,
@@ -227,8 +233,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_eventyearid_not_null
   - name: geographyid
     data_type: bigint
     description: 'CDC''s own numeric identifier for the place: one per state, DC and the United States (69), and
@@ -240,8 +247,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_arln_cauris_geographyid_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

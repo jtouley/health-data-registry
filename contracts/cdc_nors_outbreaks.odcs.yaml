@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nors_outbreaks
 name: National Outbreak Reporting System (NORS)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -50,7 +50,11 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "Condition is the etiology (genus and species as CDC writes it; several separated by semicolons). Each outbreak has its own case definition, not published here; etiology_status says whether the etiology was laboratory-confirmed or suspected, which is not a case status. Period is the year of the earliest illness onset. No row is marked provisional: CDC releases data after close-out, 12 to 18 months after the reporting year, but says reports can still change (documentation)."
+          datasetStatus:
+            status: may be revised
+            statement: "NORS is a dynamic system, and reports can be modified when new information is available, even months or years after data have been closed out."
+            source: "https://www.cdc.gov/nors/data/index.html"
+        description: "Condition is the etiology (genus and species as CDC writes it; several separated by semicolons). Each outbreak has its own case definition, not published here; etiology_status says whether the etiology was laboratory-confirmed or suspected, which is not a case status. Period is the year of the earliest illness onset. No row is marked provisional: CDC releases data after close-out, 12 to 18 months after the reporting year, but says reports can still change, so datasetStatus says of every row that it may be revised (#191)."
     properties:
       - name: year
         physicalType: INTEGER

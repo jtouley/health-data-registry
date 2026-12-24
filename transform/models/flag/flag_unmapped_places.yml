@@ -26,8 +26,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_places_dataset_not_null
   - name: label
     data_type: varchar
     description: The place label or code exactly as published.
@@ -38,8 +39,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_places_label_not_null
   - name: row_count
     data_type: bigint
     description: How many published rows carry the label.
@@ -50,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_places_row_count_not_null
   - name: reason
     data_type: varchar
     description: Why the row is in the queue, in plain words.
@@ -62,5 +65,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_places_reason_not_null

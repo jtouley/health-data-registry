@@ -62,7 +62,7 @@ def test_every_test_the_contracts_expect_must_run(tmp_path: Path) -> None:
         target(tmp_path, [GOOD[0], ("test.p.codes_a.1", "warn", "warn"), *GOOD[2:]], invocation="down"),
         expected=TOY,
     )
-    assert [f["test"] for f in downgraded.data_failures] == ["codes_a"] and not downgraded.servable
+    assert [f["test"] for f in downgraded.data_failures] == ["codes_a"] and downgraded.servable
 
 
 def test_results_are_matched_by_name_never_by_position(tmp_path: Path) -> None:
@@ -297,6 +297,90 @@ def test_the_expected_set_comes_from_the_real_contracts() -> None:
     assert expected.tests["cdc_nndss_weekly_cauris_labels_present"] == "warn"
 
 
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _lake_models() -> set[str]:
+    """The dbt project's own models that no var turns off: what a plain `dbt build` of the lake builds."""
+    return {
+        p.stem
+        for p in (REPO / "transform" / "models").rglob("*.sql")
+        if "config(enabled=var(" not in p.read_text(encoding="utf-8")
+    }
+
+
+def test_the_expected_models_are_exactly_those_a_lake_build_has() -> None:
+    """Every model the gate expects is a model of the dbt project that a plain `dbt build` leaves on, and no other:
+    a singular test is not a model, and a model a var turns off is never waited for."""
+    from health_data_registry.registry import load_registry
+
+    assert rg.expected_from(load_registry(REPO)).models == _lake_models()
+
+
+@pytest.fixture(scope="module")
+def real_build() -> tuple[rg.Expected, list[tuple[str, str, Any]]]:
+    """What the real contracts expect of a build, and a run record in which every model of the project a lake build
+    has, and every expected check, succeeded."""
+    from health_data_registry.registry import load_registry
+
+    expected = rg.expected_from(load_registry(REPO))
+    results: list[tuple[str, str, Any]] = [(f"model.p.{m}", "success", None) for m in sorted(_lake_models())]
+    results += [(f"test.p.{t}.1", "pass", sev) for t, sev in sorted(expected.tests.items())]
+    return expected, results
+
+
+@pytest.mark.parametrize(
+    ("missing", "held"),
+    [
+        (None, ""),
+        ("model.p.stg_cdc_nndss_weekly", "1 model(s) failed to build"),
+        ("test.p.cdc_nndss_weekly_has_rows.1", "1 check(s) the contracts expect have no result"),
+    ],
+)
+def test_a_real_model_or_check_left_out_of_the_run_still_holds(
+    tmp_path: Path,
+    real_build: tuple[rg.Expected, list[tuple[str, str, Any]]],
+    missing: str | None,
+    held: str,
+) -> None:
+    """A whole lake build passes, and the same run without one real model or check of it is held."""
+    expected, results = real_build
+    kept = [r for r in results if r[0] != missing]
+    assert len(kept) == len(results) - (missing is not None)
+    build = rg.read_build(target(tmp_path, kept), expected=expected)
+    assert build.servable is (missing is None)
+    assert build.reason().startswith(held) and bool(held) == bool(build.reason())
+
+
+@pytest.mark.parametrize(
+    ("uid", "status", "held"),
+    [
+        ("model.p.stg_cdc_nndss_weekly", "error", "1 model(s) failed to build"),
+        (
+            "test.p.cdc_nndss_weekly_values_are_read.1",
+            None,
+            "1 check(s) the dbt project declares have no result",
+        ),
+    ],
+)
+def test_a_failed_model_or_an_unrun_review_test_still_holds(
+    tmp_path: Path,
+    real_build: tuple[rg.Expected, list[tuple[str, str, Any]]],
+    uid: str,
+    status: str | None,
+    held: str,
+) -> None:
+    """A real model that failed holds. So does a singular test the project declares and the run never reached:
+    it is not a model, and it is still a check that should have run."""
+    expected, results = real_build
+    if status is None:
+        t = target(tmp_path, results, declared=(uid,))
+    else:
+        t = target(tmp_path, [(u, status if u == uid else s, sev) for u, s, sev in results])
+    build = rg.read_build(t, expected=expected)
+    assert not build.servable and build.reason().startswith(held)
+
+
 def test_a_clean_build_passes_and_is_served_only_once_confirmed(tmp_path: Path) -> None:
     ops = tmp_path / "ops"
     build = rg.read_build(target(tmp_path, GOOD))
@@ -333,10 +417,17 @@ def test_a_clean_build_passes_and_is_served_only_once_confirmed(tmp_path: Path) 
     assert not list(ops.glob(".*.tmp"))
 
 
+@pytest.mark.parametrize("status", ["fail", "warn"])
+def test_a_failed_data_check_is_recorded_and_never_holds(tmp_path: Path, status: str) -> None:
+    """An error-severity check that failed, as `dbt test` or as the release build reports it (macros/qualify.sql)."""
+    build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", status, "error")]))
+    assert [f["test"] for f in build.data_failures] == ["rows_b"]
+    assert build.servable and "rows_b" not in [w["test"] for w in build.warnings]
+
+
 @pytest.mark.parametrize(
     ("bad", "reason"),
     [
-        (("test.p.rows_b.3", "fail", "error"), "1 error-severity check(s) failed (rows_b)"),
         (("unit_test.p.queue_b.u", "fail", None), "1 error-severity check(s) failed (queue_b)"),
         (("test.p.rule_c.4", "error", "error"), "1 check(s) could not run"),
         (("unit_test.p.queue_c.u", "runtime error", None), "1 check(s) could not run"),
@@ -660,3 +751,22 @@ def test_the_digest_must_describe_this_build_its_run_and_every_table_dbt_built(t
     assert "not of run inv-1" in other_run
     (missing,) = rg.digest_problems(t, _digest(build, "inv-1", {"main.other": 1}), build)
     assert "lacks 1 table(s) dbt built (main.stg_a)" in missing
+
+
+def test_a_downgraded_failure_needs_the_setting_in_the_pin(tmp_path: Path) -> None:
+    """A release built with failed checks reported as warnings records that in its pin, so a rebuild reads the
+    same way; a run that downgraded them under a pin without it is held."""
+    ran = [*GOOD, ("test.p.rows_b.2", "warn", "error")]
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    unrecorded = rg.read_build(target(tmp_path, ran, pinned=pinned), inputs=pinned)
+    assert not unrecorded.servable and "the pin doesn't record HDR_CHECKS_QUALIFY" in unrecorded.reason()
+    recorded = {**pinned, "vars": {"HDR_CHECKS_QUALIFY": True}}
+    build = rg.read_build(target(tmp_path, ran, invocation="r", pinned=recorded), inputs=recorded)
+    assert "record HDR_CHECKS_QUALIFY" not in build.reason()
+    assert [f["test"] for f in build.data_failures] == ["rows_b"]
+
+
+def test_the_serving_log_names_the_data_failures_a_release_carries(tmp_path: Path) -> None:
+    build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", "fail", "error")]))
+    row = rg.decide(tmp_path / "ops", build, now=T0, run_date="2026-11-25")
+    assert row["action"] == "pass" and row["data_failures"] == ["rows_b"]

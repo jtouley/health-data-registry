@@ -21,7 +21,7 @@ models:
         column: country_code
         keyedBy: label
       condition:
-        none: 'A place-code list: it names places, not a disease (ADR 0028).'
+        none: 'A place-code list: it names places, not a disease (ADR 0030).'
       time:
         none: One published code list, not an observation year.
   data_tests:
@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_country_country_code_not_null
   - name: country_name
     data_type: varchar
     description: WHO title.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_country_country_name_not_null
   - name: who_region
     data_type: varchar
     description: WHO region code, when named.
@@ -84,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_country_dimension_not_null
   - name: parent_dimension
     data_type: varchar
     description: REGION when a parent is named.
@@ -106,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_country_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of the raw bytes the row was parsed from.
@@ -118,5 +122,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_country_raw_sha256_not_null

@@ -1,6 +1,6 @@
 dataset: census_ansi_state
 version: 0.1.0
-# A place-code list (hard rule 11, ADR 0028): no series, so get_series and the analysis tools never answer from it.
+# A place-code list (hard rule 11, ADR 0030): no series, so get_series and the analysis tools never answer from it.
 dimensions:
   - {name: postal, column: postal, type: categorical, description: "State postal abbreviation."}
   - {name: state_fips, column: state_fips, type: categorical, description: "Two-digit state FIPS code."}

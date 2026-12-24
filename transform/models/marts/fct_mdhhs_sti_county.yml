@@ -53,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_area_type_not_null
   - name: area_code
     data_type: varchar
     description: MDHHS's code for the place in the page's address (0 Michigan, 1 to 83 counties).
@@ -65,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_area_code_not_null
   - name: statistic
     data_type: varchar
     description: N for the case pages, R for the rate pages, from the page's address.
@@ -77,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_statistic_not_null
   - name: table_row
     data_type: bigint
     description: The row's position among the page's body rows (metadata); for provenance and the grain.
@@ -89,8 +92,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_table_row_not_null
   - name: year
     data_type: bigint
     description: The calendar year, 2001 to 2024.
@@ -101,8 +105,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_year_not_null
   - name: area_heading
     data_type: varchar
     description: The page's heading as printed, naming the statistic and the place.
@@ -113,8 +118,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_area_heading_not_null
   - name: section
     data_type: varchar
     description: The infection and statistic block, as printed in its spanning row.
@@ -125,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_section_not_null
   - name: sex
     data_type: varchar
     description: Total (both sexes, including unknown sex), Male, Female, or Female/Male Ratio, as printed; empty
@@ -208,8 +215,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 fingerprint of the page's bytes as read, held in memory only.
@@ -220,8 +228,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the page was read from MDHHS, in UTC.
@@ -232,8 +241,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_document_retrieved_at_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True on a Total row (both sexes, including unknown sex) and on Michigan''s Total, Male and Female
@@ -245,8 +255,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_is_total_row_not_null
   - name: value_flag_meaning
     data_type: varchar
     description: What MDHHS's code in value_flag means, quoted from MDHHS's notes; empty where a figure is printed.
@@ -292,9 +303,9 @@ models:
             matches: (Number|Rate) of All Syphilis Cases .*
           then: All syphilis
         otherwise: 'not named: the section row reads otherwise than the contract describes'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_infection_not_null
     - accepted_values:
         name: fct_mdhhs_sti_county_infection_declared
         arguments:
@@ -336,9 +347,9 @@ models:
             equals: R
           then: rate per 100,000 population
         otherwise: 'not named: the page''s statistic is neither N nor R'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_measure_not_null
     - accepted_values:
         name: fct_mdhhs_sti_county_measure_declared
         arguments:
@@ -359,8 +370,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_place_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): US-26 for Michigan, US- and the county''s
@@ -711,9 +723,9 @@ models:
             equals: Wexford County, Michigan
           then: US-26165
         otherwise: 'not keyed: the page''s heading names no place the contract lists'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_place_key_not_null
     - accepted_values:
         name: fct_mdhhs_sti_county_place_key_declared
         arguments:
@@ -844,8 +856,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - value_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_value_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -856,8 +869,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each page the read fetched, space-separated in fetch order, held in memory
@@ -869,5 +883,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_sti_county_raw_sha256_not_null

@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: reference
 description:
-  purpose: "WHO's Global Health Observatory COUNTRY dimension: one row per country or area, with its code, title and WHO region. Used only to key places (ADR 0028). Never mirrored (hard rule 10)."
+  purpose: "WHO's Global Health Observatory COUNTRY dimension: one row per country or area, with its code, title and WHO region. Used only to key places (ADR 0030). Never mirrored (hard rule 10)."
   usage: "Join on the country code to a WHO indicator row's SpatialDim. Georgia the country is GEO. Fetched from WHO at run time."
   limitations: "WHO's dataset terms: public health purposes, no commercial promotion, only minimal changes. Six rows had no WHO region on 2026-12-23. The list is not a denominator."
   authoritativeDefinitions:
@@ -42,7 +42,7 @@ schema:
           organismResistance: null
           period: null
           provisionalFlag: null
-        description: "A place-code list (ADR 0028): no condition and no period."
+        description: "A place-code list (ADR 0030): no condition and no period."
     quality:
       - id: one_row_per_country_code
         dimension: uniqueness

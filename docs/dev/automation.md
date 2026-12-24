@@ -9,8 +9,11 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
-| [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
+| [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -49,11 +52,11 @@ for a repo that already exists).
 
 Two workflows are on main before the code they run. Each checks for that code first and, until it is there,
 ends green with a notice and does nothing. Each starts working on its next run after the other PR merges.
-(`crawl-doi.yml` and `crawl-croi.yml` were guarded too; they run `scripts/crawl_doi.py` and `crawl-listing`.)
+(`crawl-doi.yml` and `crawl-croi.yml` were guarded too.)
 
 | Workflow | Waits for | Check |
 |---|---|---|
-| `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which michigan.gov refuses from cloud servers, so expect the "Sitemap refresh blocked" issue |
+| `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which some hosts refuse from cloud servers, so expect the "Sitemap refresh blocked" issue |
 | `deploy-space.yml` | `space/` (the hosted server) at the release tag | `space/README.md` exists at the tag |
 
 ## What each workflow does
@@ -65,19 +68,30 @@ ends green with a notice and does nothing. Each starts working on its next run a
    restricted sources are never fetched here; the server reads them live.
 2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
    others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
-   serves every field the contract reads, and uploads its lake as an artifact kept 90 days. A blocked or failed
-   load is uploaded too, as `blocked-<source>`: the raw archive keeps it for a maintainer to inspect, and it is
-   never built, published or kept as a last good pull. Nothing is restored from the Actions cache, and `setup-uv`
-   caching is off.
+   serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
+   bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
+   maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from
+   the Actions cache, and `setup-uv` caching is off. On main it waits for **verify**; a run of another branch
+   fetches and checks only, with no token, and hands nothing on.
 3. **raw** uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load
    metadata (`raw_records/`) to the private dataset `<owner>/health-data-registry-ops-raw-archive`
    ([naming.md](naming.md)). They never go in the public release. It waits for
    **verify**, and fails if the token is missing or that dataset is public.
 
-   **last-good** (main only) finds, for each public source with no new pull in this run, its newest pull from a
-   refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
-   that was down and a run that asked for only some sources. A pull the gate held is never used. One made under an
-   earlier contract is pulled again. The kept pull goes through the same build, tests and gate as a new one, and its
+   **last-good** (main only) takes, for each public source with no new pull in this run, its last published pull
+   from the bucket (`scripts/last_good.py`). That covers a publisher that was down and a run that asked for only some
+   sources. Only the publish job writes it, after the release is uploaded, so a pull the gate held is never used. One made under an
+   earlier contract is rebuilt under the current one from the pull's own raw bytes (`raw/<sha256>`), with no
+   network: a new snapshot with the same URLs, hashes and retrieval dates, so it never looks freshly fetched, whose
+   manifest names the snapshot it came from (`rebuilt_from`). The build's checks and the release's file checks run
+   on it; the publisher is not asked, so `check-contracts` does not. It is pulled again instead, and the run stops
+   if that fails too, when the rebuild can't be done: a check fails, a saved file is left unread, or the raw records
+   would differ from the kept ones (hard rule 15). Some sources always need their publisher for this: a Socrata
+   source whose contract adds, drops or renames a source field (its `$select`, and so its address, changes), one
+   whose type follows redirects itself (only the last address is saved), and a listing. A kept pull the row guard
+   flags as person-level (hard rule 4) is left out of this release with a warning; nothing is deleted and the run
+   goes on ([ADR 0029](../adr/0029-ingestion-gets-the-data-in.md)).
+   The kept pull goes through the same build, tests and gate as a new one, and its
    own retrieval date shows in every answer. A public source with no published pull still holds the release.
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
@@ -95,8 +109,9 @@ ends green with a notice and does nothing. Each starts working on its next run a
    Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build
    (`pin-build`: each source's `LATEST` load and its sha256, with every raw file it cites re-hashed, the contracts,
    the commit, `uv.lock`, the engines and the dbt vars) and runs `dbt build` on exactly the pinned loads, outside
-   the `hub-publish` environment and with no secret (so dbt and its dependencies never share a job with the publish
-   token). `digest-build` then writes a content digest of every table dbt wrote. The job hands over only
+   the `hub-publish` environment (so dbt and its dependencies never share a job with the publish token). Its one
+   secret is on the step that takes the lake from the bucket, before any third-party code; set
+   `HF_HANDOFF_READ_TOKEN` to make that a read-only token. `digest-build` then writes a content digest of every table dbt wrote. The job hands over only
    `build-pin.json`, `build-outputs.json`, `run_results.json` and `manifest.json`, as an artifact. dbt runs with
    the pin's build id, which it writes into its run record. The gate pins again from the publish job's own
    checkout, lake and installed dbt and DuckDB, re-hashing the raw files again, and holds the release unless the
@@ -113,7 +128,10 @@ ends green with a notice and does nothing. Each starts working on its next run a
    snapshots than the ones it publishes. Each build manifest is kept under `builds/` in the private ops dataset,
    and the kept ones are restored before the gate runs, so a kept manifest is never replaced. The gate also
    holds the release unless every model, seed and snapshot built, at
-   least one test ran, nothing was skipped, every check ran and every error-severity test and unit test passed.
+   least one test ran, nothing was skipped, every check ran and every unit test passed. An error-severity data check
+   that ran and failed doesn't hold it: the gate records it, answers carry it, and **report-failed-checks** opens
+   the issue "Data checks failed in the weekly refresh" the same day (`HDR_CHECKS_QUALIFY`,
+   `transform/macros/qualify.sql`).
    A pass records only the verdict. After `export-public` has uploaded the release, `gate --confirm <tag>`
    records the exact tag it created (`release-<date>`, or `release-<date>.N` for a correction) as served and
    swaps `SERVING` to it. The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
@@ -124,6 +142,17 @@ ends green with a notice and does nothing. Each starts working on its next run a
 6. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, whenever any job
    fails, so a source that wasn't pulled always has an issue. `crawl-report.yml` retries it within hours.
 
+**The hand-off bucket.** The repository is public, so anyone signed in to GitHub can download a workflow's
+artifacts. No raw bytes, raw records or lake ever go into one. The jobs pass the lake through the private bucket
+`<owner>/health-data-registry-ops-refresh-handoff` (`handoff.py`): `runs/<run id>/` for the run in hand and
+`good/<source>/` for each source's last published pull. A bucket is public unless made otherwise, so it is created
+private and every push, pull and delete first checks that Hugging Face reports it private. The **clear** job empties
+the run's folder when every job succeeded; after a failure it stays, so the failed jobs can be re-run, until the
+next run clears it. A test over the workflow files lists every path any workflow uploads or caches.
+
+`good/` starts empty. Until a source has been published once from it, a failed fetch of that source holds the
+release.
+
 To pull one source, or a few, at any time: run the workflow with their ids in the `source` input, separated by
 commas. It pulls those, keeps every other source at its last good pull, and publishes. Name every source you want in
 one run: refreshes run one at a time, and GitHub keeps only one waiting, so a third run cancels the second.
@@ -131,7 +160,8 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 ### Crawl retry and report (`crawl-report.yml`)
 
 `scripts/crawl_slo.py` reads the crawls' own runs, so a crawl that never started counts as a miss. Its settings are in
-`control_plane/crawl_slo.yaml`, and it never blocks a release.
+`control_plane/crawl_slo.yaml`, and it never blocks a release. There a workflow's `sources` can be catalog fields and
+their values (`{private_store: records}`), so the report follows the catalog.
 
 - **Retries happen at two levels.** Within a job, the fetcher waits for the publisher's `Retry-After`, or else backs off
   2, 4, 8 ... seconds with jitter. Across a run, the second pass reruns only the failed jobs, an hour after the run
@@ -155,39 +185,59 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 
 To run either part now: Actions, "Crawl retry and weekly report", Run workflow.
 
+### The ingest job (`health-data-registry ingest`)
+
+`crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml` and `fill-dashboards.yml` keep their own schedules and all run
+one command (`ingest.py`, [ADR 0029](../adr/0029-ingestion-gets-the-data-in.md)). `ingest-jobs <kind>` gives each its
+job list from the catalog, so a new source of a kind that exists needs no code and no workflow change. (The weekly
+crawl report still lists its sources in `control_plane/crawl_slo.yaml`.)
+
+`ingest <source>` restores the source's private stores and its crawl state, reads, and sends both back, every
+`flush_every_units` responses or `flush_every_s` seconds and at the end. Each response is saved, then named in the
+checkpoint (`crawl_state/units/<source>/`), so a run that stops goes on where it left off and asks for nothing
+twice. A finished crawl forgets its units, so the next one reads the publisher again. A publisher error is tried
+again in the same run after `retry_waits_s` (never after a refusal of this client), and again by the next run. The
+run stops itself at `time_limit_s`, before the job's time limit. A listing crawl keeps its own walk, because it
+must notice a changed total; a dashboard's saved read is never replayed. These limits are in
+`control_plane/ingestion.yaml`. The crawl state is in `<owner>/health-data-registry-ops-ingest-<source>`, except
+where `state_datasets` names another dataset.
+
 ### CROI crawl (`crawl-croi.yml`)
 
 CROI is catalogued as config on the crawler factory (ADR 0016): `croi_abstracts_index` and `croi_abstracts_text`
 are `html_table` listings with identical source blocks, so one crawl fills both private stores
 (`private_listing.py`). CROI's robots.txt asks for 120 s between requests, and the catalog's `min_interval_s: 120`
 is a floor (config can only slow the pace), so a conference year (about 1,400 requests) takes about 47 hours. The
-crawl runs in slices: each run is one job that sends at most `max_requests` requests (default 140, about 4.7 h),
-under a 330-minute step timeout and a 360-minute job timeout. Four slices a day finish a year in about two days.
+crawl runs in slices: each run is one job that sends at most `max_requests` requests (default
+`listing_max_requests`, 140, about 4.7 h), under a 360-minute job timeout. Four slices a day finish a year in about two days.
 
 Each run:
 
 1. Ends at once, crawling nothing, unless it runs from main: only main's runs keep the crawl's pace and
    checkpoints, so a slice from another branch would cut CROI's 120 s delay short for the next main run.
-   Then it checks the token and the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**,
+   Then it checks the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**,
    with an error in the log and a line in the job summary, since the state can't be kept between slices.
 2. Restores the state from the private Hugging Face datasets (never the Actions cache, which evicts entries unused
    for 7 days): the crawl's own state from the ops dataset, and each store's rows and manifests from its own
-   dataset. If a dataset is missing or unreadable, the run fails and crawls nothing, so a fresh checkpoint can
-   never overwrite the real one.
-3. Runs `health-data-registry crawl-listing croi_abstracts_index --max-requests <n> [--years <years>]`. It reads
+   dataset. An unreadable or public dataset fails the run before anything is crawled.
+3. Runs `health-data-registry ingest croi_abstracts_index --max-requests <n> [--years <years>]`. It reads
    robots.txt first and obeys its Crawl-delay and Disallow rules, holds the host lock (one crawler per host), and
-   reads the years in order, skipping a year already stored whole without a request. Each abstract page's data are
-   written before its checkpoint. When the request budget is spent it stops between two requests, prints "this
+   reads the years in order; a year already stored whole costs no request, and its rows are built again from its
+   saved pages, so a parsing fix reaches it. Each abstract page's bytes are saved as CROI sent them and
+   checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
-   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract CROI's
-   listing counts for it has been read; part of a year is never stored. Any other stop (a page that couldn't be
-   read, a changed page, two pages with one number, a listing of 0) exits 1, with the reason in the log.
+   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract page CROI's
+   listing counts for it has been saved; part of a year is never stored. A page that didn't parse in full never
+   holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,
+   and item numbers two pages share, the day they are saved (the contracts' `every_page_parsed` and
+   `one_page_per_abstract` quality rules count them too). A reply that isn't an abstract page (a challenge or error
+   page) stops the run. Any other stop (a page that couldn't be read, a changed listing, a listing of 0) exits 1,
+   with the reason in the log.
 4. Writes what the slice did to the job summary.
-5. Uploads the state, even if the slice failed or hit its step timeout, after checking each dataset is private:
-   the crawl's state to the ops dataset, and each store's `*.jsonl` and `*.manifest.json` to its own dataset
+5. Keeps the state while it crawls and at the end, even after a failure: the crawl's state to the ops dataset, and
+   each store's `*.jsonl` and `*.manifest.json` to its own dataset
    ([#52](https://github.com/jtouley/health-data-registry/issues/52): the hosted server reads a year only with its
    manifest).
-6. The public metadata gate notes the index's catalog hosting (below).
 
 The names come from `naming.py` ([naming.md](naming.md)); `<owner>` is `HDR_PRIVATE_HF_OWNER` (default `jtouley`).
 
@@ -217,32 +267,59 @@ When every year asked for is stored, the run says so; widen the catalog's listin
 
 IDWeek (Open Forum Infectious Diseases supplements), SHEA, APIC and ICID publish abstracts with DOIs, so their
 metadata can come from Crossref, OpenAlex or Europe PMC without crawling the conference sites. One job per
-conference (`fail-fast: false`, its own concurrency group; 45-minute timeout, 350 minutes for `all`) runs
-`uv run python scripts/crawl_doi.py <conference> [--year YYYY|all]`, which harvests into
-`$HDR_LAKE/private/<source>/` and names the source's private dataset. The weekly run harvests each conference's
+conference (`fail-fast: false`, its own concurrency group; 360-minute timeout) runs
+`health-data-registry ingest <conference> [--years YYYY|all]`, which harvests into `$HDR_LAKE/private/<source>/`. The weekly run harvests each conference's
 latest catalogued year; a manual run with `year` set to `all` harvests every verified year the catalog lists (the
 first fill), or one year (a conference that doesn't list it skips it). A harvest that stops or runs out of time
-still uploads the years it stored, then fails the job. Only a run on `main` uploads. The upload step accepts only the name `naming.py` gives for that source, then uploads the
-year partitions and their manifests (`*.jsonl`, `*.manifest.json`; the server reads a partition only with its
-manifest), never the raw API responses. Nothing reaches the public release.
+keeps what it read and goes on from there next run. Only a run on `main` keeps anything. It keeps the year
+partitions and their manifests (`*.jsonl`, `*.manifest.json`; the server reads a partition only with its manifest)
+in the conference's private dataset, and the raw API responses beside the checkpoint. Nothing reaches the public
+release.
 
 The job fails, with the reason in its summary, when no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret is set, when the
-harvest stopped or stored nothing without reading its supplements to the end, or when the conference's private dataset is missing and the token may not create it (`naming
-assert-private` reads an existing dataset and creates a missing one private only if the token allows). The
-summary then names the dataset to create, e.g. `jtouley/health-data-registry-private-idweek-abstracts`.
+harvest stopped, or when a private dataset is missing and the token may not create it (`naming.assert_private`
+reads an existing dataset and creates a missing one private only if the token allows).
+
+### Dashboard fill (`fill-dashboards.yml`)
+
+A catalog entry with `history` is a dashboard the publisher overwrites. `history.read_every_days` is its cadence,
+`history.key` names what makes two rows the same figure, and `history.keep` says which rows answers read
+(`latest_of_each`, `latest_read` or `every_read`). The job runs every day, one source at a time. It downloads the
+source's earlier reads from its private dataset, runs `health-data-registry ingest <source> --scheduled` in
+Playwright's image, and uploads what is new. A read that changed nothing adds its date to the newest read's
+manifest. A changed one is written beside the earlier ones, which are never rewritten. Only rows as the dashboard
+shows them are stored, with each page's sha256; raw answers aren't kept. A read that lacks a worksheet the newest
+stored read has (or, for `latest_read` and `every_read`, has fewer rows in one) stores nothing and fails the job. A
+data check the new read fails on its own is reported as a warning, and the read is stored. When no stored read can be
+used (no store, not reached, or every read left out), the server reads the dashboard live for that answer, without
+the history. A refused token or a store that isn't private refuses instead. A running server reads a dashboard's
+store again after an hour.
+
+After the read, the same run rebuilds the marts over that source's stored
+reads (weekly COVID-19 totals, the change between measles reads) and saves each under `marts/` in the same private
+dataset, with a manifest naming the reads it came from. `query_sql` computes the same SQL from the same reads. A
+mart over two sources is saved in each one's dataset with that source's rows.
+
+A source with `history.blocked` is left out of the scheduled run; a run by hand still tries it. It is never read
+live: with no stored read, an answer says its figures aren't available here. The weekly crawl report doesn't cover
+this workflow yet, because `control_plane/crawl_slo.yaml` doesn't list it (a change to that file goes in a pull
+request of its own).
 
 ### Private-store fill (`fill-private.yml`)
 
 A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
-dataset. Today that is `mdhhs_sti_county`: michigan.gov's terms forbid copying, and the maintainer decided on
+dataset. The job lists them from the catalog (`private_store: records`): today `mdhhs_sti_county` and the two
+editions of MDHHS's HIV tables (`mdhhs_hiv_trends`, `mdhhs_hiv_trends_2015_2024`) and of its STI trends tables
+(`mdhhs_sti_trends`, `mdhhs_sti_trends_2015_2024`), one PDF each, read in a browser, so the job runs in Playwright's
+image: michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
-(`fail-fast: false`, 60-minute timeout, its own concurrency group) runs
-`health-data-registry fill-private <source>`, which stores one partition per declared place
+(`fail-fast: false`, 360-minute timeout, its own concurrency group) runs
+`health-data-registry ingest <source>`, which stores one partition per declared place
 (`$HDR_LAKE/private/<source>/<partition>.jsonl` and its manifest), each written as soon as its pages are read, at
 least 10 s between pages with the time saved before each request. A run that stops part-way keeps and uploads the
-places it finished, then fails so the maintainer sees it; the next run reads every place again. The upload step
-accepts only the name `naming.py` gives for that source and sends the partitions and their manifests, never the
-raw pages. The server reads the store (local first, then the private dataset) and runs the source's models over
+places it finished, then fails so the maintainer sees it; the next run uses the pages already saved and reads the
+rest. The partitions and their manifests go to the dataset `naming.py` gives for that source, and the raw pages
+beside the checkpoint. The server reads the store (local first, then the private dataset) and runs the source's models over
 it in memory on each question, so the fill is the only steady reader of the publisher. A question about a place
 the store doesn't hold yet, or any place when the store can't be reached, is read live for that answer only and
 says so; with no live read possible, the answer says so and points to the publisher's own tables. The fill runs at
@@ -251,8 +328,8 @@ dashboard) are paced in that server's memory, not by the fill's lock, so the two
 
 ### Sitemap snapshots (`sitemaps.yml`)
 
-`health-data-registry sitemaps snapshot` takes a copy of each seed sitemap (`www.michigan.gov/mdhhs/sitemap.xml`,
-`www.michigan.gov/emergingdiseases/sitemap.xml`, `www.kentcountymi.gov/sitemap.xml`), follows a sitemap index to
+`health-data-registry sitemaps snapshot` takes a copy of each seed sitemap (listed in the private settings,
+[below](#private-settings)), follows a sitemap index to
 its children on the same host, and uploads in one commit, per seed, the gzipped sitemap, `latest.json` (every
 page and its lastmod, with sha256 and `retrieved_at`) and the diff against last week (new, changed and removed
 pages). The crawlers read that diff as their queue.
@@ -261,20 +338,25 @@ pages). The crawlers read that diff as their queue.
   it private on its first run if it is missing, and refuses to write if an existing one is public. Sitemap files
   are never written to git.
 - **How:** headless Chromium (`browser_fetch.py`, Playwright) with the repo's honest user agent
-  (`health-data-registry/<version> (+repo URL)`). michigan.gov's edge network (Akamai) refuses plain HTTPS from
+  (`health-data-registry/<version> (+repo URL)`). Some government sites' edge network refuses plain HTTPS from
   cloud IPs and serves the same public sitemap to a browser. The maintainer allowed the browser fetcher on
   government hosts under stop conditions: [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md).
   robots.txt is read first, by the same browser, and its Disallow and Crawl-delay rules are obeyed; requests to
   one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead. The job runs in
   Playwright's container image for the Playwright version `uv.lock` pins, pinned by digest, so Chromium comes with
   the image and nothing is downloaded outside the lockfile (`tests/test_playwright_image.py` keeps the two equal).
-- **Hosts:** only seed hosts a catalog entry names, plus the two ADR 0013 records as exceptions until the
-  Michigan catalog entries land (`www.michigan.gov`, `www.kentcountymi.gov`). Child sitemaps must be HTTPS on
-  the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
+- **Hosts:** only government hosts (`registry.is_government_host`), whatever the settings name. Child sitemaps
+  must be HTTPS on the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
+- **Limits, fixed in code:** at most 10 seeds; no request is made after 90 minutes (`sitemaps.RUN_MINUTES`, inside
+  the job's 120), and what was taken is uploaded.
+- **Public output:** the log, step summary, artifact and issue name a seed only by its position in the settings,
+  with a plain reason. Names, addresses and the refusals' own text are in the private dataset, in `runs/<time>.json`
+  beside the sitemaps.
 - **Refused:** a 401, 403 or 429, an edge challenge or access-denied page, a CAPTCHA, or a robots.txt that
   disallows the path or that the host refuses to show (only a 404 or 410 for robots.txt means "no rules") is
   final. The seed is not taken, the others are still uploaded, the job fails, and **report-blocked** opens the
-  issue "Sitemap refresh blocked" (or comments on the open one) with the reasons. The job never retries another
+  issue "Sitemap refresh blocked" (or comments on the open one) with the reasons. Settings or a token that can't be
+  used open "Sitemap settings can't be used" instead: no publisher was asked. The job never retries another
   way. A maintainer can download the sitemap in their own browser and run
   `health-data-registry sitemaps snapshot --seed NAME --from-file NAME=PATH` instead.
 - **Same-day re-runs:** each day's diff is against the last run on an earlier day, so a second run the same day
@@ -282,10 +364,38 @@ pages). The crawlers read that diff as their queue.
 
 Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice.
 
+### Dashboard scan (`dashboard-scan.yml`)
+
+`health-data-registry dashboard-scan --settings DIR --sitemaps DIR --out DIR
+[--previous DIR]` reads this week's sitemap copies, keeps the health pages the settings file names, opens each in
+the browser fetcher (honest user agent; the page as its scripts left it) and records Tableau, Power BI and ArcGIS
+addresses. Each Tableau workbook on a host the settings name is also opened, and its tabs are read from the data
+its server sends; the least recently listed go first, so a tab added later is found. The publisher's name is
+written only where the settings give it. A dashboard the catalog already holds is marked; the rest appear in
+`find_unloaded_data`, one row per workbook. Finding a dashboard never loads it.
+
+Its settings are the [private](#private-settings) `dashboard_scan.yaml`. The workflow's one step with a token for
+them fetches the file into a folder (`private_settings.py`); the run records its sha256 and the dataset commit.
+
+- **Limits fixed in code:** HTTPS only, government hosts only, at least 10 seconds between page loads, at most
+  500 page loads and 90 minutes a run. Settings can only tighten them.
+- **robots.txt:** obeyed. The exception is a host a catalog entry records as a reviewed government host
+  (`government_host: true`), where a disallow is not followed and the address is recorded
+  ([ADR 0016](../adr/0016-crawler-factory.md)'s government-host policy). A Crawl-delay is kept.
+- **Refused:** a challenge page or a 401, 403 or 429 stops that host for the run.
+- **Order:** pages never tried, then changed pages, then failed ones (the longest-waiting first).
+- **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, as `dashboards/latest/`
+  (`dashboards.csv`, `failures.json`, `settings.json`, `robots_overridden.json`) and
+  `dashboards/checkpoint.json`, written after every page. The Michigan source index (`latest/sources.csv`) and
+  the discovery run are never touched.
+- **When it fails:** a refusal, no page matching the settings, or nothing loading ends the run with an error and
+  opens the issue "Dashboard scan needs attention". What was recorded is uploaded all the same. The log is
+  public, so it never quotes a settings value.
+
 ### Dataset discovery (`discovery.yml`)
 
 `health-data-registry discover` ([ADR 0025](../adr/0025-dataset-discovery.md), `discovery.py`) lists each portal
-in `control_plane/discovery.yaml` through its own catalog API, marks the datasets the catalog already holds, and
+in the private settings' `discovery.yaml` ([below](#private-settings)) through its own catalog API, marks the datasets the catalog already holds, and
 sends each new or changed one to the automated screen. Its answers are a suggestion for a reviewer (hard rule 9);
 nothing is loaded.
 
@@ -294,9 +404,14 @@ nothing is loaded.
   earlier answers from `latest/`, and the upload removes any file of `latest/` the run didn't write. The Michigan
   source index in the same dataset (`latest/sources.csv`) is never touched.
 - **Secrets:** `DISCOVERY_SCREEN_KEY` and `DISCOVERY_HF_TOKEN`, in the `discovery` environment only (below).
-- **Limits:** the run stops screening at the config's `screen.max_run_minutes` and never waits past it; the job's
-  timeout is 30 minutes longer, so a slow week is kept, not killed. A download error from the Hub stops the job
-  before anything is screened; only an empty `latest/` means "no earlier run".
+- **Limits:** the run stops listing and screening at the config's `screen.max_run_minutes`, never above
+  `discovery.MAX_RUN_MINUTES` (130), and never waits past it; the job's 150-minute timeout is at least 20 minutes
+  longer, so a slow week is kept, not killed. A download error from the Hub stops the job
+  before anything is screened; only an empty `latest/` means "no earlier run". At most 10 portals, each named once,
+  one 10-second pace per host for the run, and no catalog page is asked for after the run's minutes: the listing is
+  reported cut short and its unread rows are kept from the last run. The public log and issue name a portal only by
+  its position; `run.json` in the private dataset has the names. Settings that can't be used get their own issue
+  text.
 - **Busy listings:** a catalog page that answers 429 or 503 is asked for again only when the config's `catalog_api`
   names both `max_retries` and `max_wait_seconds` (the config is refused if it names only one). It waits as the
   page's Retry-After asks, or 5 s doubling to at most 60 s when the page gives none, at most `max_retries` times per
@@ -308,6 +423,76 @@ nothing is loaded.
   key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
+
+### Can every source be read? (`crawl-report.yml`)
+
+After a refresh publishes a release, and again before the weekly report, `scripts/read_check.py` opens that release
+and, for each public source, asks `Hub.why_unreadable` and reads a few rows through the normal read path. It does so
+twice: with the code on main, and with the release tag last deployed to the Space, and the report says which of the
+two each problem affects and what fixes it. Private stores are counted, never named. It only reports: the release
+goes out whatever it finds. To run it by hand: `gh workflow run crawl-report.yml -f job=check` (`-f release=<tag>`
+for an earlier release).
+
+### Publishers' notes (`refresh.yml`)
+
+Each refresh also saves the publisher's own notes about every source it covers (`source_notes.py`): the catalog
+entry's `codebook_url`, each contract's `businessDefinition` addresses and an AtlasPlus source's codebook and notes.
+There is no second list. An address several sources share is read once. Copies are private, in the raw archive under
+`notes/`: `notes/raw/<sha256>` for each new edition, and one `notes/log/<run>.ndjson` a run with each address, its
+fetch time and sha256. A page that can't be read is recorded and the last good copy stays; nothing waits for this
+job. The weekly crawl report says how many were read, which sources have a page that wasn't, and which sources'
+notes changed, so someone re-reads the wording their contracts quote. A contract is never changed from here. A
+failed job or upload opens the refresh-failure issue and is said in the report.
+
+AtlasPlus differs: its refresh reads the codebook and notes as part of the data (the codes can't be read without
+the codebook), so there a failed notes page fails that source's pull, and the release keeps its last good one.
+
+### Weekly document check (`document-watch.yml`)
+
+Re-reads the publisher documents saved in the private source-index dataset, and the pages that linked to them for
+new ones on the same host (`document_watch.py`). A file is stored only when its sha256 is new, under
+`documents/raw/`; each run adds `documents/log/<run>.ndjson` and `documents/changes/<run>.json` (new edition, new
+document, document gone, and the catalogued sources to pull again). Nothing earlier is replaced or removed, and the
+log is the saved progress: a run takes what has waited longest, and among equals what a catalogued source or a dated
+series depends on first. Finding a file never loads it: that still takes a catalog entry and a contract.
+
+Fixed in code: documents only (no ArcGIS, data-service or workbook address, never who.int), catalogued and
+government hosts, and the publisher hosts the maintainer lists in `publisher_hosts` (the maintainer's list, empty
+unless the maintainer adds one), at least 10 s between requests to a host, and the most a run may ask or take. A
+catalogued host's `government_host` and `min_interval_s` apply. robots.txt is overridden on government hosts (the
+maintainer's decision), and each override is written to the run's private log. A publisher's refusal is final for that
+address; a robots.txt skip is not a refusal and is tried again later.
+
+Nothing marked person-level is requested: every request and redirect hop is checked first. A found list without its
+`person-level (yes / no)` column, a value other than yes or no, or a mistyped `skip_hosts` entry stops the run. The
+browser reaches only its page's own host, and is never used on a host that holds a person-level address. A redirect
+within one host that the browser follows itself is checked after the load, and what it returned is dropped. The log
+and the run summary give counts and catalogued source ids only.
+
+### Private settings
+
+By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`), the sitemap list and the
+dashboard scan's settings (both in `dashboard_scan.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
+and `private_settings.py` reads them: from the folder `HDR_SETTINGS_DIR` (or a command's `--settings`) when set,
+else from the dataset, which must be private. A job that can't have them stops and says why; each run's output
+records the file's sha256 and the dataset commit.
+
+Anyone holding a token with write access to that dataset can change these files, with no pull request, and so
+change what the jobs list and take. What the settings can't change is fixed in code: government hosts only, the
+catalog API's path, the pace and the caps, the floor of the person-level cut-off, its base terms and its question.
+`control_plane/discovery.yaml`, still in this repository, is read by nothing; the next pull request removes it.
+
+The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
+token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
+their stored Hugging Face login.
+
+The document check's `document_watch.yaml` is there too, with exactly these keys: `version` (1),
+`max_requests_per_run`, `max_run_minutes`, `recheck_days`, `refusals_to_skip_host`, `document_types`, `skip_hosts`
+and `publisher_hosts`.
+
+Each token needs read access to that dataset:
+`DISCOVERY_HF_TOKEN`, `HF_CRAWL_TOKEN` or `HF_TOKEN` (`sitemaps.yml`, `dashboard-scan.yml`), and the Space's `HDR_PRIVATE_HF_TOKEN`
+(the list of data not yet loaded).
 
 ### Deploy the Space (`deploy-space.yml`)
 
@@ -472,12 +657,12 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 
 | Limit | Value | How the workflows fit |
 |---|---|---|
-| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 45 min (350 min for `year=all`), sitemap jobs 30 min |
+| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 45 min (350 min for `year=all`), the sitemap job 120 min (it stops asking at 90) |
 | Workflow run time | 35 days per run (the older 72 h limit no longer applies) | No run is near it |
 | Concurrent jobs, free plan | 20 (5 macOS) | The refresh matrix is 5 jobs; the DOI matrix 4 |
 | Matrix size | 256 jobs per run | 5 |
 | Cache | 10 GB per repo; entries not accessed in 7 days are evicted; oldest first when full; branch-scoped | Not used for correctness: every run fetches fresh and crawl state is on Hugging Face |
-| Artifacts and logs | Kept 90 days by default; 1 to 90 days in a public repo | Per-source lakes kept 7 days; publish checklist 30 days |
+| Artifacts and logs | Kept 90 days by default; 1 to 90 days in a public repo | No lake goes into an artifact (the hand-off bucket); publish checklist and dbt's run record 30 days |
 | Schedule | Delayed under high load, especially at the top of the hour; runs only on the default branch; shortest interval 5 min | Every cron is off the hour; nothing relies on exact timing |
 | Inactive repos | Scheduled workflows are disabled after 60 days with no repository activity (public repos) | Weekly keep-alive job |
 | Concurrency groups | One run running and one pending per group; a newer pending run cancels the older pending one | `cancel-in-progress: false` in every scheduled workflow, so a running crawl, refresh or batch fuzzing run is never cancelled; a skipped pending slice is picked up by the next schedule. `cflite_pr.yml` sets `cancel-in-progress: true`, so a newer push cancels the PR fuzzing run it supersedes |
@@ -520,8 +705,9 @@ secrets can override it for one use each, if the maintainer later wants narrower
 | Secret | Used by | Access it needs |
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
+| `HF_HANDOFF_READ_TOKEN` (optional) | Read-only token for the step in `refresh.yml` transform that takes the lake from the hand-off bucket | Read the ops bucket |
 | `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
-| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `sitemaps.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
+| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `fill-dashboards.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 
 | Variable | Default | Meaning |
@@ -559,12 +745,12 @@ The same steps run locally from a checkout: `make refresh`, `make check-contract
 `uv run health-data-registry export-public --to build/release-preview` (stages and checks without uploading),
 `uv run health-data-registry sitemaps snapshot --fetcher http --seed kentcounty` (it writes to
 `<HDR_PRIVATE_HF_OWNER>/health-data-registry-ops-sitemaps` unless `--repo` says otherwise),
-`uv run health-data-registry crawl-listing croi_abstracts_index --years 2025 --max-requests 10`, and, once merged,
-`uv run python scripts/crawl_doi.py idweek`.
+`uv run health-data-registry ingest croi_abstracts_index --no-store --years 2025 --max-requests 10` and
+`uv run health-data-registry ingest idweek --no-store`.
 
 ## Open risks
 
-- `scripts/crawl_doi.py` and `browser_fetch.py` aren't merged; their workflows skip or fall back until they are. Check the CLI flags and step outputs still match when each merges.
+- `browser_fetch.py` isn't merged; its workflows skip or fall back until it is. Check the CLI flags and step outputs still match when it merges.
 - The sitemap job installs Playwright through the `browser` extra; if the Michigan PR names the extra
   differently, that step fails and the blocked issue says so.
 - `--fetcher http` reads robots.txt through `crawl.Robots`, which today treats a 401 or 403 for robots.txt as

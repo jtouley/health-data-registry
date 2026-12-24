@@ -6,8 +6,8 @@ version: 0.1.0
 status: draft
 domain: reference
 description:
-  purpose: "One row per county or county equivalent on the 2020 Census ANSI county list, used only to key places (ADR 0028). Not a denominator."
-  usage: "Join other tables to this list by the codes it carries. Never served as an answer of its own (ADR 0028)."
+  purpose: "One row per county or county equivalent on the 2020 Census ANSI county list, used only to key places (ADR 0030). Not a denominator."
+  usage: "Join other tables to this list by the codes it carries. Never served as an answer of its own (ADR 0030)."
   limitations: "The same limits as the source contract (contracts/census_ansi_county.odcs.yaml)."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/census_ansi_county.odcs.yaml", description: "The source dataset's contract"}
@@ -23,7 +23,7 @@ schema:
         description: "How this mart is keyed to the conformed dimensions (ADR 0020)."
         value:
           place: {column: place_key, keyedBy: key}
-          condition: {none: "A place-code list: it names places, not a disease (ADR 0028)."}
+          condition: {none: "A place-code list: it names places, not a disease (ADR 0030)."}
           time: {none: "One published code list, not an observation year."}
       - {property: source, value: census_ansi_county}
       - {property: totalRows, value: none}

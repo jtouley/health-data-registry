@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "STATE" AS "postal",
-  "STATEFP" AS "state_fips",
-  "STATENS" AS "state_ns",
-  "STATE_NAME" AS "state_name",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
-  CAST(CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
+  CASE WHEN trim("STATE") <> '' THEN "STATE" END AS "postal",
+  CASE WHEN trim("STATEFP") <> '' THEN "STATEFP" END AS "state_fips",
+  CASE WHEN trim("STATENS") <> '' THEN "STATENS" END AS "state_ns",
+  CASE WHEN trim("STATE_NAME") <> '' THEN "STATE_NAME" END AS "state_name",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
+  TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'census_ansi_state') }}

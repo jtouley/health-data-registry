@@ -26,16 +26,15 @@ from health_data_registry.registry import (
 )
 from health_data_registry.staging import (
     SILVER_METADATA_KEY,
-    ContractLayoutRefused,
-    PublisherDataRefused,
-    StagingRefused,
     StagingReport,
+    problem_select,
     silver_schema,
     stage,
     write_parquet,
 )
 from health_data_registry.store import build_snapshot, keep_raw_records, latest_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
+from tests.mmwr_helpers import mmwr_weeks
 
 REPO = Path(__file__).resolve().parents[1]
 MODELS = REPO / "transform" / "models"
@@ -53,6 +52,9 @@ FLAGGED = CONTRACT.replace(
     "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n"
     "      - name: rate_per_100k\n",
 )
+
+ALWAYS = "a value is always expected here, and the publisher sent none that can be read"
+WHOLE_NUMBER = "the publisher sent something here that isn't a whole number"
 
 
 def test_committed_transform_files_are_exactly_what_the_contracts_generate() -> None:
@@ -148,23 +150,19 @@ def test_transform_has_no_seeds_no_data_and_every_input_has_an_odcs_contract() -
     assert sources and models
 
 
-def _mmwr(first: int, last: int) -> list[tuple[int, int, date, date]]:
-    text = (MODELS / "reference" / "mmwr_calendar.sql").read_text()
-    text = text.replace("{{ var('mmwr_first_year') }}", str(first)).replace(
-        "{{ var('mmwr_last_year') }}", str(last)
-    )
-    return duckdb.connect().execute(text + " ORDER BY 1, 2").fetchall()
-
-
 @pytest.mark.parametrize(
     ("year", "start", "weeks"),
     # CDC's rule (MMWR Weeks, business rules): week 1 holds 1 January when it falls Sunday to Wednesday, else it
-    # is the first full week. Hand-written from CDC's published weeks: 2020 and 2025 have 53 weeks.
-    [(2019, date(2018, 12, 30), 52), (2020, date(2019, 12, 29), 53), (2021, date(2021, 1, 3), 52),
+    # is the first full week. Hand-written from CDC's published weeks: 2020 and 2025 have 53 weeks. Before 2015
+    # (#666) CDC's own ILINet rows (cdc_fluview_ilinet, read 20 Dec 2026) give a week 53 in 1997, 2003, 2008 and
+    # 2014 and 52 weeks in every other year; their first weeks start on the Sunday the rule names.
+    [(1997, date(1996, 12, 29), 53), (2003, date(2002, 12, 29), 53), (2008, date(2007, 12, 30), 53),
+     (2014, date(2013, 12, 29), 53), (2009, date(2009, 1, 4), 52),
+     (2019, date(2018, 12, 30), 52), (2020, date(2019, 12, 29), 53), (2021, date(2021, 1, 3), 52),
      (2023, date(2023, 1, 1), 52), (2025, date(2024, 12, 29), 53), (2026, date(2026, 1, 4), 52)],
 )  # fmt: skip
 def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int) -> None:
-    rows = _mmwr(year, year)
+    rows = mmwr_weeks(year, year)
     assert len(rows) == weeks
     assert rows[0] == (year, 1, start, start + timedelta(days=6))
     assert rows[-1][1] == weeks
@@ -176,7 +174,7 @@ def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int
 
 
 def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
-    rows = _mmwr(1997, 2030)
+    rows = mmwr_weeks(1997, 2030)
     assert all(b[2] == a[3] + timedelta(days=1) for a, b in zip(rows, rows[1:], strict=False))
     assert {r[0] for r in rows} == set(range(1997, 2031))
     project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
@@ -313,9 +311,11 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
                          "contract_version": "0.1.0", "contract_status": "draft", "primary_key": []}  # fmt: skip
     assert "constraints" not in m and "data_tests" not in m
     cols = {c["name"]: c for c in m["columns"]}
-    assert cols["reporting_area"]["constraints"] == [{"type": "not_null"}]
-    assert "data_tests" not in cols["reporting_area"]  # required: not_null, no fill-rate test
-    assert "constraints" not in cols["cases"]
+    # required: a not_null test, never an enforced constraint, and no fill-rate test
+    assert "constraints" not in cols["reporting_area"] and "constraints" not in cols["cases"]
+    assert cols["reporting_area"]["data_tests"] == [
+        {"not_null": {"name": "stg_toy_cases_reporting_area_not_null"}}
+    ]
     assert cols["cases"]["data_tests"] == [
         {"not_all_empty": {"name": "stg_toy_cases_cases_filled", "config": {"severity": "warn"}}}]  # fmt: skip
     assert cols["cases_flag"]["description"] == (
@@ -500,55 +500,57 @@ def _tables(con: duckdb.DuckDBPyConnection) -> list[str]:
     return [r[0] for r in con.execute("SELECT table_name FROM duckdb_tables() ORDER BY 1").fetchall()]
 
 
-def test_stage_refuses_an_empty_required_value_and_keeps_no_table(tmp_path: Path) -> None:
+def test_stage_keeps_and_flags_what_it_cant_read(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect()
-    con.execute("CREATE TABLE raw AS SELECT * FROM (VALUES (NULL::VARCHAR, '2023', 'L', '1', '1'), (NULL, '2024', 'L', '1', '1')) "
+    con.execute("CREATE TABLE raw AS SELECT * FROM (VALUES (NULL::VARCHAR, '2023', 'L', '2.5', '1'), ('X', '2024', 'L', 'many', '1')) "
                 "t(states, year, label, m1, m2)")  # fmt: skip
-    with pytest.raises(
-        PublisherDataRefused,
-        match="^toy_cases: the publisher's data has 2 empty values in reporting_area, which the contract requires$",
-    ):
-        stage(con, ds.contract, "raw", table="toy_cases")
-    assert _tables(con) == ["raw"]
-    con.execute("UPDATE raw SET states = 'X' WHERE year = '2024'")
-    with pytest.raises(PublisherDataRefused, match="has 1 empty value in reporting_area,"):
-        stage(con, ds.contract, "raw", table="toy_cases", temp=True)
-    assert _tables(con) == ["raw"]
-    con.execute("UPDATE raw SET states = 'X', m1 = '2.5'")
-    with pytest.raises(
-        PublisherDataRefused,
-        match="^toy_cases: the publisher's data has a value in cases that has a fraction",
-    ):
-        stage(con, ds.contract, "raw", table="toy_cases")
-    assert _tables(con) == ["raw"]
-    with pytest.raises(duckdb.Error) as err:  # any other failure is raised as it is
-        stage(con, ds.contract, "no_such_table", table="toy_cases")
-    assert not isinstance(err.value, StagingRefused)
-    assert issubclass(PublisherDataRefused, StagingRefused) and issubclass(
-        ContractLayoutRefused, StagingRefused
+    report = stage(con, ds.contract, "raw", table="toy_cases")
+    assert report.row_count == 2
+    assert con.execute("SELECT cases FROM toy_cases").fetchall() == [(None,), (None,)]
+    assert report.problems == (
+        ("cases", WHOLE_NUMBER, 2),
+        ("reporting_area", ALWAYS, 1),
     )
-    assert issubclass(StagingRefused, ValueError)
+    queue = problem_select(ds.contract, "raw")
+    assert queue is not None and queue.count("FROM raw") == 1  # one scan, whatever the number of columns
+    kept = con.execute(f"SELECT value_as_sent FROM ({queue}) WHERE column_name = 'cases' ORDER BY 1")
+    assert kept.fetchall() == [("2.5",), ("many",)]  # beside the empty cell, as sent
+    assert any("2 row(s) have no usable value in cases" in n for n in report.notes())
 
 
-def test_stage_refuses_a_declared_field_no_record_carries(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("sent", "listed"), [("many", ["many"]), ("2", [])])
+def test_the_dbt_review_test_lists_exactly_what_staging_left_empty(
+    tmp_path: Path, sent: str, listed: list[str]
+) -> None:
+    """The warning test `make contracts` writes, run over a load with one unreadable value and over a clean one."""
+    ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
+    (text,) = tg.review_tests(ds).values()
+    query = re.sub(r"\{\{ source\([^}]*\) \}\}", "raw", text).replace("{{ config(severity='warn') }}", "")
+    assert "{{" not in query
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE raw AS SELECT * FROM (VALUES ('A', '2023', 'L', ?, '1')) t(states, year, label, m1, m2)",
+        [sent],
+    )
+    con.execute("ALTER TABLE raw ADD COLUMN _snapshot_id VARCHAR")
+    con.execute("ALTER TABLE raw ADD COLUMN _raw_sha256 VARCHAR")
+    rows = con.execute(query)
+    at = [d[0] for d in rows.description].index("value_as_sent")
+    assert [r[at] for r in rows.fetchall()] == listed
+
+
+def test_stage_reports_a_declared_field_no_record_carries(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect()
     con.execute(
         "CREATE TABLE raw AS SELECT * FROM (VALUES ('A', '2023', 'L', '1', '1')) t(states, year, label, m1, m2)"
     )
     seen = {"states", "year", "label", "m1", "m2"}
-    assert stage(con, ds.contract, "raw", table="t1", present=seen).row_count == 1
-    assert stage(con, ds.contract, "raw", table="t2", present=None).row_count == 1  # not known: not checked
-    with pytest.raises(
-        ContractLayoutRefused,
-        match="^toy_cases: the publisher's records no longer have the field m2, which the contract reads; the "
-        "publisher may have renamed it, so check the contract$",
-    ):
-        stage(con, ds.contract, "raw", table="t3", present=seen - {"m2"} | {"m2_renamed"})
-    with pytest.raises(ContractLayoutRefused, match="no longer have the fields m1, m2, .* renamed them,"):
-        stage(con, ds.contract, "raw", table="t3", present={"states", "year", "label"})
-    assert "t3" not in _tables(con)
+    assert stage(con, ds.contract, "raw", table="t1", present=seen).absent == ()
+    assert stage(con, ds.contract, "raw", table="t2", present=None).absent == ()  # not known: not checked
+    renamed = stage(con, ds.contract, "raw", table="t3", present=seen - {"m2"} | {"m2_renamed"})
+    assert renamed.absent == ("m2",) and any("no longer have the field 'm2'" in n for n in renamed.notes())
     # A column the contract marks mayBeEmpty may be absent from a whole load.
     optional = CONTRACT.replace(
         "{property: sourceField, value: m2}",
@@ -561,16 +563,25 @@ def test_stage_refuses_a_declared_field_no_record_carries(tmp_path: Path) -> Non
     assert "data_tests" not in {c["name"]: c for c in m["columns"]}["rate_per_100k"]  # no fill-rate floor
 
 
-@pytest.mark.parametrize("field", ["m{1}", "m'1", 'm"1', "m\\1", "m\n1", "m`1"])
+@pytest.mark.parametrize("field", ["m{1}", 'm"1', "m\\1", "m\n1", "m`1"])
 def test_registry_refuses_field_names_generated_sql_cant_carry(tmp_path: Path, field: str) -> None:
     bad = CONTRACT.replace(
         "{property: sourceField, value: m2}", "{property: sourceField, value: " + json.dumps(field) + "}"
     )
     with pytest.raises(
         RegistryError,
-        match="rate_per_100k: sourceField .* has a brace, quote, backtick, backslash or control",
+        match="rate_per_100k: sourceField .* has a brace, double quote, backtick, backslash or control",
     ):
         load_registry(write_registry(tmp_path / "reg", contract=bad))
+
+
+def test_registry_accepts_an_apostrophe_in_a_publisher_field_name(tmp_path: Path) -> None:
+    named = CONTRACT.replace(
+        "{property: sourceField, value: m2}",
+        "{property: sourceField, value: " + json.dumps("Person's Residence") + "}",
+    )
+    ds = load_registry(write_registry(tmp_path / "reg", contract=named)).get("toy_cases")
+    assert ds.contract.column("rate_per_100k").source_field == "Person's Residence"
 
 
 def test_registry_refuses_a_may_be_empty_that_isnt_a_boolean(tmp_path: Path) -> None:
@@ -582,22 +593,23 @@ def test_registry_refuses_a_may_be_empty_that_isnt_a_boolean(tmp_path: Path) -> 
         load_registry(write_registry(tmp_path / "reg", contract=bad))
 
 
-def test_live_load_refusals_leave_nothing_in_memory(tmp_path: Path) -> None:
-    """Live sources are checked like stored ones: a refused table never stays on the shared connection."""
+def test_a_live_load_keeps_and_flags_what_it_cant_read(tmp_path: Path) -> None:
+    """Live sources are checked like stored ones."""
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     con = duckdb.connect(":memory:")
     good = [dict(r) for r in RECORDS]
     report = load_live(con, ds, good)
-    assert report.staging.row_count == len(RECORDS)
-    assert con.execute("SELECT count(*) FROM toy_cases").fetchone() == (len(RECORDS),)
+    assert report.staging.row_count == len(RECORDS) and report.staging.problems == ()
     con.execute("DROP TABLE toy_cases")
-    with pytest.raises(PublisherDataRefused, match="empty value in reporting_area"):
-        load_live(con, ds, [*good, {**good[0], "states": None}])
-    assert _tables(con) == []
-    with pytest.raises(ContractLayoutRefused, match="no longer have the field m2,"):
-        load_live(con, ds, [{k: v for k, v in r.items() if k != "m2"} for r in good])
-    assert _tables(con) == []
-    assert load_live(con, ds, []).staging.row_count == 0  # no records: nothing to check fields against
+    flagged = load_live(con, ds, [*good, {**good[0], "states": None}])
+    assert flagged.staging.row_count == len(RECORDS) + 1
+    assert flagged.staging.problems == (("reporting_area", ALWAYS, 1),)
+    con.execute("DROP TABLE toy_cases")
+    blank = load_live(con, ds, [*good, {**good[0], "states": "  "}])
+    assert blank.staging.problems == (("reporting_area", ALWAYS, 1),)  # a blank is no key
+    con.execute("DROP TABLE toy_cases")
+    renamed = load_live(con, ds, [{k: v for k, v in r.items() if k != "m2"} for r in good])
+    assert renamed.staging.absent == ("m2",)
 
 
 def test_full_loads_keep_their_raw_records_and_partial_loads_do_not(tmp_path: Path) -> None:
@@ -610,7 +622,12 @@ def test_full_loads_keep_their_raw_records_and_partial_loads_do_not(tmp_path: Pa
     m = build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/a.json", RECORDS)], [page])
     kept = lake / "raw_records" / "toy_cases" / f"{m.snapshot_id}.ndjson"
     assert kept.read_bytes() == page.read_bytes()
-    assert m.silver == {"layout_version": "1", "row_count": len(RECORDS), "unlisted_codes": {}}
+    assert m.silver == {
+        "layout_version": "1",
+        "row_count": len(RECORDS),
+        "unlisted_codes": {},
+        "fields": sorted(RECORDS[0]),
+    }
     p = build_snapshot(
         lake, ds, [raw_fetch("https://data.cdc.gov/resource/b.json", RECORDS)], [page], partial=True
     )
@@ -680,21 +697,16 @@ def test_a_failed_raw_records_copy_leaves_no_temporary_file(tmp_path: Path) -> N
     assert list(folder.iterdir()) == []
 
 
-def test_a_full_load_missing_a_declared_field_is_refused_and_a_partial_one_is_not(tmp_path: Path) -> None:
+def test_a_full_load_missing_a_declared_field_is_served_and_says_so(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     renamed = [{("m2_new" if k == "m2" else k): v for k, v in r.items()} for r in RECORDS]
     page = tmp_path / "p.ndjson"
     write_ndjson(page, renamed)
     lake = tmp_path / "lake"
     lake.mkdir()
-    fetch = raw_fetch("https://data.cdc.gov/resource/a.json", renamed)
-    with pytest.raises(
-        ContractLayoutRefused, match="^toy_cases: the publisher's records no longer have the field m2,"
-    ):
-        build_snapshot(lake, ds, [fetch], [page])
-    assert latest_snapshot(lake, "toy_cases") is None and not (lake / "raw_records").exists()
-    m = build_snapshot(lake, ds, [fetch], [page], partial=True)
-    assert m.partial and m.row_count == len(RECORDS)
+    m = build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/a.json", renamed)], [page])
+    assert m.silver["absent"] == ["m2"] and any("m2" in note for note in m.notes)
+    assert latest_snapshot(lake, "toy_cases") is not None
 
 
 def test_a_control_plane_export_is_a_source_only_while_a_model_reads_it(tmp_path: Path) -> None:
@@ -1581,3 +1593,19 @@ def test_the_variants_mart_marks_each_periods_newest_release() -> None:
         '"release_date" = max("release_date") over (partition by "region", "week_ending", "model_type", '
         '"time_interval") as "is_newest_release_for_period"'
     ) in sql
+
+
+def test_a_required_column_is_a_test_never_an_enforced_constraint(tmp_path: Path) -> None:
+    ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
+    columns = yaml.safe_load(tg.staging_yml(ds))["models"][0]["columns"]
+    assert not any(c.get("constraints") for c in columns if c["name"] not in PROVENANCE)
+    (area,) = [c for c in columns if c["name"] == "reporting_area"]
+    assert {"not_null": {"name": "stg_toy_cases_reporting_area_not_null"}} in area["data_tests"]
+
+
+def test_a_review_test_no_contract_makes_any_more_is_stale_and_removed(tmp_path: Path) -> None:
+    orphan = tmp_path / tg.TESTS_DIR / "gone_values_are_read.sql"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text(f"-- {tg.HEADER.format(src='contracts/gone.odcs.yaml')}\nselect 1\n")
+    (orphan.parent / "hand_written.sql").write_text("select 1\n")
+    assert tg.strays(tmp_path, {}) == [tg.TESTS_DIR / "gone_values_are_read.sql"]

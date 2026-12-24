@@ -6,7 +6,6 @@ import asyncio
 import io
 import json
 import logging
-import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -15,7 +14,6 @@ from typing import Any
 
 import httpx2
 import pytest
-import uvicorn
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
@@ -36,19 +34,10 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import RawFetch
+from tests.hosted_helpers import Running, cfg
 from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
 SECRET = "zz-private-question-0xBEEF"  # noqa: S105 - not a password: stands in for a clinician's words
-
-
-def cfg(tmp_path: Path, **kw: Any) -> HostedConfig:
-    base: dict[str, Any] = {
-        "hub_url": "unused",
-        "cache": tmp_path / "cache",
-        "tool_timeout_s": 30.0,
-        "max_result_chars": 140_000,
-    }
-    return HostedConfig(**{**base, **kw})
 
 
 @pytest.fixture
@@ -66,35 +55,6 @@ def hub_engine(tmp_path: Path, reg: Registry) -> Engine:
     export_public(reg, lake, str(out), run_date=RUN)
     h = Hub(url=str(out), cache=tmp_path / "cache")
     return Engine(registry=reg, lake=tmp_path / "no-local-lake", hub=h, cache=tmp_path / "cache")
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-class Running:
-    def __init__(self, app: Any) -> None:
-        self.port = _free_port()
-        self.server = uvicorn.Server(uvicorn_config(app, "127.0.0.1", self.port))
-        self.thread = threading.Thread(target=self.server.run, daemon=True)
-
-    @property
-    def url(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
-
-    def __enter__(self) -> Running:
-        self.thread.start()
-        for _ in range(200):
-            if self.server.started:
-                return self
-            time.sleep(0.02)
-        raise RuntimeError("server did not start")
-
-    def __exit__(self, *exc: object) -> None:
-        self.server.should_exit = True
-        self.thread.join(10)
 
 
 @pytest.fixture

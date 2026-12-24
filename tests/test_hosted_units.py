@@ -192,6 +192,9 @@ def test_a_public_bind_without_a_signing_key_warns_once_without_content(
         for local in ("127.0.0.1", "127.0.0.2", "localhost", "::1", "[::1]"):
             assert hosted.warn_unsigned(local, {}) is False
         assert hosted.warn_unsigned(public, {"HDR_SIGNING_KEY": "s3cret-value"}) is False
+        assert (
+            hosted.warn_unsigned(public, {"SPACE_SIGNING_SECRET": "s3cret-value"}) is False
+        )  # a Space's own
     said = [r.getMessage() for r in caplog.records]
     assert len(said) == 4 and all("HDR_SIGNING_KEY is unset" in m and "restart" in m for m in said)
     assert not any(a in m for m in said for a in (public, "10.1.2.3", "server.example"))  # no address logged
@@ -1029,9 +1032,10 @@ def test_the_start_up_line_holds_source_ids_and_states_only() -> None:
     decoded, end = json.JSONDecoder().raw_decode(body)
     assert decoded == states and set(decoded.values()) <= set(get_args(private.HubState))
     assert body[end:] == (
-        "; a store that is token_refused or not_private refuses every question, and any other store not visible is "
-        "read live from the publisher for a question that names places and refuses the rest. docs/dev/hosting.md "
-        "gives the fix for each state"
+        "; a store that is token_refused or not_private refuses every question. Any other store not visible is "
+        "read live from the publisher: a dashboard's dated store for any question (unless the catalog marks it "
+        "blocked), a store of pages only for a question that names places, and the rest are refused. "
+        "docs/dev/hosting.md gives the fix for each state"
     )
     assert hosted.private_stores_line({"s1": "visible"}) == (
         logging.INFO,

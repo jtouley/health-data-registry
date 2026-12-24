@@ -1,5 +1,6 @@
 id: detroit_dhd_epi_annual
 title: Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health Department Epidemiology Dashboard)
+summary: "Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private copy, never published (no terms of reuse stated)."
 agency: Detroit Health Department
 publisher: City of Detroit Health Department (DHD)
 level: city
@@ -13,10 +14,10 @@ grain: "One row is one condition, one place (Detroit or Michigan) and one calend
 refresh: annual
 licence:
   # Neither the dashboard nor detroitmi.gov's dashboard pages state terms for reuse of the data (checked
-  # 2026-11-24 on the dashboard and its Notes/Resources tab). With no terms, nothing is mirrored: read live,
-  # never stored or published (ADR 0009).
+  # 2026-11-24 on the dashboard and its Notes/Resources tab). With no terms, nothing is published; the maintainer decided on 23 Dec 2026 to
+  # keep dated reads in this source's own private store (private_store below).
   id: no-terms-stated
-  name: "no reuse terms stated by the publisher, so it is read live and never copied"
+  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu
 citation: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu (accessed <retrieved_at>)."
@@ -48,7 +49,8 @@ caveats:
   - "Detroit's yearly counts can be small (20 to 27 tuberculosis cases a year in 2019 to 2022): a few cases more or fewer can look like a trend."
   - "The place is the chart's legend label ('Detroit Case Rate', 'Michigan Case Rate'); Michigan includes Detroit."
   - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit)."
-  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
 gbd:
   location_column: null
   causes:
@@ -57,6 +59,15 @@ gbd:
     - {condition: SyphilisPSyear, cause: Syphilis, pathogen: null}
     - {condition: SyphilisLyear, cause: Syphilis, pathogen: null}
     - {condition: SyphilisCyear, cause: Syphilis, pathogen: null}
+# The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
+# dated reads: each read that found something different is kept and never rewritten (history.py). Read
+# once a week by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key: ["view", "worksheet", "Location (alias)", "YEAR(Year)"]
+  keep: latest_of_each
 contract: contracts/detroit_dhd_epi_annual.odcs.yaml
 semantic_model: semantic/detroit_dhd_epi_annual.yaml
 status: draft
