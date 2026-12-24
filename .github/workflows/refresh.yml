@@ -130,6 +130,10 @@ jobs:
       HDR_LAKE: ${{ github.workspace }}/lake
       SOURCE: ${{ matrix.source }}
     steps:
+      # A passing failure (no answer, a 5xx) is tried again, but no try that would end after this hour, so what
+      # follows still runs inside timeout-minutes. One budget for the whole job, the loop over kept pulls included.
+      - name: Set the time for trying again
+        run: echo "HDR_RETRY_UNTIL=$(( $(date +%s) + 60 * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -172,6 +176,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120 # the time a fetch gets, for a kept pull that has to be pulled again
     steps:
+      # A passing failure (no answer, a 5xx) is tried again, but no try that would end after this hour, so what
+      # follows still runs inside timeout-minutes. One budget for the whole job, the loop over kept pulls included.
+      - name: Set the time for trying again
+        run: echo "HDR_RETRY_UNTIL=$(( $(date +%s) + 60 * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

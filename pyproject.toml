@@ -88,6 +88,9 @@ transform = [
 # version pinned for CI workflows and space/Dockerfile lives in .uv-version (checked by tests/test_uv_pin.py).
 required-version = ">=0.11.32"
 default-groups = ["dev", "transform"]
+# dbt-core's opt-in v2 parser (--use-v2-parser, off here) ships as a package whose install downloads a binary from a
+# GitHub release, so one refused download failed a whole refresh. Nothing here runs it, so it is never installed.
+exclude-dependencies = ["dbt-core-experimental-parser"]
 
 [build-system]
 requires = ["hatchling"]

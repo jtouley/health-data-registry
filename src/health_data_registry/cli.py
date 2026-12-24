@@ -8,6 +8,7 @@ import argparse
 import os
 import sys
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -23,21 +24,35 @@ def _fetcher(registry: Registry, log: FetchLog | None = None):  # type: ignore[n
     return fetcher(registry, log, robots=shared_robots(registry))
 
 
-def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lake: Path) -> int:
+def _retry_waits(root: Path, source: str | None) -> list[float]:
+    """The waits before a passing publisher error is tried again, for one named source (a refresh's own job): none
+    for a run over many, or where there is no control plane."""
+    from health_data_registry.landing import ingestion
+
+    config = ingestion(root)
+    return [] if config is None or source is None else config.crawl.retry_waits_s
+
+
+def refresh(
+    registry: Registry, ids: Sequence[str], *, max_rows: int | None, lake: Path, waits: Sequence[float] = ()
+) -> int:
     from health_data_registry.crawl import LiveOnly, refresh_dataset
     from health_data_registry.quality import expected_ids, sample_blocked_message
+    from health_data_registry.retries import say_refused
 
     failed = 0
     for dataset_id in ids:
         try:
             ds = registry.get(dataset_id)
-            m = refresh_dataset(ds, lake, _fetcher(registry, FetchLog(lake, ds.id)), max_rows=max_rows)
+            get = _fetcher(registry, FetchLog(lake, ds.id))  # one for every try: its pace and blocks hold
+            m = refresh_dataset(ds, lake, get, max_rows=max_rows, waits=waits)
         except LiveOnly as e:  # restricted terms: never stored, read live by the server
             print(f"skip {dataset_id}: {e}")
             continue
         except Exception as e:  # report and carry on with the next dataset
             failed += 1
             print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+            say_refused(e)
             continue
         # A development sample is kept even when a blocking check fails on it, but the command still fails.
         if m.partial and (
@@ -64,7 +79,9 @@ def parse(registry: Registry, dataset_id: str, *, lake: Path) -> int:
 
 # The commands that work on one named source: fetch it, or read its saved responses again.
 ONE_SOURCE: dict[str, Callable[[Registry, argparse.Namespace, Path], int]] = {
-    "fetch": lambda registry, a, lake: refresh(registry, [a.source], max_rows=a.max_rows, lake=lake),
+    "fetch": lambda registry, a, lake: refresh(
+        registry, [a.source], max_rows=a.max_rows, lake=lake, waits=_retry_waits(registry.root, a.source)
+    ),
     "parse": lambda registry, a, lake: parse(registry, a.source, lake=lake),
 }
 
@@ -535,7 +552,10 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
     if not datasets:
         print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
         return 1
+    from health_data_registry.retries import again, fetch_passing, say_refused
+
     get = _fetcher(registry)
+    waits = _retry_waits(registry.root, source)
     bad = 0
     read = 0
     for ds in datasets:
@@ -544,10 +564,14 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
             continue
         read += 1
         try:
-            served = publisher_fields(ds.entry, get)
+            served = again(
+                partial(publisher_fields, ds.entry, get), waits, fetch_passing, what=ds.id,
+                between=getattr(get, "new_try", None),
+            )  # fmt: skip
         except Exception as e:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
+            say_refused(e)
             continue
         # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
         # year), and the fields each extension reads in their place.
@@ -1112,7 +1136,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     r.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
     )
-    fe = sub.add_parser("fetch", help="refresh one source from its publisher (same as refresh <source>)")
+    fe = sub.add_parser(
+        "fetch", help="refresh one source from its publisher, trying a passing error again after a wait"
+    )
     fe.add_argument("source")
     fe.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
