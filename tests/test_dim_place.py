@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import duckdb
@@ -95,6 +96,19 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
     empty_keys = {k for (k,) in empty.execute("select place_key from dim_place").fetchall()}
     assert geo.fixed_keys() <= empty_keys
     assert "US-26163" in empty_keys
+
+
+def test_dim_place_reads_the_sources_its_contract_names() -> None:
+    """Hard rule 16: the generator holds no dataset id."""
+    contract = _contract()
+    declared = next(cp for cp in contract.raw["customProperties"] if cp["property"] == "inputs")["value"]  # type: ignore[attr-defined]
+    renamed = copy.deepcopy(contract)
+    for cp in renamed.raw["customProperties"]:  # type: ignore[attr-defined]
+        if cp["property"] == "inputs":
+            cp["value"] = {role: f"other_{role}" for role in declared}
+    sql = tg.dim_place_sql(renamed)  # type: ignore[arg-type]
+    assert all(f"ref('int_other_{role}')" in sql for role in declared)
+    assert not [source for source in declared.values() if f"int_{source}" in sql]
 
 
 def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:

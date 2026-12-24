@@ -2161,9 +2161,6 @@ def _unmapped_place_part(ds: Any) -> str | None:
     return None
 
 
-CENSUS = "census_county_pop"
-
-
 def _sql_value(v: object, typ: str = "varchar") -> str:
     return (
         f"cast(null as {typ})"
@@ -2196,6 +2193,13 @@ def dim_place_sql(contract: Contract) -> str:
         cp["value"] for cp in contract.raw.get("customProperties") or [] if cp.get("property") == "places"
     )
     n = places["nation"]
+    # The source behind each input (hard rule 16: named in the contract, never here).
+    reads = {
+        role: f"int_{source}"
+        for role, source in next(
+            cp["value"] for cp in contract.raw.get("customProperties") or [] if cp.get("property") == "inputs"
+        ).items()
+    }
     # A Census state code for a place the list already keys another way (74: the Minor Outlying Islands, UMI).
     elsewhere = {str(k): str(v) for k, v in (places.get("censusStateKeys") or {}).items()}
     other_codes = ", ".join(_lit(k) for k in sorted(elsewhere)) or "null"
@@ -2266,7 +2270,7 @@ def dim_place_sql(contract: Contract) -> str:
     ansi_territory = "case when cast(state_fips as integer) > 56 then 'USA' else cast(null as varchar) end"
     who_join = (
         "{% if var('live_only_models', false) %}\n"
-        "left join {{ ref('int_who_gho_country') }} as who\n"
+        f"left join {{{{ ref('{reads['countries']}') }}}} as who\n"
         "    on who.country_code = keyed.iso_alpha3\n"
         "{% endif %}"
     )
@@ -2294,7 +2298,7 @@ def dim_place_sql(contract: Contract) -> str:
         "        'US-' || postal as iso_3166_2,\n",
         f"        {ansi_parent} as parent_key,\n",
         f"        {ansi_territory} as territory_of\n",
-        "    from {{ ref('int_census_ansi_state') }}\n",
+        f"    from {{{{ ref('{reads['states']}') }}}}\n",
         f"    where state_fips is not null and postal is not null and state_fips not in ({other_codes})\n",
         "),\n",
         "states as (\n",
@@ -2342,7 +2346,7 @@ def dim_place_sql(contract: Contract) -> str:
         "        cast(null as varchar) as iso_alpha3,\n",
         "        cast(null as varchar) as iso_3166_2,\n",
         "        cast(null as varchar) as who_region\n",
-        f"    from {{{{ ref('int_{CENSUS}') }}}}\n",
+        f"    from {{{{ ref('{reads['population']}') }}}}\n",
         "    where sumlev = '050' and state_fips is not null and county_fips is not null\n",
         "    group by state_fips, county_fips\n",
         "),\n",
@@ -2358,7 +2362,7 @@ def dim_place_sql(contract: Contract) -> str:
         "        cast(null as varchar) as iso_alpha3,\n",
         "        cast(null as varchar) as iso_3166_2,\n",
         "        cast(null as varchar) as who_region\n",
-        "    from {{ ref('int_census_ansi_county') }}\n",
+        f"    from {{{{ ref('{reads['counties']}') }}}}\n",
         "    where state_fips is not null and county_fips is not null\n",
         "),\n",
         "counties as (\n",
