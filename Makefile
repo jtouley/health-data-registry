@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -97,12 +97,15 @@ serve-http: ## Run the hosted read-only server over Streamable HTTP on port 7860
 contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/, and the data products' ports and views' columns in contracts/
 	$(UV) run python -m health_data_registry.transform_gen
 
-transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then pin the build and dbt build (models and tests, the live-only and private-tier sources' too) on the synthetic fixtures in tests/fixtures/transform, then the bad-fixture, live-parity and corrupt-raw checks, as CI runs it
+transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then side by side on the synthetic fixtures in tests/fixtures/transform: a pinned dbt build of everything (the live-only and private-tier sources' too) with the bad-fixture, live-parity and corrupt-raw checks, and the release gate on a normal lake build, as CI runs it
 	$(UV) run python -m health_data_registry.transform_gen --check
 	$(UV) run python scripts/dbt_packages.py --installed || { \
 		DBT_SEND_ANONYMOUS_USAGE_STATS=false $(UV) run --directory transform dbt deps --profiles-dir . --project-dir . \
 		&& git diff --exit-code transform/package-lock.yml; }
 	$(UV) run python scripts/dbt_packages.py
+	$(MAKE) --no-print-directory -j2 transform-fixtures transform-gate
+
+transform-fixtures: # part of transform: everything built, then the checks on that build
 	build_id="$$(HDR_LAKE=$(CURDIR)/tests/fixtures/transform $(UV) run health-data-registry pin-build --id-only \
 		--live-only-fixtures --private-tier --out transform/target/build-pin.json)" && \
 	HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/build-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID="$$build_id" \
@@ -113,6 +116,9 @@ transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; sk
 	$(UV) run python scripts/dq_bad_fixtures.py
 	$(UV) run python scripts/live_mart_parity.py
 	$(UV) run python scripts/dbt_corrupt_raw.py
+
+transform-gate: # part of transform: the release gate passes the build the weekly refresh makes
+	$(UV) run python scripts/gate_normal_build.py
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts
