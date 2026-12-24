@@ -240,15 +240,13 @@ def _outside_odcs(root: Path) -> bool:
     from health_data_registry.odcs_schema import API_VERSION, SchemaUnusable, check_contracts
 
     try:
-        problems, excepted, count = check_contracts(root)
+        problems, count = check_contracts(root)
     except SchemaUnusable as e:
-        problems, excepted, count = [str(e)], [], 0
-    for line in excepted:
-        print(f"warn {line}")
+        problems, count = [str(e)], 0
     for line in problems:
         print(f"FAIL ODCS schema: {line}", file=sys.stderr)
     if not problems:
-        print(f"ok   ODCS schema {API_VERSION}: {count} contracts checked, {len(excepted)} known exceptions")
+        print(f"ok   ODCS schema {API_VERSION}: {count} contracts checked")
     return bool(problems)
 
 

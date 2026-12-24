@@ -260,7 +260,7 @@ src/health_data_registry/
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such
   odcs_schema.py  `validate`'s check of every contract against the official ODCS v3.2.0 JSON schema, kept in schemas/
-                  with its sha256 pinned (#301); no server imports it, nothing is fetched, known exceptions are named
+                  with its sha256 pinned (#301); no server imports it and nothing is fetched
   product.py      the ODPS data products: reads them, and writes the hub's output ports from the catalog and contracts
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate

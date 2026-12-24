@@ -51,7 +51,7 @@ def broken(how: str) -> dict[str, Any]:
 
 
 def test_a_contract_that_follows_the_standard_passes(tmp_path: Path) -> None:
-    assert odcs_schema.check_contracts(saved(tmp_path, contract())) == ([], [], 1)
+    assert odcs_schema.check_contracts(saved(tmp_path, contract())) == ([], 1)
 
 
 @pytest.mark.parametrize(
@@ -60,7 +60,7 @@ def test_a_contract_that_follows_the_standard_passes(tmp_path: Path) -> None:
      ("between equal ends", "schema/0/quality/0"), ("local server", "servers/0")],
 )  # fmt: skip
 def test_a_contract_broken_in_each_way_we_had_fails(how: str, place: str, tmp_path: Path) -> None:
-    problems, _, _ = odcs_schema.check_contracts(saved(tmp_path, broken(how)))
+    problems, _ = odcs_schema.check_contracts(saved(tmp_path, broken(how)))
     assert any(p.startswith(f"contracts/toy_cases.odcs.yaml: {place}: ") for p in problems)
     assert not any("Unevaluated" in p for p in problems)  # names keys that are fine
 
@@ -68,7 +68,7 @@ def test_a_contract_broken_in_each_way_we_had_fails(how: str, place: str, tmp_pa
 def test_an_unknown_key_with_nothing_else_wrong_is_still_named(tmp_path: Path) -> None:
     doc = contract()
     doc["schema"][0]["properties"][0]["nickname"] = "area"
-    problems, _, _ = odcs_schema.check_contracts(saved(tmp_path, doc))
+    problems, _ = odcs_schema.check_contracts(saved(tmp_path, doc))
     assert len(problems) == 1 and "schema/0/properties/0" in problems[0] and "'nickname'" in problems[0]
 
 
@@ -90,7 +90,7 @@ def test_validate_fails_on_each_of_them(
 
 
 def test_an_older_api_version_is_named(tmp_path: Path) -> None:
-    problems, _, _ = odcs_schema.check_contracts(saved(tmp_path, contract(apiVersion="v3.1.0")))
+    problems, _ = odcs_schema.check_contracts(saved(tmp_path, contract(apiVersion="v3.1.0")))
     assert problems == [
         "contracts/toy_cases.odcs.yaml: apiVersion: must be v3.2.0, the version this check reads"
     ]
@@ -108,19 +108,6 @@ def test_remembering_valid_parts_changes_no_result() -> None:
         got, want = (sorted((list(map(str, e.absolute_path)), e.message) for e in v.iter_errors(doc))
                      for v in (checker, plain))  # fmt: skip
         assert got == want
-
-
-def test_a_known_exception_covers_only_its_own_fault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    name = "contracts/toy_cases.odcs.yaml"
-    known = odcs_schema.KnownException("#1", frozenset({"servers/0"}))
-    monkeypatch.setattr(odcs_schema, "KNOWN_EXCEPTIONS", {name: known})
-    problems, excepted, _ = odcs_schema.check_contracts(saved(tmp_path, broken("local server")))
-    assert problems == [] and excepted == [f"{name} doesn't fit the ODCS schema at servers/0 (#1)"]
-    also = {**broken("local server"), "dataset": "toy_cases"}
-    problems, excepted, _ = odcs_schema.check_contracts(saved(tmp_path, also))
-    assert problems and all("'dataset' was unexpected" in p for p in problems) and excepted == []
-    problems, _, _ = odcs_schema.check_contracts(saved(tmp_path, contract()))
-    assert problems == [f"{name}: now fits the ODCS schema; remove it from odcs_schema.KNOWN_EXCEPTIONS"]
 
 
 def test_a_changed_or_missing_schema_is_refused(tmp_path: Path) -> None:

@@ -347,9 +347,7 @@ Every fact that changes a number comes from the source's **contract**, never fro
   its unit, which codes mean "missing", which rows are totals and what the publisher's own documentation says.
   Contracts follow the [Open Data Contract Standard (ODCS)](https://github.com/bitol-io/open-data-contract-standard),
   version 3.2.0, an open standard from the Bitol project at the Linux Foundation. Each one is checked against the
-  standard's official schema before a change is accepted; one of the project's own record files is a
-  [known exception](https://github.com/jtouley/health-data-registry/issues/331). They live in
-  [`contracts/`](../contracts/).
+  standard's official schema before a change is accepted. They live in [`contracts/`](../contracts/).
 - **A data product file** describes the open health data hub as a whole: which datasets it offers, under which
   licences, and who maintains it. It follows the
   [Open Data Product Standard (ODPS)](https://github.com/bitol-io/open-data-product-standard), from the same
