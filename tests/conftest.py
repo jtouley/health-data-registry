@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from health_data_registry import registry as registry_loader
 from health_data_registry.registry import CONDITION_MATCHING, Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests import (
@@ -396,8 +397,9 @@ def _no_straggler_outlives_its_test() -> Iterator[None]:
 
 @pytest.fixture(scope="module")
 def catalogue() -> Registry:
-    """The repository's own registry, loaded once a module."""
-    return load_registry()
+    """The repository's own registry, loaded once a module: the checkout's, whatever HDR_REGISTRY says, and
+    through the module so the session's cache of it (registry_cache) is used."""
+    return registry_loader.load_registry(registry_cache.REPO)
 
 
 @pytest.fixture

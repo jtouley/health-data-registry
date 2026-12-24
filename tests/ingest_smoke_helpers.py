@@ -464,22 +464,22 @@ def read_back(registry: Registry, sample: Sample, engine: Engine, served: list[s
 
 
 def staged(db: Path, lake: Path, sample: Sample) -> None:
-    """dbt read the very snapshot the refresh wrote, not an empty or older raw source."""
+    """dbt read the very snapshot the refresh wrote, not an empty or older raw source, and its rows reached the
+    source's mart: the fact table, or for a denominator the dimension."""
     found = latest_snapshot(lake, sample.source)
     assert found is not None
     with duckdb.connect(str(db), read_only=True) as con:
-        (schema,) = con.execute(
-            "SELECT table_schema FROM information_schema.tables WHERE table_name = ?",
-            [f"stg_{sample.source}"],
-        ).fetchone() or (None,)
-        assert schema, f"{sample.source}: dbt built no stg_{sample.source}"
-        rows = con.execute(
-            f'SELECT count(*) FROM "{schema}"."stg_{sample.source}" WHERE _snapshot_id = ?',  # noqa: S608
-            [found[1].snapshot_id],
-        ).fetchone()
-    assert rows and rows[0], (
-        f"{sample.source}: stg_{sample.source} holds no row of the snapshot just taken in"
-    )
+        built = dict(con.execute("SELECT table_name, table_schema FROM information_schema.tables").fetchall())
+        mart = next((t for t in (f"fct_{sample.source}", f"dim_{sample.source}") if t in built), None)
+        assert mart, f"{sample.source}: dbt built no mart of it (fct_ or dim_)"
+        for table in (f"stg_{sample.source}", mart):
+            assert table in built, f"{sample.source}: dbt built no {table}"
+            column = "_snapshot_id" if table.startswith("stg_") else "snapshot_id"
+            (rows,) = con.execute(
+                f'SELECT count(*) FROM "{built[table]}"."{table}" WHERE {column} = ?',  # noqa: S608
+                [found[1].snapshot_id],
+            ).fetchone() or (0,)
+            assert rows, f"{sample.source}: {table} holds no row of the snapshot just taken in"
 
 
 def sampled(registry: Registry) -> Registry:
@@ -508,7 +508,7 @@ def answers_from_release(
             assert not sources.get(sample.source, {}).get("hosted"), (
                 f"{sample.source} is in the public release"
             )
-            assert not list(release.rglob(f"{sample.source}/*.parquet")), (
+            assert not list((release / sample.source).rglob("*.parquet")), (
                 f"{sample.source}: data was exported"
             )
             continue

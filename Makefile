@@ -120,7 +120,7 @@ transform-checks: # part of transform: the checks on the fixture build
 	$(UV) run python scripts/live_mart_parity.py
 	$(UV) run python scripts/dbt_corrupt_raw.py
 
-transform-repeat: # part of transform: a second build of the same pin, with other threads, gives the same tables
+transform-repeat: # part of transform: a second build, reading the fixtures' rows in reverse, gives the same tables
 	$(UV) run python scripts/dbt_repeat_build.py
 
 transform-gate: # part of transform: the release gate passes the build the weekly refresh makes; the ingest smoke test
