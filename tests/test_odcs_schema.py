@@ -62,6 +62,14 @@ def test_a_contract_that_follows_the_standard_passes(tmp_path: Path) -> None:
 def test_a_contract_broken_in_each_way_we_had_fails(how: str, place: str, tmp_path: Path) -> None:
     problems, _, _ = odcs_schema.check_contracts(saved(tmp_path, broken(how)))
     assert any(p.startswith(f"contracts/toy_cases.odcs.yaml: {place}: ") for p in problems)
+    assert not any("Unevaluated" in p for p in problems)  # names keys that are fine
+
+
+def test_an_unknown_key_with_nothing_else_wrong_is_still_named(tmp_path: Path) -> None:
+    doc = contract()
+    doc["schema"][0]["properties"][0]["nickname"] = "area"
+    problems, _, _ = odcs_schema.check_contracts(saved(tmp_path, doc))
+    assert len(problems) == 1 and "schema/0/properties/0" in problems[0] and "'nickname'" in problems[0]
 
 
 @pytest.mark.parametrize("how", ["server type", "dataset key", "between equal ends", "local server"])

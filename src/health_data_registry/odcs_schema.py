@@ -87,7 +87,14 @@ def _problems(checker: Any, doc: Any) -> list[tuple[str, str]]:
     out = []
     if isinstance(doc, dict) and doc.get("apiVersion") != API_VERSION:
         out.append(("apiVersion", f"must be {API_VERSION}, the version this check reads"))
-    for error in checker.iter_errors(doc):
+    errors = list(checker.iter_errors(doc))
+    # One wrong value also makes the schema call its neighbours "unevaluated", though they are fine: said only
+    # where nothing else is wrong at that place or inside it.
+    real = [list(e.absolute_path) for e in errors if e.validator != "unevaluatedProperties"]
+    for error in errors:
+        at = list(error.absolute_path)
+        if error.validator == "unevaluatedProperties" and any(p[: len(at)] == at for p in real):
+            continue
         # "Not valid under any of the given schemas" says nothing; its closest branch says what to change.
         inner = best_match(error.context) if error.context else None
         message = (inner or error).message
