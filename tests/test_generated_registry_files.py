@@ -39,6 +39,8 @@ def test_a_new_dataset_needs_only_its_three_files(root: Path) -> None:
     assert {p.name for p in after.keys() - before.keys()} == {
         "toy_cases_values_are_read.sql",
         *(f"{layer}_toy_cases.{kind}" for layer in ("stg", "int") for kind in ("sql", "yml")),
+        # Its place labels are resolved once, with no code added (CONTRACT names a place column).
+        *(f"int_toy_cases_place_keys.{kind}" for kind in ("sql", "yml")),
     }
     changed = {p for p, text in before.items() if after[p] != text}
     assert {product.PRODUCT_FILE, tg.SOURCES_FILE, tg.UNMAPPED_LABELS, tg.DIM_CONDITION} <= changed

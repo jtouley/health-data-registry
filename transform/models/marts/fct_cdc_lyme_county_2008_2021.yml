@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_lyme_county_2008_2021.odcs.yaml
     contract_id: fct_cdc_lyme_county_2008_2021
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - year
@@ -123,9 +123,9 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): US- and the county''s five-digit FIPS
-      code where fips holds one exactly as sent, for example US-26163. Any other row says ''not keyed'' and why:
-      a suppressed or unknown county is not keyed, even where state names the state, so a figure built on this key
-      counts those rows in no state (state and state_status still say where they belong).'
+      code where fips holds one exactly as sent, for example US-26163. Any other row, and a code dim_place doesn''t
+      have, has no key: a suppressed or unknown county is not keyed, even where state names the state, so a figure
+      built on this key counts those rows in no state (state and state_status still say where they belong).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -144,8 +144,11 @@ models:
             - fips
         otherwise: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)'
     data_tests:
-    - not_null:
-        name: fct_cdc_lyme_county_2008_2021_place_key_not_null
+    - relationships:
+        name: fct_cdc_lyme_county_2008_2021_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: case_status
     data_type: varchar
     description: 'Surveillance case classification by local and state public health authorities: Confirmed or Probable,

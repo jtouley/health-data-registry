@@ -58,5 +58,6 @@ select
   case when "total_patient_visits" is not null then 'published' when nullif(trim(cast("total_patient_visits_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "total_patient_visits_flag_meaning" is not null then 'not published: ' || "total_patient_visits_flag_meaning" else 'not published: CDC wrote ''' || "total_patient_visits_flag" || ''', a code its contract does not list' end as "total_patient_visits_status",
   "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from (select src.*, cal."week_start" as "calendar.week_start", cal."week_end" as "calendar.week_end" from {{ ref('int_cdc_fluview_ilinet') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."mmwr_year" = src."mmwr_year" and cal."mmwr_week" = src."mmwr_week") as base
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, cal."week_start" as "calendar.week_start", cal."week_end" as "calendar.week_end", pk."place_key" as "_place_key" from {{ ref('int_cdc_fluview_ilinet') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."mmwr_year" = src."mmwr_year" and cal."mmwr_week" = src."mmwr_week" left join {{ ref('int_cdc_fluview_ilinet_place_keys') }} as pk on pk."region" = src."region") as base

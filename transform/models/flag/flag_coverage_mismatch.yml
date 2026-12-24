@@ -42,6 +42,11 @@ models:
     data_tests:
     - not_null:
         name: flag_coverage_mismatch_place_key_not_null
+    - relationships:
+        name: flag_coverage_mismatch_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: year
     data_type: bigint
     description: The year.

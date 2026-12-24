@@ -63,6 +63,11 @@ models:
     data_tests:
     - not_null:
         name: dim_dataset_coverage_place_key_not_null
+    - relationships:
+        name: dim_dataset_coverage_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: valid_from
     data_type: bigint
     description: 'First year (or season''s first year) this version holds: when it was true, on the publisher''s

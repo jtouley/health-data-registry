@@ -8,7 +8,7 @@ select
   "date" as "period",
   case when trim(cast("date_type" as varchar)) = 'Week Ending Date' then 'week' when trim(cast("date_type" as varchar)) = 'Season' then 'season' else 'as published (see period_kind)' end as "period_grain",
   "state" as "site",
-  "state_key" as "place_key",
+  "state_key" as "place_label_key",
   "state_partial_note" as "partial_place_note",
   "is_total_row" as "is_total_row",
   "age_category" as "age_group",
@@ -21,5 +21,6 @@ select
   case when "estimate" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "value_status",
   "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_respnet') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_respnet') }} as src left join {{ ref('int_cdc_respnet_place_keys') }} as pk on pk."state" = src."state") as base

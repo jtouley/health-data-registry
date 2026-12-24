@@ -25,5 +25,6 @@ select
   "numresrsvhosppos" as "rsv_hospitalized_residents",
   "numresrsvhospvacc" as "rsv_hospitalized_vaccinated",
   "_snapshot_id" as "_snapshot_id",
-  "_raw_sha256" as "_raw_sha256"
-from {{ ref('int_cdc_nhsn_nursing_home_resp') }}
+  "_raw_sha256" as "_raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nhsn_nursing_home_resp') }} as src left join {{ ref('int_cdc_nhsn_nursing_home_resp_place_keys') }} as pk on pk."jurisdiction" = src."jurisdiction") as base

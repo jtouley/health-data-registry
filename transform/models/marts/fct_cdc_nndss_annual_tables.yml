@@ -3,10 +3,10 @@ version: 2
 models:
 - name: fct_cdc_nndss_annual_tables
   description: 'One row per printed cell of the annual tables: every row of int_cdc_nndss_annual_tables, none removed,
-    none added. Grain: place_key x condition_key x table_year, the source contract''s primary key (place_key is
-    the reporting area''s key). It is keyed like fct_cdc_nndss_annual (place_key, condition_key and a year) so a
-    model contract can later put this finalized figure beside that fact''s restated_* columns, once a reviewed crosswalk
-    maps these printed headers to the weekly labels.'
+    none added. Grain: place_label_key x condition_key x table_year, the source contract''s primary key (place_label_key
+    is the reporting area''s key). It is keyed like fct_cdc_nndss_annual (place_label_key, condition_key and a year)
+    so a model contract can later put this finalized figure beside that fact''s restated_* columns, once a reviewed
+    crosswalk maps these printed headers to the weekly labels.'
   config:
     materialized: table
     contract:
@@ -16,10 +16,10 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
-    - place_key
+    - place_label_key
     - condition_key
     - table_year
     conformed_dimensions:
@@ -34,7 +34,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_cdc_nndss_annual_tables_one_row_per_place_key_condition_key_table_year
+      name: fct_cdc_nndss_annual_tables_one_row_per_place_label_key_condition_key_table_year
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -42,11 +42,11 @@ models:
       arguments:
         compare_model: ref('int_cdc_nndss_annual_tables')
   columns:
-  - name: place_key
+  - name: place_label_key
     data_type: varchar
     description: 'The reporting area as the key it is matched on: upper case, edge whitespace and dots removed (the
-      read path''s label key), the same key fct_cdc_nndss_annual uses for its place_key, so ''Michigan'' here and
-      ''MICHIGAN'' in the weekly tables match. dim_place joins here once it lands (#223).'
+      read path''s label key), the same key fct_cdc_nndss_annual uses for its place_label_key, so ''Michigan'' here
+      and ''MICHIGAN'' in the weekly tables match. Join to dim_place on place_key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -56,7 +56,7 @@ models:
       missing_codes: []
     data_tests:
     - not_null:
-        name: fct_cdc_nndss_annual_tables_place_key_not_null
+        name: fct_cdc_nndss_annual_tables_place_label_key_not_null
   - name: reporting_area
     data_type: varchar
     description: 'The reporting area as CDC printed it: a state, New York City, the District of Columbia, a territory,
@@ -333,3 +333,21 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_nndss_annual_tables_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares. Empty where the publisher''s label names no place in dim_place,
+      or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - relationships:
+        name: fct_cdc_nndss_annual_tables_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

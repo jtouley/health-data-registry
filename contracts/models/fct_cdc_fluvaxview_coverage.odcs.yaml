@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_fluvaxview_coverage
 name: Fact - FluVaxView influenza vaccination coverage
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -59,8 +59,8 @@ schema:
       - name: place_key
         physicalType: VARCHAR
         logicalType: string
-        required: true
-        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state or territory row, US-<5-digit county FIPS> on a county row, so two counties of the same name never share a key. A region, the nation or one of CDC's local areas carries CDC's own code, not a FIPS code, so its key says 'not keyed (CDC's own place code ...)' and it never joins as a state or a county. Read from fips and place_kind, by the source contract's fips description (CDC's column description): a 2-digit state FIPS code for a state, a 5-digit county FIPS code for a county, and three-digit codes of CDC's own for regions, the nation and local areas."
+        required: false
+        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state or territory row, US-<5-digit county FIPS> on a county row, so two counties of the same name never share a key. A region, the nation or one of CDC's local areas carries CDC's own code, not a FIPS code, so it has no key and never joins as a state or a county; neither does a code dim_place doesn't have. Read from fips and place_kind, by the source contract's fips description (CDC's column description): a 2-digit state FIPS code for a state, a 5-digit county FIPS code for a county, and three-digit codes of CDC's own for regions, the nation and local areas."
         customProperties: [{property: role, value: dimension}]
       - name: season
         physicalType: VARCHAR

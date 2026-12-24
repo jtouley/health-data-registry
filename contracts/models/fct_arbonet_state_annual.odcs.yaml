@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_arbonet_state_annual
 name: Fact - ArboNET human disease cases by state and year, all six diseases
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -59,6 +59,12 @@ schema:
         required: true
         description: "The patient's state of residence by its two-letter postal code as CDC writes it, not where the infection was acquired. The key to the place dimension, read by name."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: place}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dim_place key of the row's place, as each of the six facts carries it. Empty where the publisher's label names no place in dim_place, or more than one."
+        customProperties: [{property: role, value: dimension}]
       - name: place_level
         physicalType: VARCHAR
         logicalType: string

@@ -3885,10 +3885,6 @@ datasets:
         severity: error
         test: not_null
         column: condition
-      - id: fct_mdhhs_hiv_trends_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_hiv_trends_place_key_declared
         severity: error
         test: accepted_values
@@ -4169,10 +4165,6 @@ datasets:
         severity: error
         test: not_null
         column: condition
-      - id: fct_mdhhs_hiv_trends_2015_2024_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_hiv_trends_2015_2024_place_key_declared
         severity: error
         test: accepted_values
@@ -5786,10 +5778,6 @@ datasets:
         severity: error
         test: not_null
         column: place
-      - id: fct_mdhhs_sti_county_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_county_place_key_declared
         severity: error
         test: accepted_values
@@ -6135,10 +6123,6 @@ datasets:
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_mdhhs_sti_trends_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_trends_place_key_declared
         severity: error
         test: accepted_values
@@ -6430,10 +6414,6 @@ datasets:
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_trends_2015_2024_place_key_declared
         severity: error
         test: accepted_values

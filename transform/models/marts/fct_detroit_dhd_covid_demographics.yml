@@ -14,12 +14,13 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_covid_demographics.odcs.yaml
     contract_id: fct_detroit_dhd_covid_demographics
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
-        none: The archived dashboard covers the City of Detroit only, with no place column.
+        column: place_key
+        keyedBy: key
       condition:
         none: The dashboard counts COVID-19 only, with no condition column.
       time:
@@ -575,3 +576,21 @@ models:
     data_tests:
     - not_null:
         name: fct_detroit_dhd_covid_demographics_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares. Empty where the publisher''s label names no place in dim_place,
+      or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - relationships:
+        name: fct_detroit_dhd_covid_demographics_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

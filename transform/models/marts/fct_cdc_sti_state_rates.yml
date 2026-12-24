@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_sti_state_rates.odcs.yaml
     contract_id: fct_cdc_sti_state_rates
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -110,8 +110,8 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the two-digit state FIPS
-      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits
-      is not keyed: its key says so, and it never joins as a state.'
+      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits,
+      or not in dim_place, has no key, and it never joins as a state.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -134,8 +134,11 @@ models:
           - state_fips
           - text: )
     data_tests:
-    - not_null:
-        name: fct_cdc_sti_state_rates_place_key_not_null
+    - relationships:
+        name: fct_cdc_sti_state_rates_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: rate
     data_type: double
     description: Rate of reported cases as CDC published it, in the unit rate_unit names. Whole numbers for chlamydia,

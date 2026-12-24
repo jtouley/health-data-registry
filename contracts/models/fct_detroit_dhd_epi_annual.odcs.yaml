@@ -3,7 +3,7 @@ kind: DataContract
 id: fct_detroit_dhd_epi_annual
 name: Fact - Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health Department
   Epidemiology Dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -217,6 +217,18 @@ schema:
       value: attribute
     - property: sourceField
       value: _raw_sha256
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+      the source contract''s conformedDimensions declares. Empty where the publisher''s label names no place
+      in dim_place, or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
 customProperties:
 - property: unreliableRule
   value:

@@ -31,7 +31,7 @@ tags:
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_lyme_county
-    version: 0.2.0
+    version: 0.3.0
     contractId: fct_cdc_lyme_county
 # END generated ports
 outputPorts:
@@ -39,7 +39,7 @@ outputPorts:
   description: Lyme disease cases by year, state, county of residence, case status, sex and age group, 2022 onward (CDC),
     suppressed and unknown counties included with their statuses in words.
   type: tables
-  version: 0.1.0
+  version: 0.2.0
   contractId: lyme_county_cases
   customProperties:
   - property: firstPort

@@ -34,5 +34,6 @@ select
   case when "probable_records" is not null then 'published' when nullif(trim(cast("probable_records_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "probable_records_flag_meaning" is not null then 'not published: ' || "probable_records_flag_meaning" else 'not published: the publisher wrote ''' || "probable_records_flag" || ''' in its place, a code the contract quotes no meaning for' end as "probable_records_status",
   case when "probable_deaths" is not null then 'published' when nullif(trim(cast("probable_deaths_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "probable_deaths_flag_meaning" is not null then 'not published: ' || "probable_deaths_flag_meaning" else 'not published: the publisher wrote ''' || "probable_deaths_flag" || ''' in its place, a code the contract quotes no meaning for' end as "probable_deaths_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_covid_demographics') }}

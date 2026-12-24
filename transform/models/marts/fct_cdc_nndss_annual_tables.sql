@@ -2,7 +2,7 @@
 -- Every row of int_cdc_nndss_annual_tables, none removed, added or summed: each column is renamed from its contract's
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
-  "reporting_area_key" as "place_key",
+  "reporting_area_key" as "place_label_key",
   "reporting_area" as "reporting_area",
   "reporting_area_partial_note" as "partial_place_note",
   "is_total_row" as "is_total_row",
@@ -18,5 +18,6 @@ select
   "printed_table" as "printed_table",
   "failed_checks" as "failed_checks",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_nndss_annual_tables') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nndss_annual_tables') }} as src left join {{ ref('int_cdc_nndss_annual_tables_place_keys') }} as pk on pk."reporting_area" = src."reporting_area") as base

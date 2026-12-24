@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_reporting_areas.odcs.yaml
     contract_id: fct_cdc_tb_reporting_areas
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - table_row
@@ -77,7 +77,7 @@ models:
   - name: reporting_area
     data_type: varchar
     description: The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New
-      York State2'); empty on the blank spacer rows. Match places on place_key.
+      York State2'); empty on the blank spacer rows. Match places on place_label_key.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -90,7 +90,7 @@ models:
         name: fct_cdc_tb_reporting_areas_reporting_area_filled
         config:
           severity: warn
-  - name: place_key
+  - name: place_label_key
     data_type: varchar
     description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote
       marker (''UNITED STATES'', ''NEW YORK STATE''), the source contract''s renamedLabels. Empty on the spacer
@@ -104,7 +104,7 @@ models:
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_place_key_filled
+        name: fct_cdc_tb_reporting_areas_place_label_key_filled
         config:
           severity: warn
   - name: place_level
@@ -475,3 +475,21 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_tb_reporting_areas_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares. Empty where the publisher''s label names no place in dim_place,
+      or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - relationships:
+        name: fct_cdc_tb_reporting_areas_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

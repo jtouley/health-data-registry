@@ -15,5 +15,6 @@ select
   case when "doses" is not null then 'published' when nullif(trim(cast("doses_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "doses_flag" || ''' in its place, a code the contract quotes no meaning for' end as "doses_status",
   case when "cumulative_doses" is not null then 'published' when nullif(trim(cast("cumulative_doses_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "cumulative_doses_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cumulative_doses_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26' as "place_key"
 from {{ ref('int_mdhhs_resp_imm_covid_state_doses') }}

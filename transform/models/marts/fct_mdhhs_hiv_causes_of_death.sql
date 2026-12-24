@@ -15,5 +15,6 @@ select
   case when "share" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "share_status",
   case when "total_deaths" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "total_deaths_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26' as "place_key"
 from {{ ref('int_mdhhs_hiv_causes_of_death') }}

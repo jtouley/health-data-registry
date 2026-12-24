@@ -15,5 +15,6 @@ select
   "deaths_flag_meaning" as "deaths_flag_meaning",
   case when "deaths" is not null then 'published' when nullif(trim(cast("deaths_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "deaths_flag_meaning" is not null then 'not published: ' || "deaths_flag_meaning" else 'not published: the publisher wrote ''' || "deaths_flag" || ''' in its place, a code the contract quotes no meaning for' end as "deaths_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_covid_deaths_daily') }}

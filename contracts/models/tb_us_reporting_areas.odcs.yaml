@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: tb_us_reporting_areas
 name: Data product view - verified TB cases and incidence rates by reporting area
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,7 +12,7 @@ description:
     ''TB cases and rates, US to Detroit, and abroad?'': every row of fct_cdc_tb_reporting_areas, the verified TB cases and
     crude incidence rates per 100,000 for the United States and each reporting area in 2023 and 2024, as CDC printed them,
     with the row''s source and snapshot.'
-  usage: Read one reporting area's cases or rate in one year, matching places on place_key. Never add the United States row
+  usage: Read one reporting area's cases or rate in one year, matching places on place_label_key. Never add the United States row
     to the areas beside it, never add rates, never read New York State as the whole state (partial_place_note), and never
     add these verified counts to NNDSS's provisional weekly ones (tb_nndss_weekly). Built by transform/models/marts/tb_us_reporting_areas.sql,
     generated from this contract's view of fct_cdc_tb_reporting_areas.
@@ -100,13 +100,13 @@ schema:
     logicalType: string
     required: false
     description: The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New York State2');
-      empty on the blank spacer rows. Match places on place_key.
+      empty on the blank spacer rows. Match places on place_label_key.
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: reporting_area
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: false
@@ -117,7 +117,7 @@ schema:
     - property: role
       value: dimension
     - property: sourceField
-      value: place_key
+      value: place_label_key
   - name: place_level
     physicalType: VARCHAR
     logicalType: string
@@ -332,6 +332,20 @@ schema:
       value: attribute
     - property: sourceField
       value: raw_sha256
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s
+      conformedDimensions declares. Empty where the publisher''s label names no place in dim_place, or more than one: the
+      row is kept and flag_unmapped_places queues the label. Never guessed.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+    - property: sourceField
+      value: place_key
 customProperties:
 - property: unreliableRule
   value:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_census_county_pop
 name: Dimension - Census resident population by state, county and year
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: denominator
 description:
@@ -121,8 +121,8 @@ schema:
       - name: place_key
         physicalType: VARCHAR
         logicalType: string
-        required: true
-        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level is not keyed: its key says 'not keyed (summary level ...)', so it never joins as a county or a state. The key a rate's place joins on."
+        required: false
+        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level has no key, so it never joins as a county or a state. The key a rate's place joins on."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy

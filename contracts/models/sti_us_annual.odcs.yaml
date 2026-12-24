@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: sti_us_annual
 name: Data product view - STI national cases by year, rates by sex and syphilis cases by stage and sex from CDC STI Surveillance
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -116,7 +116,7 @@ schema:
   - name: place_key
     physicalType: VARCHAR
     logicalType: string
-    required: true
+    required: false
     description: 'The conformed place key of the United States (USA, dim_place''s key grammar): every row is a national
       count for the 50 states and DC.'
     customProperties:

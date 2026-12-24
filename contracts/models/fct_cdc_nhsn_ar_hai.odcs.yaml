@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nhsn_ar_hai
 name: Fact - NHSN antimicrobial resistance in healthcare-associated infections
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -197,6 +197,18 @@ schema:
         required: true
         description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent. A load fetched in several pages carries several."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+          the source contract''s conformedDimensions declares. Empty where the publisher''s label names no place
+          in dim_place, or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
 customProperties:
   - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 20, description: "The source contract's rule: CDC shows resistant counts and percent resistant only when at least 20 isolates were tested. value_status says so on each row where a count under 20 is published."}}
   - property: openQuestions

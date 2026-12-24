@@ -15,5 +15,6 @@ select
   case when "deaths" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "deaths_status",
   case when "rate" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "rate_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26' as "place_key"
 from {{ ref('int_mdhhs_hiv_mortality_demographics') }}

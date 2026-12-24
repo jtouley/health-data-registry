@@ -107,8 +107,10 @@ def _queue(dataset: str, rows: str, columns: str) -> set[str]:
     """One source's part of flag_unmapped_places, run over a few synthetic rows and a small dim_place."""
     from health_data_registry.registry import load_registry
 
-    part = tg._unmapped_place_part(load_registry(REPO).get(dataset))
-    assert part is not None
+    registry = load_registry(REPO)
+    ds = registry.get(dataset)
+    spec = tg._derived_keys(tg.model_contracts(REPO)).get(dataset)
+    part = tg._unmapped_place_part(ds) if spec is None else tg._unmapped_derived_part(ds, spec)
     con = duckdb.connect()
     con.execute(
         "create table dim_place as select * from (values "
@@ -117,14 +119,16 @@ def _queue(dataset: str, rows: str, columns: str) -> set[str]:
         ") as t(place_key, place_name, place_level, postal)"
     )
     con.execute(f"create table int_{dataset} as select * from (values {rows}) as t({columns})")
+    if spec is None:  # the queue reads the source's labels already resolved
+        keys = next(sql for path, sql in tg.place_key_models(ds).items() if path.suffix == ".sql")
+        con.execute(f"create table {tg.place_key_model_name(ds)} as {_render(keys, live_only=False)}")
     return {label for _ds, label, _n in con.execute(_render(part, live_only=False)).fetchall()}
 
 
 def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
     assert _queue("cdc_svi_county", "('26163'), ('26999')", "county_fips") == {"26999"}
-    assert _queue("census_county_pop", "('26', '999'), ('26', '163')", "state_fips, county_fips") == {
-        "26 999"
-    }
+    rows = "('050', '26', '999'), ('050', '26', '163')"
+    assert _queue("census_county_pop", rows, "sumlev, state_fips, county_fips") == {"050 26 999"}
     # A declared state label never matches the country of the same name; a territory's own name matches.
     assert _queue(
         "cdc_tb_reporting_areas",
@@ -135,16 +139,25 @@ def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
 
 
 def test_a_source_that_declares_no_places_still_matches_by_name_and_postal_code() -> None:
-    assert _queue("cdc_sti_state_rates", "('Georgia'), ('Atlantis')", "state_name") == {"Atlantis"}
+    assert _queue("cdc_nors_outbreaks", "('Georgia'), ('Atlantis')", "state") == {"Atlantis"}
     assert _queue("cdc_arbonet_wnv", "('GA'), ('MP'), ('ZZ')", "state") == {"ZZ"}
 
 
 def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
     from health_data_registry.registry import load_registry
 
-    sql = tg.unmapped_places_sql(load_registry(REPO))
+    reg = load_registry(REPO)
+    sql = tg.unmapped_places_sql(reg)
+    keys = tg.place_key_models(reg.get("cdc_fluview_ilinet"))
+    match = next(text for path, text in keys.items() if path.suffix == ".sql")
     assert "flag_unmapped_places" in sql
-    assert "as src\nleft join" in sql
+    assert "as src\nleft join" in match
+    assert "ref('int_cdc_fluview_ilinet_place_keys')" in sql
     assert "cdc_fluview_ilinet" in sql
     assert "never dropped or guessed" in sql
-    assert "having count(distinct place_key) = 1" in sql
+    assert "having count(distinct place_key) = 1" in match
+
+
+def test_the_queue_explains_a_derived_key_left_empty() -> None:
+    """Where a mart derives its own key, the queue reads that derivation, not the source's state label."""
+    assert _queue("cdc_lyme_county", "('26163'), ('26999'), ('Unknown')", "fips") == {"26999", "Unknown"}

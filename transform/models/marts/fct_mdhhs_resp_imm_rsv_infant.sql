@@ -22,5 +22,6 @@ select
   case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
   case when "map_coverage" is not null then 'published' when nullif(trim(cast("map_coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "map_coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "map_coverage_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_mdhhs_resp_imm_rsv_infant') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_mdhhs_resp_imm_rsv_infant') }} as src left join {{ ref('int_mdhhs_resp_imm_rsv_infant_place_keys') }} as pk on pk."place" = src."place") as base

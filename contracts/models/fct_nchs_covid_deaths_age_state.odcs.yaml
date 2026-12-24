@@ -3,7 +3,7 @@ kind: DataContract
 id: fct_nchs_covid_deaths_age_state
 name: Fact - NCHS provisional COVID-19, pneumonia and influenza death counts by jurisdiction, sex, age group and period (discontinued
   2023)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -52,11 +52,10 @@ schema:
   - name: place_key
     physicalType: VARCHAR
     logicalType: string
-    required: true
+    required: false
     description: 'The conformed place key in dim_place''s grammar (geo.py, ADR 0020): USA for the United States, US-<2-digit
       state FIPS> for a state, the District of Columbia (US-11) or Puerto Rico (US-72), and US-36/nyc for New York City, a
-      declared part of New York State. New York here is New York State without New York City, so it is not keyed as the whole
-      state: its key says so. A jurisdiction not in this list says ''not keyed'' and names it as sent.'
+      declared part of New York State. New York here is New York State without New York City, so it is not keyed as the whole state. It, and any jurisdiction not in this list, has no key.'
     customProperties:
     - property: role
       value: dimension

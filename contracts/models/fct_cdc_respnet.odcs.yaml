@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_respnet
 name: Fact - RESP-NET hospitalization rates and clinical data
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,7 +30,7 @@ schema:
     value: marts
   - property: conformedDimensions
     description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
-      none. dim_place (#223) and dim_condition join on these columns once they land.'
+      none. dim_place joins on place_key; dim_condition (#223) joins once it lands.'
     value:
       place:
         column: place_key
@@ -122,7 +122,7 @@ schema:
       value: dimension
     - property: sourceField
       value: state
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -283,6 +283,18 @@ schema:
       value: attribute
     - property: sourceField
       value: _raw_sha256
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+      the source contract''s conformedDimensions declares. Empty where the publisher''s label names no place
+      in dim_place, or more than one: the row is kept and flag_unmapped_places queues the label. Never guessed.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
 customProperties:
 - property: unreliableRule
   value:
@@ -293,5 +305,4 @@ customProperties:
   value:
   - 'Every open question of contracts/cdc_respnet.odcs.yaml applies here (catchment counties, denominators, the age-adjustment
     standard, whether a network-named row equals Overall): this fact only renames, qualifies and marks the published rows.'
-  - No dim_place model is on main yet; place_key is the source contract's place key, to be joined to dim_place once it lands
-    (#223), always as a part of the state.
+  - place_label_key is the publisher's label as a key; place_key is the dim_place key, empty for a label dim_place does not hold, always as a part of the state.

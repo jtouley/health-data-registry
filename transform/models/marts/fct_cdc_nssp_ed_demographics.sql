@@ -9,5 +9,6 @@ select
   "demographics_values" as "group_value",
   "percent_visits" as "percent_of_group_visits",
   "_snapshot_id" as "_snapshot_id",
-  "_raw_sha256" as "_raw_sha256"
-from {{ ref('int_cdc_nssp_ed_demographics') }}
+  "_raw_sha256" as "_raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nssp_ed_demographics') }} as src left join {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as pk on pk."geography" = src."geography") as base

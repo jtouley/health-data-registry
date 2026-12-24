@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/dim_census_ansi_state.odcs.yaml
     contract_id: dim_census_ansi_state
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -89,8 +89,11 @@ models:
         - text: US-
         - state_fips
     data_tests:
-    - not_null:
-        name: dim_census_ansi_state_place_key_not_null
+    - relationships:
+        name: dim_census_ansi_state_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: state_ns
     data_type: varchar
     description: National Standards code.

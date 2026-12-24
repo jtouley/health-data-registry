@@ -5,7 +5,7 @@ select
   "table_row" as "table_row",
   "year" as "year",
   "reporting_area" as "reporting_area",
-  "reporting_area_key" as "place_key",
+  "reporting_area_key" as "place_label_key",
   case when nullif(trim(cast("reporting_area" as varchar)), '') is null then 'not keyed: a blank spacer row in CDC''s table' when "is_total_row" = true then 'nation' when trim(cast("reporting_area" as varchar)) in ('American Samoa', 'Federated States of Micronesia', 'Guam', 'Republic of the Marshall Islands', 'Northern Mariana Islands', 'Puerto Rico', 'Republic of Palau', 'U.S. Virgin Islands') then 'territory or freely associated state' when "reporting_area_partial_note" is not null then 'part of a state' when trim(cast("reporting_area" as varchar)) = 'New York City' then 'city' else 'state' end as "place_level",
   "reporting_area_label" as "place_label",
   "reporting_area_partial_note" as "partial_place_note",
@@ -23,5 +23,6 @@ select
   'CDC gives no confidence interval for this figure' as "interval_note",
   'U.S. reporting areas by the person''s reported residence: the 50 states, DC (New York as New York State without New York City, and New York City), five U.S. territories and three freely associated states; the United States row is the 50 states and DC only' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_tb_reporting_areas') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_tb_reporting_areas') }} as src left join {{ ref('int_cdc_tb_reporting_areas_place_keys') }} as pk on pk."reporting_area" = src."reporting_area") as base

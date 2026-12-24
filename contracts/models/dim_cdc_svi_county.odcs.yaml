@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_cdc_svi_county
 name: Social vulnerability of each US county (CDC/ATSDR SVI 2022), to set beside infectious-disease rates
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: covariate
 description:
@@ -40,7 +40,7 @@ schema:
       - name: place_key
         physicalType: VARCHAR
         logicalType: string
-        required: true
+        required: false
         description: "The conformed place key, in dim_place's key grammar (ADR 0020): US- and the five-digit county FIPS. The key a county's infectious-disease rate joins on."
         customProperties:
           - {property: role, value: dimension}
