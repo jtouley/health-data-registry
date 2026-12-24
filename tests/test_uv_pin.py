@@ -68,3 +68,12 @@ def test_setup_uv_matches_uv_version_file(workflow: str, job: str, inputs: dict[
     assert inputs.get("version") == _pinned_uv(), (
         f"{workflow} {job}: setup-uv version {inputs.get('version')!r} != .uv-version {_pinned_uv()!r}"
     )
+
+
+def test_no_install_downloads_dbts_opt_in_v2_parser() -> None:
+    """dbt-core-experimental-parser's install downloads a binary from a GitHub release, so one refused download
+    failed a whole refresh. Only dbt's opt-in v2 parser runs it, so the lock leaves it out of every install."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    names = {p["name"] for p in lock["package"]}
+    assert "dbt-core" in names  # still locked: only its optional parser is left out
+    assert "dbt-core-experimental-parser" not in names
