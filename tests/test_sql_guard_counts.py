@@ -20,7 +20,6 @@ from health_data_registry.registry import (
     SemanticModel,
     Suppression,
     _check_suppressed,
-    load_registry,
 )
 from health_data_registry.sql_guard import GuardedQuery, SqlRefused, SumRules, Suppressed, guard_sql
 
@@ -28,25 +27,20 @@ NCHS = "nchs_resp_deaths_pct"
 PIN = "pathogen = 'COVID-19' AND demographic_type = 'Age Group' AND demographic_values = '65+ years'"
 
 
-@pytest.fixture(scope="module")
-def reg() -> Registry:
-    return load_registry()
-
-
-def _guard(reg: Registry, sql: str) -> GuardedQuery:
+def _guard(catalogue: Registry, sql: str) -> GuardedQuery:
     return guard_sql(
         sql,
-        allowed_tables={ds.id: ds.contract.column_names for ds in reg},
-        non_additive={ds.id: non_additive_columns(ds) for ds in reg},
-        additive={ds.id: additive_across(ds) for ds in reg},
-        sum_rules={ds.id: sum_rules(ds) for ds in reg},
+        allowed_tables={ds.id: ds.contract.column_names for ds in catalogue},
+        non_additive={ds.id: non_additive_columns(ds) for ds in catalogue},
+        additive={ds.id: additive_across(ds) for ds in catalogue},
+        sum_rules={ds.id: sum_rules(ds) for ds in catalogue},
         ordered=True,
     )
 
 
-def _refused(reg: Registry, sql: str) -> str:
+def _refused(catalogue: Registry, sql: str) -> str:
     with pytest.raises(SqlRefused) as e:
-        _guard(reg, sql)
+        _guard(catalogue, sql)
     return e.value.code
 
 
@@ -81,13 +75,13 @@ def _run(q: GuardedQuery) -> tuple[list[str], list[tuple[Any, ...]]]:
         f"SELECT pathogen, SUM(CASE WHEN suppressed IS NOT NULL THEN 1 ELSE 0 END) n FROM {NCHS} GROUP BY pathogen",
     ],
 )
-def test_row_counts_by_flag_group_or_place_are_allowed(reg: Registry, sql: str) -> None:
-    q = _guard(reg, sql)
+def test_row_counts_by_flag_group_or_place_are_allowed(catalogue: Registry, sql: str) -> None:
+    q = _guard(catalogue, sql)
     assert "ERROR(" not in q.sql and not q.notes
 
 
-def test_a_row_count_runs_and_counts_rows(reg: Registry) -> None:
-    q = _guard(reg, f"SELECT pathogen, SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END) suppressed_weeks, "
+def test_a_row_count_runs_and_counts_rows(catalogue: Registry) -> None:
+    q = _guard(catalogue, f"SELECT pathogen, SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END) suppressed_weeks, "
                     f"COUNT(*) AS weeks FROM {NCHS} GROUP BY pathogen")  # fmt: skip
     cols, rows = _run(q)
     assert cols[:3] == ["pathogen", "suppressed_weeks", "weeks"]
@@ -95,11 +89,13 @@ def test_a_row_count_runs_and_counts_rows(reg: Registry) -> None:
 
 
 @pytest.mark.parametrize("alias", ["weeks", "year", "days", "month"])
-def test_an_alias_without_as_that_is_a_date_word_is_refused_with_the_fix(reg: Registry, alias: str) -> None:
+def test_an_alias_without_as_that_is_a_date_word_is_refused_with_the_fix(
+    catalogue: Registry, alias: str
+) -> None:
     with pytest.raises(SqlRefused) as e:
-        _guard(reg, f"SELECT pathogen, COUNT(*) {alias} FROM {NCHS} GROUP BY pathogen")
+        _guard(catalogue, f"SELECT pathogen, COUNT(*) {alias} FROM {NCHS} GROUP BY pathogen")
     assert e.value.code == "parse_error" and f"COUNT(*) AS {alias}" in str(e.value)
-    q = _guard(reg, f"SELECT pathogen, COUNT(*) AS {alias} FROM {NCHS} GROUP BY pathogen")
+    q = _guard(catalogue, f"SELECT pathogen, COUNT(*) AS {alias} FROM {NCHS} GROUP BY pathogen")
     assert _run(q)[0] == ["pathogen", alias]
 
 
@@ -112,34 +108,36 @@ def test_an_alias_without_as_that_is_a_date_word_is_refused_with_the_fix(reg: Re
         f"SELECT COUNT(*) year FROM {NCHS} WHERE weekending_date > DATE '2024-02-01' - INTERVAL 2 weeks",
     ],
 )
-def test_a_query_is_never_rewritten_around_an_interval(reg: Registry, sql: str) -> None:
-    assert _refused(reg, sql) == "parse_error"
+def test_a_query_is_never_rewritten_around_an_interval(catalogue: Registry, sql: str) -> None:
+    assert _refused(catalogue, sql) == "parse_error"
 
 
-def test_valid_intervals_and_other_words_are_unchanged(reg: Registry) -> None:
+def test_valid_intervals_and_other_words_are_unchanged(catalogue: Registry) -> None:
     q = _guard(
-        reg,
+        catalogue,
         f"SELECT COUNT(*) AS year FROM {NCHS} WHERE weekending_date > DATE '2024-02-01' - INTERVAL 2 weeks",
     )
     assert "INTERVAL '2' WEEKS" in q.sql
-    q = _guard(reg, f"SELECT EXTRACT(year FROM weekending_date) AS y, COUNT(*) FROM {NCHS} GROUP BY 1")
+    q = _guard(catalogue, f"SELECT EXTRACT(year FROM weekending_date) AS y, COUNT(*) FROM {NCHS} GROUP BY 1")
     assert "AS y" in q.sql
     # A word that is not a date part is refused as before.
-    assert _refused(reg, f"SELECT COUNT(*) group FROM {NCHS}") == "parse_error"
+    assert _refused(catalogue, f"SELECT COUNT(*) group FROM {NCHS}") == "parse_error"
 
 
 # --------------------------------------------------------------------------- counts that add up
 
 
-def test_weekly_deaths_add_up_across_weeks_with_cause_and_group_pinned(reg: Registry) -> None:
-    q = _guard(reg, f"SELECT SUM(total_deaths) AS all_deaths FROM {NCHS} WHERE {PIN} AND year = 2024")
+def test_weekly_deaths_add_up_across_weeks_with_cause_and_group_pinned(catalogue: Registry) -> None:
+    q = _guard(catalogue, f"SELECT SUM(total_deaths) AS all_deaths FROM {NCHS} WHERE {PIN} AND year = 2024")
     # An empty all-cause count would be left out and counted beside the sum (ADR 0018); here none is empty.
     assert "hdr-empty-value-in-sum" not in q.sql
     assert _run(q) == (["all_deaths", "all_deaths_values_with_no_number"], [(3830, 0)])
 
 
-def test_a_sum_of_suppressed_deaths_is_a_lower_bound_with_the_rows_left_out_beside_it(reg: Registry) -> None:
-    q = _guard(reg, f"SELECT year, SUM(deaths) d FROM {NCHS} WHERE {PIN} GROUP BY year")
+def test_a_sum_of_suppressed_deaths_is_a_lower_bound_with_the_rows_left_out_beside_it(
+    catalogue: Registry,
+) -> None:
+    q = _guard(catalogue, f"SELECT year, SUM(deaths) d FROM {NCHS} WHERE {PIN} GROUP BY year")
     assert "deaths_suppressed_rows" in q.sql and "suppressed IS NULL" in q.sql
     (bound,) = [n for n in q.notes if "lower bound" in n]
     assert "from 1 to 9" in bound and "deaths_suppressed_rows counts the rows left out" in bound
@@ -149,26 +147,26 @@ def test_a_sum_of_suppressed_deaths_is_a_lower_bound_with_the_rows_left_out_besi
         (2024, 35, 1, 1)
     ]  # 10 + 0 + 25, and one suppressed week (1 to 9 more deaths), never read as 0
     # The sum's own FILTER applies to its count too.
-    q = _guard(reg, f"SELECT SUM(deaths) FILTER (WHERE weekending_date < DATE '2024-01-20') AS early FROM {NCHS} "
+    q = _guard(catalogue, f"SELECT SUM(deaths) FILTER (WHERE weekending_date < DATE '2024-01-20') AS early FROM {NCHS} "
                     f"WHERE {PIN}")  # fmt: skip
     assert _run(q)[1] == [(10, 1, 1)]
 
 
-def test_a_suppressed_count_still_stops_any_other_kind_of_sum(reg: Registry) -> None:
+def test_a_suppressed_count_still_stops_any_other_kind_of_sum(catalogue: Registry) -> None:
     # A window sum, or a sum inside an expression of more than the column, runs (ADR 0018) with the lower-bound
     # note and how to ask for the count, but no count of suppressed rows beside it.
     for sql in (
         f"SELECT SUM(deaths) OVER (ORDER BY weekending_date) FROM {NCHS} WHERE {PIN}",
         f"SELECT weekending_date, SUM(deaths + 0) FROM {NCHS} WHERE {PIN} GROUP BY weekending_date",
     ):
-        q = _guard(reg, sql)
+        q = _guard(catalogue, sql)
         assert "hdr-empty-value-in-sum" not in q.sql and "suppressed_rows" not in q.sql
         assert any(
             "is a lower bound" in n and "Ask for sum(deaths) as an output column" in n for n in q.notes
         )
         _run(q)
     # Dropping the suppressed rows first would hide them: the sum runs, says so, and counts nothing as 0.
-    q = _guard(reg, f"SELECT SUM(deaths) FROM {NCHS} WHERE {PIN} AND deaths IS NOT NULL")
+    q = _guard(catalogue, f"SELECT SUM(deaths) FROM {NCHS} WHERE {PIN} AND deaths IS NOT NULL")
     assert "suppressed_rows" not in q.sql
     assert any(n.startswith("This query's WHERE tests the count it adds up (deaths)") for n in q.notes)
     assert _run(q)[1] == [(35, None)]
@@ -187,8 +185,8 @@ def test_a_suppressed_count_still_stops_any_other_kind_of_sum(reg: Registry) -> 
         "WHERE demographic_type = 'Age Group' AND demographic_values = '65+ years'",
     ],
 )
-def test_estimates_and_sums_across_groups_are_still_refused(reg: Registry, sql: str) -> None:
-    assert _refused(reg, sql) == "non_additive"
+def test_estimates_and_sums_across_groups_are_still_refused(catalogue: Registry, sql: str) -> None:
+    assert _refused(catalogue, sql) == "non_additive"
 
 
 BITS = " + ".join(f"{2**k}*(((deaths // {2**k}) % 2) = 1)::INT" for k in range(6))
@@ -204,14 +202,14 @@ BITS = " + ".join(f"{2**k}*(((deaths // {2**k}) % 2) = 1)::INT" for k in range(6
         f"SELECT SUM(IF(deaths > 0, deaths, 0)) FROM {NCHS} WHERE demographic_type = 'Age Group'",
     ],
 )
-def test_a_sum_that_rebuilds_a_value_through_tests_is_not_a_row_count(reg: Registry, sql: str) -> None:
-    assert _refused(reg, sql) == "non_additive"
+def test_a_sum_that_rebuilds_a_value_through_tests_is_not_a_row_count(catalogue: Registry, sql: str) -> None:
+    assert _refused(catalogue, sql) == "non_additive"
 
 
-def test_a_sum_that_tests_a_count_stops_on_its_empty_value(reg: Registry) -> None:
+def test_a_sum_that_tests_a_count_stops_on_its_empty_value(catalogue: Registry) -> None:
     # CASE WHEN deaths IS NULL THEN 0 reads a suppressed week as 0: the sum runs as asked (ADR 0018), the note
     # says the query does that, and the column beside it counts the week with no number.
-    q = _guard(reg, f"SELECT weekending_date, SUM(CASE WHEN deaths IS NULL THEN 0 ELSE deaths END) FROM {NCHS} "
+    q = _guard(catalogue, f"SELECT weekending_date, SUM(CASE WHEN deaths IS NULL THEN 0 ELSE deaths END) FROM {NCHS} "
                     f"WHERE {PIN} GROUP BY weekending_date")  # fmt: skip
     assert "hdr-empty-value-in-sum" not in q.sql and "suppressed_rows" not in q.sql
     assert any(
@@ -240,10 +238,12 @@ def test_a_sum_that_tests_a_count_stops_on_its_empty_value(reg: Registry) -> Non
         f"SELECT SUM(deaths) FILTER (WHERE deaths > 5) AS d FROM {NCHS} WHERE {PIN}",
     ],
 )
-def test_a_suppressed_count_stops_a_sum_that_is_not_a_whole_output_column(reg: Registry, sql: str) -> None:
+def test_a_suppressed_count_stops_a_sum_that_is_not_a_whole_output_column(
+    catalogue: Registry, sql: str
+) -> None:
     """Such a sum runs (ADR 0018), with the lower-bound note and how to ask for the count of suppressed rows, but
     never with that count beside it."""
-    q = _guard(reg, sql)
+    q = _guard(catalogue, sql)
     assert "hdr-empty-value-in-sum" not in q.sql
     if "HAVING SUM" not in sql:  # there the output sum beside the HAVING one is a whole output column
         assert "suppressed_rows" not in q.sql
@@ -251,8 +251,10 @@ def test_a_suppressed_count_stops_a_sum_that_is_not_a_whole_output_column(reg: R
     _run(q)
 
 
-def test_an_empty_count_without_the_publishers_flag_still_stops_the_lower_bound_sum(reg: Registry) -> None:
-    q = _guard(reg, f"SELECT SUM(deaths) AS d FROM {NCHS} WHERE {PIN}")
+def test_an_empty_count_without_the_publishers_flag_still_stops_the_lower_bound_sum(
+    catalogue: Registry,
+) -> None:
+    q = _guard(catalogue, f"SELECT SUM(deaths) AS d FROM {NCHS} WHERE {PIN}")
     con = duckdb.connect()
     con.execute(
         f"CREATE TABLE {NCHS} AS SELECT * FROM (VALUES "
@@ -294,9 +296,9 @@ def test_the_suppressed_count_leaves_out_the_total_rows_its_sum_leaves_out() -> 
 
 
 def test_describe_dataset_says_which_counts_add_up_across_weeks_and_which_are_suppressed(
-    reg: Registry,
+    catalogue: Registry,
 ) -> None:
-    out = tools.describe_dataset(reg, NCHS, fmt="json")
+    out = tools.describe_dataset(catalogue, NCHS, fmt="json")
     assert isinstance(out, dict)
     week = out["dimension_values"]["week_ending"]
     assert week["counts_that_add_up_across_it"] == ["deaths_involving", "all_cause_deaths"]
@@ -368,8 +370,8 @@ def test_only_counts_may_be_declared_additive_or_suppressed() -> None:
         _model(measure={"suppressed": sup, "kind": "rate"})
 
 
-def test_nchs_declares_weekly_deaths_additive_and_suppressed_from_1_to_9(reg: Registry) -> None:
-    ds = reg.get(NCHS)
+def test_nchs_declares_weekly_deaths_additive_and_suppressed_from_1_to_9(catalogue: Registry) -> None:
+    ds = catalogue.get(NCHS)
     assert additive_across(ds) == {"weekending_date": frozenset({"deaths", "total_deaths"})}
     assert sum_rules(ds).lower_bound == {"deaths": Suppressed(1, 9, "suppressed")}
     assert (
@@ -377,8 +379,8 @@ def test_nchs_declares_weekly_deaths_additive_and_suppressed_from_1_to_9(reg: Re
     )  # 0.3.0 additive weekly deaths; 0.4.0 breakdown by sex; 0.5.0 by age
 
 
-def test_the_suppressed_range_and_flag_must_match_the_contract(reg: Registry) -> None:
-    contract = reg.get(NCHS).contract
+def test_the_suppressed_range_and_flag_must_match_the_contract(catalogue: Registry) -> None:
+    contract = catalogue.get(NCHS).contract
     ok = Measure(
         name="d", column="deaths", kind="count", suppressed=Suppression(low=1, high=9, flag="suppressed")
     )
