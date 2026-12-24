@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_surveillance_report
 name: "HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024), by area of residence (NHSS Table 16)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -29,6 +29,11 @@ schema:
         value: "trim(area) IN ('Subtotal', 'Total')"
         description: "CDC's two Subtotal rows (the 50 states and DC; the territories and freely associated states) and its Total (both). Read from the sheet's layout on 2026-12-05: the first Subtotal follows Wyoming, the second the U.S. Virgin Islands, and Total ends the table."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: area}
+          time: {year: diagnosis_year}
+        description: "The area of residence by the name CDC prints."
       - property: idDimensions
         value:
           condition: null

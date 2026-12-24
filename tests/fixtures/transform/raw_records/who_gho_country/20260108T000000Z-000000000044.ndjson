@@ -1,0 +1,4 @@
+{"Code": "USA", "Title": "United States of America", "ParentDimension": "REGION", "Dimension": "COUNTRY", "ParentCode": "AMR", "ParentTitle": "Americas"}
+{"Code": "GEO", "Title": "Georgia", "ParentDimension": "REGION", "Dimension": "COUNTRY", "ParentCode": "EUR", "ParentTitle": "Europe"}
+{"Code": "ZAF", "Title": "South Africa", "ParentDimension": "REGION", "Dimension": "COUNTRY", "ParentCode": "AFR", "ParentTitle": "Africa"}
+{"Code": "HKG", "Title": "China, Hong Kong SAR", "ParentDimension": null, "Dimension": "COUNTRY", "ParentCode": null, "ParentTitle": null}

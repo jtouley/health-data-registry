@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_text
 name: CROI conference abstracts (abstract text, private store)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: research_landscape
 description:
@@ -47,6 +47,10 @@ schema:
     value: none
   - property: tableShape
     value: text_store
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "Abstract text rows have no place column."}
+    description: "How a row's place reaches dim_place."
   properties:
   - name: abstract_number
     physicalType: VARCHAR

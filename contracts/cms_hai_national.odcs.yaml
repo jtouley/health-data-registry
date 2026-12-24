@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_national
 name: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,13 @@ schema:
         value: none
         description: "No row totals others: each row is one measure's national figure. It sits beside CMS's state figures (cms_hai_state), which are a separate file and are never added to make it."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            matchOnly: true
+            fixed: {key: USA, level: nation}
+        description: "National hospital infection figures for the United States."
       - property: idDimensions
         value:
           condition: measure_name

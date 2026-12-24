@@ -189,6 +189,14 @@ schema:
     customProperties:
       - {property: totalRows, value: "reporting_area = 'US RESIDENTS'"}
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: reporting_area
+            places:
+              US RESIDENTS: {key: USA, level: nation}
     properties:
       - name: reporting_area
         physicalType: VARCHAR

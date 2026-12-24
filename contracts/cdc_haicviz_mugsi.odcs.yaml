@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_mugsi
 name: HAICViz - MuGSI
-version: 0.3.2
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,10 @@ schema:
         value: "series = 'All cases'"
         description: "Rows labelled 'All cases' by CDC (every distinct organism, topic, viewby and series checked on the full table, 341 rows, 2026-11-25): the overall row (viewby 'All cases'), and the 'All cases' row inside the Culture source view and, for CRE, the Organism view. The Age and Sex views have no 'All cases' row. Whether the groups of a view add up to it is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: organism

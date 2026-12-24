@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_demographics
 name: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -42,6 +42,10 @@ schema:
       14,080 rows on 2026-12-23: 880 weeks x group combinations for 16 group values.'
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, matchOnly: true, column: geography, places: {'United States': {key: USA, level: nation}}}
+    description: "Every row is the United States."
   - property: idDimensions
     value:
       condition: pathogen

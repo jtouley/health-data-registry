@@ -390,7 +390,8 @@ def test_no_model_on_the_lake_reads_a_live_only_model(reg: Registry) -> None:
     live_refs = [f"ref('{layer}_{ds.id}')" for ds in tg.live_only(reg) for layer in ("stg", "int")]
     for path, text in {**hand_written, **files}.items():
         if path.suffix == ".sql" and any(r in text for r in live_refs):
-            assert tg.LIVE_CONFIG in text, f"{path} reads a live-only model but is on on the lake"
+            gated = "{% if var('live_only_models', false) %}" in text
+            assert tg.LIVE_CONFIG in text or gated, f"{path} reads a live-only model but is on on the lake"
     assert tg.live_model_names(reg) >= {
         f"{p}_{ds.id}" for ds in tg.live_only(reg) for p in ("stg", "int", "fct")
     }

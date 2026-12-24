@@ -404,6 +404,9 @@ class _PlanRegistry:
             for i, (ready, hosted) in datasets.items()
         }
 
+    def served(self) -> _PlanRegistry:
+        return self  # no place-code list among them
+
     def __iter__(self) -> Iterator[Any]:
         return iter(self.datasets.values())
 

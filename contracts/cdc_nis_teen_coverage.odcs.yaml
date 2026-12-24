@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nis_teen_coverage
 name: Vaccination Coverage among Adolescents (13-17 Years)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,15 @@ schema:
         value: none
         description: "Nothing in this table is ever added up: every metric reads one published estimate (aggregation none), so no row is excluded as a total. Which population-group row is the overall estimate is an open question ('Overall row'), and the United States and HHS-region rows sit beside the states they include."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: geography
+            places:
+              'United States': {key: USA, level: nation}
+        description: "The place the estimate is for. United States is the nation; HHS regions and local areas without a key are queued."
       - property: idDimensions
         value:
           condition: vaccine

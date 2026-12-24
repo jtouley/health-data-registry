@@ -155,7 +155,7 @@ figures are read from the publisher's files.
 | Parameter | Required | What it does |
 |---|---|---|
 | `topic` | no | Words such as "legionella" or "syphilis in states" |
-| `id_area` | no | Research area: `infectious_disease`, `denominator` for population, or `covariate` for place measures such as social vulnerability, read beside an infectious-disease rate for the same places |
+| `id_area` | no | Research area: `infectious_disease`, `denominator` for population, `covariate` for place measures such as social vulnerability, read beside an infectious-disease rate for the same places, or `reference` for place-code lists used only to key places |
 | `geography` | no | Geography level, as for `list_sources` |
 | `year_start`, `year_end` | no | Only datasets that overlap these years |
 
@@ -207,7 +207,8 @@ source adds to your question:
   series for the condition (C. auris clinical cases and screening cases), `why` names the one you asked for.
 - `supporting`: read beside a direct answer, never on its own, so its `can_answer` stays no. A Census population
   is the denominator of a rate you asked for, and `why` says whether the ages of the case counts are known. A
-  covariate (such as social vulnerability) is read beside the disease source it fits.
+  covariate (such as social vulnerability) is read beside the disease source it fits. A place-code list is used
+  only to key places and never answers on its own.
 - `context`: related, but not the figure asked. For example, the state's figure when you asked about one of its
   counties, or case counts in people when you asked about lab isolates.
 - `unknown`: the source doesn't yet say enough (its places, for example) to tell.

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsvnet_clinical
 name: 'RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -41,6 +41,10 @@ schema:
       are never added.
   - property: tableShape
     value: rate_table
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, matchOnly: true, column: state, places: {'RSV-NET': {parent: USA, level: catchment, note: "all RSV-NET surveillance sites combined: the network's catchment, not every state"}}}
+    description: "Every row read is the RSV-NET catchment, all sites combined."
   - property: idDimensions
     value:
       condition: data_type

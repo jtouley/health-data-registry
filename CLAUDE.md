@@ -280,8 +280,9 @@ src/health_data_registry/
                   metadata), tableau, doi, dashboard_export (flavour atlasplus: CDC AtlasPlus's declared POST, ADR 0023);
                   adapters.pages runs every page through
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
-catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators, and
-                  covariates that explain their rates (hard rule 11); contracts all draft
+catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators,
+                  covariates that explain their rates, and place-code reference lists that key those rows
+                  (hard rule 11, ADR 0030); contracts all draft
 contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
                   _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
@@ -414,13 +415,19 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
     restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
     ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
-11. **Infectious disease, its denominators and its covariates** for now
-    ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md)). Don't add datasets from other fields
+11. **Infectious disease, its denominators, its covariates and place-code reference lists** for now
+    ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md),
+    [ADR 0030](docs/adr/0030-place-code-reference-lists.md)). Don't add datasets from other fields
     until ID passes its evaluation bar. Population denominators (Census) are allowed: they serve only as the
-    denominators of infectious-disease rates. Covariates that explain infectious-disease rates (e.g. CDC/ATSDR's
+    denominators of infectious-disease rates. Existing `census_county_pop` and `census_state_pop_age` stay
+    denominators and are not replaced. Covariates that explain infectious-disease rates (e.g. CDC/ATSDR's
     Social Vulnerability Index) are allowed, with research area `covariate` and no conditions, series or GBD cause.
     They are served only beside an infectious-disease answer, never as a topic of their own; the rate tools never
     use them as a denominator; and they are area-level only (rule 4). They open no new fields of medicine.
+    Place-code reference lists that key infectious-disease, denominator and covariate rows are allowed, with
+    research area `reference` and no conditions, series or GBD cause. They are internal, inputs of dbt's `dim_place`
+    only: no tool has them; never a condition, series, rate or denominator; they are area-level only (rule 4); and
+    they open no new fields of medicine.
 12. **Built for clinicians** ([ADR 0012](docs/adr/0012-built-for-clinicians.md)). Tool descriptions, helpers and
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then

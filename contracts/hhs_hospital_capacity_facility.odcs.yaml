@@ -3,7 +3,7 @@ kind: DataContract
 id: hhs_hospital_capacity_facility
 name: COVID-19 Reported Patient Impact and Hospital Capacity by Facility (HHS), Michigan hospitals, read from Carnegie Mellon
   University's copy
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -64,6 +64,10 @@ schema:
       full Michigan load 2026-12-23: 26,211 rows, 144 hospitals, no hospital and week repeated.'
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "A hospital is one building, not the place its patients live in.", column: county_fips}
+    description: "How a row's place reaches dim_place."
   - property: idDimensions
     value:
       condition: null

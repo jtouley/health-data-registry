@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_h5
 name: CDC Wastewater Data for Avian Influenza A (H5)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -45,6 +45,10 @@ schema:
     description: 'No total row: every row is one sample result at one site.'
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "A wastewater sampling site is a sewershed, not a whole place. The plant's state is not the sewershed.", column: state_territory}
+    description: "How a row's place reaches dim_place."
   - property: idDimensions
     value:
       condition: pcr_target

@@ -1101,7 +1101,7 @@ def _served(everything: Registry) -> Registry:
         reg = everything.switched()
     except RegistryError as e:
         raise StartRefused(f"The hosted server did not start: {e}") from e
-    if off := sorted(set(everything.datasets) - set(reg.datasets)):
+    if off := sorted(set(everything.served().datasets) - set(reg.datasets)):
         log.warning("sources switched off by %s: %s", SOURCES_OFF_ENV, ", ".join(off))
     return reg
 

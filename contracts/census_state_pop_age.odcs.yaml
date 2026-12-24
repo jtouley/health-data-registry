@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_state_pop_age
 name: State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Vintage 2025)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: denominator
 description:
@@ -34,6 +34,11 @@ schema:
         value: "sex = '0' OR origin = '0'"
         description: "SEX 0 and ORIGIN 0 are Total in the file layout. Structural facts checked on the file 2026-12-11: for every state and year, SEX 1 + SEX 2 = SEX 0 and ORIGIN 1 + ORIGIN 2 = ORIGIN 0 (0 mismatches of 306 each); RACE has no total code, and for SEX 0 and ORIGIN 0 the 6 race groups summed over every age equal the state's POPESTIMATE in CO-EST2025-ALLDATA (0 mismatches of 306; 341,784,857 for the nation in 2025)."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: fips, stateColumn: state_fips}
+          time: {year: year}
+        description: "A state or DC by FIPS. The national population is not a row of this file."
       - property: idDimensions
         value:
           condition: null

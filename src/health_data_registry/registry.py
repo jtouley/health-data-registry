@@ -1510,14 +1510,18 @@ _CONFORMED_LEVELS = ("nation", "state", "county", "city", "country", "who_region
 class ConformedDimensions:
     """The schema's conformedDimensions: how a row's place (and year) is read as conformed keys."""
 
-    # state_name: a label matched by name; label: a label read only through the contract's own places map; fips:
-    # built from FIPS; iso3; fixed: one place; none
+    # state_name: a label matched by name or postal abbreviation; label: a label read only through the
+    # contract's own places map; fips: built from FIPS (state, county, or a 5-digit county code);
+    # iso3; fixed: one place; none
     match: str
     places: tuple[ConformedPlace, ...] = ()
     column: str | None = None  # the place label column (state_name, label, iso3, none)
     state_column: str | None = None  # fips
     county_column: str | None = None  # fips, when the rows go down to counties
     year_column: str | None = None  # time.year (or time.mmwrYear)
+    # The declaration says how labels are matched in dbt and claims nothing at question time: its places are not
+    # coverage, so they change no ranking and no answer.
+    match_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -1597,6 +1601,54 @@ def _conformed_entry(value: Any, where: str, label: str | None) -> ConformedPlac
     return ConformedPlace(key, label, parent, level)
 
 
+_PLACE_NEEDS = {
+    "state_name": "column",
+    "label": "column",
+    "iso3": "column",
+    "fixed": "fixed",
+    "none": "unresolved",
+}
+
+
+def _place_block(raw_place: Any, at: str) -> tuple[Mapping[str, Any], str]:
+    place = _only(
+        raw_place,
+        ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved", "matchOnly"),
+        at,
+    )
+    match = str(place.get("match") or "")
+    if match not in PLACE_MATCHES:
+        raise RegistryError(f"{at}: match must be one of {', '.join(PLACE_MATCHES)}")
+    if match == "fips":
+        if place.get("stateColumn") is None and place.get("countyColumn") is None:
+            raise RegistryError(f"{at}: match fips needs stateColumn or countyColumn")
+    elif place.get(_PLACE_NEEDS[match]) is None:
+        raise RegistryError(f"{at}: match {match} needs {_PLACE_NEEDS[match]}")
+    if match == "label" and place.get("places") is None:
+        raise RegistryError(f"{at}: match label needs places")
+    return place, match
+
+
+def _conformed_place_entries(place: Mapping[str, Any], at: str) -> list[ConformedPlace]:
+    entries: list[ConformedPlace] = []
+    if place.get("fixed") is not None:
+        entries.append(_conformed_entry(place["fixed"], f"{at}.fixed", None))
+    labels = place.get("places")
+    if labels is None:
+        return entries
+    if not isinstance(labels, Mapping):
+        raise RegistryError(f"{at}.places must map each publisher label to {{key: ...}} or {{parent: ...}}")
+    entries += [_conformed_entry(v, f"{at}.places[{k!r}]", str(k)) for k, v in labels.items()]
+    return entries
+
+
+def _conformed_year(dims: Mapping[str, Any], where: str) -> Any:
+    time = dims.get("time")
+    if time is not None and not isinstance(time, Mapping):
+        raise RegistryError(f"{where}: conformedDimensions.time must be a mapping")
+    return (time or {}).get("year") or (time or {}).get("mmwrYear")
+
+
 def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) -> ConformedDimensions:
     """The schema's conformedDimensions, checked strictly (#247): an unknown key, a match it doesn't know, a place
     label written as a list, a key dim_place doesn't have (unpadded, lower case, misspelled) or a column the contract
@@ -1606,38 +1658,8 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
     if raw_place is None:
         return ConformedDimensions(match="none")
     at = f"{where}: conformedDimensions.place"
-    place = _only(
-        raw_place, ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved"), at
-    )
-    match = str(place.get("match") or "")
-    if match not in PLACE_MATCHES:
-        raise RegistryError(f"{at}: match must be one of {', '.join(PLACE_MATCHES)}")
-    needs = {
-        "state_name": "column",
-        "label": "column",
-        "iso3": "column",
-        "fips": "stateColumn",
-        "fixed": "fixed",
-        "none": "unresolved",
-    }
-    if place.get(needs[match]) is None:
-        raise RegistryError(f"{at}: match {match} needs {needs[match]}")
-    if match == "label" and place.get("places") is None:
-        raise RegistryError(f"{at}: match label needs places")
-    entries: list[ConformedPlace] = []
-    if place.get("fixed") is not None:
-        entries.append(_conformed_entry(place["fixed"], f"{at}.fixed", None))
-    labels = place.get("places")
-    if labels is not None:
-        if not isinstance(labels, Mapping):
-            raise RegistryError(
-                f"{at}.places must map each publisher label to {{key: ...}} or {{parent: ...}}"
-            )
-        entries += [_conformed_entry(v, f"{at}.places[{k!r}]", str(k)) for k, v in labels.items()]
-    time = dims.get("time")
-    if time is not None and not isinstance(time, Mapping):
-        raise RegistryError(f"{where}: conformedDimensions.time must be a mapping")
-    year = (time or {}).get("year") or (time or {}).get("mmwrYear")
+    place, match = _place_block(raw_place, at)
+    year = _conformed_year(dims, where)
     named = {
         "column": place.get("column"),
         "stateColumn": place.get("stateColumn"),
@@ -1649,12 +1671,26 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
             raise RegistryError(f"{where}: conformedDimensions {name} {col!r} is not a contract column")
     return ConformedDimensions(
         match=match,
-        places=tuple(entries),
+        places=tuple(_conformed_place_entries(place, at)),
         column=None if place.get("column") is None else str(place["column"]),
         state_column=None if place.get("stateColumn") is None else str(place["stateColumn"]),
         county_column=None if place.get("countyColumn") is None else str(place["countyColumn"]),
         year_column=None if year is None else str(year),
+        match_only=place.get("matchOnly") is True,
     )
+
+
+def sources_without_place(registry: Iterable[Dataset]) -> list[str]:
+    """Source ids whose contract does not say how its place labels reach dim_place."""
+    missing: list[str] = []
+    for ds in registry:
+        props = (ds.contract.raw.get("schema") or [{}])[0].get("customProperties") or []
+        if not any(
+            cp.get("property") == "conformedDimensions" and (cp.get("value") or {}).get("place")
+            for cp in props
+        ):
+            missing.append(ds.id)
+    return missing
 
 
 _PLACE_FIELDS = ("placeKey", "part", "counties", "validFrom", "validTo", "basisUrl", "basisQuote",
@@ -2111,8 +2147,9 @@ class Contract:
 
     @property
     def conformed_places(self) -> tuple[ConformedPlace, ...]:
-        """The places conformedDimensions names (fixed, or per publisher label)."""
-        return self.conformed.places if self.conformed else ()
+        """The places conformedDimensions names (fixed, or per publisher label) that questions are answered by: none
+        for a matchOnly declaration, which only dbt reads."""
+        return self.conformed.places if self.conformed and not self.conformed.match_only else ()
 
     # idDimensions.provisionalFlag: the column in which the publisher marks a row provisional (not empty on exactly
     # those rows, its mark kept as published), so every answer row says how final the publisher says it is.
@@ -2611,7 +2648,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
 
 def _with_place_names(cols: list[Column], conformed: ConformedDimensions | None) -> list[Column]:
     """The columns, the place label column with the names of the places its contract maps its labels to."""
-    if conformed is None or conformed.match != "label":
+    if conformed is None or conformed.match != "label" or conformed.match_only:
         return cols
     from health_data_registry import geo  # geo loads the registry's places
 
@@ -4151,6 +4188,13 @@ class Registry:
 
         return ConditionDim(self)
 
+    def served(self) -> Registry:
+        """The sources a question can be asked of: every one but the place-code reference lists, which are inputs
+        of dbt's dim_place only (hard rule 11, ADR 0030). To every tool a list is a source the registry doesn't
+        have; validate, refresh, publishing and dbt see it."""
+        kept = {k: v for k, v in self.datasets.items() if REFERENCE not in v.entry.research_areas}
+        return self if len(kept) == len(self.datasets) else replace(self, datasets=kept)
+
     def switched(self, off: str | None = None) -> Registry:
         """This registry without the sources a deployment has switched off: SOURCES_OFF_ENV's ids, separated by
         commas or spaces. Every source is served unless it is named there (ADR 0027), and to every tool a source
@@ -4164,8 +4208,8 @@ class Registry:
                 "list_sources gives it, separated by commas, with no quotes or brackets."
             )
         if not ids:
-            return self
-        return replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids})
+            return self.served()
+        return replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids}).served()
 
     @functools.cached_property
     def gbd_scopes(self) -> ScopeDim:
@@ -4666,6 +4710,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
+    _check_reference(entry, semantic)
     _check_display_columns(entry.id, contract)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
@@ -4835,6 +4880,8 @@ def _check_period_status_readable(dataset: str, contract: Contract, semantic: Se
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
 COVARIATE = "covariate"
+# The research area of a place-code reference list that keys places (hard rule 11, ADR 0030).
+REFERENCE = "reference"
 
 
 def _check_display_columns(where: str, contract: Contract) -> None:
@@ -4874,6 +4921,25 @@ def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
         raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
     if semantic.series or semantic.generic_series:
         raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+
+
+def _check_reference(entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """A place-code reference list (ADR 0030) keys places, never answers on its own: research areas exactly
+    [reference], no id_areas, no conditions, no GBD cause and no series."""
+    if REFERENCE not in entry.research_areas:
+        return
+    why = (
+        "a place-code reference list is used only to key places, never as a topic of its own (hard rule 11, "
+        "ADR 0030)"
+    )
+    if entry.research_areas != [REFERENCE] or entry.id_areas:
+        raise RegistryError(
+            f"{entry.id}: a reference source's only research area is reference, with no id_areas: {why}"
+        )
+    if entry.conditions.labels or entry.gbd.causes:
+        raise RegistryError(f"{entry.id}: a reference source lists no conditions and no GBD causes: {why}")
+    if semantic.series or semantic.generic_series:
+        raise RegistryError(f"{entry.id}: a reference source's semantic model has no series: {why}")
 
 
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:

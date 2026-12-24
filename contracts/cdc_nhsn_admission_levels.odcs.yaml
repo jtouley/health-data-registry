@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_admission_levels
 name: Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First Reported (NHSN)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -43,6 +43,10 @@ schema:
     description: The USA row is CDC's own national figure beside the states.
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, matchOnly: true, column: jurisdiction, places: {USA: {key: USA, level: nation}}}
+    description: "USA is the nation; a state or territory is a postal code."
   - property: idDimensions
     value:
       condition: null

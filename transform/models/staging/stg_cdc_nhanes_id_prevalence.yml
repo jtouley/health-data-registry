@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: cdc_nhanes_id_prevalence
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - infection

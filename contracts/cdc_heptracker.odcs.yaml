@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,16 @@ schema:
         value: "grouping = 'Area' AND stratum = 'Total'"
         description: "CDC's 'Total' area row, nationwide (Value column description: 'the Area grouping category includes values such as Total (nationwide) or individual jurisdictions'). No other grouping has a total row (every distinct grouping and value checked on the full table, 8,588 rows, 2026-11-25). Whether the states add up to it is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: stratum
+            places:
+              Total: {key: USA, level: nation}
+          time: {year: year}
+        description: "On Area rows a stratum is a state or DC, or Total, CDC's nationwide row. Other groupings' strata are not places by name and are queued."
       - property: idDimensions
         value:
           condition: condition

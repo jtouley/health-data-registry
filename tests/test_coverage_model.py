@@ -317,8 +317,34 @@ def test_coverage_declarations_hold_every_contract_block(catalogue: Registry) ->
 
 
 def _render(sql: str) -> str:
-    sql = re.sub(r"\{\{\s*ref\('([a-z_]+)'\)\s*\}\}", r"\1", sql)
+    sql = re.sub(
+        r"\{%\s*if var\('live_only_models', false\)\s*%\}.*?\{%\s*else\s*%\}(.*?)\{%\s*endif\s*%\}",
+        r"\1",
+        sql,
+        flags=re.S,
+    )
+    sql = re.sub(
+        r"\{%\s*if var\('live_only_models', false\)\s*%\}.*?\{%\s*endif\s*%\}",
+        "",
+        sql,
+        flags=re.S,
+    )
+    sql = re.sub(r"\{\{\s*ref\('([a-z0-9_]+)'\)\s*\}\}", r"\1", sql)
     return re.sub(r"\{\{\s*var\('coverage_through_year'\)\s*\}\}", "2026", sql)
+
+
+def _ansi_place_inputs(con: duckdb.DuckDBPyConnection) -> None:
+    """Empty Census ANSI staging tables: dim_place still lists every contract key from its places spine."""
+    con.execute(
+        "create table int_census_ansi_state as select * from (values "
+        "(cast(null as varchar), cast(null as varchar), cast(null as varchar))"
+        ") as t(state_fips, state_name, postal) where false"
+    )
+    con.execute(
+        "create table int_census_ansi_county as select * from (values "
+        "(cast(null as varchar), cast(null as varchar), cast(null as varchar))"
+        ") as t(state_fips, county_fips, county_name) where false"
+    )
 
 
 def _fct(catalogue: Registry) -> dict[tuple[str, str, int], str]:
@@ -330,6 +356,7 @@ def _fct(catalogue: Registry) -> dict[tuple[str, str, int], str]:
         "('050', '26', '163', 'Wayne County', 2023), ('050', '06', '037', 'Los Angeles County', 2023)"
         ") as t(sumlev, state_fips, county_fips, county_name, year)"
     )
+    _ansi_place_inputs(con)
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
     for name, sql in (
         ("dim_place", tg.dim_place_sql(dim_place)),
@@ -459,9 +486,12 @@ def test_every_nndss_territory_label_reaches_its_place_in_dbt(catalogue: Registr
         "create table int_census_county_pop as select * from (values ('040', '26', '000', 'Michigan', 2024)) "
         "as t(sumlev, state_fips, county_fips, county_name, year)"
     )
+    _ansi_place_inputs(con)
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
     con.execute(f"create table dim_place as {_render(tg.dim_place_sql(dim_place))}")
-    con.execute(f"create table observed as {_render(tg.observed_places_sql(catalogue))}")
+    observed = _render(tg.observed_places_sql(catalogue))
+    nndss = next(part for part in observed.split("union all") if "cdc_nndss_weekly" in part)
+    con.execute(f"create table observed as {nndss}")
     got = {
         k
         for (k,) in con.execute(

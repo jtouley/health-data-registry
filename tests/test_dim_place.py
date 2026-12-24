@@ -1,0 +1,178 @@
+"""dim_place: one row per place, existing keys kept, codes from Census ANSI and WHO staging when present."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import duckdb
+import jinja2
+import pytest
+
+from health_data_registry import geo
+from health_data_registry import transform_gen as tg
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _render(sql: str, *, live_only: bool) -> str:
+    """Compile dim_place SQL the way dbt does: var live_only_models and ref as the table name."""
+    env = jinja2.Environment(
+        autoescape=jinja2.select_autoescape(enabled_extensions=(), default_for_string=False),
+    )
+    return env.from_string(sql).render(
+        var=lambda name, default=False: live_only if name == "live_only_models" else default,
+        ref=lambda name: name,
+    )
+
+
+def _contract() -> object:
+    return next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
+
+
+def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> None:
+    sql = tg.dim_place_sql(_contract())  # type: ignore[arg-type]
+    con = duckdb.connect()
+    con.execute(
+        "create table int_census_county_pop as select * from (values "
+        "('050', '26', '163', 'Wayne County', 2024), "
+        "('050', '09', '110', 'Capitol Planning Region', 2024)"
+        ") as t(sumlev, state_fips, county_fips, county_name, year)"
+    )
+    con.execute(
+        "create table int_census_ansi_state as select * from (values "
+        "('26', 'Michigan', 'MI'), ('13', 'Georgia', 'GA'), ('72', 'Puerto Rico', 'PR'), "
+        "('69', 'Commonwealth of the Northern Mariana Islands', 'MP'), ('74', 'U.S. Minor Outlying Islands', 'UM')"
+        ") as t(state_fips, state_name, postal)"
+    )
+    con.execute(
+        "create table int_census_ansi_county as select * from (values "
+        "('26', '163', 'Wayne County'), ('09', '001', 'Fairfield County'), ('74', '300', 'Midway Islands')"
+        ") as t(state_fips, county_fips, county_name)"
+    )
+    con.execute(
+        "create table int_who_gho_country as select * from (values "
+        "('GEO', 'EUR'), ('USA', 'AMR'), ('HKG', cast(null as varchar))"
+        ") as t(country_code, who_region)"
+    )
+    con.execute(f"create table dim_place as {_render(sql, live_only=True)}")
+    keys = {k for (k,) in con.execute("select place_key from dim_place").fetchall()}
+    assert geo.fixed_keys() <= keys
+    assert {"US-26163", "US-09110", "US-09001", "US-26163/detroit", "US-36/nyc", "GEO", "USA"} <= keys
+    michigan = con.execute(
+        "select place_name, iso_3166_2, fips, postal from dim_place where place_key = 'US-26'"
+    ).fetchone()
+    assert michigan == ("Michigan", "US-MI", "26", "MI")
+    # The list's own name stays (sources write it), whatever Census's formal one is.
+    assert con.execute("select place_name from dim_place where place_key = 'US-69'").fetchone() == (
+        "Northern Mariana Islands",
+    )
+    # One place, one key: the Minor Outlying Islands stay UMI, and their county rows sit under it.
+    assert "US-74" not in keys
+    assert con.execute("select parent_key from dim_place where place_key = 'US-74300'").fetchone() == ("UMI",)
+    georgia_country = con.execute(
+        "select place_name, iso_alpha3, who_region, parent_key from dim_place where place_key = 'GEO'"
+    ).fetchone()
+    assert georgia_country == ("Georgia", "GEO", "EUR", None)  # a country is part of no place, WHO or not
+    usa = con.execute("select iso_alpha3, who_region from dim_place where place_key = 'USA'").fetchone()
+    assert usa == ("USA", "AMR")
+    # No key is dropped when WHO and ANSI staging are empty: the contract spine still lists them.
+    empty = duckdb.connect()
+    empty.execute(
+        "create table int_census_county_pop as select * from (values "
+        "('050', '26', '163', 'Wayne County', 2024)"
+        ") as t(sumlev, state_fips, county_fips, county_name, year)"
+    )
+    empty.execute(
+        "create table int_census_ansi_state as select * from (values "
+        "(cast(null as varchar), cast(null as varchar), cast(null as varchar))"
+        ") as t(state_fips, state_name, postal) where false"
+    )
+    empty.execute(
+        "create table int_census_ansi_county as select * from (values "
+        "(cast(null as varchar), cast(null as varchar), cast(null as varchar))"
+        ") as t(state_fips, county_fips, county_name) where false"
+    )
+    empty.execute(f"create table dim_place as {_render(sql, live_only=False)}")
+    empty_keys = {k for (k,) in empty.execute("select place_key from dim_place").fetchall()}
+    assert geo.fixed_keys() <= empty_keys
+    assert "US-26163" in empty_keys
+
+
+def test_dim_place_reads_the_sources_its_contract_names() -> None:
+    """Hard rule 16: the generator holds no dataset id."""
+    contract = _contract()
+    declared = next(cp for cp in contract.raw["customProperties"] if cp["property"] == "inputs")["value"]  # type: ignore[attr-defined]
+    renamed = copy.deepcopy(contract)
+    for cp in renamed.raw["customProperties"]:  # type: ignore[attr-defined]
+        if cp["property"] == "inputs":
+            cp["value"] = {role: f"other_{role}" for role in declared}
+    sql = tg.dim_place_sql(renamed)  # type: ignore[arg-type]
+    assert all(f"ref('int_other_{role}')" in sql for role in declared)
+    assert not [source for source in declared.values() if f"int_{source}" in sql]
+
+
+def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:
+    from health_data_registry.registry import load_registry, sources_without_place
+
+    assert sources_without_place(load_registry(REPO)) == []
+
+
+def _queue(dataset: str, rows: str, columns: str) -> set[str]:
+    """One source's part of flag_unmapped_places, run over a few synthetic rows and a small dim_place."""
+    from health_data_registry.registry import load_registry
+
+    part = tg._unmapped_place_part(load_registry(REPO).get(dataset))
+    assert part is not None
+    con = duckdb.connect()
+    con.execute(
+        "create table dim_place as select * from (values "
+        "('US-13', 'Georgia', 'state', 'GA'), ('GEO', 'Georgia', 'country', null), "
+        "('US-69', 'Northern Mariana Islands', 'state', 'MP'), ('US-26163', 'Wayne County', 'county', null)"
+        ") as t(place_key, place_name, place_level, postal)"
+    )
+    con.execute(f"create table int_{dataset} as select * from (values {rows}) as t({columns})")
+    return {label for _ds, label, _n in con.execute(_render(part, live_only=False)).fetchall()}
+
+
+def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
+    assert _queue("cdc_svi_county", "('26163'), ('26999')", "county_fips") == {"26999"}
+    assert _queue("census_county_pop", "('26', '999'), ('26', '163')", "state_fips, county_fips") == {
+        "26 999"
+    }
+    # A declared state label never matches the country of the same name; a territory's own name matches.
+    assert _queue(
+        "cdc_tb_reporting_areas",
+        "('Georgia'), ('Northern Mariana Islands'), ('Atlantis')",
+        "reporting_area",
+    ) == {"Atlantis"}
+    assert _queue("cdc_covidnet_clinical", "('COVID-NET'), ('Atlantis')", "state") == {"Atlantis"}
+
+
+def test_a_source_that_declares_no_places_still_matches_by_name_and_postal_code() -> None:
+    assert _queue("cdc_sti_state_rates", "('Georgia'), ('Atlantis')", "state_name") == {"Atlantis"}
+    assert _queue("cdc_arbonet_wnv", "('GA'), ('MP'), ('ZZ')", "state") == {"ZZ"}
+
+
+def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
+    from health_data_registry.registry import load_registry
+
+    sql = tg.unmapped_places_sql(load_registry(REPO))
+    assert "flag_unmapped_places" in sql
+    assert "as src\nleft join" in sql
+    assert "cdc_fluview_ilinet" in sql
+    assert "never dropped or guessed" in sql
+    assert "having count(distinct place_key) = 1" in sql
+
+
+@pytest.mark.parametrize(
+    "dataset", ["cdc_nndss_annual_tables", "cdc_nis_child_coverage", "who_gho_tb_incidence"]
+)
+def test_a_declaration_made_for_matching_says_nothing_about_coverage(dataset: str) -> None:
+    """Listing labels for dim_place claims no place: whether the source covers Puerto Rico, Guam or Taiwan stays
+    unknown (hard rules 1 and 2)."""
+    from health_data_registry import coverage
+    from health_data_registry.registry import load_registry
+
+    held = coverage.declared_coverage(load_registry(REPO).get(dataset))
+    assert [held.holds(key) for key in ("US-72", "US-66", "US-26", "TWN")] == [None] * 4

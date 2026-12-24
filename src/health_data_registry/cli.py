@@ -13,7 +13,14 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
+from health_data_registry.registry import (
+    Hosting,
+    Registry,
+    RegistryError,
+    load_registry,
+    load_yaml,
+    sources_without_place,
+)
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -172,6 +179,26 @@ def fill_private(
     return 0
 
 
+def _missing_place_or_apa(registry: Registry) -> int:
+    missing_place = sources_without_place(registry)
+    if missing_place:
+        print(
+            f"FAIL {', '.join(missing_place)}: the source contract does not say how its place labels reach "
+            "dim_place (conformedDimensions.place)",
+            file=sys.stderr,
+        )
+        return 1
+    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
+    if missing_apa:
+        print(
+            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
+            "(and apa.publisher where it isn't the author)",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> int:
     """Save the marts that read a private-store source, built from its stored reads (derived_marts.py)."""
     from health_data_registry.derived_marts import materialize
@@ -224,13 +251,7 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
-    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
-    if missing_apa:
-        print(
-            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
-            "(and apa.publisher where it isn't the author)",
-            file=sys.stderr,
-        )
+    if _missing_place_or_apa(registry):
         return 1
     try:
         models = model_contracts(registry.root)
@@ -1547,7 +1568,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "eval":
         return run_eval(a.sealed, a.run)
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
-        return run_analysis(registry, a)
+        return run_analysis(registry.served(), a)
     if a.cmd == "check-contracts":
         return check_contracts(registry, a.hosting, a.source)
     if a.cmd == "harvest-doi":

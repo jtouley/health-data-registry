@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_svi_county
 name: CDC/ATSDR Social Vulnerability Index 2022, US counties
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: covariate
 description:
@@ -34,6 +34,10 @@ schema:
         value: none
         description: "County rows only: no state or national row (3,144 rows, one per county FIPS, on 2026-11-27). Ranks are never added in any case."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: fips, countyColumn: county_fips}
+        description: "A county by its five-digit county FIPS code."
       - property: idDimensions
         value:
           condition: null

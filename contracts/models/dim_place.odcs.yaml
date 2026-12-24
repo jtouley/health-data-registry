@@ -2,23 +2,28 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.2.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "Every place a source's coverage or rows can name, under one conformed key: the United States (USA: the nation as each publisher reports it; what a source's national row includes is in its own contract, coverage.nationalScope), each state and DC (US-<state FIPS>), Puerto Rico and the other territories (US-<FIPS>, each its own place), each county (US-<state FIPS><county FIPS>), the cities a catalogued source reports apart from their states (<bigger place's key>/<name>), every other country (its ISO 3166-1 alpha-3 code) and the six WHO regions (WHO-<GHO region code>)."
-  usage: "Join a coverage declaration or a source's place to this table on place_key. The fixed places (nation, states, cities, countries, WHO regions) are listed once, in the places property below: the server's geo module reads that same list, and the registry refuses a contract whose coverage names a key that isn't here. Counties come from the Census county population file (census_county_pop), so they exist only where that file lists them. Built by the generated dbt model transform/models/marts/dim_place.sql."
-  limitations: "The territories other than Puerto Rico have keys but can't yet be named in a question, and no country has a parent (WHO region membership is not declared; see openQuestions). A county key exists only for a county the latest Census load lists."
+  usage: "Join a coverage declaration or a source's place to this table on place_key. Every existing key is kept. The fixed places (nation, states, cities, countries, WHO regions) stay listed in the places property below so geo.py and coverage checks still have every key when a load is sparse. State names and ISO 3166-2 come from the Census ANSI state list when that load is present. Counties come from the Census county population file, plus any ANSI county that file does not list. WHO region on a country comes from WHO's COUNTRY dimension when live-only models run. Built by the generated dbt model transform/models/marts/dim_place.sql from staging, with no seed and no data file."
+  limitations: "The territories other than Puerto Rico have keys but can't yet be named in a question. WHO is never mirrored, so a hub build without the live COUNTRY list keeps country keys and leaves WHO region empty. A county key exists for a county the latest Census population load lists, or the 2020 ANSI county list. The Census Gazetteer files are not a separate list here: dim_place keys from FIPS, postal abbreviation, place name and WHO/ISO codes, which the ANSI lists and WHO COUNTRY already carry. The 2026 national Gazetteer files add land area and an internal point, which this table does not use, and they leave out Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (www2.census.gov Gazetteer files read 2026-12-23)."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and counties (the state FIPS codes below)"}
-    - {type: businessDefinition, url: "https://www.iso.org/iso-3166-country-codes.html", description: "ISO 3166-1 country codes; alpha-3 is the code WHO's Global Health Observatory uses for countries (SpatialDim)"}
+    - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt", description: "2020 Census ANSI state list: postal abbreviation, FIPS and name (fetched 2026-12-23)"}
+    - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_state_national.zip", description: "2026 Census Gazetteer national state file: USPS, GEOID and name, plus land area and internal point; 52 rows (50 states, DC, Puerto Rico), no Island Areas (read 2026-12-23). Not used to key dim_place."}
+    - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_counties_national.zip", description: "2026 Census Gazetteer national county file: USPS, GEOID, ANSICODE and name, plus land area and internal point; no Puerto Rico or Island Areas (read 2026-12-23). Not used to key dim_place."}
+    - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_place_national.zip", description: "2026 Census Gazetteer national place file: USPS, GEOID, ANSICODE and name, plus land area and internal point; no Puerto Rico or Island Areas (read 2026-12-23). Not used to key dim_place."}
+    - {type: businessDefinition, url: "https://www.iso.org/iso-3166-country-codes.html", description: "ISO 3166-1 country codes; alpha-3 is the code WHO's Global Health Observatory uses for countries (SpatialDim). ISO's own files are not copied."}
+    - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues", description: "WHO GHO COUNTRY dimension: country codes, names and WHO region (fetched 2026-12-23)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/REGION/DimensionValues", description: "WHO GHO region codes (AFR, AMR, SEAR, EUR, EMR, WPR)"}
 schema:
   - name: dim_place
     physicalName: dim_place
     physicalType: table
     logicalType: object
-    description: "One row per place key: the nation, each state, each county the Census file lists, each city reported apart from its state, each country and each WHO region."
+    description: "One row per place key: the nation, each state, each county the Census population file or the 2020 county list has, each city reported apart from its state, each country and each WHO region."
     customProperties:
       - {property: layer, value: marts}
       - {property: totalRows, value: none}
@@ -68,12 +73,39 @@ schema:
         required: false
         description: "The postal abbreviation of the nation, a state, DC or Puerto Rico; empty elsewhere."
         customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: iso_alpha3
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "ISO 3166-1 alpha-3 of the nation (USA) or a country (its place key). Empty for a state, county, city or WHO region. ISO's own files are not copied; country codes are the keys this list already used, matching WHO's COUNTRY codes."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: iso_3166_2
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For a state, DC or territory, the Census postal abbreviation written as ISO 3166-2 writes a US subdivision (US-MI). ISO's own files are not copied (ANSI page, read 2026-12-23). Empty elsewhere."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: who_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "WHO region code (AFR, AMR, SEAR, EUR, EMR, WPR) of a country, or of a WHO region row. Empty when WHO names no parent, and empty on a hub build that does not run the live COUNTRY list."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: a list of places, not published numbers."}}
+  - property: inputs
+    description: "The source behind each input of the dim_place model, by what it supplies."
+    value:
+      population: census_county_pop
+      states: census_ansi_state
+      counties: census_ansi_county
+      countries: who_gho_country
   - property: places
     description: "The one definition of the fixed place keys. geo.py reads this list (it is no longer written in Python), the registry checks every declared coverage key against it, and make contracts writes it into the dim_place model. States and territories are [name, postal, FIPS]; countries are [ISO 3166-1 alpha-3, ISO short name], without the United States, which is the nation row."
     value:
       nation: {key: USA, name: United States, postal: US, fips: "00"}
+      # Census state codes for places this list keys another way: no second row, and their county rows sit under it.
+      censusStateKeys: {"74": UMI}
       states:
         - ["Alabama", "AL", "01"]
         - ["Alaska", "AK", "02"]
@@ -444,4 +476,5 @@ customProperties:
   - property: openQuestions
     value:
       - "The territories other than Puerto Rico (American Samoa, Guam, the Northern Mariana Islands, the U.S. Virgin Islands) have keys here but are not in the server's list of places a question can name (geo.PLACES), whose names are also GBD location names. Their names here are GBD 2023's (checked with the IHME GBD connector's lookup_term, 2 Dec 2026); adding them to that list is the places follow-up."
-      - "Which WHO region each country belongs to (WHO's own list) is not declared, so no country has a parent key yet."
+      - "Which WHO region each country belongs to is read from WHO's COUNTRY dimension when live-only models run. A hub build that does not fetch WHO leaves who_region empty. A country has no parent_key either way."
+      - "The Census Gazetteer files are not loaded as their own sources: ANSI/FIPS already carry the codes, names and postal abbreviations dim_place uses to key places, and the national Gazetteer omits the Island Areas. A later use of Gazetteer land area or internal points would be a new catalogued source, not a key."

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_prevalence_characteristics
 name: "Persons living with diagnosed HIV by year and selected characteristics (sex, age, race/ethnicity, transmission category, region), United States, 2020-2024 (NHSS Table 12a)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,10 @@ schema:
         value: "trim(characteristic) IN ('Subtotal', 'Totalk')"
         description: "CDC's three transmission Subtotal rows (males aged 13 and older, females aged 13 and older, children under 13) and its Totalk row, the United States. Read from the sheet's layout on 2026-12-12: each '     Subtotal' ends its sex and age heading, and 'Totalk' is the last printed row, after the regions, so it carries the Region of residencej heading as printed (#796); it is the total of every section, never a region."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, matchOnly: true, column: area, places: {'United States': {key: USA, level: nation}}}
+        description: "Every row is the United States."
       - property: idDimensions
         value:
           condition: null
