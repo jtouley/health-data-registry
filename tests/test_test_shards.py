@@ -101,12 +101,13 @@ def test_a_sharded_run_prints_each_files_seconds_and_the_weights_are_refreshed_f
         "tests/test_b.py": 2,
     }
     path.write_text(json.dumps({"about": "a", "default_s": 1, "files": old}), encoding="utf-8")
-    for name in ("tests/test_a.py", "tests/test_b.py", "tests/integration/test_live.py"):
+    for name in ("tests/test_a.py", "tests/test_b.py", "tests/test_new.py", "tests/integration/test_live.py"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("", encoding="utf-8")
     # Three runs' logs, as CI prints them (a timestamp first): each file takes its median.
     logs = [f"2026-01-01T00:00:00Z shard-time tests/test_a.py {s}" for s in ("30.00", "10.00", "20.00")]
-    assert sharding.refresh([*logs, "shard-time tests/test_new.py 4.00", "other"], path, tmp_path) == 2
+    more = ["shard-time tests/test_new.py 4.00", "shard-time tests/test_deleted.py 90.00", "other"]
+    assert sharding.refresh([*logs, *more], path, tmp_path) == 2  # a file no longer there is left out
     doc = json.loads(path.read_text(encoding="utf-8"))
     assert doc["files"] == {
         "tests/integration/test_live.py": 0,

@@ -229,8 +229,9 @@ def primary_key(contract: Contract) -> list[str]:
     return [str(p["name"]) for p in sorted(keyed, key=lambda p: int(p.get("primaryKeyPosition") or 0))]
 
 
-# libyaml's safe dumper writes the same text several times faster (`make contracts` fails in CI if it ever differs);
-# a PyYAML built without it falls back to the Python one.
+# libyaml's safe dumper, several times faster than PyYAML's Python one. The committed files are libyaml's text: the
+# two can write some text differently (e.g. a character outside the Basic Multilingual Plane), so on a PyYAML built
+# without libyaml, which falls back to the Python one, `make contracts` could write files CI then rejects.
 _DUMPER: type[yaml.SafeDumper] | type[yaml.CSafeDumper] = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
 

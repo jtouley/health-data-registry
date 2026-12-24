@@ -121,8 +121,8 @@ class FileTimes:
 
 
 def refresh(logs: Iterable[str], path: Path, root: Path) -> int:
-    """Rewrite the weights at `path` from the `shard-time` lines in `logs` and return how many files they named. A
-    file several runs named takes their median. A file no log names keeps its recorded weight while it exists under
+    """Rewrite the weights at `path` from the `shard-time` lines in `logs` and return how many files they timed. A
+    file several runs named takes their median, and one no longer under `root` is left out. A file no log names keeps its recorded weight while it exists under
     `root` (tests/integration/ files, which run nothing in CI, keep their 0), and the default becomes the mean
     measured file, so a new file counts as an ordinary one until it is measured."""
     seen: dict[str, list[float]] = {}
@@ -131,7 +131,11 @@ def refresh(logs: Iterable[str], path: Path, root: Path) -> int:
             seen.setdefault(m[1], []).append(float(m[2]))
     if not seen:
         raise ValueError("no `shard-time` line in the logs: give the Tests jobs' logs of a CI run")
-    measured = {name: round(statistics.median(times), 1) for name, times in seen.items()}
+    measured = {
+        name: round(statistics.median(times), 1) for name, times in seen.items() if (root / name).is_file()
+    }
+    if not measured:
+        raise ValueError(f"the logs time no file that exists under {root}: give the logs of a newer CI run")
     doc = json.loads(path.read_text(encoding="utf-8"))
     kept = {name: s for name, s in doc["files"].items() if (root / name).is_file()}
     doc["files"] = dict(sorted({**kept, **measured}.items()))
