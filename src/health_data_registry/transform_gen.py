@@ -688,6 +688,21 @@ def _with_key_test(
     return tests
 
 
+# The live-only models run only on the fixture build (make transform), so this is an error there and a warning on a
+# build of real data, where an empty column is a finding for a maintainer, not a reason to stop.
+_ERROR_ON_FIXTURES = "{{ 'error' if var('" + LIVE_VAR + "', false) else 'warn' }}"
+
+
+def _key_fill_checked(contract: Contract, columns: list[dict[str, Any]]) -> None:
+    """Make a mart's all-empty place_key check an error on the fixtures."""
+    if _custom_props((contract.raw.get("schema") or [{}])[0]).get("layer") != "marts":
+        return  # a source's own layers declare none
+    for column in columns:
+        for test in column.get("data_tests") or []:
+            if column["name"] == PLACE_KEY and "not_all_empty" in test:
+                test["not_all_empty"]["config"] = {"severity": _ERROR_ON_FIXTURES}
+
+
 def _model_yml(
     contract: Contract,
     model: str,
@@ -742,6 +757,7 @@ def _model_yml(
         _columns(contract, model, made, flags, may_be_empty),
         column_tests,
     )
+    _key_fill_checked(contract, entry["columns"])
     if provenance:
         entry["columns"] += [
             {
@@ -1843,7 +1859,12 @@ def _add_place_keys(registry: Registry, models: list[tuple[Path, Contract]], fil
             continue
         if model_layer(contract) == "marts" and place_key_kind(contract, ds) is not None:
             text = files.get(path) or (registry.root / path).read_text(encoding="utf-8")
-            files[path] = keyed_contract_text(str(path), text, contract, live=is_live_only(ds))
+            every_row = place_key_kind(contract, ds) == "fixed" and not _schema_props(contract).get(
+                PLACE_KEY_WHERE
+            )
+            files[path] = keyed_contract_text(
+                str(path), text, contract, live=is_live_only(ds), required=every_row
+            )
             models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
 
 
@@ -2263,6 +2284,8 @@ LIVE_KEY_NOTE = (
 # A mart without the column says why; a mart over a fixed place says which rows are about the place itself.
 NO_PLACE_KEY = "noPlaceKey"
 PLACE_KEY_WHERE = "placeKeyWhere"
+# The values of a code column that mark no place (suppressed, unknown): no key, and nothing to map.
+NOT_QUEUED = "placeKeyNotQueued"
 # A hand-written mart that fills its own place_key names the columns its unkeyed rows are queued by.
 QUEUE_BY = "placeKeyQueue"
 # The dimension itself, and the models whose place_key already comes from it or from declared coverage.
@@ -2271,7 +2294,8 @@ PLACE_KEY_DESCRIPTION = (
     "The dim_place key of the row's place, the same key on every fact and mart, matched as the source contract's "
     "conformedDimensions declares, and never guessed. Empty where the publisher's label or code names no place in "
     "dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, "
-    "where the contract says the label is only part of a place or a network's catchment, or the row has no label."
+    "where the contract says the label is only part of a place or a network's catchment, or marks a suppressed or "
+    "unknown value, or the row has no label."
 )
 
 
@@ -2519,7 +2543,7 @@ def _derived_keys(models: Sequence[tuple[Path, Contract]]) -> dict[str, Mapping[
         if source is not None and prop is not None and model_layer(contract) == "marts":
             spec = _custom_props(prop).get(DERIVED_BY)
             if spec is not None and mart_view(contract) is None:
-                out[source] = spec
+                out[source] = {**spec, NOT_QUEUED: _schema_props(contract).get(NOT_QUEUED)}
     return out
 
 
@@ -2567,12 +2591,19 @@ def _columns_read(spec: Any) -> list[str]:
 def _unmapped_derived_part(ds: Dataset, spec: Mapping[str, Any]) -> str:
     """The rows whose derived key dim_place doesn't have, by the labels the derivation reads: what that mart leaves
     empty, so the queue and the mart can't disagree."""
+    spec = dict(spec)
+    markers = spec.pop(NOT_QUEUED, None)
     columns = [f"src.{_q(c)}" for c in _columns_read(spec)]
     label = columns[0] if len(columns) == 1 else f"concat_ws(' ', {', '.join(columns)})"
     key = (
         "(" + _select(f"{_derived_sql(spec, ds)} as candidate, src.*", f"{_ref(f'int_{ds.id}')} as src") + ")"
     )
     whole = _whole_place(ds)
+    if markers:
+        listed = ", ".join(_lit(str(v)) for v in markers["values"])
+        whole = " and ".join(
+            [*([whole] if whole else []), f"trim(src.{_q(markers['column'])}) not in ({listed})"]
+        )
     return "\n".join(
         [
             _select(
@@ -2622,13 +2653,15 @@ def generated_key(contract: Contract) -> bool:
     return prop is not None and _custom_props(prop).get(GENERATED_KEY) == "conformed"
 
 
-def keyed_contract_text(path: str, text: str, contract: Contract, *, live: bool = False) -> str:
+def keyed_contract_text(
+    path: str, text: str, contract: Contract, *, live: bool = False, required: bool = False
+) -> str:
     """A generated mart's contract with its place_key column written at the end of its properties."""
     column = {
         "name": PLACE_KEY,
         "physicalType": "VARCHAR",
         "logicalType": "string",
-        "required": False,
+        "required": required,
         "semanticType": "dimension",
         "relationships": [{"to": DIM_PLACE_JOIN}],
         "description": PLACE_KEY_DESCRIPTION + (LIVE_KEY_NOTE if live else ""),

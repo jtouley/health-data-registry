@@ -466,7 +466,9 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     place_key, which the live read fills on every row and dbt's build may leave empty (no dim_place live)."""
     path, _contract = tg.live_mart(reg, reg.get(dataset_id))
     yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
-    checks = tg.mart_checks(yml)
+    # A generated place_key is in dbt's mart alone, so its checks are dbt's alone (transform_gen.generated_key).
+    dbt_only = {"place_key"} if tg.generated_key(_contract) else set()
+    checks = [c for c in tg.mart_checks(yml) if c.get("column") not in dbt_only]
     own = tg._live_key_checks(_contract)
     assert _mart(dataset_id)["checks"] == checks + own
     checks += own
@@ -474,8 +476,11 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     not_null = [
         c["name"]
         for c in doc["columns"]
-        if {"type": "not_null"} in (c.get("constraints") or [])
-        or any("not_null" in test for test in c.get("data_tests") or [])
+        if c["name"] not in dbt_only
+        and (
+            {"type": "not_null"} in (c.get("constraints") or [])
+            or any("not_null" in test for test in c.get("data_tests") or [])
+        )
     ] + [c["column"] for c in own]
     assert [c["column"] for c in checks if c["test"] == "not_null"] == not_null
     assert [c["id"] for c in checks if c["test"] == "rows_match"] == [

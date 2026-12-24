@@ -53,7 +53,7 @@ schema:
         - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
-        required: false
+        required: true
         description: "The conformed place key: US- and the five-digit county FIPS (state FIPS plus county FIPS)."
         customProperties:
           - {property: role, value: dimension}

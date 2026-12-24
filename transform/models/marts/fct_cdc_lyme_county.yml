@@ -148,7 +148,7 @@ models:
     - not_all_empty:
         name: fct_cdc_lyme_county_place_key_filled
         config:
-          severity: warn
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
     - relationships:
         name: fct_cdc_lyme_county_place_key_in_dim_place
         arguments:

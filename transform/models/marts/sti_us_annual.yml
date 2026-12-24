@@ -131,10 +131,8 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: sti_us_annual_place_key_filled
-        config:
-          severity: warn
+    - not_null:
+        name: sti_us_annual_place_key_not_null
     - relationships:
         name: sti_us_annual_place_key_in_dim_place
         arguments:

@@ -150,7 +150,7 @@ models:
     - not_all_empty:
         name: lyme_county_cases_place_key_filled
         config:
-          severity: warn
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
     - relationships:
         name: lyme_county_cases_place_key_in_dim_place
         arguments:

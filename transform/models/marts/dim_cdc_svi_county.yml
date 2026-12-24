@@ -69,7 +69,7 @@ models:
     - not_all_empty:
         name: dim_cdc_svi_county_place_key_filled
         config:
-          severity: warn
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
     - relationships:
         name: dim_cdc_svi_county_place_key_in_dim_place
         arguments:

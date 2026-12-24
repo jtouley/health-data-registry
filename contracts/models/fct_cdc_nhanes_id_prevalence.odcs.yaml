@@ -40,7 +40,7 @@ schema:
         - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
-        required: false
+        required: true
         description: "The conformed place key (dim_place's grammar, ADR 0020): USA on every row, because NHANES estimates are national (the catalog's geography). Where NCHS flags an estimate as not nationally representative (its 2019-2020 footnote), estimate_status says so on that row, beside this key."
         customProperties:
           - property: role

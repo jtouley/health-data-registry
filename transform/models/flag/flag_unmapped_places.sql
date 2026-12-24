@@ -107,17 +107,17 @@ where src."area" is not null and src.place_key is null
 group by src."area"
 union all
 select 'cdc_lyme_county' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county') }} as src) as src
-where src."fips" is not null
+where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."fips"
 union all
 select 'cdc_lyme_county_1992_2007' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county_1992_2007') }} as src) as src
-where src."fips" is not null
+where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."fips"
 union all
 select 'cdc_lyme_county_2008_2021' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county_2008_2021') }} as src) as src
-where src."fips" is not null
+where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."fips"
 union all

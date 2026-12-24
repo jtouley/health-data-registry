@@ -126,7 +126,7 @@ schema:
         - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
-        required: false
+        required: true
         description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS>. Every row of this file is a state (summary level 040); a row of any other level has no key, so it never joins as a state."
         customProperties:
           - {property: role, value: dimension}

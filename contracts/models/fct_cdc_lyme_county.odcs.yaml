@@ -19,6 +19,7 @@ schema:
     description: "One row per published count of Lyme disease cases, 2022 onward: year, state, county of residence, case status, sex and age group, every row of int_cdc_lyme_county kept. Counts add up within this case-definition era only; the eras never form one trend."
     customProperties:
       - {property: layer, value: marts}
+      - {property: placeKeyNotQueued, description: "CDC's markers for a withheld or unreported county (county_status).", value: {column: fips, values: [Suppressed, Unknown]}}
       - property: totalRows
         value: none
         description: "The source contract declares no total rows, and is_total_row is carried from the intermediate model so a later declaration shows here; transform/tests checks that no row is one."

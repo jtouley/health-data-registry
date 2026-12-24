@@ -286,9 +286,9 @@ schema:
           - text: 'not keyed: jurisdiction '
           - state
           - text: ' is not one this fact knows'
+  - name: jurisdiction
     primaryKey: true
     primaryKeyPosition: 1
-  - name: jurisdiction
     physicalType: VARCHAR
     logicalType: string
     required: true

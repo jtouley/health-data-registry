@@ -176,8 +176,10 @@ def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:
 
 
 def test_the_queue_explains_a_derived_key_left_empty() -> None:
-    """Where a mart derives its own key, the queue reads that derivation, not the source's state label."""
-    assert _queue("cdc_lyme_county", "('26163'), ('26999'), ('Unknown')", "fips") == {"26999", "Unknown"}
+    """Where a mart derives its own key, the queue reads that derivation, not the source's state label. A marker
+    the mart declares as no place (a suppressed or unknown county) is nothing to map."""
+    rows = "('26163'), ('26999'), ('Unknown'), ('Suppressed')"
+    assert _queue("cdc_lyme_county", rows, "fips") == {"26999"}
 
 
 @pytest.mark.parametrize(

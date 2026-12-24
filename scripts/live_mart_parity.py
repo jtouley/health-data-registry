@@ -15,8 +15,9 @@ broken check must not pass. Not-null columns are enforced constraints in dbt, no
 test to compare and are left out here (live._check_rule counts their empty rows the same way).
 
 One difference is on purpose, for one column: a live-only mart's place_key. Its relationships test reads
-dim_place, which the live read never has (and a place_key that `make contracts` wrote is in the dbt mart alone), so
-the live read runs no check on it for that test. Every other dbt test of a live mart must have its live check.
+dim_place, which the live read never has, and a place_key that `make contracts` wrote is in the dbt mart alone, so
+the live read runs neither that test nor its not-null. Every other dbt test of a live mart must have its live
+check.
 
 Nothing it writes is kept. Exit 1, naming each check, when a pair differs, a broken check still passes or a check
 has no way to be broken; and when no mart has checks at all.
@@ -168,11 +169,10 @@ def _mart_problems(
 
 
 def _on_purpose(node: dict[str, Any]) -> bool:
-    """The one dbt test of a live mart with no live check, on purpose: place_key's relationships test."""
-    return (
-        node.get("column_name") == "place_key"
-        and (node.get("test_metadata") or {}).get("name") == "relationships"
-    )
+    """The dbt tests of a live mart with no live check, on purpose, all on place_key: its relationships test (it reads
+    dim_place) and the not-null of a key `make contracts` wrote, which the live read's mart doesn't have."""
+    kind = (node.get("test_metadata") or {}).get("name")
+    return node.get("column_name") == "place_key" and kind in ("relationships", "not_null")
 
 
 def _unported(mart: dict[str, Any]) -> list[str]:

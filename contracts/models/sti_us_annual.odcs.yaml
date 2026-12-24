@@ -119,7 +119,7 @@ schema:
     - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
     physicalType: VARCHAR
     logicalType: string
-    required: false
+    required: true
     description: 'The conformed place key of the United States (USA, dim_place''s key grammar): every row is a national
       count for the 50 states and DC.'
     customProperties:
