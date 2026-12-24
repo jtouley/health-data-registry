@@ -393,6 +393,12 @@ def _no_straggler_outlives_its_test() -> Iterator[None]:
         time.sleep(0.02)
 
 
+@pytest.fixture(scope="module")
+def catalogue() -> Registry:
+    """The repository's own registry, loaded once a module."""
+    return load_registry()
+
+
 @pytest.fixture
 def registry(tmp_path: Path) -> Registry:
     return load_registry(write_registry(tmp_path / "reg"))

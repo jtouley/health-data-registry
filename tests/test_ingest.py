@@ -6,7 +6,6 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,16 +18,12 @@ from health_data_registry import adapters, checkpoint, doi_harvest, ingest, priv
 from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry
 from health_data_registry.store import RawFetch
 from tests.doi_abstracts_helpers import FakeApis, two_pages
+from tests.ingest_helpers import crawl, response
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture(scope="module")
-def catalogue() -> Registry:
-    return load_registry()
 
 
 @pytest.fixture(autouse=True)
@@ -118,21 +113,6 @@ def test_a_blocked_client_is_not_asked_again(
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", get), sleep=waited.append) == 1
     assert waited == [] and get.urls == []
     assert "0 responses saved; the next run goes on from there" in capsys.readouterr().err
-
-
-def response(url: str) -> RawFetch:
-    body = url.encode()
-    return RawFetch(url, body, hashlib.sha256(body).hexdigest(), datetime(2026, 1, 1, tzinfo=UTC))
-
-
-def crawl(tmp_path: Path, config: str = "a", **over: Any) -> checkpoint.Crawl:
-    raw = tmp_path / "raw"
-    raw.mkdir(exist_ok=True)
-
-    def keep(fetched: RawFetch) -> None:
-        (raw / fetched.sha256).write_bytes(fetched.content)
-
-    return checkpoint.Crawl(tmp_path, "one", "latest", config, raw, keep, **over)
 
 
 def test_the_time_limit_and_the_flushes_come_between_two_responses(tmp_path: Path) -> None:
