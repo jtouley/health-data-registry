@@ -32,7 +32,7 @@ from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
 from health_data_registry.store import RawFetch
 from tests.doi_abstracts_helpers import FakeApis, two_pages
-from tests.ingest_helpers import crawl, response
+from tests.ingest_helpers import Recording, crawl, response
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,20 +66,6 @@ class Killed(BaseException):
     """The runner goes away: nothing catches it."""
 
 
-class Dying:
-    """A publisher that answers, and ends the run (or fails one request) at the given request."""
-
-    def __init__(self, apis: Any, at: int, error: BaseException) -> None:
-        self.apis, self.at, self.error, self.urls = apis, at, error, []
-
-    def __call__(self, url: str) -> RawFetch:
-        if len(self.urls) == self.at:
-            self.at = -1
-            raise self.error
-        self.urls.append(url)
-        return self.apis(url)
-
-
 def rows(lake: Path, registry: Registry, source: str) -> list[dict[str, Any]]:
     ds = registry.get(source)
     partition = f"year={max(s.year for s in ds.entry.source.supplements)}"
@@ -93,24 +79,24 @@ def job(registry: Registry, lake: Path, name: str, get: Any, **over: Any) -> ing
 
 
 def test_a_killed_crawl_resumes_and_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
-    whole = Dying(Apis(), -1, Killed())
+    whole = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "whole", "idweek", whole)) == 0
-    first = Dying(Apis(), 2, Killed())
+    first = Recording(Apis(), error=Killed(), after=2)
     with pytest.raises(Killed):
         ingest.ingest(job(catalogue, tmp_path / "cut", "idweek", first))
-    second = Dying(Apis(), -1, Killed())
+    second = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "cut", "idweek", second)) == 0
     assert first.urls + second.urls == whole.urls
     got = rows(tmp_path / "cut", catalogue, "idweek_abstracts")
     assert got and got == rows(tmp_path / "whole", catalogue, "idweek_abstracts")
     # A finished crawl forgets its units: the next one reads the publisher again.
-    again = Dying(Apis(), -1, Killed())
+    again = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "cut", "idweek", again)) == 0
     assert again.urls == whole.urls
 
 
 def test_a_publisher_error_is_tried_again_in_the_same_run(catalogue: Registry, tmp_path: Path) -> None:
-    get = Dying(Apis(), 1, FetchRefused("rate_limited", "Run it again later."))
+    get = Recording(Apis(), error=FetchRefused("rate_limited", "Run it again later."), after=1)
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", get), sleep=waited.append) == 0
     assert waited == [5.0] and len(get.urls) == len(set(get.urls))
@@ -119,7 +105,7 @@ def test_a_publisher_error_is_tried_again_in_the_same_run(catalogue: Registry, t
 def test_a_blocked_client_is_not_asked_again(
     catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    get = Dying(Apis(), 0, FetchRefused("blocked", "The publisher refused this client."))
+    get = Recording(Apis(), error=FetchRefused("blocked", "The publisher refused this client."))
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", get), sleep=waited.append) == 1
     assert waited == [] and get.urls == []
@@ -200,16 +186,16 @@ class FakeHub:
 
 def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
-    whole = Dying(Apis(), -1, Killed())
+    whole = Recording(Apis())
     assert ingest.ingest(job(catalogue, tmp_path / "whole", "idweek", whole)) == 0
     every_one = cfg().model_copy(update={"flush_every_units": 1})
-    first = Dying(Apis(), 2, Killed())
+    first = Recording(Apis(), error=Killed(), after=2)
     with pytest.raises(Killed):
         ingest.ingest(
             ingest.Job(catalogue, tmp_path / "a", ingest.dataset(catalogue, "idweek"), every_one, get=first),
             api=hub,
         )
-    second = Dying(Apis(), -1, Killed())  # an empty lake: only what the hub holds comes back
+    second = Recording(Apis())  # an empty lake: only what the hub holds comes back
     assert ingest.ingest(job(catalogue, tmp_path / "b", "idweek", second), api=hub) == 0
     assert first.urls + second.urls == whole.urls
 
@@ -397,7 +383,7 @@ def test_only_a_dashboard_is_read_again_after_a_stopped_fill(
 ) -> None:
     """A saved dashboard answer is one day's screen; a store's saved page is the page."""
     _, marts = filled(monkeypatch, failed="p2", reason="the layout changed")
-    get = Dying(response, -1, Killed())
+    get = Recording()
     for _ in range(2):
         assert ingest.ingest(job(catalogue, tmp_path, source, get)) == 1
     assert len(get.urls) == asked and marts == []
@@ -456,15 +442,20 @@ class FakeListing:
         return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"])
 
 
+def listed(monkeypatch: pytest.MonkeyPatch, *, ok: bool = True) -> FakeListing:
+    fake = FakeListing(ok)
+    monkeypatch.setattr(private_listing, "crawl_into_private", fake)
+    return fake
+
+
 @pytest.mark.parametrize(
     ("asked", "years"), [(None, None), ("2019-2021", range(2019, 2022)), ("2020", range(2020, 2021))]
 )
 def test_a_listing_run_reads_the_years_and_the_slice_asked_for(
     catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str | None, years: Any
 ) -> None:
-    fake = FakeListing()
-    monkeypatch.setattr(private_listing, "crawl_into_private", fake)
-    get = Dying(response, -1, Killed())
+    fake = listed(monkeypatch)
+    get = Recording()
     for over in ({}, {"max_requests": 3}):
         assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", get, years=asked, **over)) == 0
     assert [(s, y, m) for s, y, _, m in fake.seen] == [
@@ -480,8 +471,7 @@ def test_a_listing_run_reads_the_years_and_the_slice_asked_for(
 def test_a_year_that_was_not_stored_fails_the_run_and_waits_for_nothing(
     catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake = FakeListing(ok=False)
-    monkeypatch.setattr(private_listing, "crawl_into_private", fake)
+    fake = listed(monkeypatch, ok=False)
     waited: list[float] = []
     run = job(catalogue, tmp_path, "croi_abstracts_index", response)
     assert ingest.ingest(run, sleep=waited.append) == 1
@@ -518,17 +508,6 @@ def test_a_run_that_was_stopped_is_not_a_success(
     assert str(stop) in capsys.readouterr().err
 
 
-class Watched:
-    """The fake APIs, noting what private storage held when each request went out."""
-
-    def __init__(self, hub: FakeHub) -> None:
-        self.hub, self.apis, self.puts = hub, Apis(), []
-
-    def __call__(self, url: str) -> RawFetch:
-        self.puts.append(sum(call[0] == "put" for call in self.hub.calls))
-        return self.apis(url)
-
-
 @pytest.mark.parametrize(
     ("flush_every_units", "flush_every_s", "sends"),
     [(1, 600.0, True), (1000, 1e-9, True), (1000, 600.0, False)],
@@ -538,15 +517,21 @@ def test_what_is_saved_is_sent_during_the_run_when_the_config_says(
 ) -> None:
     hub = FakeHub()
     config = cfg().model_copy(update={"flush_every_units": flush_every_units, "flush_every_s": flush_every_s})
-    get = Watched(hub)
+    puts: list[int] = []  # what private storage had been sent when each request went out
+    apis = Apis()
+
+    def watched(url: str) -> RawFetch:
+        puts.append(sum(call[0] == "put" for call in hub.calls))
+        return apis(url)
+
     ds = ingest.dataset(catalogue, "idweek")
-    assert ingest.ingest(ingest.Job(catalogue, tmp_path, ds, config, get=get), api=hub) == 0
-    assert get.puts[0] == 0 and (get.puts[-1] > 0) is sends
+    assert ingest.ingest(ingest.Job(catalogue, tmp_path, ds, config, get=watched), api=hub) == 0
+    assert puts[0] == 0 and (puts[-1] > 0) is sends
 
 
 def test_a_run_past_its_time_limit_asks_for_nothing(catalogue: Registry, tmp_path: Path) -> None:
     config = cfg().model_copy(update={"time_limit_s": 1e-9})
-    get = Dying(Apis(), -1, Killed())
+    get = Recording(Apis())
     ds = ingest.dataset(catalogue, "idweek")
     assert ingest.ingest(ingest.Job(catalogue, tmp_path, ds, config, get=get)) == 1
     assert get.urls == []
@@ -592,7 +577,7 @@ def test_a_harvest_asks_for_the_years_the_run_names_through_its_checkpoint(
         return SimpleNamespace(lines=list)
 
     monkeypatch.setattr(doi_harvest, "harvest", harvest)
-    get = Dying(response, -1, Killed())
+    get = Recording()
     made = dataclasses.replace(ds, entry=entry)
     assert ingest.ingest(ingest.Job(catalogue, tmp_path, made, cfg(), years=years, get=get)) == 0
     assert seen == ([2024, 2025] if asked == "every verified one" else asked)
@@ -631,14 +616,13 @@ def test_a_run_reads_politely_with_its_own_log_and_the_shared_robots_policy(
         "fetcher",
         lambda registry, log, *, robots: made.append((registry, log, robots)) or response,
     )
-    fake = FakeListing()
-    monkeypatch.setattr(private_listing, "crawl_into_private", fake)
+    fake = listed(monkeypatch)
     assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", None)) == 0
     ((registry, log, robots),) = made
     assert registry is catalogue and robots is policy
     assert (log.lake, log.source) == (tmp_path, "croi_abstracts_index")
     assert fake.seen[0][2]("u").content == b"u"
-    given = Dying(response, -1, Killed())
+    given = Recording()
     assert ingest.ingest(job(catalogue, tmp_path, "croi_abstracts_index", given)) == 0 and len(made) == 1
 
 
@@ -653,7 +637,7 @@ def test_a_run_that_could_keep_nothing_reads_nothing(
     monkeypatch.delenv("HF_TOKEN", raising=False)
     if token is not None:
         monkeypatch.setenv("HF_TOKEN", token)
-    monkeypatch.setattr(doi_harvest, "getter", lambda *_: Dying(Apis(), 0, Killed()))
+    monkeypatch.setattr(doi_harvest, "getter", lambda *_: Recording(Apis(), error=Killed()))
     assert ingest.command(catalogue, tmp_path, "idweek", years=None, scheduled=False, store=True) == 1
     assert "HF_CRAWL_TOKEN" in capsys.readouterr().err
 
