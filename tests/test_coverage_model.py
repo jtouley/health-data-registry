@@ -282,13 +282,6 @@ def test_only_structural_facts_are_declared_places(reg: Registry) -> None:
             assert host in reg.hosts or host.endswith((".census.gov", ".cdc.gov", ".michigan.gov")), host
 
 
-def test_iso3_coverage_includes_countries_not_only_mapped_who_regions(reg: Registry) -> None:
-    who = coverage.declared_coverage(reg.get("who_gho_hiv_incidence"))
-    assert who.holds("KEN") is True
-    assert who.holds("USA") is True
-    assert who.holds("WHO-AFR") is True
-
-
 def test_declared_coverage_reads_the_coverage_block(reg: Registry) -> None:
     nndss = coverage.declared_coverage(reg.get("cdc_nndss_weekly"))
     assert nndss.holds("US-26") and nndss.holds("US-72") and nndss.holds("US-36/nyc")
@@ -314,7 +307,7 @@ def test_a_place_covered_in_part_fits_with_its_caveat(reg: Registry) -> None:
         "yes",
         "fits; its New York rows cover only part of New York (57 of its counties), not all of it",
     )
-    assert "cdc_nndss_weekly" in got
+    assert rows[0][0] == "cdc_nndss_weekly"
 
 
 def test_coverage_declarations_hold_every_contract_block(reg: Registry) -> None:

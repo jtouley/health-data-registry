@@ -311,23 +311,13 @@ def _place_name(key: str) -> str:
     return "the United States" if key == geo.NATION_KEY else geo.name_of(key)
 
 
-def _coverage_keys(ds: Dataset) -> set[str]:
-    decl = ds.contract.coverage
-    keys = {p.key for p in ds.contract.conformed_places if p.key} | {
-        p.place_key for p in (decl.places if decl else ())
-    }
-    # iso3 matches a country by its own key; the places map only names WHO region labels that are not ISO3.
-    # Those region keys alone are not the source's coverage, or a country question would be refused.
-    if ds.contract.conformed is not None and ds.contract.conformed.match == "iso3":
-        keys |= {k for k in geo.fixed_keys() if geo.level_of(k) == "country" or k == geo.NATION_KEY}
-    return keys
-
-
 def declared_coverage(ds: Dataset) -> Coverage:
     """The source's declared coverage (see the module docstring for where each part is read)."""
     e = ds.entry
     decl = ds.contract.coverage
-    keys = _coverage_keys(ds)
+    keys = {p.key for p in ds.contract.conformed_places if p.key} | {
+        p.place_key for p in (decl.places if decl else ())
+    }
     spans: dict[str, tuple[Span, ...]] = {}
     for p in decl.places if decl else ():
         spans[p.place_key] = (*spans.get(p.place_key, ()), (p.valid_from, p.valid_to, p.part, p.counties))

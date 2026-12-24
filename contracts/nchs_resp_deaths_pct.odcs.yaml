@@ -36,6 +36,7 @@ schema:
         value:
           place:
             match: fixed
+            matchOnly: true
             fixed: {key: USA, level: nation}
         description: "Every row is the United States (column state)."
       - property: idDimensions

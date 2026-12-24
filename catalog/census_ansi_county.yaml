@@ -36,8 +36,8 @@ source:
     delimiter: "|"
 codebook_url: https://www.census.gov/library/reference/code-lists/ansi.html
 caveats:
-  - "A place-code list, used only to key places (ADR 0030). It is never a condition, a series, a rate or a denominator."
-  - "These are 2020 Census codes. A later vintage can add, drop or rename a place; answers key from the loaded copy."
+  - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
+  - "These are 2020 Census codes. A later vintage can add, drop or rename a place."
   - "County names repeat across states. The five-digit FIPS (state FIPS plus county FIPS) is the key. This list is not a population denominator; rates still use census_county_pop."
 gbd:
   location_column: null

@@ -33,7 +33,7 @@ schema:
       - {property: tableShape, value: rate_table}
       - property: conformedDimensions
         value:
-          place: {match: state_name, column: geography, places: {'United States': {key: USA, level: nation}, 'American Samoa': {key: US-60, level: state}, 'Guam': {key: US-66, level: state}, 'Northern Mariana Islands': {key: US-69, level: state}, 'Puerto Rico': {key: US-72, level: state}, 'U.S. Virgin Islands': {key: US-78, level: state}}}
+          place: {match: state_name, matchOnly: true, column: geography, places: {'United States': {key: USA, level: nation}, 'American Samoa': {key: US-60, level: state}, 'Guam': {key: US-66, level: state}, 'Northern Mariana Islands': {key: US-69, level: state}, 'Puerto Rico': {key: US-72, level: state}, 'U.S. Virgin Islands': {key: US-78, level: state}}}
         description: "United States, a state, DC or a territory, by the name CDC's codebook gives it."
       - property: idDimensions
         value:

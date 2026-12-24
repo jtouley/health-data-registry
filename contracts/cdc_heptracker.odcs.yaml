@@ -36,6 +36,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: stratum
             places:
               Total: {key: USA, level: nation}

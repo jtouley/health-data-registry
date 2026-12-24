@@ -1004,7 +1004,7 @@ outputPorts:
     - property: hosted
       value: true
   - name: who_gho_country
-    description: 'WHO Global Health Observatory COUNTRY dimension: ISO 3166-1 alpha-3 codes, names and WHO region'
+    description: 'WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region'
     type: tables
     version: 0.1.0
     contractId: who_gho_country

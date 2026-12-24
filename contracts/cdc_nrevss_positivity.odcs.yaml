@@ -37,6 +37,7 @@ schema:
         value:
           place:
             match: fixed
+            matchOnly: true
             fixed: {key: USA, level: nation}
         description: "National weekly positivity for the United States."
       - property: idDimensions

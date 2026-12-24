@@ -44,7 +44,7 @@ schema:
     value: surveillance_series
   - property: conformedDimensions
     value:
-      place: {match: state_name, column: geography, places: {'United States': {key: USA, level: nation}}}
+      place: {match: state_name, matchOnly: true, column: geography, places: {'United States': {key: USA, level: nation}}}
     description: "Every row is the United States."
   - property: idDimensions
     value:

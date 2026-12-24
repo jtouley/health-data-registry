@@ -23,7 +23,7 @@ schema:
     physicalName: dim_place
     physicalType: table
     logicalType: object
-    description: "One row per place key: the nation, each state, each county the Census file lists, each city reported apart from its state, each country and each WHO region."
+    description: "One row per place key: the nation, each state, each county the Census population file or the 2020 county list has, each city reported apart from its state, each country and each WHO region."
     customProperties:
       - {property: layer, value: marts}
       - {property: totalRows, value: none}
@@ -97,6 +97,8 @@ customProperties:
     description: "The one definition of the fixed place keys. geo.py reads this list (it is no longer written in Python), the registry checks every declared coverage key against it, and make contracts writes it into the dim_place model. States and territories are [name, postal, FIPS]; countries are [ISO 3166-1 alpha-3, ISO short name], without the United States, which is the nation row."
     value:
       nation: {key: USA, name: United States, postal: US, fips: "00"}
+      # Census state codes for places this list keys another way: no second row, and their county rows sit under it.
+      censusStateKeys: {"74": UMI}
       states:
         - ["Alabama", "AL", "01"]
         - ["Alaska", "AK", "02"]

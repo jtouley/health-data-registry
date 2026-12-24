@@ -6,12 +6,14 @@ area, so the guard can land before the lists themselves.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from health_data_registry.registry import RegistryError, _check_reference, load_registry
+from health_data_registry.server import build_server
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_svi_county"
@@ -72,6 +74,19 @@ def test_each_catalogued_place_code_list_is_a_reference_source(dataset_id: str) 
     assert ds.entry.research_areas == ["reference"]
     assert not ds.semantic.series and not ds.semantic.metrics
     assert ds.contract.conformed is not None and ds.contract.conformed.match != ""
+
+
+def test_no_server_tool_has_a_place_code_list() -> None:
+    """They are inputs of dbt's dim_place only: to a tool, a source the registry doesn't have."""
+    everything = load_registry(ROOT)
+    served = everything.served()
+    assert set(everything.datasets) - set(served.datasets) == set(REFERENCE_LISTS)
+    assert set(everything.switched("").datasets) == set(served.datasets)
+    server = build_server(everything)
+    listed = asyncio.run(server.call_tool("list_sources", {}))
+    asked = asyncio.run(server.call_tool("describe_dataset", {"source_id": "census_ansi_state"}))
+    assert not [i for i in REFERENCE_LISTS if i in str(listed)]
+    assert "no dataset" in str(asked).lower() or "no source" in str(asked).lower()
 
 
 def test_census_place_list_says_iso_has_no_city_codes() -> None:

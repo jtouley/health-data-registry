@@ -12998,7 +12998,7 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
   - name: who_gho_country
-    description: 'Raw records of WHO Global Health Observatory COUNTRY dimension: ISO 3166-1 alpha-3 codes, names
+    description: 'Raw records of WHO Global Health Observatory COUNTRY dimension: country and area codes, names
       and WHO region as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
       table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never in
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads

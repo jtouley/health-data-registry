@@ -38,8 +38,12 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: geography
             places:
+              'District of Columbia': {key: US-11, level: state}
+              'Guam': {key: US-66, level: state}
+              'U.S. Virgin Islands': {key: US-78, level: state}
               'United States': {key: USA, level: nation}
         description: "The place the estimate is for. United States is the nation; HHS regions and local areas without a key are queued."
       - property: idDimensions

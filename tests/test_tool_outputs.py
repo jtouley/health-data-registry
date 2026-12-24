@@ -226,8 +226,9 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "feasibility": [
             {"part": "condition", "status": "listed",
              "detail": "toy_cases lists it; the parts below say what keeps it from answering"},
-            {"part": "place: Michigan", "status": "answerable",
-             "detail": "toy_cases covers Michigan"},
+            {"part": "place: Michigan", "status": "unknown",
+             "detail": "toy_cases doesn't declare whether Michigan is covered; get_series for Michigan says whether "
+                       "there are rows for it"},
             {"part": "level: county", "status": "no_match",
              "detail": "no source here reports legionellosis by county"},
             {"part": "years", "status": "no_match",
@@ -238,8 +239,8 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))
     assert ok["rows"][0][:3] == [
         "toy_cases",
-        "yes",
-        "fits",
+        "unknown",  # its catalog's level never declares places (#111)
+        "this source doesn't declare which places it covers yet, so it isn't known whether it covers Ohio",
     ]
     off = _json(tools.suggest_datasets(registry, "measles", fmt="json"))
     assert off["rows"][0][1:3] == ["no", "doesn't cover this condition"]

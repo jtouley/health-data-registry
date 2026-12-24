@@ -131,9 +131,11 @@ def test_places_are_never_added(built: tuple[Registry, Engine]) -> None:
 def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine], question: str) -> None:
     reg, eng = built
     out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
     row = {r["source_id"]: r for r in _rows(out)}[DS]
-    assert row["can_answer"] == "yes", row
-    assert row["why"] == "fits", row
+    assert row["can_answer"] == "unknown", row
+    assert row["why"].startswith("this source doesn't declare which places it covers yet"), row
+    assert ";" not in row["why"], row
 
 
 @pytest.mark.parametrize("disease", ["tetanus", "Tetanus", "varicella", "hepatitis b", "measles", "HPV"])

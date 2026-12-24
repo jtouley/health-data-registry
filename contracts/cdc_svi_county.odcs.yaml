@@ -36,8 +36,8 @@ schema:
       - {property: tableShape, value: estimate_table}
       - property: conformedDimensions
         value:
-          place: {match: fips, stateColumn: state_fips, countyColumn: county_fips}
-        description: "A county by state FIPS and county FIPS."
+          place: {match: fips, countyColumn: county_fips}
+        description: "A county by its five-digit county FIPS code."
       - property: idDimensions
         value:
           condition: null

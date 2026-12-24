@@ -43,7 +43,7 @@ schema:
     value: rate_table
   - property: conformedDimensions
     value:
-      place: {match: state_name, column: state, places: {'COVID-NET': {parent: USA, level: catchment, note: "all COVID-NET surveillance sites combined: the network's catchment, not every state"}}}
+      place: {match: state_name, matchOnly: true, column: state, places: {'COVID-NET': {parent: USA, level: catchment, note: "all COVID-NET surveillance sites combined: the network's catchment, not every state"}}}
     description: "Every row read is the COVID-NET catchment, all sites combined."
   - property: idDimensions
     value:

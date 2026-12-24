@@ -41,7 +41,7 @@ Hard rule 11 now allows four kinds of source:
 
 The guard on a reference list:
 
-- **Used only to key places.** A reference list names places and their codes. It is never a topic of its own, never
+- **Used only to key places.** A reference list names places and their codes. It is never served, never
   a condition, a series, a rate, or a denominator. Tools do not offer it as an answer of its own.
 - **Never a denominator.** The rate tools divide only by the Census denominators. A reference list has no
   population column used as a denominator.
@@ -70,12 +70,11 @@ its licence checked before anything is mirrored. The lists are catalogued source
 
 - A reference list's catalog entry names its research area `reference`, not `infectious_disease`, `denominator` or
   `covariate`.
-- A reference list has no conditions and no named series, so `get_series`, `get_rate`, `compare_rates`, `get_trend`,
-  `age_adjust` and `check_signal` never return its values as an answer.
-- The code that keeps this guard ships with this decision, before the first reference source:
-  `health-data-registry validate` refuses a reference source whose research areas are not exactly `[reference]`,
-  or that declares `id_areas`, conditions, a GBD cause or a series; tools do not offer a reference source as an
-  answer of its own (the same pattern as covariates in `tools.py`); and `describe_dataset` says it is a place-code
-  list used only to key places.
+- A reference list is internal, used in dbt only (the maintainer's decision of 24 Dec 2026): it is an input of the
+  conformed `dim_place`, so every fact and mart can join on one `place_key`. No tool has it: `Registry.served()`
+  leaves it out where the MCP server, the hosted server and the CLI's data commands get their sources, so to a
+  question it is a source the registry doesn't have. The go-live checks skip it for the same reason.
+- `health-data-registry validate` refuses a reference source whose research areas are not exactly `[reference]`,
+  or that declares `id_areas`, conditions, a GBD cause or a series.
 - Each new reference list is reviewed against this guard before it merges: which places does it key, and at what
   area level?

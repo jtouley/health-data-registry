@@ -1542,7 +1542,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "eval":
         return run_eval(a.sealed, a.run)
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
-        return run_analysis(registry, a)
+        return run_analysis(registry.served(), a)
     if a.cmd == "check-contracts":
         return check_contracts(registry, a.hosting, a.source)
     if a.cmd == "harvest-doi":

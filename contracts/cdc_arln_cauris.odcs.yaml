@@ -34,6 +34,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: state_abbreviation
             places:
               US: {key: USA, level: nation}

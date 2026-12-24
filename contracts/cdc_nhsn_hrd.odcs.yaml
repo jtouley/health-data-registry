@@ -37,6 +37,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: jurisdiction
             places:
               USA: {key: USA, level: nation}

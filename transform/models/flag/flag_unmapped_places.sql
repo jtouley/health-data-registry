@@ -15,11 +15,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -36,11 +35,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -57,11 +55,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -78,11 +75,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -99,11 +95,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -120,11 +115,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -205,11 +199,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -226,11 +219,12 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL', 'US VIRGIN ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL', 'US VIRGIN ISLANDS')
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'NATIONAL', 'USA'
             union select 'NATION', 'USA'
             union select 'NEW YORK STATE', 'US-36'
@@ -253,11 +247,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'US', 'USA'
@@ -279,16 +272,15 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('surveillance_sites')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('surveillance_sites')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
         ) as named
         group by label_key
         having count(distinct place_key) = 1
     ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COVID-NET')
 group by src."state"
 union all
 select 'cdc_fluvaxview_coverage' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
@@ -304,11 +296,14 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('X')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'NEW YORK CITY', 'VIRGIN ISLANDS', 'X')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('X')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'NEW YORK CITY', 'VIRGIN ISLANDS', 'X')
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'VIRGIN ISLANDS', 'US-78'
+            union select 'NEW YORK CITY', 'US-36/nyc'
             union select 'X', 'USA'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
@@ -417,11 +412,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -438,11 +432,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'
@@ -465,11 +458,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'
@@ -492,11 +484,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'
@@ -627,11 +618,14 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('DISTRICT OF COLUMBIA', 'GUAM', 'UNITED STATES', 'US VIRGIN ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('DISTRICT OF COLUMBIA', 'GUAM', 'UNITED STATES', 'US VIRGIN ISLANDS')
+            union select 'DISTRICT OF COLUMBIA', 'US-11'
+            union select 'GUAM', 'US-66'
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'UNITED STATES', 'USA'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
@@ -654,11 +648,14 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('DISTRICT OF COLUMBIA', 'GUAM', 'UNITED STATES', 'US VIRGIN ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region', 'state', 'city', 'county')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('UNITED STATES')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('DISTRICT OF COLUMBIA', 'GUAM', 'UNITED STATES', 'US VIRGIN ISLANDS')
+            union select 'DISTRICT OF COLUMBIA', 'US-11'
+            union select 'GUAM', 'US-66'
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'UNITED STATES', 'USA'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
@@ -681,11 +678,13 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES', 'US VIRGIN ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES', 'US VIRGIN ISLANDS')
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'US RESIDENTS, EXCLUDING US TERRITORIES', 'USA'
             union select 'NEW YORK CITY', 'US-36/nyc'
             union select 'NATION', 'USA'
@@ -739,17 +738,20 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'VIRGIN ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'VIRGIN ISLANDS')
+            union select 'VIRGIN ISLANDS', 'US-78'
+            union select 'REPUBLIC OF PALAU', 'PLW'
+            union select 'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
         having count(distinct place_key) = 1
     ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
 group by src."state"
 union all
 select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
@@ -791,11 +793,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -817,11 +818,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'
@@ -833,7 +833,7 @@ left join (
         group by label_key
         having count(distinct place_key) = 1
     ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('OVERALL')
 group by src."state"
 union all
 select 'cdc_rsv_adult_coverage' as dataset, cast(src."geography_name" as varchar) as label, count(*) as row_count
@@ -870,16 +870,15 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('surveillance_sites')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('surveillance_sites')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
         ) as named
         group by label_key
         having count(distinct place_key) = 1
     ) as k on regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
-where src."state" is not null and k.place_key is null
+where src."state" is not null and k.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('RSV-NET')
 group by src."state"
 union all
 select 'cdc_schoolvaxview_kindergarten' as dataset, cast(src."geography" as varchar) as label, count(*) as row_count
@@ -918,11 +917,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -931,11 +929,11 @@ left join (
 where src."state_name" is not null and k.place_key is null
 group by src."state_name"
 union all
-select 'cdc_svi_county' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
+select 'cdc_svi_county' as dataset, cast(src."county_fips" as varchar) as label, count(*) as row_count
 from {{ ref('int_cdc_svi_county') }} as src
-left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips" || CASE WHEN src."county_fips" = '000' THEN '' ELSE src."county_fips" END
-where src."state_fips" IS NOT NULL and p.place_key is null
-group by src."state_fips"
+left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."county_fips"
+where regexp_full_match(cast(src."county_fips" as varchar), '[0-9]{5}') and p.place_key is null
+group by src."county_fips"
 union all
 select 'cdc_tb_reporting_areas' as dataset, cast(src."reporting_area" as varchar) as label, count(*) as row_count
 from {{ ref('int_cdc_tb_reporting_areas') }} as src
@@ -945,14 +943,15 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state', 'city', 'country')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state', 'city', 'country')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
             union select 'UNITED STATES1', 'USA'
             union select 'NEW YORK CITY', 'US-36/nyc'
             union select 'AMERICAN SAMOA', 'US-60'
+            union select 'GEORGIA', 'US-13'
             union select 'GUAM', 'US-66'
             union select 'NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'PUERTO RICO', 'US-72'
@@ -974,11 +973,11 @@ left join (
 where src."reporting_area" is not null and k.place_key is null
 group by src."reporting_area"
 union all
-select 'census_ansi_county' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
+select 'census_ansi_county' as dataset, cast(concat_ws(' ', src."state_fips", src."county_fips") as varchar) as label, count(*) as row_count
 from {{ ref('int_census_ansi_county') }} as src
 left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips" || CASE WHEN src."county_fips" = '000' THEN '' ELSE src."county_fips" END
 where src."state_fips" IS NOT NULL and p.place_key is null
-group by src."state_fips"
+group by concat_ws(' ', src."state_fips", src."county_fips")
 union all
 select 'census_ansi_state' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
 from {{ ref('int_census_ansi_state') }} as src
@@ -986,11 +985,11 @@ left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips"
 where src."state_fips" IS NOT NULL and p.place_key is null
 group by src."state_fips"
 union all
-select 'census_county_pop' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
+select 'census_county_pop' as dataset, cast(concat_ws(' ', src."state_fips", src."county_fips") as varchar) as label, count(*) as row_count
 from {{ ref('int_census_county_pop') }} as src
 left join {{ ref('dim_place') }} as p on p.place_key = 'US-' || src."state_fips" || CASE WHEN src."county_fips" = '000' THEN '' ELSE src."county_fips" END
 where src."state_fips" IS NOT NULL and p.place_key is null
-group by src."state_fips"
+group by concat_ws(' ', src."state_fips", src."county_fips")
 union all
 select 'census_state_pop_age' as dataset, cast(src."state_fips" as varchar) as label, count(*) as row_count
 from {{ ref('int_census_state_pop_age') }} as src
@@ -1006,11 +1005,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
@@ -1032,11 +1030,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'
@@ -1059,11 +1056,10 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
+
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state', 'city')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in (null)
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

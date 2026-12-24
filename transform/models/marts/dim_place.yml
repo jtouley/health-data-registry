@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: dim_place
-  description: 'One row per place key: the nation, each state, each county the Census file lists, each city reported
-    apart from its state, each country and each WHO region.'
+  description: 'One row per place key: the nation, each state, each county the Census population file or the 2020
+    county list has, each city reported apart from its state, each country and each WHO region.'
   config:
     materialized: table
     contract:

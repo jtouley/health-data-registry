@@ -135,14 +135,9 @@ def test_no_status_code_or_source_id_reaches_the_text(reg: Registry, question: s
 
 def test_the_plain_sentences_say_the_gap_as_a_colleague_would(reg: Registry) -> None:
     partial = tools.suggest_datasets(reg, PLAIN_QUESTIONS[1], fmt="json")
-    assert any(
-        "covers 2023, so there is no figure for the other years you asked about, "
-        "which isn't the same as zero cases."
-        in n
-        or "covers 2022 onward, so there is no figure for the other years you asked about, "
-        "which isn't the same as zero cases."
-        in n
-        for n in partial["notes"]
+    assert (
+        "CDC NNDSS Weekly Data covers 2022 onward, so there is no figure for the other years you asked about, "
+        "which isn't the same as zero cases." in partial["notes"]
     )
     absent = tools.suggest_datasets(reg, PLAIN_QUESTIONS[2], fmt="json")
     assert absent["notes"][1].startswith(
@@ -150,10 +145,9 @@ def test_the_plain_sentences_say_the_gap_as_a_colleague_would(reg: Registry) -> 
     )
     assert "isn't evidence of zero cases" in absent["notes"][1]
     county = tools.suggest_datasets(reg, PLAIN_QUESTIONS[3], fmt="json")
-    assert any(
+    assert (
         "No public source here breaks C. auris (clinical cases) down by county; CDC NNDSS Weekly Data's figure for "
-        "Michigan as a whole is the closest: use get_series for Michigan." in n
-        for n in county["notes"]
+        "Michigan as a whole is the closest: use get_series for Michigan." in county["notes"]
     )
     # One next step for one gap: the older lookup note doesn't contradict it.
     assert not any("isn't a place this server can look up" in n for n in county["notes"])

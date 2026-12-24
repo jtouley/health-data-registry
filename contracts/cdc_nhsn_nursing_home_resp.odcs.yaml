@@ -42,7 +42,7 @@ schema:
     value: surveillance_series
   - property: conformedDimensions
     value:
-      place: {match: state_name, column: jurisdiction, places: {USA: {key: USA, level: nation}}}
+      place: {match: state_name, matchOnly: true, column: jurisdiction, places: {USA: {key: USA, level: nation}}}
     description: "USA is the nation; a state or territory is a postal code. Region 1 to Region 10 are queued."
   - property: idDimensions
     value:

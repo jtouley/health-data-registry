@@ -425,9 +425,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     They are served only beside an infectious-disease answer, never as a topic of their own; the rate tools never
     use them as a denominator; and they are area-level only (rule 4). They open no new fields of medicine.
     Place-code reference lists that key infectious-disease, denominator and covariate rows are allowed, with
-    research area `reference` and no conditions, series or GBD cause. They are used only to key places: never a
-    topic of their own, never a condition, series, rate or denominator; tools do not offer them as an answer of
-    their own; they are area-level only (rule 4); and they open no new fields of medicine.
+    research area `reference` and no conditions, series or GBD cause. They are internal, inputs of dbt's `dim_place`
+    only: no tool has them; never a condition, series, rate or denominator; they are area-level only (rule 4); and
+    they open no new fields of medicine.
 12. **Built for clinicians** ([ADR 0012](docs/adr/0012-built-for-clinicians.md)). Tool descriptions, helpers and
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then

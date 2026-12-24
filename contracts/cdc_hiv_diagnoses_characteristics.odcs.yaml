@@ -32,7 +32,7 @@ schema:
       - {property: tableShape, value: rate_table}
       - property: conformedDimensions
         value:
-          place: {match: state_name, column: area, places: {'United States': {key: USA, level: nation}}}
+          place: {match: state_name, matchOnly: true, column: area, places: {'United States': {key: USA, level: nation}}}
         description: "Every row is the United States."
       - property: idDimensions
         value:

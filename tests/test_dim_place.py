@@ -39,12 +39,13 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
     )
     con.execute(
         "create table int_census_ansi_state as select * from (values "
-        "('26', 'Michigan', 'MI'), ('13', 'Georgia', 'GA'), ('72', 'Puerto Rico', 'PR')"
+        "('26', 'Michigan', 'MI'), ('13', 'Georgia', 'GA'), ('72', 'Puerto Rico', 'PR'), "
+        "('69', 'Commonwealth of the Northern Mariana Islands', 'MP'), ('74', 'U.S. Minor Outlying Islands', 'UM')"
         ") as t(state_fips, state_name, postal)"
     )
     con.execute(
         "create table int_census_ansi_county as select * from (values "
-        "('26', '163', 'Wayne County'), ('09', '001', 'Fairfield County')"
+        "('26', '163', 'Wayne County'), ('09', '001', 'Fairfield County'), ('74', '300', 'Midway Islands')"
         ") as t(state_fips, county_fips, county_name)"
     )
     con.execute(
@@ -60,6 +61,13 @@ def test_dim_place_keeps_every_existing_key_and_fills_codes_from_staging() -> No
         "select place_name, iso_3166_2, fips, postal from dim_place where place_key = 'US-26'"
     ).fetchone()
     assert michigan == ("Michigan", "US-MI", "26", "MI")
+    # The list's own name stays (sources write it), whatever Census's formal one is.
+    assert con.execute("select place_name from dim_place where place_key = 'US-69'").fetchone() == (
+        "Northern Mariana Islands",
+    )
+    # One place, one key: the Minor Outlying Islands stay UMI, and their county rows sit under it.
+    assert "US-74" not in keys
+    assert con.execute("select parent_key from dim_place where place_key = 'US-74300'").fetchone() == ("UMI",)
     georgia_country = con.execute(
         "select place_name, iso_alpha3, who_region, parent_key from dim_place where place_key = 'GEO'"
     ).fetchone()
@@ -93,6 +101,45 @@ def test_every_source_says_how_its_place_labels_reach_dim_place() -> None:
     from health_data_registry.registry import load_registry, sources_without_place
 
     assert sources_without_place(load_registry(REPO)) == []
+
+
+def _queue(dataset: str, rows: str, columns: str) -> set[str]:
+    """One source's part of flag_unmapped_places, run over a few synthetic rows and a small dim_place."""
+    from health_data_registry.registry import load_registry
+
+    part = tg._unmapped_place_part(load_registry(REPO).get(dataset))
+    assert part is not None
+    con = duckdb.connect()
+    con.execute(
+        "create table dim_place as select * from (values "
+        "('US-13', 'Georgia', 'state', 'GA'), ('GEO', 'Georgia', 'country', null), "
+        "('US-69', 'Northern Mariana Islands', 'state', 'MP'), ('US-26163', 'Wayne County', 'county', null), "
+        "('US-11', 'District of Columbia', 'state', 'DC'), ('US-11001', 'District of Columbia', 'county', null)"
+        ") as t(place_key, place_name, place_level, postal)"
+    )
+    con.execute(f"create table int_{dataset} as select * from (values {rows}) as t({columns})")
+    return {label for _ds, label, _n in con.execute(_render(part, live_only=False)).fetchall()}
+
+
+def test_the_queue_holds_only_labels_that_reach_no_place() -> None:
+    assert _queue("cdc_svi_county", "('26163'), ('26999')", "county_fips") == {"26999"}
+    assert _queue("census_county_pop", "('26', '999'), ('26', '163')", "state_fips, county_fips") == {
+        "26 999"
+    }
+    # A declared state label never matches the country of the same name; a territory's own name matches.
+    assert _queue(
+        "cdc_tb_reporting_areas",
+        "('Georgia'), ('Northern Mariana Islands'), ('Atlantis')",
+        "reporting_area",
+    ) == {"Atlantis"}
+    # A name that fits a state and its county is keyed where the source says which it means.
+    assert _queue("cdc_nis_child_coverage", "('District of Columbia')", "geography") == set()
+    assert _queue("cdc_covidnet_clinical", "('COVID-NET'), ('Atlantis')", "state") == {"Atlantis"}
+
+
+def test_a_source_that_declares_no_places_still_matches_by_name_and_postal_code() -> None:
+    assert _queue("cdc_sti_state_rates", "('Georgia'), ('Atlantis')", "state_name") == {"Atlantis"}
+    assert _queue("cdc_arbonet_wnv", "('GA'), ('MP'), ('ZZ')", "state") == {"ZZ"}
 
 
 def test_unmapped_place_labels_are_queued_and_never_dropped() -> None:

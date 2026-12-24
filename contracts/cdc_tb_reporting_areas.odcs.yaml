@@ -37,11 +37,13 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: reporting_area
             places:
               'United States1': {key: USA, level: nation}
               'New York City': {key: US-36/nyc, level: city}
               'American Samoa': {key: US-60, level: state}
+              'Georgia': {key: US-13, level: state}
               'Guam': {key: US-66, level: state}
               'Northern Mariana Islands': {key: US-69, level: state}
               'Puerto Rico': {key: US-72, level: state}

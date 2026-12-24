@@ -39,8 +39,11 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: reporting_area
             places:
+              'Commonwealth of Northern Mariana Islands': {key: US-69, level: state}
+              'U.S. Virgin Islands': {key: US-78, level: state}
               'U.S. Residents, excluding U.S. Territories': {key: USA, level: nation}
               'New York City': {key: US-36/nyc, level: city}
           time: {year: table_year}

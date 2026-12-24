@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: reference
 description:
-  purpose: "The Census Bureau's 2020 ANSI list of incorporated places and census designated places, used only to key places (ADR 0030). ISO 3166 has no codes for cities, so cities use these Census place codes."
+  purpose: "The Census Bureau's 2020 ANSI list of incorporated places and census designated places, used only to key places (ADR 0030). ISO 3166 has no codes for cities; these are the Census place codes."
   usage: "Join on state FIPS plus place FIPS. A city name is used only together with its state. ISO has no city codes; this contract says so."
   limitations: "2020 codes. Census designated places are statistical, not governments. A place in more than one county lists those counties in COUNTIES."
   authoritativeDefinitions:
@@ -32,7 +32,7 @@ schema:
       - {property: tableShape, value: registry}
       - property: conformedDimensions
         value:
-          place: {match: none, unresolved: "Census place codes. ISO 3166 has no city codes, so cities are keyed from this list. dim_place city keys are assigned when the place dimension is rebuilt from this staging table."}
+          place: {match: none, unresolved: "Census place codes. ISO 3166 has no city codes. dim_place does not key cities from this list yet."}
         description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
@@ -171,7 +171,7 @@ schema:
 customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "The ANSI page and the developers' terms of service (read 2026-12-23) do not themselves say 'public domain'. The files are a US Census Bureau work (17 U.S.C. § 105); public-domain-us-federal follows the existing Census catalogs. A maintainer confirms (see openQuestions)."}
-  - {property: citation, value: "U.S. Census Bureau. 2020 Census codes for places. https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt"}
+  - {property: citation, value: "U.S. Census Bureau. 2020 Census codes for incorporated places and census designated places. https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt"}
   - {property: refresh, value: irregular}
   - property: rawLoad
     value: {mode: snapshot}
@@ -180,5 +180,5 @@ customProperties:
   - property: openQuestions
     value:
       - "Licence: the ANSI page and the developers' terms of service, read 2026-12-23, do not themselves say 'public domain'. public-domain-us-federal is taken from the files being a US Census Bureau work (17 U.S.C. § 105), as the existing Census population catalogs do. A maintainer confirms the wording."
-      - "ISO 3166 has no codes for cities. Cities are keyed from this Census place list (ANSI page, read 2026-12-23). dim_place today keys a few cities as <bigger place>/<name>; rebuilding those keys from this list is the next part of this work."
+      - "ISO 3166 has no codes for cities (ANSI page, read 2026-12-23). dim_place keys a few cities as <bigger place>/<name>, not from this list."
       - "A place that extends into several counties lists them in COUNTIES separated by ~~~. Which county is the parent of the place is not stated as a single county; that parent is left open until dim_place is rebuilt."

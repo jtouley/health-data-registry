@@ -305,7 +305,7 @@ Guard = Callable[[str, Callable[[], Out], Fmt], Out]
 def build_server(
     registry: Registry | None = None, engine: Engine | None = None, *, guard: Guard | None = None
 ) -> MCPServer:
-    reg = registry or load_registry().switched()
+    reg = (registry or load_registry().switched()).served()
     # Built at start, so a missing or broken dim_gbd_scope model contract stops the server here, never mid-answer.
     _ = reg.gbd_scopes
     eng = engine or Engine(registry=reg, lake=lake_root())
@@ -358,9 +358,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line
-        reason. Filters: id_area (infectious_disease, denominator for population, covariate for place measures
-        such as social vulnerability, read beside an infectious-disease rate for the same places, or reference
-        for place-code lists used only to key places), geography
+        reason. Filters: id_area (infectious_disease, denominator for population, or covariate for place measures
+        such as social vulnerability, read beside an infectious-disease rate for the same places), geography
         level, years."""
         return safe(
             "search_datasets",

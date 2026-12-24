@@ -183,7 +183,9 @@ def test_the_county_sources_named_cover_the_state_asked(reg: Registry) -> None:
     parts, _rows, _ = _ask(reg, "Syphilis in Ohio and in Wayne County, 2023")
     wayne = parts["place: Wayne County"]["detail"]
     assert "Michigan Department" not in wayne
-    assert "figure for Ohio as a whole is the closest: use get_series for Ohio" in wayne
+    assert (
+        "CDC NNDSS Weekly Data's figure for Ohio as a whole is the closest: use get_series for Ohio" in wayne
+    )
     parts, _rows, _ = _ask(reg, "Syphilis in Michigan and in Wayne County, 2023")
     assert "Michigan Department of Health and Human Services" in parts["place: Wayne County"]["detail"]
 
@@ -238,8 +240,8 @@ def test_a_rate_per_live_births_is_never_offered_a_census_denominator(reg: Regis
     cdc_sti_state_rates' congenital syphilis) is never given a Census population as its denominator, says why in
     plain words, and its base words are never read as a condition's."""
     assert "people" in reg.words.people_words
-    _parts, rows, notes = _ask(reg, question)
-    census = {sid: r for sid, r in rows.items() if sid in ("census_county_pop", "census_state_pop_age")}
+    _parts, rows, notes = _ask(reg.served(), question)
+    census = {sid: r for sid, r in rows.items() if sid.startswith("census_")}
     assert census and all(r["role"] != "supporting" for r in census.values())
     assert all("the rate asked is per live births" in r["why"] for r in census.values())
     assert "births" not in notes[0] and "live" not in notes[0]

@@ -1519,6 +1519,9 @@ class ConformedDimensions:
     state_column: str | None = None  # fips
     county_column: str | None = None  # fips, when the rows go down to counties
     year_column: str | None = None  # time.year (or time.mmwrYear)
+    # The declaration says how labels are matched in dbt and claims nothing at question time: its places are not
+    # coverage, so they change no ranking and no answer.
+    match_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -1609,7 +1612,9 @@ _PLACE_NEEDS = {
 
 def _place_block(raw_place: Any, at: str) -> tuple[Mapping[str, Any], str]:
     place = _only(
-        raw_place, ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved"), at
+        raw_place,
+        ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved", "matchOnly"),
+        at,
     )
     match = str(place.get("match") or "")
     if match not in PLACE_MATCHES:
@@ -1671,6 +1676,7 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
         state_column=None if place.get("stateColumn") is None else str(place["stateColumn"]),
         county_column=None if place.get("countyColumn") is None else str(place["countyColumn"]),
         year_column=None if year is None else str(year),
+        match_only=place.get("matchOnly") is True,
     )
 
 
@@ -2141,8 +2147,9 @@ class Contract:
 
     @property
     def conformed_places(self) -> tuple[ConformedPlace, ...]:
-        """The places conformedDimensions names (fixed, or per publisher label)."""
-        return self.conformed.places if self.conformed else ()
+        """The places conformedDimensions names (fixed, or per publisher label) that questions are answered by: none
+        for a matchOnly declaration, which only dbt reads."""
+        return self.conformed.places if self.conformed and not self.conformed.match_only else ()
 
     # idDimensions.provisionalFlag: the column in which the publisher marks a row provisional (not empty on exactly
     # those rows, its mark kept as published), so every answer row says how final the publisher says it is.
@@ -2641,7 +2648,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
 
 def _with_place_names(cols: list[Column], conformed: ConformedDimensions | None) -> list[Column]:
     """The columns, the place label column with the names of the places its contract maps its labels to."""
-    if conformed is None or conformed.match != "label":
+    if conformed is None or conformed.match != "label" or conformed.match_only:
         return cols
     from health_data_registry import geo  # geo loads the registry's places
 
@@ -4181,6 +4188,13 @@ class Registry:
 
         return ConditionDim(self)
 
+    def served(self) -> Registry:
+        """The sources a question can be asked of: every one but the place-code reference lists, which are inputs
+        of dbt's dim_place only (hard rule 11, ADR 0030). To every tool a list is a source the registry doesn't
+        have; validate, refresh, publishing and dbt see it."""
+        kept = {k: v for k, v in self.datasets.items() if REFERENCE not in v.entry.research_areas}
+        return self if len(kept) == len(self.datasets) else replace(self, datasets=kept)
+
     def switched(self, off: str | None = None) -> Registry:
         """This registry without the sources a deployment has switched off: SOURCES_OFF_ENV's ids, separated by
         commas or spaces. Every source is served unless it is named there (ADR 0027), and to every tool a source
@@ -4194,8 +4208,8 @@ class Registry:
                 "list_sources gives it, separated by commas, with no quotes or brackets."
             )
         if not ids:
-            return self
-        return replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids})
+            return self.served()
+        return replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids}).served()
 
     @functools.cached_property
     def gbd_scopes(self) -> ScopeDim:

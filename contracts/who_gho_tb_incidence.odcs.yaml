@@ -38,6 +38,7 @@ schema:
         value:
           place:
             match: iso3
+            matchOnly: true
             column: spatial_dim
             places:
               AFR: {key: WHO-AFR, level: who_region}
@@ -47,7 +48,7 @@ schema:
               EMR: {key: WHO-EMR, level: who_region}
               WPR: {key: WHO-WPR, level: who_region}
           time: {year: time_dim}
-        description: "A country by ISO 3166-1 alpha-3. A WHO region code maps to WHO-<region>. Income groups and GLOBAL are queued."
+        description: "A country by ISO 3166-1 alpha-3. A WHO region code maps to WHO-<region>. Income groups and GLOBAL reach no place."
       - property: idDimensions
         value:
           condition: indicator_code

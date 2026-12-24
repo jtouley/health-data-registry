@@ -117,7 +117,7 @@ schema:
 customProperties:
   - {property: licence, value: WHO-dataset-terms}
   - {property: redistribution, value: false}
-  - {property: citation, value: "World Health Organization. Global Health Observatory COUNTRY dimension. https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues"}
+  - {property: citation, value: "World Health Organization. WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region. https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues"}
   - {property: refresh, value: irregular}
   - {property: unreliableRule, value: {kind: none, description: "None: a list of place codes, not published numbers."}}
   - property: openQuestions

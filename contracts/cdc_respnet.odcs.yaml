@@ -36,6 +36,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: state
             places:
               Overall: {parent: USA, level: catchment, note: "all RESP-NET surveillance sites combined: the network's catchment, not every state"}

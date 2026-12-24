@@ -630,9 +630,17 @@ Every table's provenance line must be complete and carry the sha256 of the raw b
 
 ## Adding a dataset
 
-One pull request, four parts. Scope is infectious disease, the population denominators of its rates, and
+One pull request, four parts. Scope is infectious disease, the population denominators of its rates,
 area-level covariates that explain its rates, such as social vulnerability
-([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)). A covariate's catalog entry sets
+([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)), and place-code lists that match place names and
+codes between sources ([ADR 0030](../adr/0030-place-code-reference-lists.md): `research_areas: [reference]`, no
+conditions or series).
+
+Every source contract says how its place labels reach `dim_place`, in its schema's `conformedDimensions.place`, and
+`validate` fails without it. `match` is one of `state_name` (a name or postal abbreviation, in `column`), `label`
+(only the labels its `places` map lists), `fips` (`stateColumn`, `countyColumn`), `iso3`, `fixed` (one place) or
+`none` (with the reason in `unresolved`). `matchOnly: true` keeps the places for dbt matching only: they are then no
+coverage claim and change no answer. A covariate's catalog entry sets
 `research_areas: [covariate]` and declares no conditions, series, GBD cause or `id_areas` (it keeps the GBD
 location crosswalk), so it never answers a question on its own.
 

@@ -36,8 +36,8 @@ source:
     delimiter: "|"
 codebook_url: https://www.census.gov/library/reference/code-lists/ansi.html
 caveats:
-  - "A place-code list, used only to key places (ADR 0030). It is never a condition, a series, a rate or a denominator."
-  - "These are 2020 Census codes. A later vintage can add, drop or rename a place; answers key from the loaded copy."
+  - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
+  - "These are 2020 Census codes. A later vintage can add, drop or rename a place."
   - "ISO 3166 has no codes for cities, so cities are keyed from this Census place list, not from ISO (ANSI page, read 2026-12-23). A place that lies in more than one county lists those counties in COUNTIES, separated by ~~~."
 gbd:
   location_column: null

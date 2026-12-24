@@ -330,12 +330,12 @@ ansi_state as (
         case when cast(state_fips as integer) > 56 then cast(null as varchar) else 'USA' end as parent_key,
         case when cast(state_fips as integer) > 56 then 'USA' else cast(null as varchar) end as territory_of
     from {{ ref('int_census_ansi_state') }}
-    where state_fips is not null and postal is not null
+    where state_fips is not null and postal is not null and state_fips not in ('74')
 ),
 states as (
     select
         f.place_key,
-        coalesce(a.place_name, f.place_name) as place_name,
+        coalesce(f.place_name, a.place_name) as place_name,
         f.place_level,
         f.parent_key,
         f.territory_of,
@@ -386,7 +386,7 @@ ansi_county as (
         'US-' || state_fips || county_fips as place_key,
         county_name as place_name,
         'county' as place_level,
-        'US-' || state_fips as parent_key,
+        case state_fips when '74' then 'UMI' else 'US-' || state_fips end as parent_key,
         cast(null as varchar) as territory_of,
         state_fips || county_fips as fips,
         cast(null as varchar) as postal,

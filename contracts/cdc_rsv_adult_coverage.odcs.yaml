@@ -36,6 +36,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: geography_name
             places:
               National: {key: USA, level: nation}

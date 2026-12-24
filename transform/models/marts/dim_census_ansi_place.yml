@@ -18,8 +18,7 @@ models:
     primary_key: []
     conformed_dimensions:
       place:
-        none: Census place codes. ISO 3166 has no city codes. dim_place city keys are assigned when that dimension
-          is rebuilt from this list.
+        none: Census place codes. ISO 3166 has no city codes. dim_place does not key cities from this list yet.
       condition:
         none: 'A place-code list: it names places, not a disease (ADR 0030).'
       time:

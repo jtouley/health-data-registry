@@ -192,6 +192,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: reporting_area
             places:
               US RESIDENTS: {key: USA, level: nation}

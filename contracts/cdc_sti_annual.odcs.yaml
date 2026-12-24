@@ -32,6 +32,7 @@ schema:
         value:
           place:
             match: fixed
+            matchOnly: true
             fixed: {key: USA, level: nation}
         description: "National STI figures for the United States."
       - property: idDimensions

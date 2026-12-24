@@ -130,7 +130,7 @@ schema:
 customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "The ANSI page and the developers' terms of service (read 2026-12-23) do not themselves say 'public domain'. The files are a US Census Bureau work (17 U.S.C. § 105); public-domain-us-federal follows the existing Census catalogs. A maintainer confirms (see openQuestions)."}
-  - {property: citation, value: "U.S. Census Bureau. 2020 Census codes for states and state equivalents. https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt"}
+  - {property: citation, value: "U.S. Census Bureau. 2020 Census codes for states, the District of Columbia, Puerto Rico and the Island Areas. https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt"}
   - {property: refresh, value: irregular}
   - property: rawLoad
     value: {mode: snapshot}

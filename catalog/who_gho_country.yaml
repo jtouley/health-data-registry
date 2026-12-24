@@ -1,5 +1,5 @@
 id: who_gho_country
-title: "WHO Global Health Observatory COUNTRY dimension: ISO 3166-1 alpha-3 codes, names and WHO region"
+title: "WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region"
 agency: WHO
 publisher: World Health Organization, Global Health Observatory
 level: international
@@ -29,7 +29,7 @@ source:
   api_url: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
 codebook_url: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
 caveats:
-  - "A place-code list, used only to key places (ADR 0030). It is never a condition, a series, a rate or a denominator."
+  - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
   - "WHO's Terms and Conditions for datasets allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization. The list is fetched from WHO at run time, never mirrored."
   - "On 2026-12-23 WHO listed 234 countries and areas. Six had no WHO region (CHI, HKG, MAC, ME1, PRS, XKX). Georgia is GEO, in the European region; it is not the US state of Georgia."
 gbd:

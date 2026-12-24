@@ -197,11 +197,7 @@ def test_all_cases_comparisons_carry_cdc_advice_and_the_neuroinvasive_figure(
 def test_the_physicians_question_routes_here_first() -> None:
     q = "How many neuroinvasive West Nile cases did Michigan have each year?"
     rows = tools.suggest_datasets(load_registry(ROOT), q, fmt="json")
-    assert isinstance(rows, dict)
-    ids = [r[0] for r in rows["rows"]]
-    assert DS in ids, rows["rows"][:3]
-    # Annual NNDSS tables now declare their places, so a yearly question can lead with them.
-    assert ids[0] in {DS, "cdc_nndss_annual_tables", "cdc_nndss_weekly"}, rows["rows"][:3]
+    assert isinstance(rows, dict) and rows["rows"][0][0] == DS, rows["rows"][:3]
 
 
 _COLS = {"type": "VARCHAR", "year": "VARCHAR", "state": "VARCHAR", "reported_cases": "BIGINT"}

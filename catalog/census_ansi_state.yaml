@@ -36,8 +36,8 @@ source:
     delimiter: "|"
 codebook_url: https://www.census.gov/library/reference/code-lists/ansi.html
 caveats:
-  - "A place-code list, used only to key places (ADR 0030). It is never a condition, a series, a rate or a denominator."
-  - "These are 2020 Census codes. A later vintage can add, drop or rename a place; answers key from the loaded copy."
+  - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
+  - "These are 2020 Census codes. A later vintage can add, drop or rename a place."
   - "ISO 3166-2 writes a US state code as US- plus the postal abbreviation (US-MI). ISO's own files are licensed and are not copied. This list's postal abbreviations are the Census Bureau's; writing US- plus that abbreviation is the Census postal code written as ISO 3166-2 writes it (ANSI page, read 2026-12-23)."
 gbd:
   location_column: null

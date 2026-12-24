@@ -52,9 +52,7 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
-    REFERENCE,
     Breakdown,
-    CatalogEntry,
     Column,
     ConditionMatching,
     Dataset,
@@ -1606,7 +1604,9 @@ def search_datasets(
         hits = sorted(want & _haystack(ds))
         if want and not hits:
             continue
-        reason = _search_reason(e, hits)
+        reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
+        if COVARIATE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0019)
+            reason = f"{COVARIATE_NOTE}; {reason}"
         ranked.append(
             (len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
                                *provenance_fields(ds, engine).values()])
@@ -1622,7 +1622,11 @@ def search_datasets(
             outside_registry=_gbd_causes_named(registry, topic),
         )
     notes = ["Next: describe_dataset with a source_id to see what it can and can't answer."]
-    notes.extend(_search_kind_notes(registry, rows))
+    if any(COVARIATE in registry.get(r[0]).entry.research_areas for r in rows):
+        notes.append(
+            "A covariate here answers no question on its own: it is "
+            f"{BESIDE}. Ask suggest_datasets about an infectious disease in those places to find the rate."
+        )
     cols = ["source_id", "title", "agency", "years", "geography", "why_it_fits", *PROVENANCE_COLUMNS]
     return Result(cols, rows, notes).render(fmt)
 
@@ -1832,12 +1836,11 @@ def describe_dataset(
             + (f", pathogen {g.pathogen!r}" if g.pathogen else "")
             for g in e.gbd.causes
         ]
-    if (none := _describe_not_own_answer(e)) is not None:
-        lines.append(none)
-    elif not s.series and ds.contract.excerpt_only:
+    if COVARIATE in e.research_areas:  # hard rule 11, ADR 0019
         lines.append(
-            "- none: its text may only be quoted briefly, so query_sql and the data tools never read this table; "
-            "find_prior_work shows a short excerpt of each abstract beside its link"
+            f"- none: this is a covariate. It describes places, not a disease: it is {BESIDE}, never an answer on "
+            "its own, and its population is never a denominator. query_sql reads one source at a "
+            "time, so get the disease rate and this table separately and set them side by side by place."
         )
     elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
@@ -2014,65 +2017,6 @@ COVARIATE_ALONE = (
     f"a covariate: it describes places, not a disease, so it is {BESIDE} and never answers on its own; ask about "
     "an infectious disease in the same places"
 )
-REFERENCE_NOTE = "a place-code list, used only to key places, never an answer on its own"
-REFERENCE_ALONE = (
-    "a place-code list: it names places and their codes so sources can answer for the same place; it never "
-    "answers on its own; ask about an infectious disease in those places"
-)
-
-
-def _never_own_answer(e: CatalogEntry) -> bool:
-    """True for a covariate or a place-code list: neither is offered as an answer of its own (hard rule 11)."""
-    return COVARIATE in e.research_areas or REFERENCE in e.research_areas
-
-
-def _search_reason(e: CatalogEntry, hits: Sequence[str]) -> str:
-    reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
-    if COVARIATE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0019)
-        return f"{COVARIATE_NOTE}; {reason}"
-    if REFERENCE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0030)
-        return f"{REFERENCE_NOTE}; {reason}"
-    return reason
-
-
-def _search_kind_notes(registry: Registry, rows: list[list[Any]]) -> list[str]:
-    notes: list[str] = []
-    if any(COVARIATE in registry.get(r[0]).entry.research_areas for r in rows):
-        notes.append(
-            "A covariate here answers no question on its own: it is "
-            f"{BESIDE}. Ask suggest_datasets about an infectious disease in those places to find the rate."
-        )
-    if any(REFERENCE in registry.get(r[0]).entry.research_areas for r in rows):
-        notes.append(
-            "A place-code list here answers no question on its own: it is used only to key places. Ask about an "
-            "infectious disease in those places."
-        )
-    return notes
-
-
-def _describe_not_own_answer(e: CatalogEntry) -> str | None:
-    if COVARIATE in e.research_areas:  # hard rule 11, ADR 0019
-        return (
-            f"- none: this is a covariate. It describes places, not a disease: it is {BESIDE}, never an answer on "
-            "its own, and its population is never a denominator. query_sql reads one source at a "
-            "time, so get the disease rate and this table separately and set them side by side by place."
-        )
-    if REFERENCE in e.research_areas:  # hard rule 11, ADR 0030
-        return (
-            "- none: this is a place-code list. It names places and their codes so every source can answer for "
-            "the same place. It is never a condition, a series, a rate or a denominator, and never an answer on "
-            "its own."
-        )
-    return None
-
-
-def _references_never_answer(registry: Registry, rows: list[list[Any]], roles: dict[str, str]) -> None:
-    """A place-code list (hard rule 11, ADR 0030) is used only to key places, never an answer of its own."""
-    for r in rows:
-        if REFERENCE in registry.get(r[0]).entry.research_areas:
-            r[1] = "no"
-            r[2] = REFERENCE_ALONE
-            roles[r[0]] = "none"
 
 
 def _named(ids: Sequence[str], most: int = 3) -> str:
@@ -3326,7 +3270,7 @@ def suggest_datasets(
         named_labels, picked = _labels_asked(ds, set(hits), asked) if hits else ([], [])
         picked_by_source[e.id] = picked
         role = "none"
-        if picked and not why_not and not _never_own_answer(e):
+        if picked and not why_not and COVARIATE not in e.research_areas:
             not_people = [x for x in picked if ds.not_a_human_case_count(x)]
             if asked_other and not not_people:
                 why_not.append(f"counts cases in people; the question asks about {asked_other[0]}")
@@ -3379,7 +3323,6 @@ def suggest_datasets(
                      *provenance_fields(ds, engine).values()])  # fmt: skip
 
     _covariates_beside_disease(registry, rows)
-    _references_never_answer(registry, rows, roles)
     for r in rows:  # a covariate is read beside the disease sources: its role follows its verdict there
         if COVARIATE in registry.get(r[0]).entry.research_areas:
             roles[r[0]] = {"yes": "supporting", "unknown": "unknown"}.get(r[1], "none")
