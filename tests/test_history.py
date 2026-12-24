@@ -21,7 +21,6 @@ from health_data_registry.registry import (
     Registry,
     RegistryError,
     _check_history_key,
-    load_registry,
 )
 from health_data_registry.store import RawFetch
 from tests.tableau_helpers import as_synthetic, boot, col, pane, raw
@@ -36,11 +35,6 @@ SIX = {
     ED: 7,
     MEASLES: 1,
 }
-
-
-@pytest.fixture(scope="module")
-def dashboards() -> Registry:
-    return load_registry(ROOT)
 
 
 def week(ending: str, share: str, diagnosis: str = "COVID") -> dict[str, Any]:
@@ -79,9 +73,9 @@ def files(lake: Path) -> dict[str, bytes]:
 
 
 def test_the_six_dashboards_keep_dated_reads_privately_on_their_declared_schedule(
-    dashboards: Registry,
+    catalogue: Registry,
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     got = {d.id: d.entry.history.read_every_days for d in reg if d.entry.history is not None}
     assert got == SIX
     assert [d.id for d in reg if d.entry.history is not None and d.entry.history.blocked] == [MEASLES]
@@ -95,8 +89,8 @@ def test_the_six_dashboards_keep_dated_reads_privately_on_their_declared_schedul
         assert "Licence:" in said and "never published" in said
 
 
-def test_history_needs_a_private_store_of_records(dashboards: Registry) -> None:
-    reg = dashboards
+def test_history_needs_a_private_store_of_records(catalogue: Registry) -> None:
+    reg = catalogue
     entry = reg.get("idweek_abstracts").entry
     with pytest.raises(ValueError, match="private_store: records"):
         type(entry).model_validate(
@@ -108,9 +102,9 @@ def test_history_needs_a_private_store_of_records(dashboards: Registry) -> None:
 
 
 def test_a_week_that_drops_off_stays_and_a_revised_week_shows_the_newest(
-    dashboards: Registry, tmp_path: Path
+    catalogue: Registry, tmp_path: Path
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     assert (
         store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.001"), week("2026-11-28", "0.002")])
         == 2
@@ -136,9 +130,9 @@ def test_a_week_that_drops_off_stays_and_a_revised_week_shows_the_newest(
 
 
 def test_an_unchanged_read_is_recorded_as_checked_and_not_stored_again(
-    dashboards: Registry, tmp_path: Path
+    catalogue: Registry, tmp_path: Path
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     rows = [week("2026-11-28", "0.002"), week("2026-11-28", "0.004", "RSV")]
     store(tmp_path, reg, ED, "2026-12-07", rows)
     data = {k: v for k, v in files(tmp_path).items() if k.endswith(".jsonl")}
@@ -150,16 +144,16 @@ def test_an_unchanged_read_is_recorded_as_checked_and_not_stored_again(
     assert "unchanged since 2026-12-07" in " ".join(served(tmp_path, reg, ED).history_notes)
 
 
-def test_a_value_that_goes_back_is_stored_again(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_value_that_goes_back_is_stored_again(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     for day, share in (("2026-12-01", "0.1"), ("2026-12-08", "0.2"), ("2026-12-15", "0.1")):
         assert store(tmp_path, reg, ED, day, [week("2026-11-28", share)]) == 1
     (row,) = served(tmp_path, reg, ED).rows
     assert (row["SUM(Percent)"], row["hdr_revised_after"]) == ("0.1", "2026-12-08")
 
 
-def test_a_falling_measles_total_is_two_dated_observations(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_falling_measles_total_is_two_dated_observations(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     store(tmp_path, reg, MEASLES, "2026-12-01", [county("Wayne", 9), county("Kent", 1)])
     # 2026-12-02 was missed; the next read finds Wayne revised down.
     store(tmp_path, reg, MEASLES, "2026-12-03", [county("Wayne", 7), county("Kent", 1)])
@@ -214,9 +208,9 @@ def test_a_read_is_due_after_its_days_so_a_missed_one_is_made_up() -> None:
 
 
 def test_an_old_copy_is_said_in_provenance_and_never_in_an_answer(
-    dashboards: Registry, tmp_path: Path
+    catalogue: Registry, tmp_path: Path
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     store(tmp_path, reg, ED, "2026-01-05", [week("2025-12-27", "0.1")])
     eng = engine(reg, tmp_path, fetch_at_run_time=False)
     answer = str(tools.get_series(reg, eng, condition="COVID", source_id=ED, fmt="json"))
@@ -225,9 +219,9 @@ def test_an_old_copy_is_said_in_provenance_and_never_in_an_answer(
 
 
 def test_revised_after_is_the_last_date_the_earlier_figure_was_seen(
-    dashboards: Registry, tmp_path: Path
+    catalogue: Registry, tmp_path: Path
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     for read_on, share in (("2026-01-01", "0.5"), ("2026-01-08", "0.5"), ("2026-01-15", "0.6")):
         store(tmp_path, reg, ED, read_on, [week("2025-12-27", share)])
     (row,) = served(tmp_path, reg, ED).rows
@@ -235,9 +229,9 @@ def test_revised_after_is_the_last_date_the_earlier_figure_was_seen(
 
 
 def test_a_partly_empty_read_stores_nothing_and_keeps_the_earlier_one(
-    dashboards: Registry, tmp_path: Path
+    catalogue: Registry, tmp_path: Path
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     counties = [county(f"County {i:02d}", 1) for i in range(83)]
     store(tmp_path, reg, MEASLES, "2026-12-01", counties)
     first = files(tmp_path)
@@ -251,18 +245,18 @@ def test_a_partly_empty_read_stores_nothing_and_keeps_the_earlier_one(
         store(tmp_path, reg, ED, "2026-12-21", [{**week("2026-11-28", "0.2"), "worksheet": "Another"}])
 
 
-def test_a_read_that_fails_a_data_check_on_its_own_is_reported(dashboards: Registry) -> None:
+def test_a_read_that_fails_a_data_check_on_its_own_is_reported(catalogue: Registry) -> None:
     from health_data_registry.private_fill import checked
 
-    ds = dashboards.get(COVID)
+    ds = catalogue.get(COVID)
     unflagged = {**day("2021-01-05", None), "AGG(Confirmed & Probable Case Count) flag": None}
     failed: list[str] = []
     assert checked(ds, [unflagged], fetched("2026-12-07"), failed) is None
     assert any("data check" in said for said in failed)
 
 
-def test_a_history_key_names_a_field_the_contract_reads(dashboards: Registry) -> None:
-    ds = dashboards.get(ED)
+def test_a_history_key_names_a_field_the_contract_reads(catalogue: Registry) -> None:
+    ds = catalogue.get(ED)
     rule = ds.entry.history
     assert rule is not None
     for key, why in ((["WeekEnding Date typo"], "no contract column"), (["view", "view"], "twice"),
@@ -272,8 +266,8 @@ def test_a_history_key_names_a_field_the_contract_reads(dashboards: Registry) ->
             _check_history_key(entry, ds.contract)
 
 
-def test_a_new_contract_version_keeps_the_earlier_reads(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_new_contract_version_keeps_the_earlier_reads(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-28", "0.002")])
     ds = reg.get(ED)
     later = dataclasses.replace(ds, contract=dataclasses.replace(ds.contract, version="9.0.0"))
@@ -281,8 +275,8 @@ def test_a_new_contract_version_keeps_the_earlier_reads(dashboards: Registry, tm
     assert got is not None and len(got.rows) == 1 and not got.skipped
 
 
-def test_an_empty_read_and_an_undeclared_field_are_refused(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_an_empty_read_and_an_undeclared_field_are_refused(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     with pytest.raises(private.PrivateRefused, match="no rows"):
         store(tmp_path, reg, ED, "2026-12-07", [])
     with pytest.raises(private.PrivateRefused, match="never stored"):
@@ -311,8 +305,8 @@ def covid_answer() -> bytes:
     return boot({"Epi Curve Cases by Combined": sheet}, data)
 
 
-def test_a_made_up_number_not_shown_reaches_no_stored_file(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_made_up_number_not_shown_reaches_no_stored_file(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     body = covid_answer()
     assert str(NOT_SHOWN).encode() in body  # the made-up number is in the input
     ds = as_synthetic(reg.get(COVID), body)
@@ -331,8 +325,8 @@ def test_a_made_up_number_not_shown_reaches_no_stored_file(dashboards: Registry,
     assert manifest["pages"][0]["sha256"] == raw("u", body).sha256
 
 
-def test_a_read_that_is_not_due_fetches_nothing(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_read_that_is_not_due_fetches_nothing(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     body = covid_answer()
     ds = as_synthetic(reg.get(COVID), body)
     asked: list[str] = []
@@ -372,8 +366,8 @@ def engine(reg: Registry, lake: Path, **kw: Any) -> Engine:
     return Engine(registry=reg, lake=lake, hub=None, **kw)
 
 
-def test_get_series_reads_measles_totals_by_read_date(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_get_series_reads_measles_totals_by_read_date(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     counties = [county(f"County {i:02d}", 1 if i else 9) for i in range(83)]
     store(tmp_path, reg, MEASLES, "2026-12-01", counties)
     store(tmp_path, reg, MEASLES, "2026-12-03", [county("County 00", 7), *counties[1:]])
@@ -388,8 +382,8 @@ def test_get_series_reads_measles_totals_by_read_date(dashboards: Registry, tmp_
     assert m.origin == "private" and any("2 dated reads" in n for n in m.notes)
 
 
-def test_get_series_keeps_a_dropped_week(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_get_series_keeps_a_dropped_week(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.001")])
     store(tmp_path, reg, ED, "2026-12-14", [week("2026-11-28", "0.002")])
     eng = engine(reg, tmp_path, fetch_at_run_time=False)
@@ -397,8 +391,8 @@ def test_get_series_keeps_a_dropped_week(dashboards: Registry, tmp_path: Path) -
     assert [str(r[1]) for r in out["rows"]] == ["2026-11-21", "2026-11-28"]
 
 
-def test_with_no_store_to_read_the_dashboard_is_read_live(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_with_no_store_to_read_the_dashboard_is_read_live(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     body = covid_answer()
     ds = as_synthetic(reg.get(COVID), body)
     patched = dataclasses.replace(reg, datasets={**reg.datasets, COVID: ds})
@@ -422,7 +416,7 @@ def live_covid(reg: Registry, lake: Path) -> tuple[Engine, list[str]]:
 
 @pytest.mark.parametrize("code", ["hub_token_refused", "hub_not_private"])
 def test_a_refused_store_is_logged_and_never_read_live(
-    dashboards: Registry,
+    catalogue: Registry,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -432,7 +426,7 @@ def test_a_refused_store_is_logged_and_never_read_live(
         raise private.PrivateRefused(code, "owner/some-dataset refused the token")
 
     monkeypatch.setattr(private, "read_rows", refuse)
-    eng, asked = live_covid(dashboards, tmp_path)
+    eng, asked = live_covid(catalogue, tmp_path)
     with pytest.raises(QueryRefused) as refused:
         eng.manifest(COVID)
     assert refused.value.code in {"private_store_token_refused", "private_store_refused"} and not asked
@@ -441,18 +435,18 @@ def test_a_refused_store_is_logged_and_never_read_live(
 
 
 def test_a_store_with_no_usable_read_is_read_live_not_answered_empty(
-    dashboards: Registry, tmp_path: Path
+    catalogue: Registry, tmp_path: Path
 ) -> None:
-    two_weeks(tmp_path, dashboards)
+    two_weeks(tmp_path, catalogue)
     (stored,) = private.area(tmp_path, COVID).glob("*.jsonl")
     stored.write_bytes(stored.read_bytes() + b"\n")
-    assert private.read_rows(tmp_path, dashboards.get(COVID)) is None
-    eng, asked = live_covid(dashboards, tmp_path)
+    assert private.read_rows(tmp_path, catalogue.get(COVID)) is None
+    eng, asked = live_covid(catalogue, tmp_path)
     assert eng.manifest(COVID).origin == "publisher" and asked
 
 
-def test_a_blocked_dashboard_is_never_read_live(dashboards: Registry, tmp_path: Path) -> None:
-    eng = engine(dashboards, tmp_path, fetch_at_run_time=True)
+def test_a_blocked_dashboard_is_never_read_live(catalogue: Registry, tmp_path: Path) -> None:
+    eng = engine(catalogue, tmp_path, fetch_at_run_time=True)
     asked: list[str] = []
     eng.getter = lambda url: (asked.append(url), raw(url, b""))[1]
     with pytest.raises(QueryRefused, match="aren't available here"):
@@ -461,9 +455,9 @@ def test_a_blocked_dashboard_is_never_read_live(dashboards: Registry, tmp_path: 
 
 
 def test_a_running_server_reads_the_new_reads(
-    dashboards: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.001")])
     eng = engine(reg, tmp_path, fetch_at_run_time=False)
 
@@ -478,8 +472,8 @@ def test_a_running_server_reads_the_new_reads(
     assert weeks() == ["2026-11-21", "2026-11-28"]
 
 
-def test_a_year_of_weeks_is_the_mmwr_year(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_year_of_weeks_is_the_mmwr_year(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     # MMWR 2020 runs from 29 Dec 2019 to 2 Jan 2021.
     days = ("2019-12-28", "2019-12-29", "2020-12-31", "2021-01-02", "2021-01-03")
     store(tmp_path, reg, COVID, "2026-12-07", [day(d, 20) for d in days])
@@ -497,20 +491,20 @@ def test_a_year_of_weeks_is_the_mmwr_year(dashboards: Registry, tmp_path: Path) 
     assert weeks(2021) == ["2021-01-09"]
 
 
-def test_no_rate_is_promised_for_counts_the_rate_tools_refuse(dashboards: Registry) -> None:
-    ds = dashboards.get(MEASLES)
+def test_no_rate_is_promised_for_counts_the_rate_tools_refuse(catalogue: Registry) -> None:
+    ds = catalogue.get(MEASLES)
     assert tools._count_series(ds, ["measles"]) == []
 
 
 def test_a_mart_is_built_when_the_reads_are_only_in_the_downloaded_copy(
-    dashboards: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    two_weeks(tmp_path, dashboards)
-    got = served(tmp_path, dashboards, COVID)
+    two_weeks(tmp_path, catalogue)
+    got = served(tmp_path, catalogue, COVID)
     for path in private.area(tmp_path, COVID).glob("*.jsonl"):
         path.unlink()
     monkeypatch.setattr(private, "read_rows", lambda lake, ds, **kw: got)
-    assert derived_marts.materialize(tmp_path, dashboards, COVID) == ["detroit_covid19_weekly"]
+    assert derived_marts.materialize(tmp_path, catalogue, COVID) == ["detroit_covid19_weekly"]
 
 
 # ------------------------------------------------------------------------------------------------ weekly and marts
@@ -533,8 +527,8 @@ def two_weeks(lake: Path, reg: Registry) -> None:
     store(lake, reg, COVID, "2026-12-07", [*week_one, day("2021-01-10", 30)])
 
 
-def test_get_series_by_week_counts_the_days_with_no_number(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_get_series_by_week_counts_the_days_with_no_number(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     two_weeks(tmp_path, reg)
     eng = engine(reg, tmp_path, fetch_at_run_time=False)
     out = tools.get_series(reg, eng, condition="weekly COVID-19 cases", source_id=COVID, fmt="json")
@@ -551,9 +545,9 @@ def test_get_series_by_week_counts_the_days_with_no_number(dashboards: Registry,
 
 @pytest.mark.parametrize("asked", ["Wayne County, Michigan", "Wayne County, MI", "Wayne County", "Wayne"])
 def test_a_measles_county_is_found_however_it_is_named_and_gives_no_rate(
-    dashboards: Registry, tmp_path: Path, asked: str
+    catalogue: Registry, tmp_path: Path, asked: str
 ) -> None:
-    reg = dashboards
+    reg = catalogue
     counties = [county("Wayne", 9), *[county(f"County {i:02d}", 1) for i in range(82)]]
     store(tmp_path, reg, MEASLES, "2026-12-01", counties)
     store(tmp_path, reg, MEASLES, "2026-12-03", [county("Wayne", 7), *counties[1:]])
@@ -569,10 +563,8 @@ def test_a_measles_county_is_found_however_it_is_named_and_gives_no_rate(
         assert "running totals" in said["message"] and "get_series" in said["message"]
 
 
-def test_query_sql_reads_the_weekly_totals_from_the_stored_reads(
-    dashboards: Registry, tmp_path: Path
-) -> None:
-    reg = dashboards
+def test_query_sql_reads_the_weekly_totals_from_the_stored_reads(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     two_weeks(tmp_path, reg)
     store(tmp_path, reg, DEATHS, "2026-12-07", [{
         "view": "TimelineDeathsDashboard", "worksheet": "Epi Curve Deaths by Combined",
@@ -599,10 +591,8 @@ def death_fields(reg: Registry) -> list[str]:
     return [by_column[c] for c in ("death_date", "case_status", "deaths", "deaths_flag")]
 
 
-def test_the_fill_job_saves_a_mart_naming_the_reads_it_came_from(
-    dashboards: Registry, tmp_path: Path
-) -> None:
-    reg = dashboards
+def test_the_fill_job_saves_a_mart_naming_the_reads_it_came_from(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     counties = [county(f"County {i:02d}", 9) for i in range(83)]
     store(tmp_path, reg, MEASLES, "2026-12-01", counties)
     store(tmp_path, reg, MEASLES, "2026-12-03", [county("County 00", 7), *counties[1:]])
@@ -618,8 +608,8 @@ def test_the_fill_job_saves_a_mart_naming_the_reads_it_came_from(
     assert len(served(tmp_path, reg, MEASLES).rows) == 166  # the saved mart is never read as a dashboard read
 
 
-def test_a_mart_over_two_sources_holds_each_store_s_own_rows(dashboards: Registry, tmp_path: Path) -> None:
-    reg = dashboards
+def test_a_mart_over_two_sources_holds_each_store_s_own_rows(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
     two_weeks(tmp_path, reg)
     assert derived_marts.materialize(tmp_path, reg, COVID) == ["detroit_covid19_weekly"]
     path = private.area(tmp_path, COVID) / "marts" / "detroit_covid19_weekly.jsonl"

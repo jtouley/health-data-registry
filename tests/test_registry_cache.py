@@ -11,6 +11,7 @@ from unittest import mock
 import pytest
 
 from health_data_registry import registry as registry_mod
+from health_data_registry import server
 from health_data_registry import transform_gen as tg
 from health_data_registry.registry import load_registry
 from tests import registry_cache
@@ -28,6 +29,27 @@ def test_each_call_gets_its_own_copy_and_a_change_to_one_never_reaches_the_next(
     assert first.datasets[some] is not second.datasets[some]
     del first.datasets[some]
     assert some in load_registry(REPO).datasets
+
+
+@pytest.fixture(scope="module")
+def hits_in_a_wider_fixture() -> int:
+    """How many of two loads in a fixture wider than one test the cache answered, after one that filled it."""
+    load_registry(REPO)
+    before = registry_cache.stats["registry_hits"]
+    load_registry(REPO)
+    load_registry()
+    return registry_cache.stats["registry_hits"] - before
+
+
+def test_a_module_fixtures_load_is_cached_too(hits_in_a_wider_fixture: int) -> None:
+    assert hits_in_a_wider_fixture == (2 if registry_cache.ENABLED else 0)
+
+
+def test_a_package_module_that_imported_the_load_by_name_is_cached_too() -> None:
+    load_registry()
+    before = registry_cache.stats["registry_hits"]
+    server.load_registry()
+    assert registry_cache.stats["registry_hits"] - before == (1 if registry_cache.ENABLED else 0)
 
 
 class _Config:
