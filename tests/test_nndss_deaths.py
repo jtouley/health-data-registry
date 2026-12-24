@@ -26,13 +26,8 @@ DEATHS = [
 ]
 
 
-@pytest.fixture(scope="module")
-def nndss_reg() -> registry.Registry:
-    return registry.load_registry(ROOT)
-
-
-def _direct_sources(nndss_reg: registry.Registry, question: str) -> set[str]:
-    out = tools.suggest_datasets(nndss_reg, question, fmt="json")
+def _direct_sources(catalogue: registry.Registry, question: str) -> set[str]:
+    out = tools.suggest_datasets(catalogue, question, fmt="json")
     assert isinstance(out, dict)
     role = out["columns"].index("role")
     return {r[0] for r in out["rows"] if r[role] == "direct"}
@@ -40,17 +35,17 @@ def _direct_sources(nndss_reg: registry.Registry, question: str) -> set[str]:
 
 @pytest.mark.parametrize(("source_id", "label"), DEATHS)
 def test_a_mortality_label_is_served_as_deaths(
-    nndss_reg: registry.Registry, source_id: str, label: str
+    catalogue: registry.Registry, source_id: str, label: str
 ) -> None:
-    ds = nndss_reg.get(source_id)
+    ds = catalogue.get(source_id)
     series = ds.condition_series(label)
     assert series and {s.measure for s in series} == {"deaths"}, [(s.label, s.measure) for s in series]
     assert ds.counts_deaths(label)  # the declared reason, in plain words
 
 
 @pytest.mark.parametrize("source_id", ["cdc_nndss_annual_tables", "cdc_nndss_weekly"])
-def test_every_other_label_stays_a_count_of_cases(nndss_reg: registry.Registry, source_id: str) -> None:
-    ds = nndss_reg.get(source_id)
+def test_every_other_label_stays_a_count_of_cases(catalogue: registry.Registry, source_id: str) -> None:
+    ds = catalogue.get(source_id)
     declared = {label for sid, label in DEATHS if sid == source_id}
     for label in ds.condition_labels:
         if label in declared:
@@ -59,9 +54,9 @@ def test_every_other_label_stays_a_count_of_cases(nndss_reg: registry.Registry, 
         assert "deaths" not in {s.measure for s in ds.condition_series(label)}, label
 
 
-def test_a_death_question_can_be_answered_from_nndss(nndss_reg: registry.Registry) -> None:
+def test_a_death_question_can_be_answered_from_nndss(catalogue: registry.Registry) -> None:
     out = tools.suggest_datasets(
-        nndss_reg, "How many influenza-associated pediatric deaths in Michigan in 2023?", fmt="json"
+        catalogue, "How many influenza-associated pediatric deaths in Michigan in 2023?", fmt="json"
     )
     assert isinstance(out, dict)
     parts = {p["part"]: p for p in out["feasibility"]}
@@ -70,9 +65,9 @@ def test_a_death_question_can_be_answered_from_nndss(nndss_reg: registry.Registr
 
 
 def test_a_death_question_about_a_condition_counted_as_cases_still_names_the_gap(
-    nndss_reg: registry.Registry,
+    catalogue: registry.Registry,
 ) -> None:
-    out = tools.suggest_datasets(nndss_reg, "How many deaths from C. auris in Michigan in 2023?", fmt="json")
+    out = tools.suggest_datasets(catalogue, "How many deaths from C. auris in Michigan in 2023?", fmt="json")
     assert isinstance(out, dict)
     parts = {p["part"]: p for p in out["feasibility"]}
     assert parts["condition"]["status"] == "listed" and "not deaths" in parts["measure"]["detail"]
@@ -87,15 +82,15 @@ def test_a_death_question_about_a_condition_counted_as_cases_still_names_the_gap
     ],
 )
 def test_pediatric_deaths_are_of_children_under_18(
-    nndss_reg: registry.Registry, source_id: str, label: str
+    catalogue: registry.Registry, source_id: str, label: str
 ) -> None:
-    for s in nndss_reg.get(source_id).condition_series(label):
+    for s in catalogue.get(source_id).condition_series(label):
         assert s.ages is not None and (s.ages.min, s.ages.max) == (0, 17)  # CDC's case definitions: <18 years
         assert s.no_gbd_measure and "every age" in s.no_gbd_measure  # no all-ages GBD call beside them
 
 
-def test_varicella_deaths_have_no_age_limit(nndss_reg: registry.Registry) -> None:
-    for s in nndss_reg.get("cdc_nndss_annual_tables").condition_series("Varicella mortality"):
+def test_varicella_deaths_have_no_age_limit(catalogue: registry.Registry) -> None:
+    for s in catalogue.get("cdc_nndss_annual_tables").condition_series("Varicella mortality"):
         assert s.ages is None
 
 
@@ -104,13 +99,13 @@ def test_varicella_deaths_have_no_age_limit(nndss_reg: registry.Registry) -> Non
     ["influenza deaths among adults in Michigan in 2023", "COVID-19 deaths in Ohio in 2023"],
 )
 def test_children_s_deaths_never_answer_a_question_about_everyone(
-    nndss_reg: registry.Registry, question: str
+    catalogue: registry.Registry, question: str
 ) -> None:
-    assert "cdc_nndss_weekly" not in _direct_sources(nndss_reg, question)
+    assert "cdc_nndss_weekly" not in _direct_sources(catalogue, question)
 
 
-def test_a_pediatric_death_question_in_plain_words_reaches_nndss(nndss_reg: registry.Registry) -> None:
-    assert "cdc_nndss_weekly" in _direct_sources(nndss_reg, "pediatric COVID-19 deaths in Ohio in 2023")
+def test_a_pediatric_death_question_in_plain_words_reaches_nndss(catalogue: registry.Registry) -> None:
+    assert "cdc_nndss_weekly" in _direct_sources(catalogue, "pediatric COVID-19 deaths in Ohio in 2023")
 
 
 def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> None:
@@ -136,7 +131,7 @@ def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> Non
     ],
 )
 def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
-    nndss_reg: registry.Registry, mart: str, source_id: str, column: str
+    catalogue: registry.Registry, mart: str, source_id: str, column: str
 ) -> None:
     """Each NNDSS mart's counts_what reads deaths for exactly the labels its source contract's countsDeaths names,
     so the marts and every view of them say deaths where the read path does (#1019)."""
@@ -148,7 +143,7 @@ def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
     assert case["then"] == "deaths" and case["when"]["column"] == column
     declared = {label for s, label in DEATHS if s == source_id}
     assert set(case["when"]["oneOf"]) == declared
-    assert all(nndss_reg.get(source_id).counts_deaths(label) for label in declared)
+    assert all(catalogue.get(source_id).counts_deaths(label) for label in declared)
     sql = (ROOT / "transform" / "models" / "marts" / f"{mart}.sql").read_text(encoding="utf-8")
     assert '"counts_what"' in sql
 
@@ -170,10 +165,10 @@ def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
     ],
 )
 def test_the_count_columns_name_the_conditions_whose_counts_are_deaths(
-    nndss_reg: registry.Registry, contract: str, source_id: str, columns: tuple[str, ...]
+    catalogue: registry.Registry, contract: str, source_id: str, columns: tuple[str, ...]
 ) -> None:
     """A reader of one count column, never of counts_what, is still told which conditions' counts are deaths."""
-    ds = nndss_reg.get(source_id)
+    ds = catalogue.get(source_id)
     declared = [x.replace("\u200b", "").casefold() for x in ds.condition_labels if ds.counts_deaths(x)]
     doc = yaml.safe_load((ROOT / "contracts" / f"{contract}.odcs.yaml").read_text(encoding="utf-8"))
     said = {p["name"]: p["description"].casefold() for p in doc["schema"][0]["properties"]}

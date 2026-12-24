@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from datetime import UTC, datetime
 from typing import Any
 
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.adapters import tableau as tb
+from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.store import RawFetch
 
 
@@ -91,3 +93,16 @@ def boot(
         text = json.dumps(chunk)
         out += f"{len(text)};{text}"
     return out.encode()
+
+
+def as_synthetic(ds: Dataset, body: bytes) -> Dataset:
+    """The source with the synthetic worksheet's layout in place of the live one."""
+    spec = ds.entry.source.tableau
+    assert spec is not None
+    sheets = tb.read_worksheets(body)
+    views = [
+        v.model_copy(update={"worksheets": {n: sheets[n].layout_hash for n in v.worksheets}})
+        for v in spec.views
+    ]
+    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
+    return dataclasses.replace(ds, entry=ds.entry.model_copy(update={"source": source}))
