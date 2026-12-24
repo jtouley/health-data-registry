@@ -54,6 +54,21 @@ def test_a_new_dataset_needs_only_its_three_files(root: Path) -> None:
     assert list(ports.values()) == load_yaml(before[product.PRODUCT_FILE])["outputPorts"]
 
 
+def test_a_pass_of_the_generator_reads_the_model_contracts_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Parsing every model contract for each source that needs one was most of the generator's time. A new caller
+    inside generate() that leaves them out would still write the right files, only slowly, so this counts."""
+    registry, real = load_registry(REPO), tg.model_contracts
+    reads: list[Path] = []
+
+    def counted(root: Path) -> list[tuple[Path, Contract]]:
+        reads.append(root)
+        return real(root)
+
+    monkeypatch.setattr(tg, "model_contracts", counted)  # a patched package also gets a real generate()
+    tg.generate(registry)
+    assert reads == [registry.root]
+
+
 def test_a_listed_sources_port_gives_its_tier_and_a_private_store_has_none() -> None:
     registry = load_registry(REPO)
     ports = {p["name"]: p for p in product.hub_ports(registry)}
