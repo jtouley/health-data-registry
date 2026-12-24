@@ -883,13 +883,18 @@ TOO_LARGE_REQUEST = (
 
 
 class HostedMiddleware:
-    """Refuses a request body over MAX_BODY_BYTES before it is read. Logs nothing about requests."""
+    """Refuses a request body over MAX_BODY_BYTES before it is read, and a GET of the MCP path: a stateless server
+    never sends anything on that listen stream (the spec allows 405), and an open one would hold up a stop
+    (uvicorn_config). Logs nothing about requests."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"].rstrip("/") != MCP_PATH or scope["method"] != "POST":
+            if scope["type"] == "http" and scope["path"].rstrip("/") == MCP_PATH and scope["method"] == "GET":
+                await Response(status_code=405, headers={"allow": "POST"})(scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
         declared = _content_length(scope)
@@ -1205,18 +1210,24 @@ def connector_url(request: Request) -> str:
     return base + MCP_PATH
 
 
-def uvicorn_config(app: Any, host: str, port: int) -> Any:
+def uvicorn_config(app: Any, host: str, port: int, *, drain_s: float) -> Any:
     """uvicorn with no access log and no logging setup of its own (so the privacy filter sees everything).
 
     Nothing is left for uvicorn to guess: the interface is named (ASGI 3), and the app is handed over as a factory,
     so uvicorn never probes it by calling it with no arguments. A wrapper around the middleware (a profiler, a
     mutation-testing trampoline) can then never be mistaken for a factory or for an ASGI 2 app.
+
+    A stop (a redeploy or a restart) lets the calls in flight finish. sse_starlette would otherwise end every reply
+    stream the moment the server is told to stop, and the client gets 200 with an empty body. uvicorn then waits for
+    them, at most `drain_s`. A platform that kills the process sooner still cuts a call off.
     """
     import uvicorn
+    from sse_starlette.sse import AppStatus
 
+    AppStatus.enable_automatic_graceful_drain = False
     return uvicorn.Config(
         lambda: app, factory=True, interface="asgi3", host=host, port=port, access_log=False, log_config=None,
-        server_header=False, proxy_headers=False,
+        server_header=False, proxy_headers=False, timeout_graceful_shutdown=math.ceil(drain_s),
     )  # fmt: skip
 
 
@@ -1239,6 +1250,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     threading.Thread(target=state.metrics.run, args=(stop,), daemon=True, name="counters").start()
     log.info("serving %s on port %d", MCP_PATH, port)
     try:
-        uvicorn.Server(uvicorn_config(app, host, port)).run()
+        drain_s = cfg.tool_timeout_s + GRACE_S  # the longest a call in flight can take
+        uvicorn.Server(uvicorn_config(app, host, port, drain_s=drain_s)).run()
     finally:
         state.metrics.flush()  # the hour so far, so a restart or redeploy doesn't lose it
