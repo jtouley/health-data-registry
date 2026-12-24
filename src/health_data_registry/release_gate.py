@@ -110,6 +110,7 @@ def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
     from health_data_registry.transform_gen import (
+        MODELS_DIR,
         dq_test_severities,
         generate,
         live_model_names,
@@ -121,7 +122,8 @@ def expected_from(registry: Any) -> Expected:
     # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
     # lake build never has them; the fixture build in CI does. Private-tier models are built only when a build
     # turns the private tier on, with --vars, which the gate always holds: a released build never has them.
-    models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
+    # Only SQL under models/ builds a relation: generate() also writes singular tests (transform/tests/*.sql).
+    models = {p.stem for p in generate(registry) if p.suffix == ".sql" and p.is_relative_to(MODELS_DIR)}
     models |= {c.id for _path, c in model_contracts(registry.root)}
     models -= live_model_names(registry) | private_model_names(registry)
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}

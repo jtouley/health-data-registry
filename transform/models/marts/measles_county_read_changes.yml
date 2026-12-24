@@ -9,6 +9,7 @@ models:
       enforced: true
     tags:
     - marts
+    - live_only
   meta:
     contract: contracts/models/measles_county_read_changes.odcs.yaml
     contract_id: measles_county_read_changes
