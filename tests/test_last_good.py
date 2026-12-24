@@ -3,6 +3,7 @@ an earlier contract is rebuilt from its own raw bytes."""
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import os
@@ -270,3 +271,21 @@ def test_the_step_asks_the_publisher_only_when_a_rebuild_fails(
     assert "--lake again" in handed and "--out again " in calls
     if asked:
         assert (tmp_path / "fetched_into").read_text().strip() == str(tmp_path / "again")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda e: {"licence": e.licence.model_copy(update={"redistribution": False})},  # read live
+        lambda _e: {"private_store": "rows"},  # its terms allow copies, but not in this lake
+    ],
+)
+def test_a_source_no_copy_is_stored_of_is_never_rebuilt(
+    tmp_path: Path, kept: Path, change: Callable[[Any], dict[str, Any]]
+) -> None:
+    """Either reason is enough on its own: the licence guard must not need both."""
+    ds = toy(tmp_path, CONTRACT).get("toy_cases")
+    ds = dataclasses.replace(ds, entry=ds.entry.model_copy(update=change(ds.entry)))
+    with pytest.raises(CantRebuild, match="no copy of it is ever stored"):
+        rebuild_dataset(ds, kept, tmp_path / "again")
+    assert not (tmp_path / "again").exists()
