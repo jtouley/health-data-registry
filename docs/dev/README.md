@@ -21,7 +21,8 @@ Every commit, by people and agents, goes through these hooks; `--no-verify` is n
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 The outside skills the review round and the builders use (CLAUDE.md's skills table) are installed per session,
-outside the repo: [outside-skills.md](outside-skills.md) has the steps.
+outside the repo: [outside-skills.md](outside-skills.md) has the steps. The two ODCS skills are the exception:
+they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 
 ## Commands
 

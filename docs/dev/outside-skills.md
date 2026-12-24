@@ -2,7 +2,8 @@
 
 CLAUDE.md's skills table names the outside skills this repo uses and where each comes from. They are third-party
 text, so a session installs only their markdown, with nothing that grants tools or runs code, and outside the repo
-(`~/.claude/skills/`), where they are never committed. These are the steps a new session repeats.
+(`~/.claude/skills/`), where they are never committed. These are the steps a new session repeats. The two
+[ODCS skills](#the-odcs-skills) are versioned in the repo instead, so these steps don't apply to them.
 
 ## For each skill in the table
 
@@ -45,3 +46,17 @@ A session opened on the repository loads it from there as a project skill, so it
 `~/.claude/skills/`. That way it can't fall out of step with the repo: a change to it lands through a pull request
 like any other file. If `~/.claude/skills/fix-round/` exists from an older session, delete it, so the repo's copy
 is the only one.
+
+## The ODCS skills
+
+`odcs-data-contracts` and `odcs-context` are versioned in `.claude/skills/` at the maintainer's request. They come
+from [bitol-io/open-data-contract-standard#390](https://github.com/bitol-io/open-data-contract-standard/pull/390),
+commit `5e1292fe8284329a346678a99414d024b4121a42`, under the Apache-2.0 licence, which each `SKILL.md` states. Each
+folder holds the upstream `SKILL.md` and `references/`, byte for byte.
+
+- **To update them,** copy those files again from a newer commit, change the commit named here, and land it through
+  a pull request. Don't edit the copies.
+- **The validator script is left out.** `validate_contract.py` fails this repo's lint, and `selftest.py` needs the
+  ODCS repository's examples. Where a skill says to run the script, run `uv run health-data-registry validate`,
+  which checks every contract against the official ODCS schema.
+- **Delete any copy in `~/.claude/skills/`,** as with fix-round, so the repo's copy is the one used.

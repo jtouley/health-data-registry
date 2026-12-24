@@ -94,13 +94,16 @@ A round is up to three reviews:
 1. `/code-review <PR number>`, always.
 2. One area review, the first that applies to the paths the PR touches:
    - Security (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
+   - ODCS (any `*.odcs.yaml`, or the code that reads or generates them): odcs-data-contracts, whose reviewer also
+     reads odcs-context when the PR touches a `context` block.
    - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store, snapshot and export code,
      contract quality rules and dbt tests): using-dbt-for-analytics-engineering.
    - CI and merge gating (workflows, the ruleset): github-actions-templates.
    - Docs (the README, `docs/`, CONTRIBUTING, tool descriptions and helper text in `helpers.py`): better-writing.
-3. A second area review only when the PR spans two of those areas: the next that applies, in the same order. A
-   workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
-   github-actions-templates.
+3. A second area review only when the PR spans two or more of those areas: the next that applies, in the same
+   order, so the ODCS review is never one of those left out. A workflow is in both Security and CI and merge gating,
+   so a PR that changes one gets sharp-edges and github-actions-templates. A contract in `contracts/` is in both
+   ODCS and Data.
 
 A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a mechanical
 PR: a release PR, a Dependabot PR, an allowlist-only PR whose entries are not main-only, or a PR that changes one
@@ -109,8 +112,8 @@ touches `.github/workflows/`, the ruleset, a main-only allowlist entry (a loosen
 or the fetch, SQL-sandbox or hosted-server code still gets one area review, the first that applies (sharp-edges or
 github-actions-templates), so nothing weakens the OpenSSF posture. For data PRs, the
 evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
-`/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
-(no scripts, installers, suites, builds or file edits).
+`/<outside skill> <PR number>`, the two ODCS skills included, uses that skill as review criteria for the diff only
+and runs none of its workflow (no scripts, installers, suites, builds or file edits).
 
 ### Fix round
 
@@ -498,7 +501,7 @@ This repo uses the outside skills that earned their place in the maintainer's ra
 ([Outside skills we've used](https://claude.ai/code/artifact/bb6ca1eb-0207-44d6-ac03-23141120ea9e)), each for the
 work below. Skills rated 2 or lower there are left out. Two CI skills are on trial and marked Unrated until the
 maintainer rates them; github-actions-templates is the CI and merge-gating area review, and
-deployment-pipeline-design is a builder criterion.
+deployment-pipeline-design is a builder criterion. The two ODCS skills are here at the maintainer's request.
 
 Rules for every skill:
 
@@ -509,11 +512,14 @@ Rules for every skill:
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Outside skills are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table
-  below: their markdown files only, with their `allowed-tools` lines removed. They are never committed;
-  `.gitignore` ignores everything under `.claude/skills/` except `fix-round/` as a guard (the `.claude/skills/*`
-  form is needed so the exception can re-include that directory). That one exception is our own fix-round skill,
-  `.claude/skills/fix-round/SKILL.md`, which is versioned in the repo.
+- Three skills are versioned in the repo, under `.claude/skills/`: our own fix-round, and odcs-data-contracts and
+  odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
+  are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
+  markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
+  everything under `.claude/skills/` except those three as a guard (the `.claude/skills/*` form is needed so the
+  exceptions can re-include their directories).
+- Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
+  person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
 
 | Work | Skill (source) | When to use it |
 |---|---|---|
@@ -524,6 +530,8 @@ Rules for every skill:
 | Contracts and models | adding-dbt-unit-test (dbt Labs) | Unit tests for metric logic: totals never summed, rates never summed, snapshot changes. Rated 4.5 |
 | Contracts and models | maintaining-dbt-documentation (dbt Labs) | Describe every column in clinical words, never restate its name. Rated 2.5; docs only |
 | Contracts and models | dbt-transformation-patterns ([wshobson/agents](https://github.com/wshobson/agents)) | Layering: sources → staging → marts → metrics. Rated 3.5 |
+| Contracts and models | odcs-data-contracts ([bitol-io/open-data-contract-standard#390](https://github.com/bitol-io/open-data-contract-standard/pull/390), in [.claude/skills/](.claude/skills/odcs-data-contracts/SKILL.md)) | Every contract; also the ODCS area review ([Review round](#review-round)) |
+| Contracts and models | odcs-context ([bitol-io/open-data-contract-standard#390](https://github.com/bitol-io/open-data-contract-standard/pull/390), in [.claude/skills/](.claude/skills/odcs-context/SKILL.md)) | Every `context` block; read by the ODCS review when a PR touches one |
 | Pipeline | build-data-pipeline, model-data, load-data ([motherduckdb/agent-skills](https://github.com/motherduckdb/agent-skills)) | Adapters, snapshot loading into Parquet, DuckDB modelling, constraints; never build-data-pipeline's AI-enrichment step (hard rule 9). Rated 4 |
 | Data quality | gx-configure-expectations (Great Expectations, shipped in the package) | Contract quality rules: only assert what the codebook states; an all-null column passes value checks, so add fill-rate checks; keep a metric error apart from a data failure. Rated 4 |
 | Data quality | SodaCL docs (no public skill) | Freshness and reconciliation rules per source. Rated 3 |
@@ -532,7 +540,7 @@ Rules for every skill:
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
-| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs), and a second only when the PR spans two areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
+| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, odcs-data-contracts, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, ODCS, data, CI and merge gating, docs), and a second only when the PR spans two or more areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
 | Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only, run by the builder once the reviews are posted ([Fix round](#fix-round)) |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
