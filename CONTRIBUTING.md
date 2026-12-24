@@ -95,7 +95,8 @@ A dataset is added in one pull request with four parts:
    denominator, covariate, or a place-code list), licence and terms, citation, and the publisher hosts it is fetched
    from (HTTPS only).
 2. **ODCS data contract** in `contracts/`: every column with its type, unit (UCUM), codes (ICD, GBD cause, FIPS),
-   missing and suppression codes, quality rules that assert only what the publisher's codebook states, and how its
+   missing and suppression codes (what each flag code means goes in the column's `enum` when the publisher documents
+   the whole list), quality rules that assert only what the publisher's codebook states, and how its
    place labels reach `dim_place` ([adding a dataset](docs/dev/README.md#adding-a-dataset)).
 3. **Semantic model** in `semantic/`: the metrics a question can ask for, with how each aggregates (rates and
    totals are never summed).

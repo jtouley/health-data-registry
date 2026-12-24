@@ -34,7 +34,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
-| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model |
+| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, and check each contract against the official ODCS schema |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
 | `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold); logs to `lake/ops/` |
 
@@ -259,6 +259,8 @@ src/health_data_registry/
   discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such
+  odcs_schema.py  `validate`'s check of every contract against the official ODCS v3.2.0 JSON schema, kept in schemas/
+                  with its sha256 pinned (#301); no server imports it, nothing is fetched, known exceptions are named
   product.py      the ODPS data products: reads them, and writes the hub's output ports from the catalog and contracts
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
