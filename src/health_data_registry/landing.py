@@ -15,7 +15,7 @@ import shutil
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Annotated, Any, Final
 
 from pydantic import Field
 
@@ -33,7 +33,8 @@ class Crawling(Strict):
     flush_every_units: int = Field(gt=0)
     flush_every_s: float = Field(gt=0)
     time_limit_s: float = Field(gt=0)
-    retry_waits_s: list[float]
+    # Bounded in code: these say how often a publisher is asked again, and how soon.
+    retry_waits_s: list[Annotated[float, Field(ge=60, le=3600)]] = Field(max_length=3)
     listing_max_requests: int = Field(gt=0)
     # Sources whose crawl state is kept in a named ops dataset instead of their own (health-data-registry-ops-<name>).
     state_datasets: dict[str, str] = Field(default_factory=dict)

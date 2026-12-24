@@ -9,9 +9,9 @@
 # - install: the checkout's locked dependencies go into <venv dir>, a folder on the runner that the runner's own uid
 #   owns. `uv sync --locked --no-dev --no-install-project --no-build` installs wheels only: the project's own build
 #   backend never runs, and neither does any dependency's (an sdist, git or path dependency is refused, so a pull
-#   request that adds one fails here instead of running its build). The one sdist-only package in the lock,
-#   dbt-core-experimental-parser, is left out: ranking never imports dbt. The container has the network (to
-#   download wheels) and otherwise the rank container's limits: the runner's uid, no capabilities,
+#   request that adds one fails here instead of running its build). dbt-core-experimental-parser, sdist-only, is
+#   left out by name for checkouts whose lock still has it (pyproject.toml now excludes it). The container has the
+#   network (to download wheels) and otherwise the rank container's limits: the runner's uid, no capabilities,
 #   no-new-privileges, pids and memory limits, the checkout read-only. It ends before any label is decrypted.
 # - rank: a second container with no network (--network none), a read-only root, no capabilities, the runner's own
 #   uid, the checkout, the venv and the ranker read-only, the questions file alone (never the labels) read-only,

@@ -15,6 +15,8 @@ from urllib.parse import parse_qs
 import pytest
 import yaml
 
+from health_data_registry.retries import REFUSED_TITLE
+
 ROOT = Path(__file__).resolve().parents[1]
 AT = datetime(2026, 12, 24, 13, 23, tzinfo=UTC)  # a Thursday
 CONFIG: dict[str, Any] = {
@@ -62,7 +64,9 @@ class Hub:
         every = [r for rs in self.runs.values() for r in rs]
         if parts[0] == "check-runs":
             notes = [j["notes"] for r in every for j in r["jobs"] if str(j["id"]) == parts[1]][0]
-            return [{"annotation_level": "failure", "message": m} for m in notes]
+            # A note written "Title|message" has that title, as a workflow command's title= gives it.
+            split = (m.rpartition("|") for m in notes)
+            return [{"annotation_level": "failure", "title": t, "message": m} for t, _, m in split]
         return {"jobs": next(r["jobs"] for r in every if str(r["id"]) == parts[2])}
 
     def send(self, method: str, path: str, body: dict[str, Any]) -> None:
@@ -188,6 +192,18 @@ def test_retry_waits_longer_each_time_until_the_attempts_are_spent(
     lines, ok = slo.retry(hub, hub.send, "o/r", CONFIG, at)
     assert ok and len(lines) == 1  # the daily crawl resumes by itself
     assert hub.sent == ["POST /repos/o/r/actions/runs/1/rerun-failed-jobs"] * sent
+
+
+def test_a_run_a_publisher_refused_is_not_run_again_and_another_is(slo: ModuleType) -> None:
+    assert slo.REFUSED_TITLE == REFUSED_TITLE
+    turned_away = run(
+        1, hour=9, Fetch_one=f"failure: {REFUSED_TITLE}|blocked", Fetch_two="failure: timed out"
+    )
+    passing = run(2, day=23, hour=8, Fetch_one="failure: no answer")
+    hub = Hub(weekly=[turned_away, passing])
+    lines, ok = slo.retry(hub, hub.send, "o/r", CONFIG, AT.replace(hour=15))
+    assert ok and "not rerun, because a publisher refused it" in lines[0]
+    assert hub.sent == ["POST /repos/o/r/actions/runs/2/rerun-failed-jobs"]
 
 
 def test_a_good_run_for_one_source_leaves_the_others_to_be_retried(slo: ModuleType) -> None:
