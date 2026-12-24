@@ -1635,13 +1635,51 @@ def test_a_marts_flag_enum_is_written_from_its_source_and_nothing_else_moves() -
         )
 
 
+# The marts' flag columns with no enum though their source lists another flag's codes in one: the publisher documents
+# no complete list for the flag they carry.
+NO_DOCUMENTED_LIST = {("fct_cdc_heptracker", "rate_flag"), ("fct_mdhhs_sti_county", "value_margin_flag")}
+
+
 def test_every_mart_carries_its_sources_documented_codes() -> None:
+    """Every flag column of every mart whose source lists a flag's codes, however the models between rename it."""
     registry = load_registry(REPO)
-    weekly = next(c for _p, c in tg.model_contracts(REPO) if c.id == "fct_cdc_nndss_weekly")
-    assert tg._mart_enums(weekly, registry).keys() == {
-        "week_cases_flag", "max_week_cases_prior_52_weeks_flag", "ytd_cases_flag", "prior_year_ytd_cases_flag"
+    without = set()
+    for _path, mart in tg.model_contracts(REPO):
+        if (source := tg.mart_source(mart)) is None:
+            continue
+        flags = [
+            p for p in tg._mart_properties(registry.get(source).contract) if "flagFor" in tg._custom_props(p)
+        ]
+        lists = [p["enum"] for p in flags if p.get("enum")]
+        for prop in tg._mart_properties(mart) if lists else []:
+            if str(prop["name"]).endswith("flag"):
+                assert prop.get("enum") is None or prop["enum"] in lists
+                if not prop.get("enum"):
+                    without.add((mart.id, prop["name"]))
+    assert without == NO_DOCUMENTED_LIST
+
+
+def test_a_mart_reading_a_period_model_takes_each_flags_own_codes() -> None:
+    """fct_cdc_nndss_annual reads m3's and m4's flags under the period model's names for them."""
+    registry = load_registry(REPO)
+    weekly = registry.get("cdc_nndss_weekly")
+    lineage = tg.period_lineage(weekly)["int_cdc_nndss_weekly_by_mmwr_year"]
+    assert lineage["cases_year_to_date_flag"] == "m3_flag"
+    assert lineage["cases_prior_year_to_date_flag"] == "m4_flag"
+    annual = next(c for _p, c in tg.model_contracts(REPO) if c.id == "fct_cdc_nndss_annual")
+    codes = {str(p["name"]): p.get("enum") for p in tg._mart_properties(weekly.contract)}
+    assert tg._mart_enums(annual, registry) == {
+        "ytd_cases_flag": codes["m3_flag"], "restated_flag": codes["m4_flag"]
     }  # fmt: skip
-    assert "no reported cases" in {v["label"] for v in tg._mart_enums(weekly, registry)["week_cases_flag"]}
+
+
+@pytest.mark.parametrize("dataset_id", sorted(ds.id for ds in load_registry(REPO)))
+def test_a_flags_code_list_and_its_quality_rule_name_the_same_codes(dataset_id: str) -> None:
+    """The enum drives the meanings and the unlisted-code report; the invalidValues rule drives the dbt test."""
+    for prop in tg._mart_properties(load_registry(REPO).get(dataset_id).contract):
+        for rule in prop.get("quality") or [] if prop.get("enum") else []:
+            if valid := (rule.get("arguments") or {}).get("validValues"):
+                assert {str(v) for v in valid} == {str(v["value"]) for v in prop["enum"]}, prop["name"]
 
 
 def test_codes_in_enum_and_in_flag_codes_are_read_alike(tmp_path: Path) -> None:

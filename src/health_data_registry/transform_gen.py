@@ -1694,16 +1694,21 @@ def _mart_enums(contract: Contract, registry: Registry) -> dict[str, list[dict[s
     source = mart_source(contract)
     if source is None:
         return {}
+    ds = registry.get(source)
     listed = {
         str(p["name"]): p.get("enum") or []
-        for p in _mart_properties(registry.get(source).contract)
+        for p in _mart_properties(ds.contract)
         if _custom_props(p).get("flagFor") is not None
     }
-    reads = {
+    # A mart reading a period model names that model's columns: trace them to the source's own.
+    model = str(_custom_props(contract.raw["schema"][0]).get(SOURCE_MODEL))
+    lineage = period_lineage(ds).get(model, {})
+    fields = {
         str(p["name"]): str(_custom_props(p).get("sourceField") or p["name"])
         for p in _mart_properties(contract)
         if DERIVED_BY not in _custom_props(p)
     }
+    reads = {name: lineage.get(field, field) for name, field in fields.items()}
     found = {name: listed[field] for name, field in reads.items() if field in listed}
     has = {str(p["name"]) for p in _mart_properties(contract) if p.get("enum")}
     return found if any(found.values()) or has & set(found) else {}
@@ -2786,15 +2791,18 @@ def period_model_names(ds: Dataset) -> list[str]:
 
 
 def period_lineage(ds: Dataset) -> dict[str, dict[str, str]]:
-    """For each period model, the int_<id> column each of its group and period columns is read from, so a mart
-    reading the period model can be traced to the source's own columns (tests/test_model_completeness.py)."""
+    """For each period model, the int_<id> column each of its group, period and flag columns is read from, so a mart
+    reading the period model can be traced to the source's own columns (_mart_enums, and
+    tests/test_model_completeness.py)."""
     sem = ds.semantic
     if sem is None:
         return {}
     derived = {n for n, *_ in derived_columns(ds.contract)}
     out: dict[str, dict[str, str]] = {}
-    for period, *_ in _period_specs(ds):
+    for period, _order_by, *measures in _period_specs(ds):
         cols = {period: sem.dimension(period).column}
+        flags = {m: ds.contract.flag_column(sem.measure(m).column) for m in measures if m}
+        cols |= {f"{m}_flag": flag.name for m, flag in flags.items() if flag}
         for d in sem.dimensions:
             if d.type == "categorical":
                 cols[f"{d.name}_key"] = f"{d.column}_key" if f"{d.column}_key" in derived else d.column

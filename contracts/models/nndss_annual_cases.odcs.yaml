@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_annual_cases
 name: Data product view - NNDSS provisional cases by MMWR year
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -260,6 +260,19 @@ schema:
     required: false
     description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year has a
       number, at the label's last week (where it says why); exactly as written, empty where there is none.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -389,6 +402,19 @@ schema:
     required: false
     description: CDC's flag on the restated count at the week restated_cases is from, or, where none has a number, at next
       year's last week for this label; exactly as written.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
