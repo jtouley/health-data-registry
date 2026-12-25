@@ -1046,7 +1046,9 @@ def _csv(d: dict[str, Any], notes: list[str]) -> str:
 
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(CSV_COLUMNS)
+    from health_data_registry.tools import csv_header
+
+    w.writerow(map(csv_header, CSV_COLUMNS))
     for r in d["formats"]:
         interval = (
             ""

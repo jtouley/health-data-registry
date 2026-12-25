@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: int_census_state_pop_age
-  description: One row per state, sex, Hispanic origin, race group, single year of age and year (after the structural
-    wide-to-long pivot described under servers).
+  description: One row per state, sex, Hispanic origin, race group, single year of age and year (each published
+    row is first made into one row per year, a purely structural step that changes no value).
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/census_state_pop_age.odcs.yaml
     contract_id: census_state_pop_age
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -314,7 +314,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

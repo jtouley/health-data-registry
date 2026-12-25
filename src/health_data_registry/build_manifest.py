@@ -192,17 +192,22 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
     for ds in private_tier(registry):
         try:
             found = private.complete_partitions(lake, ds.id, kind=str(ds.entry.private_store))
+            selection = private.selection_digest(ds.entry)  # which of those rows are served
         except (OSError, ValueError) as e:
             raise BuildManifestError(f"{ds.id}: its private store can't be pinned ({e})") from e
+        version = found.version
+        if selection is not None:
+            version = "private-" + private.selected_version(version.removeprefix("private-"), selection)
         out[ds.id] = {
             "snapshot_id": None,
             "raw_sha256": [],
             "partial": bool(found.left_out),
             "records": None,
             "private_store": {
-                "version": found.version if found.read else None,
+                "version": version if found.read else None,
                 "partitions": found.read,
                 "left_out": found.left_out,
+                **({} if selection is None else {"selection": selection}),
             },
         }
     return out

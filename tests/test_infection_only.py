@@ -15,9 +15,10 @@ import yaml
 from dbt.adapters.duckdb.utils import SourceConfig
 
 from health_data_registry import build_manifest as bm
-from health_data_registry import dbt_raw, private, tools
+from health_data_registry import cli, dbt_raw, deadline, private, research_tags, tools
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import INFECTION_ONLY_CAVEAT, Registry, RegistryError, load_registry
+from health_data_registry.research_tags import ResearchTagsError
 from tests.private_store_helpers import a_row
 
 REPO = Path(__file__).resolve().parents[1]
@@ -126,6 +127,35 @@ def test_find_prior_work_reads_the_served_rows(tagged_root: Path, tmp_path: Path
     assert BY_TITLE in out and BY_TEXT in out and OTHER not in out
 
 
+@pytest.mark.parametrize(
+    "asked", [{}, {"count_by": ["year"]}, {"condition": "nothing like it"}], ids=["list", "count", "none"]
+)
+def test_find_prior_work_says_it_shows_a_selection(
+    tagged_root: Path, tmp_path: Path, asked: dict[str, Any]
+) -> None:
+    reg, lake = _stored(tagged_root, tmp_path)
+    out = tools.find_prior_work(reg, _engine(reg, lake), conference="apic", fmt="json", **asked)
+    assert INFECTION_ONLY_CAVEAT in str(out)
+
+
+def test_a_year_read_in_full_with_no_infection_abstract_was_searched(
+    tagged_root: Path, tmp_path: Path
+) -> None:
+    reg, lake = _stored(tagged_root, tmp_path)
+    heart = a_row("10.1/heart", title="Heart", year=2024)
+    private.write_rows(lake, reg.get(ID), "year=2024", [heart], complete=True)
+    out = tools.find_prior_work(
+        reg, _engine(reg, lake), conference="apic", years="2024", count_by=["year"], fmt="json"
+    )
+    assert isinstance(out, dict) and [r[-2:] for r in out["rows"]] == [[2024, 0]]
+
+
+def test_suggest_datasets_never_answers_a_plain_yes_for_a_selection(tagged_root: Path) -> None:
+    reg = load_registry(tagged_root)
+    can, why, _ = tools._literature_row(reg.get(ID), [], None, None)
+    assert (can, why) == ("unknown", INFECTION_ONLY_CAVEAT)
+
+
 def test_a_changed_rule_applies_without_a_new_harvest(tagged_root: Path, tmp_path: Path) -> None:
     _, lake = _stored(tagged_root, tmp_path)
     other = tmp_path / "later"
@@ -136,6 +166,78 @@ def test_a_changed_rule_applies_without_a_new_harvest(tagged_root: Path, tmp_pat
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("HDR_REGISTRY", str(other))
         assert _served(load_registry(other), lake) == [BY_TEXT]
+
+
+def test_an_unusable_rules_file_stops_only_this_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    (root / RULES_FILE).write_text("version: 2\n")
+    monkeypatch.setenv("HDR_REGISTRY", str(root))
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
+    reg = load_registry(root)  # loads with the broken file already in place
+    private.write_rows(tmp_path / "lake", reg.get(ID), "year=2025", _rows(), complete=True)
+    with pytest.raises(QueryRefused, match="none are shown"):
+        _engine(reg, tmp_path / "lake").query_sql(f"SELECT doi FROM {ID}")
+    assert cli.main(["validate"]) == 1
+    assert "FAIL research index tag rules" in capsys.readouterr().err
+
+
+def test_rules_that_lack_a_wanted_tag_are_refused_not_served_empty(tagged_root: Path, tmp_path: Path) -> None:
+    entry = load_registry(tagged_root).get(ID).entry
+    with pytest.raises(ResearchTagsError, match="can't"):
+        private.served_rows(entry.model_copy(update={"infection_tags": ["not_a_tag"]}), _rows())
+
+
+def test_the_selection_stops_at_the_calls_deadline(tagged_root: Path) -> None:
+    entry = load_registry(tagged_root).get(ID).entry
+    with deadline.call_deadline(0), pytest.raises(deadline.DeadlineExceeded):
+        private.served_rows(entry, _rows())
+
+
+def test_a_hub_copy_with_no_infection_abstract_is_empty_not_unreachable(
+    tagged_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg = load_registry(tagged_root)
+    ds, source = reg.get(ID), tmp_path / "maintainer"
+    private.write_rows(source, ds, "year=2025", [a_row(OTHER, title="Heart")], complete=True)
+    monkeypatch.setenv(private.HF_OWNER_ENV, "synthetic-owner")
+    monkeypatch.setenv(private.HF_TOKEN_ENV, "synthetic-token")
+
+    def download(repo: str, token: str, into: Path) -> str:
+        shutil.copytree(private.area(source, ID), into, dirs_exist_ok=True)
+        return "0" * 40
+
+    got = private.read_rows(tmp_path / "lake", ds, downloader=download)
+    assert got is not None and got.rows == [] and got.manifests
+
+
+def test_the_version_names_the_selection_and_a_pin_holds_it(tagged_root: Path, tmp_path: Path) -> None:
+    reg, lake = _stored(tagged_root, tmp_path)
+    version = _engine(reg, lake).manifest(ID).snapshot_id
+    assert {r[3] for r in _plugin(lake)} == {version}
+    inputs = bm.resolve_inputs(reg, lake, private_tier=True)
+    assert inputs[ID]["private_store"]["version"] == version
+    later = tmp_path / "later"
+    shutil.copytree(tagged_root, later)
+    _rules(later, zebra="zebra fever|ward study")
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("HDR_REGISTRY", str(later))
+        assert _engine(load_registry(later), lake).manifest(ID).snapshot_id != version
+        with pytest.raises(dbt_raw.PinnedLoadRefused, match="changed since the build was pinned"):
+            dbt_raw.private_pinned_sql(
+                lake, ID, FIELDS, inputs, copies=copies, entry=dbt_raw.catalog_entry(later, ID)
+            )
+
+
+def test_a_filtered_read_without_a_folder_for_its_copies_is_refused(
+    tagged_root: Path, tmp_path: Path
+) -> None:
+    _, lake = _stored(tagged_root, tmp_path)
+    with pytest.raises(ValueError, match="needs a folder"):
+        dbt_raw.private_load_sql(lake, ID, FIELDS, kind="rows", entry=dbt_raw.catalog_entry(tagged_root, ID))
 
 
 def test_rules_that_cannot_be_read_serve_nothing(tagged_root: Path, tmp_path: Path) -> None:
@@ -209,6 +311,7 @@ def test_a_partition_that_changed_while_read_is_refused(tagged_root: Path, tmp_p
     [
         ({"infection_tags": ["zebra_feber"]}, "no condition tag"),
         ({"infection_tags": []}, "at least 1 item"),
+        ({"infection_tags": None}, "infection_tags is blank"),
         ({"research_columns": None}, "needs portal: doi"),
     ],
 )
@@ -222,3 +325,41 @@ def test_the_registry_refuses_a_selection_it_cannot_make(
 def test_the_sources_served_by_infection_tag_are_the_meetings_wider_than_infectious_disease() -> None:
     served = {ds.id for ds in load_registry(REPO) if ds.entry.served_by_infection_tag}
     assert served == {"acc_abstracts", "aha_abstracts", "asn_abstracts", "ats_abstracts", "chest_abstracts"}
+
+
+def test_a_rule_ending_in_a_non_letter_matches_the_last_word(tagged_root: Path, tmp_path: Path) -> None:
+    ending = tmp_path / "ending"
+    shutil.copytree(tagged_root, ending)
+    _rules(ending, zebra="zebra fever[^a-z]|(?-i:\\bZF\\b)[^a-z]")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("HDR_REGISTRY", str(ending))
+        for title, text in (
+            ("A study", "All had zebra fever"),
+            ("A study", "All had ZF"),
+            ("Zebra fever", None),
+        ):
+            assert research_tags.tag_record(title, text)["condition_tags"] == "zebra_fever"
+        pred, params, _ = tools._term_sql("zebra_fever")
+        sql = f"SELECT {pred} FROM (SELECT ? AS title, ? AS abstract_text, '' AS condition_tags)"
+        got = duckdb.connect().execute(sql, [*params, "A study", "All had zebra fever"]).fetchall()
+    assert got == [(True,)]
+
+
+def test_a_title_only_rule_never_reads_the_abstract_at_search_time(tagged_root: Path, tmp_path: Path) -> None:
+    anchored = tmp_path / "anchored"
+    shutil.copytree(tagged_root, anchored)
+    _rules(anchored, zebra=r"^[^\n]*\bstripes\b")
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (title VARCHAR, abstract_text VARCHAR, condition_tags VARCHAR)")
+    con.execute("INSERT INTO t VALUES ('A ward study', 'Stripes were seen.', ''), ('Stripes', NULL, '')")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("HDR_REGISTRY", str(anchored))
+        pred, params, _ = tools._term_sql("zebra_fever")
+        assert con.execute(f"SELECT title FROM t WHERE {pred}", params).fetchall() == [("Stripes",)]
+        # A text store has no title, so the rule is not run over it: only the search word itself is looked for.
+        pred, params, _ = tools._term_sql("zebra_fever", store=True)
+        assert con.execute(f"SELECT title FROM t WHERE {pred}", params).fetchall() == []
+    assert not research_tags.title_only(r"(?-i:(?:^|[^0-9])\bTB\b)")
+    assert research_tags.title_only(r"(?-i:^[^\n]*TB)")
+    capitals = research_tags.words_read("A TITLE IN CAPITALS", "TB was seen.")
+    assert research_tags.tags({"x": (r"(?-i:^[^\n]*\bTB\b)",)}, capitals) == ""

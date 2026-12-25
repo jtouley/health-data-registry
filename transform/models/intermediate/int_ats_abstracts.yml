@@ -148,7 +148,7 @@ models:
           rule: fill_rate_abstract_number
           contract: contracts/ats_abstracts.odcs.yaml
           checks: No row has a value for the abstract or poster number at the start of the published title, when
-            the title starts with one followed by a full stop (e.g.
+            the title starts with one followed by a full stop (e.g. 568.); empty otherwise.
   - odcs_check:
       name: ats_abstracts_fill_rate_authors
       arguments:
@@ -242,7 +242,8 @@ models:
           dimension: completeness
           rule: fill_rate_issue
           contract: contracts/ats_abstracts.odcs.yaml
-          checks: No row has a value for journal issue or supplement, as Crossref gives it (e.g.
+          checks: No row has a value for journal issue or supplement, as Crossref gives it (e.g. Supplement_1, S1);
+            empty when Crossref gives none.
   - odcs_check:
       name: ats_abstracts_fill_rate_pages
       arguments:
@@ -255,7 +256,7 @@ models:
           dimension: completeness
           rule: fill_rate_pages
           contract: contracts/ats_abstracts.odcs.yaml
-          checks: No row has a value for page or page range in the supplement, as Crossref gives it (e.g.
+          checks: No row has a value for page or page range in the supplement, as Crossref gives it (e.g. S176).
   - odcs_check:
       name: ats_abstracts_fill_rate_published
       arguments:
@@ -892,6 +893,8 @@ models:
       build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true

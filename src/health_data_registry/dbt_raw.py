@@ -304,7 +304,7 @@ def private_load_sql(
     stored_as: Mapping[str, str] | None = None,
     *,
     kind: str,
-    entry: CatalogEntry | None = None,
+    entry: CatalogEntry,
     copies: Path | None = None,
 ) -> tuple[str, str | None]:
     """Without a pin: the SQL that reads a private-tier source's complete partitions from its local private store,
@@ -313,6 +313,10 @@ def private_load_sql(
     from health_data_registry import private
 
     model = f"stg_{dataset_id}"
+    if entry.infection_tags is not None and copies is None:
+        raise ValueError(
+            f"{dataset_id} is served by infection tag, so its read needs a folder for the copies"
+        )
     found = private.complete_partitions(lake, dataset_id, kind=kind)
     folder = private.area(lake, dataset_id)
     unread = [p for p in found.left_out if p not in found.other_kind]
@@ -333,9 +337,11 @@ def private_load_sql(
             "harvest to fill it."
         )
     files = [(folder / str(p["file"]), str(p["sha256"])) for p in found.read]
-    if entry is not None and copies is not None:
+    if copies is not None:
         files = served_files(entry, files, copies)
-    return private_read_sql(files, found.version, fields, stored_as), warning
+    bare = found.version.removeprefix("private-")
+    version = "private-" + private.selected_version(bare, private.selection_digest(entry))
+    return private_read_sql(files, version, fields, stored_as), warning
 
 
 def private_pinned_sql(
@@ -346,7 +352,7 @@ def private_pinned_sql(
     *,
     copies: Path,
     stored_as: Mapping[str, str] | None = None,
-    entry: CatalogEntry | None = None,
+    entry: CatalogEntry,
 ) -> tuple[str, str | None]:
     """With a pin: the SQL that reads the private partitions the pin names, each from a private copy whose sha256
     was checked as it was written. Raises PinnedLoadRefused when the pin names no private store for the source
@@ -361,6 +367,11 @@ def private_pinned_sql(
             f"{dataset_id} is a private-tier source and the build's pin names no private store for it, so {model} "
             "was not built; pin the build with `health-data-registry pin-build --private-tier` before a build "
             "that turns the private tier on"
+        )
+    if store.get("selection") != private.selection_digest(entry):
+        raise PinnedLoadRefused(
+            f"{dataset_id}: its infection_tags or the word rules changed since the build was pinned, so {model} was "
+            "not built; pin the build again"
         )
     partitions = store.get("partitions") or []
     if not partitions:
@@ -389,8 +400,7 @@ def private_pinned_sql(
                 "dataset, or pin the build again."
             )
         files.append((copy, str(got)))
-    if entry is not None:
-        files = served_files(entry, files, copies)
+    files = served_files(entry, files, copies)
     return private_read_sql(files, str(store.get("version")), fields, stored_as), None
 
 

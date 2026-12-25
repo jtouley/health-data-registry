@@ -6,7 +6,7 @@
 select
   CASE WHEN trim("doi") <> '' THEN "doi" END AS "doi",
   CASE WHEN trim("conference") <> '' THEN "conference" END AS "conference",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "year",
+  CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS INTEGER) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS INTEGER) END END AS "year",
   CASE WHEN trim("granularity") <> '' THEN "granularity" END AS "granularity",
   "abstract_number" AS "abstract_number",
   CASE WHEN trim("title") <> '' THEN "title" END AS "title",
