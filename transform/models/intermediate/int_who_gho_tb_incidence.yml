@@ -28,6 +28,20 @@ models:
           contract: contracts/who_gho_tb_incidence.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: who_gho_tb_incidence_enum_spatial_dim_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("spatial_dim_type" IS NULL OR trim(CAST("spatial_dim_type"
+          AS VARCHAR)) = '') AND "spatial_dim_type" NOT IN ('COUNTRY', 'REGION', 'WORLDBANKINCOMEGROUP', 'GLOBAL')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_spatial_dim_type
+          contract: contracts/who_gho_tb_incidence.odcs.yaml
+          checks: 'A value of spatial_dim_type is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
       name: who_gho_tb_incidence_fill_rate_parent_location_code
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("parent_location_code"
@@ -39,7 +53,7 @@ models:
           dimension: completeness
           rule: fill_rate_parent_location_code
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: No row has a value for WHO region code of the country (e.g.
+          checks: No row has a value for WHO region code of the country (e.g. AMR); empty for aggregate rows.
   - odcs_check:
       name: who_gho_tb_incidence_fill_rate_parent_location
       arguments:
@@ -52,7 +66,7 @@ models:
           dimension: completeness
           rule: fill_rate_parent_location
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: No row has a value for WHO region name of the country (e.g.
+          checks: No row has a value for WHO region name of the country (e.g. Americas); empty for aggregate rows.
   - odcs_check:
       name: who_gho_tb_incidence_fill_rate_value_text
       arguments:
@@ -65,7 +79,8 @@ models:
           dimension: completeness
           rule: fill_rate_value_text
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: 'No row has a value for WHO''s display string: estimate followed by the bounds in brackets, e.g.'
+          checks: 'No row has a value for WHO''s display string: estimate followed by the bounds in brackets, e.g.
+            ''2.9 [2.3-3.5]''.'
   - odcs_check:
       name: who_gho_tb_incidence_fill_rate_numeric_value
       arguments:
@@ -285,7 +300,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

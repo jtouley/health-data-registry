@@ -306,6 +306,20 @@ models:
           contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
           checks: Counts, populations, rates and percents are never negative.
   - odcs_check:
+      name: mdhhs_hiv_trends_2015_2024_enum_statistic
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("statistic" IS NULL OR trim(CAST("statistic" AS VARCHAR))
+          = '') AND "statistic" NOT IN ('count', 'population', 'estimated population', 'rate', 'percent')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_statistic
+          contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
+          checks: 'A value of statistic is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: mdhhs_hiv_trends_2015_2024_fill_rate_value
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("value" IS NULL OR trim(CAST("value"
@@ -692,7 +706,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

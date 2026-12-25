@@ -12,8 +12,17 @@ models:
   meta:
     contract: contracts/models/flag_coverage_mismatch.odcs.yaml
     contract_id: flag_coverage_mismatch
-    contract_version: 0.1.0
-    primary_key: []
+    contract_version: 0.2.0
+    primary_key: &id001
+    - dataset_id
+    - place_key
+    - year
+    - mismatch
+  data_tests:
+  - one_row_per_key:
+      name: flag_coverage_mismatch_one_row_per_dataset_id_place_key_year_mismatch
+      arguments:
+        columns: *id001
   columns:
   - name: dataset_id
     data_type: varchar

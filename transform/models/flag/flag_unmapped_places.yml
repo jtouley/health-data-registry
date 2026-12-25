@@ -12,8 +12,15 @@ models:
   meta:
     contract: contracts/models/flag_unmapped_places.odcs.yaml
     contract_id: flag_unmapped_places
-    contract_version: 0.1.1
-    primary_key: []
+    contract_version: 0.2.0
+    primary_key: &id001
+    - dataset
+    - label
+  data_tests:
+  - one_row_per_key:
+      name: flag_unmapped_places_one_row_per_dataset_label
+      arguments:
+        columns: *id001
   columns:
   - name: dataset
     data_type: varchar

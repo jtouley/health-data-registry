@@ -2,9 +2,10 @@
 version: 2
 models:
 - name: stg_cdc_tb_age_group
-  description: 'One row per printed year and column group (after the structural step described under servers): 32
-    printed rows on 2026-12-12 (1993 to 2024), each made into 8 rows (all ages, six age groups, unknown or missing),
-    so 256 rows. Staging reshapes the raw load (column_groups): one row per raw row and Age group; no row is dropped.'
+  description: 'One row per printed year and column group (each printed year is first made into one row per column
+    group, a purely structural step that changes no value): 32 printed rows on 2026-12-12 (1993 to 2024), each made
+    into 8 rows (all ages, six age groups, unknown or missing), so 256 rows. Staging reshapes the raw load (column_groups):
+    one row per raw row and Age group; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -14,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     primary_key: &id001
     - year
     - age_group

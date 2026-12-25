@@ -18,7 +18,15 @@ models:
     contract: contracts/models/flag_near_zero_running_totals.odcs.yaml
     contract_id: flag_near_zero_running_totals
     contract_version: 0.3.0
-    primary_key: []
+    primary_key: &id001
+    - states
+    - label
+    - year
+  data_tests:
+  - one_row_per_key:
+      name: flag_near_zero_running_totals_one_row_per_states_label_year
+      arguments:
+        columns: *id001
   columns:
   - name: states
     data_type: varchar

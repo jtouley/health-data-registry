@@ -180,7 +180,9 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true
   - name: footnote_meaning

@@ -78,6 +78,20 @@ models:
             the row''s infections. A row breaking this is still served, with this rule''s caveat; a warning, never
             a hold.'
   - odcs_check:
+      name: cdc_foodnet_annual_enum_summary_table
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("summary_table" IS NULL OR trim(CAST("summary_table"
+          AS VARCHAR)) = '') AND "summary_table" NOT IN ('PathogenCaseCounts', 'PathogenBySite', 'PathogenByAge')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_summary_table
+          contract: contracts/cdc_foodnet_annual.odcs.yaml
+          checks: 'A value of summary_table is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cdc_foodnet_annual_fill_rate_site_fips
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("site_fips" IS NULL OR
@@ -432,7 +446,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

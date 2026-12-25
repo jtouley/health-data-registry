@@ -92,6 +92,35 @@ models:
           checks: Each chart has one Detroit row and one Michigan row for every year it shows (12 or 14 rows per
             chart, 2 per year, on 2026-11-24).
   - odcs_check:
+      name: detroit_dhd_epi_annual_enum_worksheet
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("worksheet" IS NULL OR trim(CAST("worksheet" AS VARCHAR))
+          = '') AND "worksheet" NOT IN ('TByear', 'ChlamydiaYear', 'HepCyear', 'SyphilisPSyear', 'SyphilisLyear',
+          'SyphilisCyear')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_worksheet
+          contract: contracts/detroit_dhd_epi_annual.odcs.yaml
+          checks: 'A value of worksheet is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: detroit_dhd_epi_annual_enum_location_label
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("location_label" IS NULL OR trim(CAST("location_label"
+          AS VARCHAR)) = '') AND "location_label" NOT IN ('Detroit Case Rate', 'Michigan Case Rate')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_location_label
+          contract: contracts/detroit_dhd_epi_annual.odcs.yaml
+          checks: 'A value of location_label is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
       name: detroit_dhd_epi_annual_fill_rate_cases
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"
@@ -239,7 +268,9 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true
   - name: cases_flag_meaning

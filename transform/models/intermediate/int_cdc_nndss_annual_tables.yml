@@ -139,7 +139,8 @@ models:
           rule: fill_rate_failed_checks
           contract: contracts/cdc_nndss_annual_tables.odcs.yaml
           checks: No row has a value for the reader's checks of the printed table against its own printed totals
-            (a region or U.S.
+            (a region or U.S. Territories row against the rows under it), as a JSON array of sentences; '[]' when
+            the cell passed or could not be checked (a code among the rows summed).
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_nndss_annual_tables_rows_staging_to_intermediate
       arguments:
@@ -313,21 +314,20 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
   - name: reporting_area_key
     data_type: varchar
-    description: 'reporting_area as a key for matching the same place across years: upper case, edge whitespace
-      and dots removed, and a renamed label mapped to the label it continues (the read path''s label key), so ''MINNESOTA''
-      in one year and ''Minnesota'' in the next match.'
+    description: 'The same label written the same way in every year, so one place or group matches across years:
+      upper case, with dots and edge spaces removed.'
     meta:
       derived_from_contract: true
   - name: reporting_area_partial_note
     data_type: varchar
-    description: Why the reporting_area label covers only part of the place it is named after (the contract's partialPlaces);
-      empty for a whole place.
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
     meta:
       derived_from_contract: true
   - name: cases_flag_meaning
