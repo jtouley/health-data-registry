@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import duckdb
 import pytest
@@ -154,3 +157,126 @@ def test_the_pre_publish_check_runs_it(
     monkeypatch.setattr(publish, "public_sources", lambda reg: [])
     assert publish.check_release(registry, tmp_path / "lake", out) == ["leak"]
     assert seen == [(tmp_path / "lake", out)]
+
+
+# The publish job's copy of the private text stores (private.main, #959): a fake hub, nothing downloaded.
+
+
+def _stores(registry: Registry) -> list[str]:
+    return sorted(ds.id for ds in registry if private.text_column(ds))
+
+
+def _run(registry: Registry, lake: Path, downloader: private.Downloader, wait: str = "30") -> None:
+    args = ["--lake", str(lake), "--release", str(lake.parent / "out"), "--wait-s", wait]
+    assert private.main(args, registry=registry, downloader=downloader) == 0
+
+
+def _write(repo: str, token: str, local_dir: Path) -> str:
+    (local_dir / "year=2025.jsonl").write_text(json.dumps({"abstract_text": TEXT}) + "\n", encoding="utf-8")
+    return "commit"
+
+
+def test_the_report_counts_matches_by_file_and_source_and_never_prints_the_text(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HF_TOKEN", "read-token")
+    stores = _stores(registry)
+    assert "idweek_abstracts" in stores and "croi_abstracts_index" not in stores  # text stores only
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "README.md").write_text(TEXT, encoding="utf-8")
+    (tmp_path / "out" / "clean.md").write_text("Reported cases by state and week.", encoding="utf-8")
+    _run(registry, tmp_path / "held", _write)
+    said = capsys.readouterr().out
+    assert all(f"{s}: its text is held" in said for s in stores)
+    assert "::warning::README.md: 1 value(s) may hold text from" in said and "clean.md" not in said
+    assert "health-data-registry-private" not in said and "synthetic" not in said
+
+
+def test_the_report_leaves_out_what_the_catalog_already_says_and_the_strict_check_does_not(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HF_TOKEN", "read-token")
+    said_publicly = registry.get("idweek_abstracts").entry.caveats[0]
+    assert len(said_publicly) > publish.LEAK_WINDOW
+
+    def write(repo: str, token: str, local_dir: Path) -> str:
+        row = json.dumps({"abstract_text": said_publicly})
+        (local_dir / "year=2025.jsonl").write_text(row + "\n", encoding="utf-8")
+        return "commit"
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "README.md").write_text(said_publicly, encoding="utf-8")
+    _run(registry, tmp_path / "held", write)
+    assert "0 possible match(es)" in capsys.readouterr().out
+    assert publish.private_leaks(
+        registry, tmp_path / "held", out
+    )  # the check that stops a release: unchanged
+
+
+def test_a_store_that_cant_be_read_is_named_without_its_dataset_or_the_error(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HF_TOKEN", "read-token")
+    first, *rest = _stores(registry)
+    release = threading.Event()
+
+    def flaky(repo: str, token: str, local_dir: Path) -> str | None:
+        if local_dir.name == f".{first}.new":
+            raise RuntimeError(f"404 for https://huggingface.co/datasets/{repo}")
+        release.wait(30)  # a hub that never answers
+        return None
+
+    try:
+        _run(registry, tmp_path / "lake", flaky, wait="0.05")
+    finally:
+        release.set()
+    said = capsys.readouterr().out
+    assert f"does not cover {first}: it couldn't be read (RuntimeError)" in said
+    assert f"does not cover {rest[0]}: it couldn't be read (TimeoutError)" in said
+    assert "health-data-registry-private" not in said and "https:" not in said
+
+
+def test_a_public_dataset_is_never_read_and_no_token_covers_nothing(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import huggingface_hub
+
+    downloads: list[Any] = []
+
+    class Public:
+        def __init__(self, token: str) -> None:
+            pass
+
+        def repo_info(self, repo_id: str, **kw: Any) -> Any:
+            return SimpleNamespace(private=False, sha="abc")
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", Public)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *a, **k: downloads.append(a))
+    monkeypatch.setenv("HF_TOKEN", "read-token")
+    assert (
+        private.main(
+            ["--lake", str(tmp_path), "--release", str(tmp_path / "out"), "--wait-s", "30"], registry=registry
+        )
+        == 0
+    )
+    said = capsys.readouterr().out
+    assert said.count("it is not a private dataset") == len(_stores(registry)) and downloads == []
+    assert "health-data-registry-private" not in said
+    monkeypatch.delenv("HF_TOKEN")
+    _run(registry, tmp_path, _write)
+    assert capsys.readouterr().out.count("there is no Hugging Face token") == len(_stores(registry))
+
+
+def test_a_published_table_is_searched_by_its_distinct_long_values(tmp_path: Path) -> None:
+    data = tmp_path / "t.parquet"
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute(
+            "COPY (SELECT range AS n, 'yes' AS flag, 'Reported cases' AS measure, "
+            'CASE WHEN range = 7 THEN ? END AS "a ""b" FROM range(50)) TO ? (FORMAT parquet)',
+            [TEXT, str(data)],
+        )
+    finally:
+        con.close()
+    assert list(publish._staged_texts(data)) == ["Reported cases", TEXT]

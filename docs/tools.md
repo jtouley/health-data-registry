@@ -78,9 +78,8 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
   and what it means: empty cells, suppressed cells, total rows, catchment areas, screening counts. A figure you ask
   for is worked out, and where the source's contract or a data check says it may mislead, a note says so in plain
   words, names its source and, where there is one, puts the figure without that problem beside it. A copy of the
-  data whose checks never ran is never used. Today a copy that failed a serious data check is held back too, so
-  you get the copy before it. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide) has the
-  rule and where today differs.
+  data whose checks never ran is never used; one that failed a check is used, with a note saying what the check
+  found. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide) has the rule.
 - **Every number is labelled.** The `measure` column says whether it is a count, rate, percent or estimate, and
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
@@ -738,10 +737,11 @@ A tool never shows a stack trace or an error code to you. It says, in plain word
 Under the rule [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide),
 a figure that may mislead comes back with a note instead of a refusal. When the figure itself can't be worked out
 (nothing to divide, no week with a number), the tool returns the closest data it holds, says how it differs from
-what you asked, and suggests the next question. The only data problem that holds data back is a data check that
-never ran. Today a copy of the data that failed a serious data check is also held back. That case shows you no refusal: the tool answers from
-the copy before it, and the fetch time in the provenance line says how old that copy is. If the
-numbers look older than the publisher's page, run the [Something's wrong](helpers.md#somethings-wrong) helper.
+what you asked, and suggests the next question. A data check that fails holds nothing back: the answer carries a
+note saying what it found. A new copy is held back only when it has no rows or its checks could not all run. That
+case shows you no refusal: the tool answers from the copy before it, and the fetch time in the provenance line says
+how old that copy is. If the numbers look older than the publisher's page, run the
+[Something's wrong](helpers.md#somethings-wrong) helper.
 
 The common ones:
 
