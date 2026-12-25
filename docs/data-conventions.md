@@ -39,13 +39,10 @@ what it leaves out.
 Every empty cell, NNDSS's `-` included, comes back empty with its flag and never as 0. The sums, the rates and the
 checks below are worked out with their notes.
 
-**Where today's tools still differ, and this is changing:**
-
-- A new copy of the data that failed one of its most serious (error-level) data checks is held back too, not only
-  one whose checks never ran. You get no refusal: the tool keeps answering from the copy before it, so the
-  numbers may be older than the publisher's latest; the fetch time in each answer's provenance line says how old.
-- One kind of check that never ran, a set of rules that returned no result at all, isn't caught yet
-  ([#222](https://github.com/jtouley/health-data-registry/issues/222)).
+**A check that fails does not hold data back.** The new copy is used and published, and answers from it carry a
+note that says what the check found. A copy with no rows, or one whose checks could not all run, is not used: you
+get no refusal, the tool keeps answering from the copy before it, and the fetch time in each answer's provenance
+line says how old that copy is.
 
 ## Measures, never mixed
 
@@ -360,9 +357,7 @@ Every fact that changes a number comes from the source's **contract**, never fro
 - **Every note that qualifies a number names its source:** the contract rule, the data check result or the
   recorded finding it comes from ([#225](https://github.com/jtouley/health-data-registry/issues/225)).
 - **A copy of the data whose checks never ran is never used.** A check that ran is reported, pass or fail; one
-  that didn't run can't vouch for anything. Today a copy that failed an error-level check is held back too, and
-  the tool answers from the copy before it; one kind of check that never ran isn't caught yet
-  ([#222](https://github.com/jtouley/health-data-registry/issues/222)). See
+  that didn't run can't vouch for anything. A failed check adds a note and holds nothing back. See
   [Show everything](#show-everything-qualify-dont-decide).
 
 **How every source is read is still a draft:** the project's maintainer hasn't checked how its figures are read
