@@ -159,3 +159,14 @@ def test_a_refresh_keeps_both_values_two_pages_give_one_key(
         ds, tmp_path, [SimpleNamespace(person_level="", rejected=(), **vars(p)) for p in pages], tmp_path
     )
     assert read.provenance == {"member": '["a.csv", "b.csv"]'}
+
+
+def test_two_reads_of_several_pages_join_into_one_flat_list() -> None:
+    """A live read extended with more pages (live.extend_live): each value once, in page order, never a list in a list."""
+    first: dict[str, str] = {}
+    second: dict[str, str] = {}
+    for read, values in ((first, ("a", "b")), (second, ("b", "c"))):
+        for value in values:
+            merge_provenance(read, {"k": value})
+    merge_provenance(first, second)
+    assert first["k"] == '["a", "b", "c"]'
