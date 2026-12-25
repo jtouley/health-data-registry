@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.13.*"
 
 [manifest]
@@ -604,9 +604,8 @@ wheels = [
 
 [[package]]
 name = "health-data-registry"
-version = "0.1.7"
+version = "0.1.8"
 source = { editable = "." }
-default-groups = ["dev", "transform"]
 dependencies = [
     { name = "defusedxml" },
     { name = "duckdb" },
