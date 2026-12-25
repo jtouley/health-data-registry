@@ -319,7 +319,19 @@ def test_cumulative_refusals(tmp_path: Path, group_by: list[str], period: Any, m
     if msg is None:
         cm = compile_metric(reg.get("toy_cases"), "annual", group_by=group_by, period=period)
         assert (
-            cm.columns == ["state", "annual", "suppressed_rows", "period_status", "flag"]
+            # #545: the restated figures' own sum and its no-number count beside the sum.
+            cm.columns
+            == [
+                "state",
+                "annual",
+                "suppressed_rows",
+                "period_status",
+                "flag",
+                "restated_added_up",
+                "restated_parts_with_no_number",
+                "restated_parts_not_the_whole_period",
+                "restated_flags",
+            ]
             and "Then added up across year" in cm.method
         )
         return
@@ -555,3 +567,14 @@ def test_a_running_total_refuses_a_banded_dimension(tmp_path: Path) -> None:
     with pytest.raises(QueryRefused) as e:
         compile_metric(reg.get("toy_cases"), "annual", group_by=["state", "year"])
     assert e.value.code == "banded_running_total"
+
+
+def test_restated_figures_added_up_say_how_many_cover_only_part_of_their_year(tmp_path: Path) -> None:
+    """#545: 2023's and 2024's next-year figures stop early, so their sum beside says so and isn't read as a revision."""
+    reg, eng = _setup(tmp_path)
+    out = eng.query_metric("toy_cases", "annual", filters={"state": ["MICHIGAN", "Michigan"]}, group_by=[],
+                           period={"start": 2022, "end": 2024})  # fmt: skip
+    (row,) = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert (row["annual"], row["restated_added_up"]) == (29, 30)
+    assert (row["restated_parts_with_no_number"], row["restated_parts_not_the_whole_period"]) == (0, 2)
+    assert "their difference is not a revision" in out["method"]

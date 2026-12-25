@@ -444,6 +444,18 @@ def _week_words(weeks: Sequence[str]) -> str:
     return words if weeks else ""
 
 
+def _minimum_note(ds: Dataset, column: str) -> str:
+    """Where the publisher shows a marker in place of this column's small values, a group's sum is a minimum (#543)."""
+    marker = ds.contract.suppression_marker(column)
+    if marker is None:
+        return ""
+    return (
+        f" The publisher shows '{marker}' in place of small values (the contract's unreliableRule, "
+        "publisher_suppressed), and a value with no number is not in the sum, so a group with suppressed_rows has "
+        "at least the sum shown: the true figure is that or more."
+    )
+
+
 def _dimension_words(dim: Dimension) -> str:
     """A dimension in clinical words for a refusal: its description and, where the model gives one, the reason its
     values are never added (hard rule 12); never its internal name."""
@@ -771,6 +783,7 @@ def compile_metric(
                 else ""
             )
         )
+        method += _minimum_note(ds, measure.column)
         if multi_grouped:
             method += " " + multi_valued_note([dims[g] for g in multi_grouped])
         if across_within:
@@ -1493,6 +1506,10 @@ def _added_across(
         f"{status} AS period_status",
         "string_agg(DISTINCT flag, ', ' ORDER BY flag) AS flag",
     ]
+    # The next table's restated figures, added up the same way beside the sum, with their own count of parts with no
+    # number (#545, ADR 0018): never merged into the sum, as year_to_date_at_last_week sits beside a weekly sum.
+    beside, restated_said = _restated_beside(inner.columns)
+    sel += [expr for expr, _ in beside]
     sql = _select(sel, f"({inner.sql})")
     if cols:
         sql += " GROUP BY ALL ORDER BY ALL"
@@ -1509,7 +1526,7 @@ def _added_across(
     ]
     note = (
         f" Then added up across {', '.join(across)}: each {', '.join(across)} value's own figure, read as above "
-        "(the next table's restated figure is not in the sum). A figure with no number is not counted as 0: "
+        f"{restated_said}. A figure with no number is not counted as 0: "
         "suppressed_rows says how many had none, and period_status and flag carry what each part's own status "
         "and the publisher's flags say."
         + (
@@ -1522,8 +1539,39 @@ def _added_across(
     return CompiledMetric(
         sql=sql,
         params=inner.params,
-        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag"],
+        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag", *(c for _, c in beside)],
         method=inner.method + note,
+    )
+
+
+# The restated figures added up beside a running total's sum across years or places (_added_across), how many
+# parts had no restated figure, how many have one that covers only part of its period, and the publisher's flags.
+RESTATED_ADDED_UP = "restated_added_up"
+RESTATED_NO_NUMBER = "restated_parts_with_no_number"
+RESTATED_PART = "restated_parts_not_the_whole_period"
+RESTATED_FLAGS = "restated_flags"
+
+
+def _restated_beside(columns: Sequence[str]) -> tuple[list[tuple[str, str]], str]:
+    """The (expression, column) pairs that sum the restated figures beside a sum, and the method's words on them."""
+    if "restated" not in columns:
+        return [], "(the next table's restated figure is not in the sum)"
+    value, status, flag = _q("restated"), _q("restated_status"), _q("restated_flag")
+    pairs = [
+        (f"sum({value})", RESTATED_ADDED_UP),
+        (f"count(*) FILTER (WHERE {value} IS NULL)", RESTATED_NO_NUMBER),
+        (
+            f"count(*) FILTER (WHERE {value} IS NOT NULL AND contains({status}, 'not the whole'))",
+            RESTATED_PART,
+        ),
+        (f"string_agg(DISTINCT {flag}, ', ' ORDER BY {flag})", RESTATED_FLAGS),
+    ]
+    return [(f"{expr} AS {_q(name)}", name) for expr, name in pairs], (
+        f"(the next table's restated figures are not in the sum: they are added up beside it, in "
+        f"{RESTATED_ADDED_UP}. {RESTATED_NO_NUMBER} says how many parts had no restated figure, so that sum "
+        f"covers only the parts that have one; {RESTATED_PART} says how many of the figures added cover only part "
+        "of their period, so where it is above 0 the two sums don't cover the same time and their difference is "
+        f"not a revision; {RESTATED_FLAGS} carries the publisher's flags on them)"
     )
 
 
