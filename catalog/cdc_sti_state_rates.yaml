@@ -64,6 +64,8 @@ caveats:
   - "Tennessee changed its STI surveillance system in September 2023, which may have affected its case counts (2023 report: caution should be applied in interpreting these data)."
   - "2020-2022 coincide with the COVID-19 pandemic, which the report says introduced uncertainty and difficulty in interpreting STI surveillance data."
   - "Each row is one place's own rate. Rates are never added across places, conditions or years."
+  - "For chlamydia, gonorrhea and primary and secondary syphilis, these files don't say whether the year is of diagnosis or report, or whether a case is placed by residence or by reporting jurisdiction."
+  - "These files don't say whether the rates are crude, so don't set them beside age-standardised rates."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3). GBD's syphilis cause includes congenital syphilis. GBD
   # locations are the state and territory names in state_name.

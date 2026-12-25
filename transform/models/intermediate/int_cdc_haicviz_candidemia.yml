@@ -120,7 +120,7 @@ models:
   - name: topic
     data_type: varchar
     description: 'What the value measures, as CDC labels it: Incidence (cases per 100,000 population, CDC''s candidemia
-      page), Mortality, Species (the species mix) or Drug resistance. The unit of the last three is not stated (openQuestions).'
+      page), Mortality, Species (the species mix) or Drug resistance. The unit of the last three is not stated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -161,8 +161,8 @@ models:
     data_type: double
     description: 'The published figure, as CDC sent it, never rescaled. Incidence: candidemia cases per 100,000
       population (CDC''s candidemia data page; 6.78 for all cases in 2019 matches the page''s ''approximately 7
-      cases per 100,000''). Mortality, Species and Drug resistance: CDC states no unit (openQuestions); the species
-      values for one site and year add to about 1 (0.98 to 1.08 on 2026-12-11), an observation, not a stated unit.'
+      cases per 100,000''). Mortality, Species and Drug resistance: CDC states no unit; the species values for one
+      site and year add to about 1 (0.98 to 1.08 on 2026-12-11), an observation, not a stated unit.'
     meta:
       logical_type: number
       physical_type: DOUBLE

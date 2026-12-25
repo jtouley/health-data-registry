@@ -136,7 +136,7 @@ models:
     data_type: varchar
     description: The abstract's title as Crossref gives it, markup removed; a superscript is written after ^, as
       in 10^5, or a footnote mark as in Smith^1 (ordinals and trademark signs have no ^). A title read before each
-      source's latest contract version shows a raised figure after a space (10 5) until its year is read again.
+      source's latest contract version shows a raised figure after a space (10 5) again.
     meta:
       logical_type: string
       physical_type: VARCHAR

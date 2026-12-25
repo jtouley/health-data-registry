@@ -53,6 +53,7 @@ caveats:
 - The dashboard does not put a period on these rows.
 - Groups are never added to make a total the dashboard did not show.
 - The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't say what the gender and race fractions are shares of (for example, clients in care).
 gbd:
   location_column: null
   causes:
