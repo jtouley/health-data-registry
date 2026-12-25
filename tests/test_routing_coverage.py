@@ -52,6 +52,7 @@ LOCAL = (
 ABSTRACTS = (
     "idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts", "stjude_abstracts", "ipasc_abstracts",
     "stihiv_abstracts", "bashh_abstracts", "hivglasgow_abstracts",
+    "asn_abstracts",
     "ats_abstracts",
     "chest_abstracts",
 )  # fmt: skip

@@ -221,4 +221,4 @@ def test_the_registry_refuses_a_selection_it_cannot_make(
 
 def test_the_sources_served_by_infection_tag_are_the_meetings_wider_than_infectious_disease() -> None:
     served = {ds.id for ds in load_registry(REPO) if ds.entry.served_by_infection_tag}
-    assert served == {"ats_abstracts", "chest_abstracts"}
+    assert served == {"asn_abstracts", "ats_abstracts", "chest_abstracts"}

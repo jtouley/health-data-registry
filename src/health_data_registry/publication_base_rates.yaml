@@ -173,6 +173,11 @@ conferences:
     aliases: [ats, ats conference, ats international conference, american thoracic society]
     acceptance_rate: unknown
     abstract_to_paper: unknown
+  - name: ASN Kidney Week
+    full_name: ASN Kidney Week
+    aliases: [asn, asn kidney week, kidney week]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
   - name: ASM Microbe
     full_name: ASM Microbe
     aliases: [asm, asm microbe]

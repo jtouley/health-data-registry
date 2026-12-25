@@ -39,6 +39,42 @@ select
 from {{ ref('int_apic_abstracts') }}
 union all
 select
+  'asn_abstracts' AS "source_id",
+  "doi" AS "doi",
+  "conference" AS "conference",
+  "year" AS "year",
+  "granularity" AS "granularity",
+  "abstract_number" AS "abstract_number",
+  "title" AS "title",
+  "authors" AS "authors",
+  "session_type" AS "session_type",
+  "session_title" AS "session_title",
+  "category" AS "category",
+  "journal" AS "journal",
+  "volume" AS "volume",
+  "issue" AS "issue",
+  "pages" AS "pages",
+  "published" AS "published",
+  "doi_url" AS "doi_url",
+  "page_url" AS "page_url",
+  "condition_tags" AS "condition_tags",
+  "design_tags" AS "design_tags",
+  "data_source_tags" AS "data_source_tags",
+  "geography_tags" AS "geography_tags",
+  "abstract_tier" AS "abstract_tier",
+  "abstract_licence" AS "abstract_licence",
+  "pubmed_pmid" AS "pubmed_pmid",
+  "pmcid" AS "pmcid",
+  "metadata_sources" AS "metadata_sources",
+  "metadata_terms" AS "metadata_terms",
+  "source_url" AS "source_url",
+  "raw_sha256" AS "raw_sha256",
+  "retrieved_at" AS "retrieved_at",
+  "_snapshot_id" AS "store_version",
+  "_raw_sha256" AS "store_sha256"
+from {{ ref('int_asn_abstracts') }}
+union all
+select
   'ats_abstracts' AS "source_id",
   "doi" AS "doi",
   "conference" AS "conference",

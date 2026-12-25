@@ -735,7 +735,7 @@ def build_server(
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
         SHEA, APIC, ICID, CROI, stjude (St. Jude/PIDS), ipasc (pediatric antimicrobial stewardship), stihiv (STI &
         HIV World Congress), BASHH, hivglasgow,
-        CHEST, ATS or PubMed.
+        CHEST, ATS, ASN Kidney Week (asn) or PubMed.
         A condition of several words is also found when a record holds all of them
         apart; those holding it as written come first. count_by (conference, year, tag) counts the abstracts instead of listing them.
         Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false

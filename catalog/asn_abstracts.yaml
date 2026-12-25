@@ -1,0 +1,128 @@
+id: asn_abstracts
+title: ASN Kidney Week abstracts (JASN supplements)
+agency: American Society of Nephrology
+publisher: >-
+  ASN Kidney Week abstracts as published in Journal of the American Society of Nephrology supplements
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- hais_amr
+- hepatitis
+- hiv
+years:
+  start: 2023
+  end: null
+geography:
+- world
+shape: registry
+grain: 'One row is one ASN Kidney Week abstract (one DOI) in one conference year: title, authors as published,
+  journal, the DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
+refresh: annual
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# This meeting covers far more than infectious disease, so only abstracts with one of these condition tags
+# (control_plane/research_tags.yaml) are served (hard rule 11); the private store keeps every abstract.
+infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
+  cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, cre, clabsi, cauti, ssi, pneumonia, sepsis]
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. Journal of the American Society of Nephrology <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, ASN Kidney Week <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "American Society of Nephrology"
+  publisher: "American Society of Nephrology"
+source:
+  portal: doi
+  host: api.crossref.org
+  dataset: journals/1046-6673
+  landing_url: https://journals.lww.com/jasn
+  api_url: https://api.crossref.org/journals/1046-6673/works
+  conference: asn
+  conference_name: ASN Kidney Week
+  supplements:
+  - year: 2023
+    issn: 1046-6673
+    volume: '34'
+    issue: '11S'
+    doi_prefix: 10.1681/asn.2023
+    exclude_dois:
+    - 10.1681/asn.20233411s11181
+    from_pub_date: '2023-11-01'
+    until_pub_date: '2023-11-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JASN volume 34, issue 11S holds 4,193 works under DOIs starting
+      10.1681/asn.2023, one DOI per abstract, with no abstract text in Crossref. No publisher statement read
+      here names the meeting or its year for this supplement; the meeting and year are inferred from the
+      supplement issue''s date and are an open question until the maintainer confirms them.'
+  - year: 2024
+    issn: 1046-6673
+    volume: '35'
+    issue: '10S'
+    doi_prefix: 10.1681/asn.2024
+    from_pub_date: '2024-10-01'
+    until_pub_date: '2024-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JASN volume 35, issue 10S holds 4,523 works under DOIs starting
+      10.1681/asn.2024, one DOI per abstract, with no abstract text in Crossref. No publisher statement read
+      here names the meeting or its year for this supplement; the meeting and year are inferred from the
+      supplement issue''s date and are an open question until the maintainer confirms them.'
+  - year: 2025
+    issn: 1046-6673
+    volume: '36'
+    issue: '10S'
+    doi_prefix: 10.1681/asn.2025
+    from_pub_date: '2025-10-01'
+    until_pub_date: '2025-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JASN volume 36, issue 10S holds 4,347 works under DOIs starting
+      10.1681/asn.2025, one DOI per abstract, with no abstract text in Crossref. No publisher statement read
+      here names the meeting or its year for this supplement; the meeting and year are inferred from the
+      supplement issue''s date and are an open question until the maintainer confirms them.'
+  - year: 2026
+    issn: 1046-6673
+    volume: '37'
+    issue: '10S'
+    doi_prefix: 10.1681/asn.2026
+    from_pub_date: '2026-10-01'
+    until_pub_date: '2026-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JASN volume 37, issue 10S holds 4,425 works under DOIs starting
+      10.1681/asn.2026, one DOI per abstract, with no abstract text in Crossref. No publisher statement read
+      here names the meeting or its year for this supplement; the meeting and year are inferred from the
+      supplement issue''s date and are an open question until the maintainer confirms them.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- A case report describes one patient or a few; it is not a rate or a count of cases.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal supplement published under one DOI each.'
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, the row is the title, authors, meeting, year and DOI link, and is selected and tagged from the title alone.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
+contract: contracts/asn_abstracts.odcs.yaml
+semantic_model: semantic/asn_abstracts.yaml
+status: draft
