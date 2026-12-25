@@ -16,6 +16,7 @@ on:
       - "src/health_data_registry/access.py"
       - "src/health_data_registry/adapters/__init__.py"
       - "src/health_data_registry/adapters/_types.py"
+      - "src/health_data_registry/adapters/doi_abstracts.py"
       - "src/health_data_registry/adapters/errors.py"
       - "src/health_data_registry/adapters/extensions/__init__.py"
       - "src/health_data_registry/adapters/extensions/block_text.py"

@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import csv
 from typing import Any
 
 from health_data_registry import transform_gen
 from health_data_registry.registry import load_registry
+from health_data_registry.tools import csv_records
 
 
 def csv_rows(out: Any) -> list[dict[str, str]]:
     """A tool's CSV answer as rows, its # notes left out."""
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(filter(lambda line: not line.startswith("#"), text.splitlines(keepends=True))))
+    return csv_records(text)
 
 
 def assert_read_live_never_stored(dataset_id: str) -> None:

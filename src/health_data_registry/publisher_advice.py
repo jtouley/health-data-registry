@@ -5,6 +5,9 @@ places, comparing years, reading a trend), which series, conditions or years it 
 words with where they are published. The analysis tools (analysis.py for counts, published.py for the publisher's own
 figures) say what they read here, and get back one plain sentence per piece of advice that bears on the question.
 Nothing here names a source, and the figure itself is never changed or withheld (hard rule 2).
+
+The same call says the contract constraints a model declares to travel with its figures (registry.ConstraintNote),
+in the contract's own words; get_series asks it for those alone, with no uses.
 """
 
 from __future__ import annotations
@@ -14,7 +17,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from health_data_registry.period_status import may_be_incomplete
-from health_data_registry.registry import AdviceUse, Dataset, PublisherAdvice, Series
+from health_data_registry.registry import (
+    AdviceUse,
+    ConstraintNote,
+    Dataset,
+    PublisherAdvice,
+    Series,
+    spelling_key,
+)
 
 if TYPE_CHECKING:
     from health_data_registry.query import Engine
@@ -127,6 +137,45 @@ def _sentence(said: _Said, everything: bool, shown: Collection[str]) -> str:
     return f'{said.ds.entry.agency} {says}: "{a.quote.strip()}"{_pointed_to(a, shown)}'
 
 
+@dataclass(frozen=True)
+class _Answer:
+    """What an answer says already, or shows, that decides which declared constraints it still needs."""
+
+    read_from: Collection[str]  # the sources whose figures it shows
+    caveats_told: bool  # it carries those sources' general caveats
+    synonyms_told: Collection[tuple[str, str]]  # (source id, synonym's name_key) of each synonym note in it
+
+    def needs(self, ds: Dataset, n: ConstraintNote, s: Series) -> bool:
+        """Whether the declared constraint is said about series s of source ds."""
+        if not n.covers(s) or (n.said_in_caveats and self.caveats_told):
+            return False
+        if any((ds.id, spelling_key(x)) in self.synonyms_told for x in n.said_with_synonyms):
+            return False
+        return n.beside_source is None or n.beside_source in self.read_from
+
+
+def _constraint_notes(
+    reads: Sequence[Read], *, caveats_told: bool, synonyms_told: Collection[tuple[str, str]]
+) -> list[str]:
+    """Each declared contract constraint about a series the answer read, once. `caveats_told`: the answer carries
+    the sources' general caveats; `synonyms_told`: the synonym notes it carries. A constraint either already says
+    is left out."""
+    answer = _Answer({r.ds.id for r in reads}, caveats_told, synonyms_told)
+    named = dict.fromkeys(
+        (r.ds.id, n.constraint)
+        for r in reads
+        for n in r.ds.semantic.constraint_notes
+        if answer.needs(r.ds, n, r.series)
+    )
+    texts = {
+        (r.ds.id, c.id): c.text
+        for r in reads
+        if (context := r.ds.contract.context) is not None
+        for c in context.constraints
+    }
+    return [f"{key[0]}: with these figures: {texts[key]} (from this source's contract)" for key in named]
+
+
 def advice_notes(
     engine: Engine,
     reads: Sequence[Read],
@@ -134,10 +183,13 @@ def advice_notes(
     *,
     together: bool = False,
     beside: Collection[str] = (),
+    caveats_told: bool = False,
+    synonyms_told: Collection[tuple[str, str]] = (),
 ) -> list[str]:
     """One sentence for each piece of advice that limits one of these uses of the figures an answer read, however
     many rows, places or years it is about. Two sources that quote the same words get one sentence. `beside`: the
-    labels of the series the answer shows besides those read."""
+    labels of the series the answer shows besides those read. Then the declared contract constraints (_constraint_notes),
+    whatever the uses."""
     said: dict[tuple[str, str], _Said] = {}
     for r in reads:
         for a in r.ds.semantic.publisher_advice:
@@ -152,7 +204,8 @@ def advice_notes(
             one.labels[r.series.label] = None
             one.years |= set(told or []) & r.years
     labels = {r.series.label for r in reads}
-    return [_sentence(x, len(x.labels) == len(labels), labels | set(beside)) for x in said.values()]
+    advice = [_sentence(x, len(x.labels) == len(labels), labels | set(beside)) for x in said.values()]
+    return advice + _constraint_notes(reads, caveats_told=caveats_told, synonyms_told=synonyms_told)
 
 
 def shown_uses(years: Collection[int]) -> list[AdviceUse]:

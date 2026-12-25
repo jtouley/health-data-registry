@@ -17,9 +17,17 @@ models:
   meta:
     contract: contracts/models/flag_near_zero_running_totals.odcs.yaml
     contract_id: flag_near_zero_running_totals
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - states
+    - label
+    - year
+  data_tests:
+  - one_row_per_key:
+      name: flag_near_zero_running_totals_one_row_per_states_label_year
+      arguments:
+        columns: *id001
   columns:
   - name: states
     data_type: varchar
@@ -99,11 +107,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: flag_near_zero_running_totals_ytd_flag_filled
-        config:
-          severity: warn
   - name: prior_year_ytd
     data_type: bigint
     description: The year before's year-to-date count at the same MMWR week (or its last published week before it),
