@@ -44,6 +44,19 @@ models:
           checks: No row is a supplement's front matter (an introduction, index or withdrawal notice) rather than
             an abstract.
   - odcs_check:
+      name: icid_abstracts_one_title_per_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year, lower(title) FROM {object} GROUP BY year, lower(title) HAVING
+          COUNT(*) > 1) AS repeated
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: uniqueness
+          rule: one_title_per_year
+          contract: contracts/icid_abstracts.odcs.yaml
+          checks: A title listed twice in one conference year, under two DOIs, may be one abstract counted twice.
+  - odcs_check:
       name: icid_abstracts_abstract_text_is_an_abstract
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200

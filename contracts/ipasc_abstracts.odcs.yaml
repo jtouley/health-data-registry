@@ -32,27 +32,19 @@ context:
   constraints:
   - id: abstract-is-not-a-paper
     constraint: 'Do not present an abstract''s finding as a peer-reviewed result.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: case-report-is-not-a-rate
     constraint: 'Do not count case reports as a rate, a frequency or a number of cases; a case report describes one
       patient or a few.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: tags-are-word-rules
     constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed
       word rules over the title and text.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: a-subset-of-meetings
     constraint: 'Do not say nothing was presented on a topic because no row matches. The index holds only what journal
       supplements published by DOI, for the listed years.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: licence-limits-text
     constraint: 'Do not republish abstract text whose abstract_tier is not public.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
+  - id: no-contact-details
+    constraint: 'Do not repeat an author''s address, email or telephone number from the abstract text.'
 servers:
 - id: crossref
   server: api.crossref.org
@@ -80,7 +72,7 @@ schema:
   context:
     instructions: 'Abstracts on antibiotic use and stewardship in children, as published in JPIDS supplements. The
       meeting record holds no session type or acceptance rate, and only the 2024 to 2026 meetings are
-      indexed. Some abstract texts print the corresponding author''s contact details.'
+      indexed. Nearly all abstract texts print an author''s email address or other contact details.'
     verifiedStatements:
     - question: 'What stewardship interventions for pneumonia in children have been presented?'
     - question: 'Has anyone presented work on shorter antibiotic courses?'
@@ -151,8 +143,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The abstract or poster number at the start of the published title, when the title starts with one
-      (e.g. 568 or P-1589); empty otherwise.
+    description: 'The abstract or poster number at the start of the published title, when the title starts with one
+      (e.g. 568 or P-1589); empty otherwise. Titles here begin with a code such as #36: that this column
+      does not read, so it is empty.'
     customProperties:
     - property: role
       value: dimension
@@ -526,6 +519,6 @@ customProperties:
   - 'Abstract text is rebuilt from OpenAlex''s inverted index or from Crossref by removing JATS markup;
     confirm that this plain-text form is acceptable as published text.'
   - 'Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself.'
-  - Some abstracts, as Crossref gives them, print the corresponding author's address, email or telephone inside the
+  - Nearly all abstracts (43 of 44 for 2024, 25 of 25 for 2025, 31 of 33 for 2026 carry an email address), as Crossref gives them, print the corresponding author's address, email or telephone inside the
     abstract text. The text is kept as the publisher sent it, in the private store; confirm whether an answer should
     show those lines.

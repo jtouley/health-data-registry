@@ -119,6 +119,13 @@ schema:
         abstract.'
       query: "SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author index|editorial board|supplement title page|abstract withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\\b.*(congress|conference).*')"
       mustBe: 0
+    - id: one_title_per_year
+      dimension: uniqueness
+      severity: warn
+      type: sql
+      description: 'A title listed twice in one conference year, under two DOIs, may be one abstract counted twice.'
+      query: "SELECT COUNT(*) FROM (SELECT year, lower(title) FROM {object} GROUP BY year, lower(title) HAVING COUNT(*) > 1) AS repeated"
+      mustBe: 0
   - name: authors
     physicalType: VARCHAR
     logicalType: string
@@ -486,3 +493,5 @@ customProperties:
     that this plain-text form is acceptable as published text.
   - Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself; matching
     abstracts to later papers is not built yet.
+  - 'ICID 2020: 18 titles appear more than once under different DOIs in IJID volume 101; confirm whether
+    these are repeat submissions or different abstracts. No row is removed.'

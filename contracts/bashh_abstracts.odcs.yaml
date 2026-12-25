@@ -32,27 +32,20 @@ context:
   constraints:
   - id: abstract-is-not-a-paper
     constraint: 'Do not present an abstract''s finding as a peer-reviewed result.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: case-report-is-not-a-rate
     constraint: 'Do not count case reports as a rate, a frequency or a number of cases; a case report describes one
       patient or a few.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: tags-are-word-rules
     constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed
       word rules over the title and text.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: a-subset-of-meetings
     constraint: 'Do not say nothing was presented on a topic because no row matches. The index holds only what journal
       supplements published by DOI, for the listed years.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: licence-limits-text
     constraint: 'Do not republish abstract text whose abstract_tier is not public.'
-    authoritativeDefinitions:
-    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
+  - id: retracted-is-said
+    constraint: 'Do not cite a finding from text that is a retraction, withdrawal or removal notice; say that the
+      abstract was retracted or removed.'
 servers:
 - id: crossref
   server: api.crossref.org
@@ -126,8 +119,9 @@ schema:
     physicalType: INTEGER
     logicalType: integer
     required: true
-    description: Conference year the abstract was presented in, from the catalog's supplement for that year (not
-      the journal's publication year).
+    description: 'Conference year the abstract was presented in, from the catalog''s supplement for that year (not the
+      journal''s publication year). Which supplement holds which year is inferred for 2012, 2015 and 2017:
+      see the open questions.'
     customProperties:
     - property: role
       value: dimension
@@ -152,8 +146,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The abstract or poster number at the start of the published title, when the title starts with one
-      (e.g. 568 or P-1589); empty otherwise.
+    description: 'The abstract or poster number at the start of the published title, when the title starts with one
+      (e.g. 568 or P-1589); empty otherwise. Titles here begin with a code such as P159 that this column
+      does not read, so it is empty.'
     customProperties:
     - property: role
       value: dimension
@@ -511,7 +506,7 @@ customProperties:
   value: <authors>. <title>. Sexually Transmitted Infections <volume>(<issue>):<pages>. https://doi.org/<doi>
     (abstract, BASHH <year>; metadata via Crossref, accessed <retrieved_at>).
 - property: refresh
-  value: annual
+  value: irregular
 - property: unreliableRule
   value:
     kind: none

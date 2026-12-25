@@ -523,8 +523,9 @@ models:
       missing_codes: []
   - name: abstract_number
     data_type: varchar
-    description: The abstract or poster number at the start of the published title, when the title starts with one
-      (e.g. 568 or P-1589); empty otherwise.
+    description: 'The abstract or poster number at the start of the published title, when the title starts with
+      one (e.g. 568 or P-1589); empty otherwise. Titles here begin with a code such as #36: that this column does
+      not read, so it is empty.'
     meta:
       logical_type: string
       physical_type: VARCHAR

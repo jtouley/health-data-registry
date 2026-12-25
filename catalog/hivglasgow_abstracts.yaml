@@ -69,6 +69,7 @@ source:
     from_pub_date: '2010-11-01'
     until_pub_date: '2010-11-30'
     verified: true
+    placeholder_pattern: '(?i)7.11 november 2010, tenth international congress on drug therapy.*'
     evidence: 'Crossref, read 25 Dec 2026: JIAS volume 13, issue S4 (November 2010) holds 245 works under
       10.1186/1758-2652-13-s4-*, one DOI per abstract (keynote, oral and poster codes), CC BY 3.0 with text;
       one says Abstract withdrawn and is left out. The text OpenAlex or Crossref gives for these works is the line 7-11 November 2010, Tenth International Congress on Drug Therapy in HIV Infection, Glasgow, so this is the 10th congress.'
@@ -110,6 +111,7 @@ caveats:
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
   their authors, title, journal, DOI link and licence; other licences never are.
+- 'For 2010 the text the APIs give is only the congress line, not the abstract: read those abstracts at their links. A search of their text matches that line, not the study.'
 contract: contracts/hivglasgow_abstracts.odcs.yaml
 semantic_model: semantic/hivglasgow_abstracts.yaml
 status: draft

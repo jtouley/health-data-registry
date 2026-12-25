@@ -176,6 +176,7 @@ caveats:
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
   their authors, title, journal, DOI link and licence; other licences never are.
+- 'IJID lists 18 titles of ICID 2020 more than once under different DOIs, so a count of that year''s abstracts may be too high by about that many.'
 contract: contracts/icid_abstracts.odcs.yaml
 semantic_model: semantic/icid_abstracts.yaml
 status: draft

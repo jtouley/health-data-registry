@@ -500,8 +500,9 @@ models:
       missing_codes: []
   - name: year
     data_type: integer
-    description: Conference year the abstract was presented in, from the catalog's supplement for that year (not
-      the journal's publication year).
+    description: 'Conference year the abstract was presented in, from the catalog''s supplement for that year (not
+      the journal''s publication year). Which supplement holds which year is inferred for 2012, 2015 and 2017: see
+      the open questions.'
     meta:
       logical_type: integer
       physical_type: INTEGER
@@ -523,7 +524,8 @@ models:
   - name: abstract_number
     data_type: varchar
     description: The abstract or poster number at the start of the published title, when the title starts with one
-      (e.g. 568 or P-1589); empty otherwise.
+      (e.g. 568 or P-1589); empty otherwise. Titles here begin with a code such as P159 that this column does not
+      read, so it is empty.
     meta:
       logical_type: string
       physical_type: VARCHAR

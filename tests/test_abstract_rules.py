@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import duckdb
 import pytest
 
+from health_data_registry import doi_harvest
 from health_data_registry.registry import load_registry
 
 REGISTRY = load_registry()
@@ -54,9 +56,29 @@ def test_each_meeting_rule_can_fail(source: str, rule: str, column: str, bad: An
 
 @pytest.mark.parametrize("source", MEETINGS)
 def test_each_meeting_lists_exactly_its_catalogued_years(source: str) -> None:
-    query = _rules(source)["year_is_catalogued"]
-    for sup in REGISTRY.get(f"{source}_abstracts").entry.source.supplements:
-        assert _count(query, {**_good(source), "year": sup.year}) == 0
+    listed = re.search(r"year NOT IN \(([0-9, ]+)\)", _rules(source)["year_is_catalogued"])
+    assert listed is not None
+    catalogued = {s.year for s in REGISTRY.get(f"{source}_abstracts").entry.source.supplements}
+    assert {int(y) for y in listed[1].split(",")} == catalogued
+
+
+def test_a_title_listed_twice_in_a_year_is_flagged() -> None:
+    query = _rules("icid")["one_title_per_year"]
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (year INTEGER, title VARCHAR)")
+    con.execute("INSERT INTO t VALUES (2020, 'A study'), (2024, 'A study')")
+    assert con.execute(query.replace("{object}", "t")).fetchone() == (0,)
+    con.execute("INSERT INTO t VALUES (2020, 'a study')")
+    assert con.execute(query.replace("{object}", "t")).fetchone() == (1,)
+
+
+def test_a_declared_placeholder_tags_nothing_and_an_abstract_does() -> None:
+    sup = next(s for s in REGISTRY.get("hivglasgow_abstracts").entry.source.supplements if s.year == 2010)
+    line = (
+        "7\u201011 November 2010, Tenth International Congress on Drug Therapy in HIV Infection, Glasgow, UK"
+    )
+    assert doi_harvest.taggable(sup, line) is None
+    assert doi_harvest.taggable(sup, GOOD) == GOOD
 
 
 @pytest.mark.parametrize("rule", ["title_is_not_front_matter", "abstract_text_is_an_abstract"])

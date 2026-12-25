@@ -13993,7 +13993,8 @@ sources:
     - name: abstract_number
       data_type: varchar
       description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
-        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.
+        Titles here begin with a code such as P159 that this column does not read, so it is empty.)
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
@@ -14141,8 +14142,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog's supplement for that year (not the journal's publication year).)
+      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
+        which year is inferred for 2012, 2015 and 2017: see the open questions.)'
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -14414,9 +14416,10 @@ sources:
         at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
     - name: abstract_text
       data_type: varchar
-      description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+      description: 'Publisher field abstract_text, as text; read into abstract_text (The abstract''s text, markup
+        removed, kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23 Dec 2026);
+        empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract: read that
+        year''s abstracts at their links.)'
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -14471,7 +14474,8 @@ sources:
     - name: geography_tags
       data_type: varchar
       description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
-        in the title or abstract by our fixed word rules.)
+        in the title or abstract by our fixed word rules. The 2010 rows are tagged from the title only, since their
+        text is the congress line.)
     - name: granularity
       data_type: varchar
       description: 'Publisher field granularity, as text; read into granularity (What one DOI is in this conference
@@ -14559,8 +14563,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog's supplement for that year (not the journal's publication year).)
+      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
+        which year is inferred for 2012: see the open questions.)'
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -15078,8 +15083,9 @@ sources:
         empty when no API gives one.)
     - name: abstract_number
       data_type: varchar
-      description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
-        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+      description: 'Publisher field abstract_number, as text; read into abstract_number (The abstract or poster
+        number at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.
+        Titles here begin with a code such as #36: that this column does not read, so it is empty.)'
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
@@ -15700,7 +15706,8 @@ sources:
     - name: abstract_number
       data_type: varchar
       description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
-        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.
+        Titles here begin with a code such as P4-S3.09 that this column does not read, so it is empty.)
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
@@ -15848,8 +15855,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog's supplement for that year (not the journal's publication year).)
+      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
+        which year is inferred for all three congresses: see the open questions.)'
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -15922,8 +15930,9 @@ sources:
         empty when no API gives one.)
     - name: abstract_number
       data_type: varchar
-      description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
-        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+      description: 'Publisher field abstract_number, as text; read into abstract_number (The abstract or poster
+        number at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.
+        Titles here begin with a code such as #36: that this column does not read, so it is empty.)'
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
@@ -16071,8 +16080,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog's supplement for that year (not the journal's publication year).)
+      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
+        which year is inferred for 2020 to 2022: see the open questions.)'
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest

@@ -20,7 +20,7 @@ from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
@@ -242,6 +242,9 @@ class Supplement(_Strict):
     # unverified year harvests one record at most (a route check), never a full year. Which conference year a
     # supplement holds stays the maintainer's to confirm (an open question in the contract) either way.
     verified: bool = False
+    # A regular expression for text the APIs give in place of an abstract (e.g. only the congress name and dates).
+    # A text it matches whole is stored as sent but tags nothing, so the congress's name and city don't tag the study.
+    placeholder_pattern: str | None = None
 
     @field_validator("issn")
     @classmethod
@@ -257,15 +260,15 @@ class Supplement(_Strict):
             raise ValueError("publication dates are YYYY-MM-DD")
         return v
 
-    @field_validator("doi_pattern")
+    @field_validator("doi_pattern", "placeholder_pattern")
     @classmethod
-    def _pattern(cls, v: str | None) -> str | None:
+    def _pattern(cls, v: str | None, info: ValidationInfo) -> str | None:
         if v is not None:
             try:
                 re.compile(v)
             except re.error as e:
-                raise ValueError(f"doi_pattern is not a regular expression: {e}") from e
-            if v != v.lower():
+                raise ValueError(f"{info.field_name} is not a regular expression: {e}") from e
+            if info.field_name == "doi_pattern" and v != v.lower():
                 raise ValueError("doi_pattern matches lower-case DOIs, so write it in lower case")
         return v
 
