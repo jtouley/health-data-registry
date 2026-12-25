@@ -1119,6 +1119,14 @@ def compare_rates(
 # ---------------------------------------------------------------------------------- get_trend
 
 
+def _marked_in_fit(ds: Dataset, s: Series, fitted: Sequence[Point]) -> list[str]:
+    """One sentence when a trend fits figures carrying a mark with a declared meaning (CDC's "<": an upper limit)."""
+    marked = [(said_marks(ds, p.flag), _when_text(p)) for p in fitted]
+    said = "; ".join(dict.fromkeys(m for m, _ in marked if m))
+    periods = ", ".join(dict.fromkeys(when for m, when in marked if m))
+    return [f"'{s.label}' ({ds.id}): the trend fits figures marked {said} ({periods})."] if said else []
+
+
 def get_trend(
     registry: Registry,
     engine: Engine,
@@ -1156,6 +1164,7 @@ def get_trend(
         log_scale = scale_kind(ds, s) != "percent"
         changes = case_definition_years(ds, s.condition)
         fits = _Fits()
+        in_fits: list[Point] = []
         for place in dict.fromkeys(p.place for p in pts):
             for name, every in one_series_each(ds, [p for p in pts if p.place == place]):
                 weekly_any = weekly_any or all(p.when.weekly for p in every)
@@ -1164,8 +1173,10 @@ def get_trend(
                 ):
                     rows += got
                     run.shows(ds, s, _years(fitted), fitted)
+                    in_fits += fitted
                     uses += _sets_years_apart(fitted)
         split_at, crossed = fits.split_at, fits.crossed
+        notes += _marked_in_fit(ds, s, in_fits)
         if split_at:
             notes.append(
                 f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "

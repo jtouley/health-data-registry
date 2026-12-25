@@ -45,6 +45,7 @@ from health_data_registry.query import (
     QueryRefused,
     _q,
     breakdown_notes,
+    mark_meanings,
     measure_flag,
     next_step_for,
     no_number_columns,
@@ -2225,7 +2226,7 @@ def describe_dataset(
     for col in c.columns:
         if col.meaning:
             lines += [f"  What {col.name} is: {col.meaning[0]}", f"  Limits of {col.name}: {col.meaning[1]}"]
-        lines += _code_lines(col)
+        lines += _code_lines(ds, col)
         lines += [f"  '{k}' is {v}." for k, v in col.partial_places if k != "*"]
         lines += [f"  Every {col.name} place is {v}." for k, v in col.partial_places if k == "*"]
         lines += [f"  '{k}' continues '{v}' (renamed by the publisher)." for k, v in col.renamed_labels]
@@ -4902,11 +4903,11 @@ def _marks_after(ds: Dataset, cell: Any) -> str:
     return f"; {marks}" if (marks := said_marks(ds, cell)) else ""
 
 
-def _code_lines(col: Column) -> list[str]:
+def _code_lines(ds: Dataset, col: Column) -> list[str]:
     """The publisher's codes and marks a column's contract declares, one line each, as describe_dataset gives them."""
     return [
         f"  {col.name} {kind}: " + "; ".join(f"'{k}' = {v}" for k, v in pairs)
-        for kind, pairs in (("codes", col.flag_codes), ("marks", col.mark_meanings))
+        for kind, pairs in (("codes", col.flag_codes), ("marks", tuple(mark_meanings(ds, col.name).items())))
         if pairs
     ]
 

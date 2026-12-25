@@ -1271,9 +1271,6 @@ class Column:
     # customProperties.noteFor: the figure this text column says something about (a trend note printed beside a row, why
     # a year is not like the others): shown with each published figure, as it reads.
     note_for: str | None = None
-    # customProperties.markMeanings, on a noteFor column: what some of the marks it holds mean, e.g. CDC's "<". Not a
-    # code list: the column's other marks are kept as published. A mark's meaning is said beside each row that has it.
-    mark_meanings: tuple[tuple[str, str], ...] = ()
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases"): from
     # the column's enum where the publisher documents the whole list, else from customProperties.flagCodes (_flag_codes).
     flag_codes: tuple[tuple[str, str], ...] = ()
@@ -2329,7 +2326,6 @@ def _custom(props: Any) -> dict[str, Any]:
 
 _PAIR_PROPS = (
     "flagCodes",
-    "markMeanings",
     "partialPlaces",
     "renamedLabels",
     "notIncidence",
@@ -2726,7 +2722,6 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
                 note_for=_text(cp.get("noteFor")),
-                mark_meanings=pairs["markMeanings"],
                 flag_codes=codes,
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -3160,6 +3155,17 @@ class Suppression(_Strict):
         return self
 
 
+class Marks(_Strict):
+    """What some of the marks a text column prints beside a measure's figures mean (CDC's "<"). Words for an answer,
+    not a code list: the column's other marks are kept as published and nothing reads a mark into a number."""
+
+    # The contract column that holds them, a noteFor column of the measure's own column.
+    column: str
+    meanings: dict[str, str] = Field(min_length=1)
+    # The publisher's footnote or codebook that gives the meanings.
+    source: str = Field(pattern=r"^https://")
+
+
 class Measure(_Strict):
     name: str
     column: str
@@ -3182,6 +3188,8 @@ class Measure(_Strict):
     # A flag column whose code is, by the contract's own description, for the whole row, though the contract ties it
     # to another measure (flagFor names one): CDC AtlasPlus's suppression, tied to the cases, is the rate's too.
     row_flag: str | None = None
+    # The meanings of marks printed beside this measure's figures: each is said on the rows that have it.
+    marks: Marks | None = None
     # For a record_count whose records are keyed by more than one column (a CROI abstract: its number and its
     # meeting year): the model's primary entity, whose columns are counted together, each distinct key once. Its
     # column is then one of the entity's columns. Unset, a record_count counts its one-column primary key.
@@ -4840,6 +4848,23 @@ def _check_row_flag(dataset: str, contract: Contract, m: Measure) -> None:
         )
 
 
+def _check_marks(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's marks are in a contract column printed beside it (noteFor), which can hold each of them: a mark
+    with no space, full stop, comma or semicolon (they separate the marks of one cell), in the column's enum where the
+    contract closes its values."""
+    if m.marks is None:
+        return
+    column = next((c for c in contract.columns if c.name == m.marks.column), None)
+    if column is None or column.note_for != m.column:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names marks in {m.marks.column!r}, which is not a contract column with "
+            f"noteFor {m.column!r}"
+        )
+    for mark in m.marks.meanings:
+        if not mark or re.search(r"[\s.;,]", mark) or (column.enum and mark not in column.enum):
+            raise RegistryError(f"{dataset}: measure {m.name}: {column.name} can't hold the mark {mark!r}")
+
+
 def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
     """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
     unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
@@ -5104,6 +5129,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
         _check_suppressed(entry.id, contract, m)
         _check_row_flag(entry.id, contract, m)
+        _check_marks(entry.id, contract, m)
     years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
     for c in contract.columns:
         if c.period_through is not None and c.name not in years:
@@ -5153,7 +5179,6 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_covariate(entry, semantic)
     _check_reference(entry, semantic)
     _check_display_columns(entry.id, contract)
-    _check_mark_meanings(entry.id, contract)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -5362,17 +5387,6 @@ def _check_period_status_readable(dataset: str, contract: Contract, semantic: Se
 COVARIATE = "covariate"
 # The research area of a place-code reference list that keys places (hard rule 11, ADR 0030).
 REFERENCE = "reference"
-
-
-def _check_mark_meanings(where: str, contract: Contract) -> None:
-    for c in contract.columns:
-        if c.mark_meanings and (
-            c.note_for is None or any(re.search(r"[\s.;,]", m) for m, _ in c.mark_meanings)
-        ):
-            raise RegistryError(
-                f"{where}: {c.name} lists markMeanings, which goes on a noteFor column, each mark with no space, "
-                "full stop, comma or semicolon (they separate the marks of one cell)"
-            )
 
 
 def _check_display_columns(where: str, contract: Contract) -> None:

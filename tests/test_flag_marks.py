@@ -10,6 +10,7 @@ import pytest
 
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine, said_marks
+from health_data_registry.registry import Marks, RegistryError, _check_marks
 from tests.fixture_lake_helpers import built, registry
 
 VAX = "cdc_schoolvaxview_kindergarten"
@@ -120,3 +121,27 @@ def test_the_codes_note_names_only_the_codes_in_the_rows(tmp_path: Path) -> None
 
 def test_an_answer_whose_rows_show_no_code_has_no_codes_note(tmp_path: Path) -> None:
     assert _code_note(tmp_path, _nndss(52, "5", None)) == ""
+
+
+def test_a_trend_that_fits_a_marked_figure_says_so(engine: Engine) -> None:
+    out = analysis.get_trend(
+        engine.registry, engine, condition="Exemption", location="Michigan", year_start=2021, year_end=2023,
+        source_id=VAX,
+    )  # fmt: skip
+    assert f"the trend fits figures marked {LESS} (2023-24)." in str(out)
+
+
+@pytest.mark.parametrize(
+    "marks",
+    [
+        {"column": "no_such_column", "meanings": {"<": "x"}},
+        {"column": "survey_type", "meanings": {"<": "x"}},
+        {"column": "foot_notes", "meanings": {"< .": "x"}},
+    ],
+)
+def test_marks_that_the_column_cannot_hold_fail_to_load(marks: dict[str, Any]) -> None:
+    ds = registry().get(VAX)
+    measure = ds.semantic.measure("percent_of_kindergartners")
+    bad = measure.model_copy(update={"marks": Marks(**marks, source="https://data.cdc.gov/x")})
+    with pytest.raises(RegistryError, match="marks|mark "):
+        _check_marks(VAX, ds.contract, bad)

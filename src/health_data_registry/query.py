@@ -330,11 +330,19 @@ def measure_flag(ds: Dataset, measure: Measure) -> Column | None:
     return own if own is not None or measure.row_flag is None else ds.contract.column(measure.row_flag)
 
 
+def mark_meanings(ds: Dataset, column: str | None = None) -> dict[str, str]:
+    """The marks the semantic model's measures declare meanings for (Measure.marks), in one column or in any."""
+    declared = (m.marks for m in ds.semantic.measures)
+    return {
+        k: v for d in declared if d is not None and column in (None, d.column) for k, v in d.meanings.items()
+    }
+
+
 def said_marks(ds: Dataset, cell: Any) -> str:
-    """What the contract's markMeanings say of the marks in one row's flag cell ('<. †' holds '<' and '†'): "" for a
-    cell with none of them, so a mark is explained only beside a row that has it."""
-    meanings = {m: t for c in ds.contract.columns for m, t in c.mark_meanings}
-    held = set(re.split(r"[\s.;,]+", str(cell))) if meanings and cell else set()
+    """What the declared meanings say of the marks in one row's flag cell ('<. †' holds '<' and '†'): "" for a cell
+    with none of them, so a mark is explained only beside a row that has it."""
+    meanings = mark_meanings(ds) if cell else {}
+    held = set(re.split(r"[\s.;,]+", str(cell))) if meanings else set()
     return "; ".join(f"'{m}' = {t.rstrip('. ')}" for m, t in meanings.items() if m in held)
 
 

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_schoolvaxview_kindergarten
 name: Vaccination Coverage and Exemptions among Kindergartners
-version: 0.5.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -267,10 +267,7 @@ schema:
           - {property: sourceField, value: foot_notes}
           - property: noteFor
             value: coverage_estimate
-            description: "Shown beside each percent as CDC printed it, so a percent marked '<' (57 exemption rows on 2026-12-25, 43 of them medical) is never read as an estimate."
-          - property: markMeanings
-            value: {"<": "fewer than 0.1% of kindergartners had the exemption (CDC's footnote on exemption rows)"}
-            description: "CDC's footnote key, exemption rows (the footnoteKey above). Only this mark is declared: the others mean different things on coverage and exemption rows and are not interpreted."
+            description: "Shown beside each percent as CDC printed it, so a percent marked '<' (57 exemption rows on 2026-12-25, 43 of them medical) is never read as an estimate. A catalog caveat gives CDC's meaning of '<' with every answer."
       - name: number_of_exemptions
         physicalType: BIGINT
         logicalType: integer

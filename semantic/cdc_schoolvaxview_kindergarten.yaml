@@ -9,7 +9,8 @@ covers_ages: {groups: [kindergarten], said: "kindergartners"}
 # "Kindergarten Exemption vaccination coverage" is never offered; the two named exemption series serve the label.
 # 0.6.0: medical exemptions have their own series beside any and non-medical exemptions, so a question about them is
 # never answered with the non-medical figure alone.
-version: 0.6.0
+# 0.7.0: what CDC's "<" means beside a percent (marks), said on each row that has it.
+version: 0.7.0
 vaccination_coverage: [kindergarten_coverage]
 # Every metric reads one published percent or count (aggregation none): nothing is added up. School years are
 # separate periods (non_additive: false); each other dimension says why it can't be added.
@@ -20,7 +21,16 @@ dimensions:
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "United States and the U.S. median sit beside the states, a median is never added, and cities that report separately (NY-City of New York, NY-Rest of state, TX-City of Houston) sit beside their states", description: "State, DC, a city or part of a state that reports separately, United States, or U.S. Median. For 2023-24 (CDC's MMWR) United States is the estimate over all kindergartners and U.S. Median the midpoint of state-level estimates, both from 49 states and DC, with the cities' data also inside their states; other school years are not yet confirmed."}
   - {name: school_year, column: year_season, type: time, grain: school_year, non_additive: false, description: "School year, e.g. 2024-25."}
 measures:
-  - {name: percent_of_kindergartners, column: coverage_estimate, kind: percent, unit: "%", description: "Percent of enrolled kindergartners with the vaccine, or with the exemption."}
+  - name: percent_of_kindergartners
+    column: coverage_estimate
+    kind: percent
+    unit: "%"
+    description: "Percent of enrolled kindergartners with the vaccine, or with the exemption."
+    # CDC's footnote key gives the other symbols different meanings on coverage and exemption rows: only "<" is here.
+    marks:
+      column: foot_notes
+      meanings: {"<": "fewer than 0.1% of kindergartners had the exemption (CDC's footnote on exemption rows)"}
+      source: "https://data.cdc.gov/api/views/ijqb-a7ye.json"
   - {name: exemptions, column: number_of_exemptions, kind: count, unit: "exemptions", description: "Number of vaccine exemptions among kindergartners, as CDC labels it (exemption rows only)."}
 metrics:
   - name: kindergarten_coverage
