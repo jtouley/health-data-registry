@@ -14,7 +14,6 @@ models:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
     contract_version: 0.4.2
-    contract_status: draft
     primary_key: &id001
     - page_url
   data_tests:
@@ -34,11 +33,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_text_abstract_number_filled
-        config:
-          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at.
@@ -66,11 +60,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_text_abstract_text_filled
-        config:
-          severity: warn
   - name: page_url
     data_type: varchar
     description: The abstract's page on CROI's site.

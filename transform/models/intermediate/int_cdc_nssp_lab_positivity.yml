@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nssp_lab_positivity_has_rows

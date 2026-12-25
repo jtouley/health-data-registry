@@ -487,6 +487,24 @@ class _PlanRegistry:
         return iter(self.datasets.values())
 
 
+class _PlanRegistryWithList(_PlanRegistry):
+    """The same, with one catalogued place-code list (`d_ref`) that no tool serves."""
+
+    def served(self) -> _PlanRegistry:
+        kept = _PlanRegistry(self.root, {})
+        kept.datasets = {k: v for k, v in self.datasets.items() if k != "d_ref"}
+        return kept
+
+
+def test_the_plan_says_why_a_named_place_code_list_is_not_run(tmp_path: Path) -> None:
+    _write_config(tmp_path)
+    reg = cast(Registry, _PlanRegistryWithList(tmp_path, {"d_ref": (False, True)}))
+    assert ci.plan(reg, ["d_ref"]) == (
+        [],
+        {"d_ref": "a place-code reference list: no tool reads it, so it has no questions"},
+    )
+
+
 def _write_config(root: Path, **ci: Any) -> dict[str, Any]:
     """control_plane/golive.yaml under ``root`` with these ci settings; the document written."""
     doc = ci_config_doc(**ci)
@@ -511,8 +529,8 @@ def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_u
     run, skipped = ci.plan(reg, [])
     assert run == ["d_e", "d_c", "d_a"]
     assert skipped == {
-        "d_b": "over this run's cap of 3 datasets (next run)",
-        "d_d": "over this run's cap of 3 datasets (next run)",
+        "d_b": "over this run's cap of 3 datasets; name it in another run",
+        "d_d": "over this run's cap of 3 datasets; name it in another run",
         "d_nomart": "in ci.priority, but no mart model",
         "d_live": "in ci.priority, but it has already passed the go-live gate",
         "d_private": "in ci.priority, but not `hosting: public`: its lake copy can't be built in CI",
@@ -563,8 +581,8 @@ def test_the_plan_rotates_by_attempts_skips_pending_passes_and_cools_down(
     # #719: d_d (never tried) first, then d_b and d_c (one try each at this text), the older last attempt first.
     run, skipped = ci.plan(reg, [], pending=tried, now=now)
     assert run == ["d_d", "d_b"] and skipped == {
-        "d_c": "over this run's cap of 2 datasets (next run)",
-        "d_a": "over this run's cap of 2 datasets (next run)",
+        "d_c": "over this run's cap of 2 datasets; name it in another run",
+        "d_a": "over this run's cap of 2 datasets; name it in another run",
     }
     # #830: three passing runs waiting to be merged: not run again.
     waiting = [a_run("d_d", 10 + i, passed=True, at="2026-12-19T00:00:00+00:00") for i in range(3)]

@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
     contract_id: cdc_fluvaxview_coverage
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.3.1
     primary_key: &id001
     - vaccine
     - geography_type
@@ -192,11 +191,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluvaxview_coverage_coverage_estimate_filled
-        config:
-          severity: warn
   - name: estimate_flag
     data_type: varchar
     description: 'CDC''s code where it published no estimate, as written (surrounding spaces trimmed); empty beside
@@ -243,11 +237,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluvaxview_coverage_ci_95_filled
-        config:
-          severity: warn
   - name: sample_size
     data_type: bigint
     description: 'The number of people sampled for the estimate (column ''Sample Size'': the size of the sample
@@ -260,11 +249,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluvaxview_coverage_sample_size_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

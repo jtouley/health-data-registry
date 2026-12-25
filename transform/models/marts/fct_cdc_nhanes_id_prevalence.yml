@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: fct_cdc_nhanes_id_prevalence
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - infection
     - time_period
@@ -142,11 +141,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhanes_id_prevalence_estimate_filled
-        config:
-          severity: warn
   - name: standard_error
     data_type: double
     description: Standard error of the estimate, in percentage points, as published; empty where the estimate is.
@@ -157,11 +151,6 @@ models:
       unit: percentage points
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhanes_id_prevalence_standard_error_filled
-        config:
-          severity: warn
   - name: estimate_lci
     data_type: double
     description: Lower bound of NCHS's 95% confidence interval for the estimate, in percent, as published; empty
@@ -173,11 +162,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhanes_id_prevalence_estimate_lci_filled
-        config:
-          severity: warn
   - name: estimate_uci
     data_type: double
     description: Upper bound of NCHS's 95% confidence interval for the estimate, in percent, as published; empty
@@ -189,11 +173,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhanes_id_prevalence_estimate_uci_filled
-        config:
-          severity: warn
   - name: flag
     data_type: varchar
     description: NCHS's flag on the estimate, exactly as published; empty when there is none.

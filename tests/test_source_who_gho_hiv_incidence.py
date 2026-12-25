@@ -180,15 +180,16 @@ def test_gbd_alignment_keeps_whos_bounds(live: tuple[Registry, Engine, Path]) ->
     ]
 
 
-def _statuses(rows: list[dict[str, Any]]) -> dict[str, str]:
+def _statuses(rows: list[dict[str, Any]], dataset: str = DS) -> dict[str, str]:
     reg = load_registry(ROOT)
     got = load_live(
         duckdb.connect(),
-        reg.get(DS),
+        reg.get(dataset),
         [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows],
         provenance=PROV,
     )
     assert not got.quality.rule_errors, got.quality.rule_errors
+    assert got.staging.row_count == len(rows)  # a failed check never drops a row
     return {str(r["test"]): str(r["status"]) for r in got.quality.results}
 
 
@@ -233,14 +234,30 @@ def test_a_failed_check_reaches_the_series_answer(tmp_path: Path) -> None:
 
 
 def test_a_row_without_a_sex_is_kept_and_its_check_fails() -> None:
-    """Show everything (ADR 0018): a row with no sex fails every_row_has_a_sex but is still loaded as WHO sent it."""
-    reg = load_registry(ROOT)
-    rows = [*ROWS, _with(9, Dim1=None)]
-    got = load_live(
-        duckdb.connect(),
-        reg.get(DS),
-        [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows],
-        provenance=PROV,
-    )
-    assert got.staging.row_count == len(rows)
-    assert {str(r["test"]): str(r["status"]) for r in got.quality.results}["every_row_has_a_sex"] == "fail"
+    """Show everything (ADR 0018): a row with no sex fails every_row_has_a_sex but is still loaded as WHO sent it
+    (_statuses checks that every row is loaded)."""
+    assert _statuses([*ROWS, _with(9, Dim1=None)])["every_row_has_a_sex"] == "fail"
+
+
+# The tuberculosis indicator comes in the same OData shape, with no sex or other dimension filled.
+TB_ROWS = [
+    {**_row(1, "ZAF", "COUNTRY", 2023, "", 400.0, 300.0, 500.0), "Dim1Type": None, "Dim1": None},
+    {**_row(2, "PHL", "COUNTRY", 2023, "", 600.0, 600.0, 700.0), "Dim1Type": None, "Dim1": None},
+]
+
+
+@pytest.mark.parametrize(
+    ("changes", "rule", "status"),
+    [
+        ({"SpatialDim": "ZAF", "NumericValue": 420.0}, "one_row_per_place_and_year", "fail"),
+        ({"NumericValue": 299.0}, "bounds_hold_the_estimate", "warn"),
+        ({"NumericValue": 501.0}, "bounds_hold_the_estimate", "warn"),
+    ],
+)
+def test_each_tuberculosis_rule_fails_on_the_row_it_names(
+    changes: dict[str, Any], rule: str, status: str
+) -> None:
+    bad = {**TB_ROWS[0], "SpatialDim": "KEN", **changes}
+    tb = "who_gho_tb_incidence"
+    assert _statuses([*TB_ROWS, bad], tb)[rule] == status
+    assert _statuses(TB_ROWS, tb)[rule] == "pass"  # an estimate on its bound passes

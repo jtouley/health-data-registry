@@ -14,7 +14,6 @@ models:
     contract: contracts/croi_abstracts_index.odcs.yaml
     contract_id: croi_abstracts_index
     contract_version: 0.3.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: croi_abstracts_index_has_rows

@@ -17,7 +17,6 @@ models:
     contract: contracts/models/fct_cdc_outpatient_antibiotic_rx.odcs.yaml
     contract_id: fct_cdc_outpatient_antibiotic_rx
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -166,11 +165,6 @@ models:
       unit: prescriptions per 1,000 population per year
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_outpatient_antibiotic_rx_rate_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether CDC published the rate in this row: ''published'', or ''not published: CDC gives no rate

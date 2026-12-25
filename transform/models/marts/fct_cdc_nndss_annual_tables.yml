@@ -19,7 +19,6 @@ models:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
     contract_version: 0.5.0
-    contract_status: draft
     primary_key: &id001
     - place_label_key
     - condition_key
@@ -205,11 +204,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_annual_tables_finalized_cases_filled
-        config:
-          severity: warn
   - name: finalized_cases_flag
     data_type: varchar
     description: 'CDC''s legend code in place of the count, as printed: ''—'' no reported cases, N not reportable,
@@ -319,11 +313,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_annual_tables_failed_checks_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_sti_state_rates.odcs.yaml
     contract_id: fct_cdc_sti_state_rates
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - condition
     - year
@@ -262,11 +261,6 @@ models:
       unit: /100000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_state_rates_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: 'What the rate is per: ''per 100,000 live births'' for congenital syphilis and ''per 100,000 population''

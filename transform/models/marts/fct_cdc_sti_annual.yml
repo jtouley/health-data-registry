@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_sti_annual.odcs.yaml
     contract_id: fct_cdc_sti_annual
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -70,11 +69,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_annual_sti_filled
-        config:
-          severity: warn
   - name: year
     data_type: varchar
     description: The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark.
@@ -144,11 +138,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_annual_sex_filled
-        config:
-          severity: warn
   - name: syphilis_stage
     data_type: varchar
     description: 'Stage files only: Primary and secondary, Early non-primary non-secondary, or Unknown duration
@@ -160,11 +149,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_annual_syphilis_stage_filled
-        config:
-          severity: warn
   - name: cases
     data_type: bigint
     description: 'Reported cases in the United States (50 states and DC) in the year, as published: of the infection
@@ -176,11 +160,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_annual_cases_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: 'Rate files only: CDC''s rate of reported cases per 100,000 population for the infection, sex and
@@ -192,11 +171,6 @@ models:
       unit: per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_annual_rate_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: 'True on the rate files'' Total rows (the source contract''s totalRows: sex = ''Total''), CDC''s

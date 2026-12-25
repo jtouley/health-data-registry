@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_mdhhs_hiv_causes_of_death.odcs.yaml
     contract_id: fct_mdhhs_hiv_causes_of_death
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
