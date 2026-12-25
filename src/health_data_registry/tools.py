@@ -48,6 +48,8 @@ from health_data_registry.query import (
     measure_flag,
     next_step_for,
     no_number_columns,
+    read_pins,
+    table_notes,
 )
 from health_data_registry.registry import (
     ATTRIBUTION_LICENCES,
@@ -4872,14 +4874,22 @@ def provenance_note(ds: Dataset, m: Any) -> str:
 
 
 def _dataset_notes(
-    ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow], conditions: Sequence[str] = ()
+    ds: Dataset,
+    m: Any,
+    method: str,
+    got: Sequence[SeriesRow],
+    conditions: Sequence[str] = (),
+    series: Series | None = None,
 ) -> list[str]:
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
     # The copy's own notes: a failed or warning data check, a code the contract doesn't list, the access policy.
     # A live read's first note (WHO's terms and attribution) is already in the method.
-    notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
+    # A warning about rows this series doesn't read is left out (#608); another series that reads them keeps it.
+    reads = [read_pins(ds, series.metric, series.filters)] if series is not None else []
+    said_of_copy = table_notes(ds, m, reads)
+    notes += [f"{ds.id}: {n}" for n in said_of_copy if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]
@@ -5592,7 +5602,7 @@ def get_series(
             if got:
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
-                notes += _dataset_notes(ds, m, method, got, [s.condition])
+                notes += _dataset_notes(ds, m, method, got, [s.condition], s)
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
@@ -6373,7 +6383,7 @@ def get_aligned_with_gbd(
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
                 answered.append(Read(ds, s, frozenset()))
-                notes += _dataset_notes(ds, m, method, got, [s.condition])
+                notes += _dataset_notes(ds, m, method, got, [s.condition], s)
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):

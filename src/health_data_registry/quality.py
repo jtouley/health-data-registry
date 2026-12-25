@@ -36,6 +36,11 @@ the column's fill-rate check is what says the column is empty. Every sql rule in
 a CASE over counts; tests/test_quality.py checks this), so none returns NULL over an empty table; were one to, NULL
 would be a rule error as above, and the rule should be rewritten as a count.
 
+A warning may say which rows its rule judges (customProperties.appliesTo: column -> values, #608). Only an answer
+that certainly reads none of them leaves the warning out (without_unread): a filter of what it reads pins one of
+those columns to values all outside the list. Anything less keeps it. A failure, a check that never ran and a rule
+error are never left out, and describe_dataset, list_caveats and get_provenance are not narrowed at all.
+
 A run that leaves a check with no result proves nothing (issue #222). Every report carries the ids of the checks
 it was asked to run (`expected_checks`); an expected check with neither a result nor a rule error, a result whose
 status is not one run_rules writes, or a record with no result at all, is not evaluated, and that blocks, whatever
@@ -116,6 +121,8 @@ class Rule:
     # finished release, say). A load that differs fails it like any rule; only the dbt build of the synthetic
     # fixtures, a few made-up rows, takes it as a warning (transform_gen.py).
     whole_load: bool = False
+    # The rule's customProperties.appliesTo: (column, values) pairs naming the rows it judges. Empty: all rows.
+    applies_to: tuple[tuple[str, tuple[Any, ...]], ...] = ()
 
     def bound_text(self) -> str:
         words = {
@@ -167,20 +174,53 @@ def _guard_rule_sql(query: str, columns: frozenset[str], where: str) -> None:
         ) from e
 
 
+def _property(item: Mapping[str, Any], name: str, default: Any = None) -> Any:
+    """One of a rule's customProperties, by name."""
+    props = item.get("customProperties") or []
+    return next(
+        (c.get("value") for c in props if isinstance(c, Mapping) and c.get("property") == name), default
+    )
+
+
+def _applies_to(
+    item: Mapping[str, Any], severity: str, enums: Mapping[str, tuple[Any, ...]], where: str
+) -> tuple[tuple[str, tuple[Any, ...]], ...]:
+    """A rule's customProperties.appliesTo (Rule.applies_to), checked strictly: a list that names a column or value
+    the contract doesn't have would read as rows no answer ever reads, and the warning would be left out of all."""
+    declared = _property(item, "appliesTo")
+    if declared is None:
+        return ()
+    if severity != "warn":
+        raise QualityRuleInvalid(
+            f"{where}: appliesTo is for a warn rule; a failure is carried by every answer"
+        )
+    if not isinstance(declared, Mapping) or not declared:
+        raise QualityRuleInvalid(f"{where}: appliesTo maps columns to the values the rule judges")
+    for column, values in declared.items():
+        if column not in enums:
+            raise QualityRuleInvalid(
+                f"{where}: appliesTo names {column!r}, which is not a column of the contract"
+            )
+        if not (isinstance(values, list) and values and all(isinstance(v, str) and v for v in values)):
+            raise QualityRuleInvalid(f"{where}: appliesTo.{column} is a list of the values the rule judges")
+        if enums[column] and (unknown := [v for v in values if v not in enums[column]]):
+            raise QualityRuleInvalid(
+                f"{where}: appliesTo.{column} holds values the column's enum doesn't list: {', '.join(unknown)}"
+            )
+    return tuple((str(column), tuple(values)) for column, values in declared.items())
+
+
 def _whole_load(item: Mapping[str, Any], where: str) -> bool:
     """A rule's customProperties.wholeLoad (Rule.whole_load)."""
-    props = {
-        c.get("property"): c.get("value")
-        for c in item.get("customProperties") or []
-        if isinstance(c, Mapping)
-    }
-    whole = props.get("wholeLoad", False)
+    whole = _property(item, "wholeLoad", False)
     if not isinstance(whole, bool):
         raise QualityRuleInvalid(f"{where}: wholeLoad must be true or false")
     return whole
 
 
-def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: frozenset[str]) -> Rule:
+def _rule(
+    item: Mapping[str, Any], column: str | None, where: str, enums: Mapping[str, tuple[Any, ...]]
+) -> Rule:
     rid = str(item.get("id") or "").strip()
     if not rid:
         raise QualityRuleInvalid(f"{where}: every quality rule needs an id")
@@ -211,6 +251,7 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
     elif not _number(bound):
         raise QualityRuleInvalid(f"{where}: {comparator} takes a number")
     whole = _whole_load(item, where)
+    applies = _applies_to(item, severity, enums, where)
     description = str(item.get("description") or "").strip()
     if not description:
         raise QualityRuleInvalid(f"{where}: every quality rule needs a description quoting its source")
@@ -218,10 +259,10 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         query = str(item.get("query") or "")
         if OBJECT not in object_sql(query) or not query.lstrip().upper().startswith("SELECT"):
             raise QualityRuleInvalid(f"{where}: a sql rule is one SELECT over {{object}}")
-        _guard_rule_sql(query, columns, where)
+        _guard_rule_sql(query, frozenset(enums), where)
         return Rule(
             rid, kind, description, dimension, severity, comparator, bound, column, query=query,
-            whole_load=whole,
+            whole_load=whole, applies_to=applies,
         )  # fmt: skip
     metric = str(item.get("metric") or "")
     if metric not in LIBRARY_METRICS:
@@ -247,6 +288,7 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         metric,
         valid,
         whole_load=whole,
+        applies_to=applies,
     )
 
 
@@ -254,9 +296,14 @@ def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:
     """Every quality rule in an ODCS contract: on the schema object and on its columns. Ids are unique."""
     schema = (doc.get("schema") or [{}])[0]
     props = schema.get("properties") or []
-    columns = frozenset(str(p.get("name")) for p in props)
+    enums = {
+        str(p.get("name")): tuple(
+            e.get("value") if isinstance(e, Mapping) else e for e in p.get("enum") or []
+        )
+        for p in props
+    }
     # A custom rule is a dbt-expectations check (dq_checks.py): it runs in the dbt build, not here.
-    rules = [_rule(q, None, where, columns) for q in schema.get("quality") or [] if not is_check(q)]
+    rules = [_rule(q, None, where, enums) for q in schema.get("quality") or [] if not is_check(q)]
     for p in props:
         name = str(p.get("name"))
         empty_ok = any(
@@ -264,7 +311,7 @@ def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:
             for cp in p.get("customProperties") or []
         )
         rules += [
-            replace(_rule(q, name, f"{where}.{name}", columns), may_be_empty=empty_ok)
+            replace(_rule(q, name, f"{where}.{name}", enums), may_be_empty=empty_ok)
             for q in p.get("quality") or []
             if not is_check(q)
         ]
@@ -455,6 +502,47 @@ def measure(con: duckdb.DuckDBPyConnection, table: str, rule: Rule) -> tuple[flo
     return value, int(value) if counts else None
 
 
+def _caveat_start(status: str, checks: Any, expected: str) -> str:
+    """The words a failed or warning check's caveat starts with, up to the number measured."""
+    lead = (
+        "A data check on this source failed"
+        if status == "fail"
+        else "A data check on this source gave a warning"
+    )
+    return f"{lead}: {str(checks).rstrip('.')} (it {expected}; this copy measured "
+
+
+def _reads_none(rule: Rule, pins: Mapping[str, frozenset[str]]) -> bool:
+    """Does a read certainly hold none of the rows the rule judges? Only when it pins one of the rule's columns
+    (casefolded) to values that are all outside the rule's list, compared as labels (registry.label_key)."""
+    from health_data_registry.registry import label_key
+
+    return any(
+        (read := pins.get(column.casefold()))
+        and not {label_key(v) for v in read} & {label_key(v) for v in values}
+        for column, values in rule.applies_to
+    )
+
+
+def without_unread(
+    notes: Sequence[str], rules: Sequence[Rule], reads: Sequence[Mapping[str, frozenset[str]]]
+) -> list[str]:
+    """A table's notes without each warning about rows that none of `reads` holds. `reads` is one map per metric the
+    answer read, of the values each column is pinned to; none at all (SQL written by hand) leaves every note.
+
+    A note is matched by the words the contract's rule gives it now, so it works on notes stored with a snapshot or
+    release as on a live read's, and a note that doesn't match stays."""
+    warnings = [r for r in rules if r.severity == "warn"]
+    unread = [r for r in warnings if r.applies_to and reads and all(_reads_none(r, pins) for pins in reads)]
+
+    def start(r: Rule) -> str:
+        return _caveat_start("warn", r.description, r.bound_text())
+
+    # Two rules in the same words are told apart by nothing, so the note stays while either is read.
+    left_out = {start(r) for r in unread} - {start(r) for r in warnings if r not in unread}
+    return [n for n in notes if not n.startswith(tuple(left_out))]
+
+
 def _judged(r: Mapping[str, Any]) -> bool:
     """A result with a status run_rules writes: an allowlist, so an unknown status is never read as a pass."""
     status = r.get("status")
@@ -522,14 +610,9 @@ class QualityReport:
                     "publisher's page."
                 )
                 continue
-            lead = (
-                "A data check on this source failed"
-                if r["status"] == "fail"
-                else "A data check on this source gave a warning"
-            )
             out.append(
-                f"{lead}: {str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). The numbers "
-                "are shown as the publisher released them; compare with the publisher's page before relying on them."
+                f"{_caveat_start(r['status'], r['checks'], r['expected'])}{r['observed']:g}). The numbers are shown "
+                "as the publisher released them; compare with the publisher's page before relying on them."
             )
         return out
 

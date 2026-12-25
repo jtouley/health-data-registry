@@ -1393,6 +1393,26 @@ def pinned_columns(condition: exp.Expr | None) -> frozenset[tuple[str, str]]:
     return frozenset(pinned)
 
 
+def listed_values(condition: exp.Expr) -> Iterator[tuple[str, frozenset[str]]]:
+    """(column, values) for each part of a condition that limits one column to literal values: `column = 'literal'`
+    or `column IN (...)`, joined by AND and unqualified, the column casefolded and read as pinned_columns reads it.
+    Anything else (OR, NOT, a range, an expression) yields nothing, so it is never taken to limit a column."""
+    for c in _conjuncts(condition):
+        if isinstance(c, exp.EQ):
+            left, right = _bare(c.left), _bare(c.right)
+            column, values = (left, [right]) if isinstance(left, exp.Column) else (right, [left])
+        elif isinstance(c, exp.In) and c.expressions and not c.args.get("query"):
+            column, values = _bare(c.this), c.expressions
+        else:
+            continue
+        if (
+            isinstance(column, exp.Column)
+            and not column.table
+            and all(isinstance(v, exp.Literal) for v in values)
+        ):
+            yield column.name.casefold(), frozenset(v.name for v in values)
+
+
 def _is_sum(node: exp.Expr) -> bool:
     return isinstance(node, exp.Sum) or (
         isinstance(node, exp.Anonymous) and str(node.name).casefold() in _SUM_FUNCTIONS

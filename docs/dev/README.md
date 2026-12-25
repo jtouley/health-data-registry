@@ -762,6 +762,12 @@ catalog, which claims a review no decision records and fails `validate`. Sources
 catalog entry and a contract, are fetched from the publisher at run time, and are never published as snapshots
 ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
 
+**A warning about some rows only.** A `warn` quality rule may carry the custom property `appliesTo`, a mapping from
+contract columns to the values the rule judges, e.g. `{estimate_type: [Percent]}`. An answer leaves that warning out
+only when every metric it read pins one of those columns, by its metric or series filters, to values all outside the
+list. Declare only what the rule's own query limits its rows to. Failures, checks that never ran, `query_sql`,
+`describe_dataset`, `list_caveats` and `get_provenance` are not narrowed (`quality.without_unread`, #608).
+
 ## Contract versions and owner decisions
 
 An owner decision is a choice the maintainer records with `health-data-registry decide`: whether a newer contract

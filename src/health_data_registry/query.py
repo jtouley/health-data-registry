@@ -31,6 +31,7 @@ from health_data_registry.period_status import (
     select_period_status,
     summed_period_status_sql,
 )
+from health_data_registry.quality import without_unread
 from health_data_registry.registry import (
     Column,
     Contract,
@@ -55,6 +56,7 @@ from health_data_registry.sql_guard import (
     Suppressed,
     guard_sql,
     harden,
+    listed_values,
     run_guarded,
 )
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
@@ -2710,7 +2712,10 @@ class Engine:
         method = (
             f"{manifest.notes[0]} {cm.method}" if manifest.origin in ("publisher", "private") else cm.method
         )
-        return envelope(ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method)
+        return envelope(
+            ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method,
+            reads=[read_pins(ds, metric, filters or {})],
+        )  # fmt: skip
 
     def select(self, dataset_id: str, sql: str, params: Sequence[Any] = ()) -> tuple[list[str], list[Any]]:
         """Run trusted SQL a tool built (quoted contract identifiers, bound values) over one source, loading the
@@ -3095,6 +3100,31 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
     }
 
 
+def read_pins(ds: Dataset, metric: str, filters: Mapping[str, FilterValue]) -> dict[str, frozenset[str]]:
+    """The values each column is certainly limited to when `metric` is read with `filters` (both limits hold, so a
+    column limited twice keeps what they share). A filter on a column answered in groups, or holding several values
+    a row, names no row value, so it limits nothing here."""
+    pins: dict[str, frozenset[str]] = {}
+
+    def pin(column: str, values: frozenset[str]) -> None:
+        pins[column] = pins[column] & values if column in pins else values
+
+    for f in ds.semantic.metric(metric).filters:
+        for column, values in listed_values(sqlglot.parse_one(f, dialect="duckdb", into=exp.Condition)):
+            pin(column, values)
+    for name, value in filters.items():
+        d = ds.semantic.dimension(name)
+        if d.separator is None and not ds.contract.column(d.column).value_bands:
+            asked = value if isinstance(value, list | tuple) else [value]
+            pin(d.column.casefold(), frozenset(map(str, asked)))
+    return pins
+
+
+def table_notes(ds: Dataset, m: Manifest, reads: Sequence[Mapping[str, frozenset[str]]]) -> list[str]:
+    """The copy's own notes, without the data-check warnings about rows none of `reads` holds (#608)."""
+    return without_unread(m.notes, ds.contract.quality, reads)
+
+
 def envelope(
     ds: Dataset,
     m: Manifest,
@@ -3104,9 +3134,11 @@ def envelope(
     sql: str,
     params: list[Any],
     method: str,
+    reads: Sequence[Mapping[str, frozenset[str]]] = (),
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    printed = table_notes(ds, m, reads)
+    notes = _caveats_not_in_notes(ds, printed)  # envelope prints every one of these notes below
     notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
@@ -3121,7 +3153,7 @@ def envelope(
         ):
             notes.insert(0, blocked)
         notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
+    notes = printed + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,
