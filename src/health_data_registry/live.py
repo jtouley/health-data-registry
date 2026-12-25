@@ -170,7 +170,10 @@ def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | N
     if (narrow := ask_by(ds)) is not None:
         if not asked:
             return None
-        states = frozenset(p.postal.lower() for a in asked if (p := geo.place(a)) and p.level == "state")
+        # A county or city written with its state ("Washtenaw County, Michigan") names that state: its rows are
+        # read, and the answer says they are not for the smaller place alone.
+        found = (geo.place(a) or geo.containing_state(a) for a in asked)
+        states = frozenset(p.postal.lower() for p in found if p and p.level == "state")
         scope = {narrow.place_field: states}
         if (years := _YEARS.get()) is not None:
             scope[narrow.date_field] = frozenset(str(y) for y in range(years[0], years[1] + 1))

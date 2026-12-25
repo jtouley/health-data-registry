@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from health_data_registry import geo, tools
+from health_data_registry import geo, live, tools
 from health_data_registry.query import breakdown_notes
 from health_data_registry.registry import load_registry
 
@@ -52,3 +52,8 @@ def test_arboviral_abbreviations_reach_their_source() -> None:
 
 def test_a_national_row_labelled_all_us_is_the_united_states() -> None:
     assert geo.same_place("All US", "United States")
+
+
+def test_a_county_written_with_its_state_reads_that_states_wastewater_rows() -> None:
+    scope = live.page_scope(REGISTRY.get("cdc_nwss_h5"), ["Washtenaw County, Michigan"], str)
+    assert scope is not None and scope["state_territory"] == frozenset({"mi"})
