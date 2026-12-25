@@ -1121,3 +1121,40 @@ def test_a_workbooks_size_cap_counts_only_the_parts_read() -> None:
         list(pages(tight, Site({URL: _with_unread_sheet(100_000)})))
     with pytest.raises(ArchiveRefused, match="expands to"):  # a plain archive still counts every entry
         SafeZip(_with_unread_sheet(100_000), Caps(20_000, 1_000, 50))
+
+
+@pytest.mark.parametrize(
+    ("block", "content", "shrunk"),
+    [
+        ({"format": "csv"}, b"A,B\n1,2\n3,4\n\nNote.\n", b"A,B\n1,2\n3,4\nNote.\n"),
+        (
+            {"format": "xlsx", "sheet": "Table 1"},
+            xlsx_bytes([[("str", "A", 0)], [("n", "1", 0)], [("n", "3", 0)], [None], [("str", "Note.", 0)]]),
+            xlsx_bytes([[("str", "A", 0)], [("n", "1", 0)], [("n", "3", 0)], [("str", "Note.", 0)]]),
+        ),
+    ],
+    ids=["csv", "xlsx"],
+)
+def test_the_first_footer_row_is_checked(block: dict[str, Any], content: bytes, shrunk: bytes) -> None:
+    """#599: a footer one row shorter used to cut the last data row without a word."""
+    e = entry("https_file", {**block, "skip_footer_rows": 2, "footer_first_row": ""})
+    assert [r["A"] for r in published(list(pages(e, Site({URL: content})))[0])] == ["1", "3"]
+    with pytest.raises(LayoutError, match="the first of the 2 footer rows left out, reads '3'"):
+        list(pages(e, Site({URL: shrunk})))
+
+
+def test_the_footer_pattern_matches_the_whole_first_cell_of_every_zip_member() -> None:
+    block = {"format": "csv", "zip_members": ["d/a.csv", "d/b.csv"], "skip_footer_rows": 1}
+    e = entry("https_file", {**block, "footer_first_row": "Note:.*"})
+    good = b"A\n1\n,Note: provisional\n"
+    ok = good.replace(b"A\n1\n,", b"A,B\n1,2\n,")
+    assert len(published(list(pages(e, Site({URL: _members(a=ok, b=ok)})))[0])) == 2
+    with pytest.raises(LayoutError, match=r"d/b\.csv.*reads 'A Note: provisional'"):
+        list(pages(e, Site({URL: _members(a=ok, b=b"A,B\n1,2\nA Note: provisional,\n")})))
+    with pytest.raises(LayoutError, match="too short to hold"):
+        list(pages(e, Site({URL: _members(a=ok, b=b"A,B\n")})))
+
+
+def test_a_footer_pattern_needs_footer_rows() -> None:
+    with pytest.raises(ValueError, match="needs skip_footer_rows"):
+        entry("https_file", {"format": "csv", "footer_first_row": ""}).source.config()

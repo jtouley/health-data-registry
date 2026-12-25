@@ -763,6 +763,10 @@ class HttpsFileConfig(Strict):
     # outermost heading, and an inner heading before its outer one are refused as a changed layout.
     section_rows: Annotated[list[SectionLevel], LATER] = Field(default_factory=list, max_length=3)
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
+    # With skip_footer_rows: a pattern the first row skipped must match whole, read as the text of its first
+    # non-empty cell ('' for a blank row), so a footer that grows or shrinks can't move the cut into the data
+    # unnoticed; no match refuses the file (#599).
+    footer_first_row: Annotated[str | None, LATER] = None
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # Caps on what an archive (a zip, or the xlsx container itself) may expand to.
     max_uncompressed_bytes: int = cap(200_000_000, ceiling=500_000_000)
@@ -790,6 +794,11 @@ class HttpsFileConfig(Strict):
             )
             if f is not None
         ]
+
+    @field_validator("footer_first_row")
+    @classmethod
+    def _footer(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v)
 
     @field_validator("zip_member")
     @classmethod
@@ -887,6 +896,12 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _footer_pattern_needs_a_footer(self) -> HttpsFileConfig:
+        if self.footer_first_row is not None and not self.skip_footer_rows:
+            raise ValueError("footer_first_row describes the first row skipped, so it needs skip_footer_rows")
         return self
 
     @model_validator(mode="after")

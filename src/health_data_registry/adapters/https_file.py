@@ -9,7 +9,8 @@ value with its number format beside it under ``<label> (number format)``, never 
 A header printed over several rows reads as one label per column (``header_rows_above``: the cells above the
 header row joined to it, a merged cell's text in every column it spans, and a column with no header-row cell
 refused). Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
-with the file's provenance (``skipped_footer_rows``). Two opt-in metadata fields: ``row_field``, each record's
+with the file's provenance (``skipped_footer_rows``); ``footer_first_row`` checks that the first one left out is
+the row the publisher's footer starts with. Two opt-in metadata fields: ``row_field``, each record's
 1-based row number (a csv's record number as parsed), and ``printed_fields``, a value the file prints above its
 header (a title's year), read by a catalogued one-group pattern or refused. A file whose rows are grouped under
 headings ('Sex', then 'Male' and 'Female') declares them in ``section_rows``, up to three levels: a heading row (text
@@ -217,6 +218,23 @@ def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int
     if found is None:
         raise LayoutError(f"{entry.id}: row {row} does not read as its catalogued pattern ({text[:80]!r})")
     return str(found.group(1))
+
+
+def _check_footer(where: str, cfg: HttpsFileConfig, grid: list[list[str | None]], h: int) -> None:
+    """The first row ``skip_footer_rows`` leaves out reads as ``footer_first_row`` says (its first non-empty cell's
+    text, '' for a blank row); any other row there, or a file too short to hold the footer, is a changed layout."""
+    if cfg.footer_first_row is None:
+        return
+    end = len(grid) - cfg.skip_footer_rows
+    if end <= h:
+        raise LayoutError(f"{where}: the file is too short to hold its {cfg.skip_footer_rows} footer rows")
+    text = next(((c or "").strip() for c in grid[end] if (c or "").strip()), "")
+    if match_whole(cfg.footer_first_row, text) is None:
+        raise LayoutError(
+            f"{where}: row {end + 1}, the first of the {cfg.skip_footer_rows} footer rows left out, reads "
+            f"{text[:80]!r}, not as the catalog describes it; the footer may have changed length, so nothing was "
+            "read; a maintainer checks the file's last rows"
+        )
 
 
 def _label_column(
@@ -477,6 +495,7 @@ def _table(
     h = _header_index(entry, cfg, grid)
     header = _header_labels(where, entry, cfg, grid, merged, h)
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
+    _check_footer(where, cfg, grid, h)
     end = len(grid) - cfg.skip_footer_rows
     skipped = min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))
     body = range(h + 1, end)
