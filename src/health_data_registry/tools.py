@@ -8,7 +8,6 @@ the numbers came from. Every refusal is written for a clinician: what happened, 
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import functools
 import io
@@ -3766,32 +3765,11 @@ def with_breakdowns(
     available: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
     unmatched: set[tuple[str, str, str]] = set()
-    # The notes saying a source has no row for the group asked, by (source, kind): dropped when another of the
-    # source's series is that group's own figure (COVID-19's all-adults series for "18+"), since its row is shown.
-    no_group_notes: dict[tuple[str, str], list[str]] = {}
-    own_answered: set[tuple[str, str]] = set()
-
-    def labels_for(ds: Dataset, s: Series, b: Breakdown, reads_with: str) -> list[str]:
-        """The publisher's labels for breakdown b on series s's own rows, read through metric reads_with: its
-        filters, with the breakdown's grouping filters in place of its own, the all-groups row left out."""
-        dim = ds.semantic.dimension
-        own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
-        where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
-        everyone = _all_groups_labels(ds, b)
-        return [
-            str(v)
-            for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
-            if str(v) not in everyone  # the all-groups row ('Total cases') is never one group
-        ]
-
     for ds, s in matches:
         bound: list[Series] = [s]
         taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
         remapped: str | None = None  # the kind of an earlier breakdown that read its own subgroup metric
         said_notes: list[str] = []
-        listed: dict[
-            str, list[str]
-        ] = {}  # kind: the labels an earlier breakdown read, said as the answer says them
         for kind, text in asked.items():
             said = breakdown_words(kind)
             b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
@@ -3842,28 +3820,26 @@ def with_breakdowns(
                     "yet, so it isn't shown. What to do next: Ask for one of them at a time, or open describe_dataset "
                     "for the other groups this source publishes."
                 )
-                # The groups each one publishes, so the refusal's next step ("one of the groups listed") lists them.
-                # A source that can't be read here is still refused, with its next step to ask for one at a time.
-                with contextlib.suppress(QueryRefused, duckdb.Error, OSError):
-                    reads_with = b.metrics.get(s.metric, s.metric)
-                    listed.setdefault(kind, [b.said(v) for v in labels_for(ds, s, b, reads_with)])
-                for k in (clash, kind):
-                    if listed.get(k):
-                        available[f"{ds.id} {breakdown_words(k)} values"] = ", ".join(
-                            listed[k][:SUBGROUP_LABELS_SHOWN]
-                        )
                 bound = []
                 break
-            before_bind = (dict(taken), remapped)  # restored when the series is the group's own figure, below
             taken |= {b.dimension: (kind, None)} | {d: (kind, v) for d, v in b.filters.items()}
             if b.metrics.get(s.metric, s.metric) != s.metric:
                 remapped = kind
+            dim = ds.semantic.dimension
+            own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
+            where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
                 # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
                 # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
                 # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
                 # beside a survey that publishes only 'Transgender') is never offered for it (#818).
-                values = labels_for(ds, s, b, b.metrics.get(bound[0].metric, bound[0].metric))
+                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
+                everyone = _all_groups_labels(ds, b)
+                values = [
+                    str(v)
+                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
+                    if str(v) not in everyone  # the all-groups row ('Total cases') is never one group
+                ]
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -3874,30 +3850,11 @@ def with_breakdowns(
                 break
             keys = _subgroup_keys(registry, kind, text)
             hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
-            listed[kind] = [b.said(v) for v in values]
-            pinned = s.filters.get(b.dimension)
-            if (
-                not hits
-                and len(bound) == 1
-                and bound[0] is s
-                and pinned is not None
-                and not isinstance(pinned, list)
-                and str(pinned) not in _all_groups_labels(ds, b)
-                and _label_keys(registry, kind, b, str(pinned)) & keys
-            ):
-                # The series is that group's own figure already, outside the breakdown's groups (COVID-19's
-                # all-adults '18+ years' row is CDC's Overall row, beside its age groups): it is read as published,
-                # under its own label, never bound to a group it isn't (#893).
-                taken, remapped = before_bind
-                taken |= {b.dimension: (kind, str(pinned))}
-                own_answered.add((ds.id, kind))
-                continue
             if not hits:
                 shown = [b.said(v) for v in values]
                 available[f"{ds.id} {said} values"] = ", ".join(shown[:SUBGROUP_LABELS_SHOWN])
                 if (ds.id, kind, s.label) not in unmatched:
                     unmatched.add((ds.id, kind, s.label))
-                    before = len(notes)
                     notes.append(
                         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
                         f"({_listed_labels(shown)}). None of them names the same group as '{text}', so its rows "
@@ -3908,11 +3865,6 @@ def with_breakdowns(
                         f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
                         "rows for everyone."
                     )
-                    # What the groups leave out is said here too (e.g. where an all-ages row sits), once per source
-                    # however many of its series it applies to.
-                    if b.note and f"{ds.id}: {b.note}" not in notes:
-                        notes.append(f"{ds.id}: {b.note}")
-                    no_group_notes.setdefault((ds.id, kind), []).extend(notes[before:])
                 bound = []
                 break
             bound = [b.bind(x, v) for x in bound for v in hits]
@@ -3925,8 +3877,7 @@ def with_breakdowns(
             if key not in seen:
                 seen.add(key)
                 out.append((ds, x))
-    dropped = {n for k in own_answered for n in no_group_notes.get(k, [])}
-    return out, [n for n in notes if n not in dropped], available
+    return out, notes, available
 
 
 def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:

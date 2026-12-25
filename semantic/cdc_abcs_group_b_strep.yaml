@@ -6,8 +6,7 @@ dataset: cdc_abcs_group_b_strep
 # labels on a guess. Counts may be CDC's national estimates (an open question), so no series offers them as the
 # surveillance areas' counts; the metrics read them as published.
 # 0.2.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
-# 0.3.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
-version: 0.3.0
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; syndromes start in 1998 and ALPH in 2015, so earlier answers for them are empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium, as CDC writes it: group B Streptococcus or Group B Streptococcus (one bacterium, two spellings; both are the catalog's condition labels, so a question on either finds every year)."}
@@ -162,9 +161,3 @@ breakdowns:
     metrics: {gbs_case_rate: gbs_case_rate_by_age}
     label: "{label}, ages {value}"
     source: "the contract's viewby column (value Age) and viewby2 column (CDC's age groups)"
-  - by: race_ethnicity
-    dimension: stratum
-    filters: {view: "Race"}
-    metrics: {gbs_case_rate: gbs_case_rate_by_race}
-    label: "{label}, {value} (CDC's race label; the data don't say whether it counts Hispanic patients)"
-    source: "the contract's viewby column (value Race) and viewby2 column (Overall, Black, White, Other races: CDC's race groups as CDC labels them, checked by the contract's race_view_labels_are_known; whether they count Hispanic patients is one of the contract's open questions)"

@@ -31,8 +31,6 @@ RECORDS = [
      "viewby2": "18-22 years old"},
     {"year": "2019", "value": "0.11", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
      "viewby2": "Overall"},
-    {"year": "2019", "value": "0.11", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Race",
-     "viewby2": "Black"},
     {"year": "2019", "value": "0.12", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
      "viewby2": "Female"},
     {"year": "2019", "value": "0.04", "units": RATE, "bacteria": BUG, "topic": "Serogroups", "viewby": "Y"},

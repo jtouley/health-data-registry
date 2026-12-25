@@ -31,8 +31,6 @@ RECORDS = [
      "viewby2": "≥65 years old"},
     {"year": "2023", "value": "9.5", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Age",
      "viewby2": "Overall"},
-    {"year": "2023", "value": "9.5", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Race",
-     "viewby2": "Black"},
     {"year": "2023", "value": "1200", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
      "viewby": "ALL", "viewby2": "Total cases"},
     {"year": "2023", "value": "150", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",

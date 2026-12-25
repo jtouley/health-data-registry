@@ -34,8 +34,6 @@ RECORDS = [
      "viewby2": "≥65 years old"},
     {"year": "2022", "value": "7.5", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
      "viewby2": "Overall"},
-    {"year": "2022", "value": "7.5", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Race",
-     "viewby2": "Black"},
     {"year": "2022", "value": "7.0", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
      "viewby2": "Female"},
     {"year": "2022", "value": "1.5", "units": RATE, "bacteria": BUG, "topic": "Syndromes",

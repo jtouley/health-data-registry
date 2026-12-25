@@ -207,9 +207,9 @@ def test_the_release_must_record_the_kept_texts_own_sha256(tmp_path: Path) -> No
 def test_a_kept_text_that_was_never_in_git_or_isnt_readable_is_refused(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     before = _contract(root, DS).read_bytes()
-    old, _ = _bump(root, DS, _reword, "patch")
+    _bump(root, DS, _reword, "patch")
     _keep(root, DS, before)
-    invented = before.replace(f"\nversion: {old}\n".encode(), b"\nversion: 0.0.9\n", 1)
+    invented = before.replace(b"\nversion: 0.1.0\n", b"\nversion: 0.0.9\n", 1)
     _keep(root, DS, invented)  # name and sha256 agree, but no commit ever held this text
     found, _ = contract_check.check(root, base)
     assert any("not a text its contract ever had in git" in f for f in found)
@@ -227,13 +227,13 @@ def test_a_kept_text_of_a_change_that_isnt_only_metadata_is_refused(tmp_path: Pa
 def test_a_config_change_may_not_widen_what_is_read_without_a_decision(tmp_path: Path) -> None:
     root, _ = _repo(tmp_path)
     before = _contract(root, DS).read_bytes()
-    old, _ = _bump(
+    _bump(
         root,
         DS,
         lambda t: t.replace("{property: refresh, value: annual}", "{property: refresh, value: weekly}", 1),
         "minor",
     )
-    _keep_unchecked = root / contract_history.history_path(DS, old, hashlib.sha256(before).hexdigest())
+    _keep_unchecked = root / contract_history.history_path(DS, "0.1.0", hashlib.sha256(before).hexdigest())
     _keep_unchecked.parent.mkdir(parents=True, exist_ok=True)
     _keep_unchecked.write_bytes(before)
     base = _commit(root, "a rules bump, its earlier text kept (not read: refresh is rules)")
@@ -253,22 +253,21 @@ def test_a_config_change_may_not_widen_what_is_read_without_a_decision(tmp_path:
 
 
 def test_the_check_notes_an_earlier_text_the_new_version_no_longer_reads(tmp_path: Path) -> None:
-    """The release was built with x.y.0, which x.y.1 reads from its kept text; x.y.2 keeps only x.y.1's text, and
-    the change from x.y.0 is still metadata, so it reads both: no note. Without x.y.0's text it is noted. (The
-    versions are the contract's own, so a later bump of it never breaks this test.)"""
+    """The release was built with 0.1.0, which 0.1.1 reads from its kept text; 0.1.2 keeps only 0.1.1's text, and
+    the change from 0.1.0 is still metadata, so it reads both: no note. Without 0.1.0's text it is noted."""
     root, _ = _repo(tmp_path)
     t0 = _contract(root, DS).read_bytes()
-    v0, v1 = _bump(root, DS, _reword, "patch")
+    _bump(root, DS, _reword, "patch")
     _keep(root, DS, t0)
-    base = _commit(root, v1)
+    base = _commit(root, "0.1.1")
     t1 = _contract(root, DS).read_bytes()
     _bump(root, DS, lambda t: t.replace("Reworded. ", "Reworded twice. ", 1), "patch")
     _keep(root, DS, t1)
     found, notes = contract_check.check(root, base)
     assert found == [] and notes == []
-    (root / contract_history.history_path(DS, v0, hashlib.sha256(t0).hexdigest())).unlink()
+    (root / contract_history.history_path(DS, "0.1.0", hashlib.sha256(t0).hexdigest())).unlink()
     found, notes = contract_check.check(root, base)
-    assert any(f"no longer reads data built with {v0}" in n for n in notes)
+    assert any("no longer reads data built with 0.1.0" in n for n in notes)
 
 
 def test_a_bump_that_changes_no_path_reads_the_earlier_text(tmp_path: Path) -> None:

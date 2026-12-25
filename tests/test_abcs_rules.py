@@ -45,28 +45,6 @@ def test_an_all_empty_unit_fails_its_fill_rate_rule(name: str) -> None:
     assert got["percent_values_present"] == "fail"
 
 
-@pytest.mark.parametrize("name", ABCS)
-def test_a_race_label_cdc_has_never_used_fails_the_race_label_rule(name: str) -> None:
-    """#892: a race question is matched against CDC's four Race-view labels, so a new one is caught, not missed."""
-    source = _source(name)
-    relabelled = [
-        {**r, "viewby2": "Asian"} if r.get("viewby") == "Race" and r.get("viewby2") == "Black" else r
-        for r in source.RECORDS
-    ]
-    got = statuses(source.DS, relabelled)
-    assert got["race_view_labels_are_known"] == "fail"
-    assert statuses(source.DS, source.RECORDS)["race_view_labels_are_known"] == "pass"
-
-
-@pytest.mark.parametrize("name", ABCS)
-def test_no_race_rows_fails_the_race_fill_rate_rule(name: str) -> None:
-    """The label rule passes on a table with no Race rows, so the Race view's fill-rate rule warns instead."""
-    source = _source(name)
-    got = statuses(source.DS, [r for r in source.RECORDS if r.get("viewby") != "Race"])
-    assert got["race_view_labels_are_known"] == "pass"
-    assert got["race_view_values_present"] == "warn"
-
-
 def test_every_abcs_source_is_listed() -> None:
     from health_data_registry.registry import load_registry
     from tests.abcs import ROOT

@@ -34,8 +34,6 @@ RECORDS = [
      "viewby2": "≥65 years old"},
     {"year": "2020", "value": "8.1", "units": RATE, "bacteria": NEW, "topic": "Case rates", "viewby": "Age",
      "viewby2": "Overall"},
-    {"year": "2020", "value": "8.1", "units": RATE, "bacteria": NEW, "topic": "Case rates", "viewby": "Race",
-     "viewby2": "Black"},
     {"year": "2020", "value": "0.2", "units": RATE, "bacteria": NEW, "topic": "Case rates",
      "viewby": "Infants, early and late-onset", "viewby2": "Early-onset"},
     {"year": "2018", "value": "0.6", "units": RATE, "bacteria": OLD, "topic": "Death Rates", "viewby": "Overall"},
