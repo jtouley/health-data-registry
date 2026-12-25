@@ -185,11 +185,6 @@ def dataset_card(entry: dict[str, Any]) -> str:
     years = entry["years"]
     span = f"{years['start']} to {years['end'] or 'the latest published year'}"
     licence = entry["licence"]
-    status = (
-        "Draft: the contract has not been reviewed by a maintainer yet, so say so when you use it."
-        if entry["status"] == "draft"
-        else "Reviewed by a maintainer."
-    )
     lines = [
         f"# Dataset: {entry['title']}",
         "",
@@ -199,7 +194,6 @@ def dataset_card(entry: dict[str, Any]) -> str:
         f"- **One row:** {entry['grain']}",
         f"- **Licence:** {licence['id']} ({licence['terms_url']})",
         f"- **Source:** {entry['source']['landing_url']}; **codebook:** {entry['codebook_url']}",
-        f"- **Status:** {status}",
         "",
         "## How to cite it",
         "",

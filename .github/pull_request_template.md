@@ -8,7 +8,8 @@
 
 
 **Tested**
-<!-- Commands run and their results: make check, make check-contracts, make eval, and anything else the change needs. -->
+<!-- What the commit hooks don't run and you did (make check-contracts, make eval, ...), with results. The PR's CI is the
+one full run; make check and make precheck are optional. -->
 
 
 **Checklist**

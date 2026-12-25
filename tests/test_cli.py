@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
+import importlib
+import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -137,8 +141,6 @@ def test_check_contracts_checks_only_the_hosting_asked_for(
 def test_check_contracts_fails_when_the_hosting_matches_no_source(
     env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
-    import dataclasses
-
     from health_data_registry import adapters
 
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: set())
@@ -195,6 +197,30 @@ def test_check_contracts_reads_only_the_named_source(
     assert cli.main(["check-contracts", "--source", first]) == 0
 
 
+def test_check_contracts_skips_a_listing_its_own_crawl_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    # CROI's contract fields are made from saved item pages, so asking the publisher for them reported drift every
+    # week. The catalog's own entries, so the rule follows the real `listing` block.
+    import dataclasses
+
+    from health_data_registry import adapters
+
+    monkeypatch.delenv("HDR_REGISTRY", raising=False)
+    reg = load_registry()
+    listings = {k: reg.datasets[k] for k in ("croi_abstracts_index", "croi_abstracts_text")}
+    asked: list[str] = []
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: asked.append(entry.id) or set())
+    for source in listings:
+        assert cli.check_contracts(reg, source=source) == 0
+    out = capsys.readouterr().out
+    assert "skip croi_abstracts_index: a listing of item pages, not read here" in out and "DRIFT" not in out
+    # Skipped is still not checked: a run of nothing else fails.
+    assert cli.check_contracts(dataclasses.replace(reg, datasets=listings)) == 1
+    assert "no publisher was checked" in capsys.readouterr().err
+    assert asked == []
+
+
 def test_check_contracts_hosting_choices_are_the_catalog_values() -> None:
     # argparse needs plain values; if `Hosting` stopped being a bare Literal, `--hosting public` would be refused.
     from typing import get_args
@@ -220,4 +246,386 @@ def test_serve_starts_the_server(env: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     called: list[bool] = []
     monkeypatch.setattr(server, "main", lambda: called.append(True))
-    assert cli.main(["serve"]) == 0 and called == [True]
+    assert cli.main(["serve"]) == 0
+    assert called == [True]
+
+
+@dataclasses.dataclass
+class Named:
+    """A registry that only names what `main` passes on."""
+
+    datasets: dict[str, str | None] = dataclasses.field(default_factory=lambda: {"b": None, "a": None})
+    root: Path = Path("/registry")
+
+    def served(self) -> str:
+        return "what is served"
+
+    def get(self, source_id: str) -> Any:
+        return self.datasets[source_id]
+
+
+@pytest.fixture
+def named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Named, Path]:
+    registry = Named()
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path))
+    monkeypatch.setattr(cli, "load_registry", lambda: registry)
+    return registry, tmp_path.resolve()
+
+
+def stub(monkeypatch: pytest.MonkeyPatch, target: str, code: int = 7) -> list[tuple[Any, ...]]:
+    """Replace `target` (module.function) with one that notes its arguments and answers `code`."""
+    calls: list[tuple[Any, ...]] = []
+
+    def note(*args: Any, **kwargs: Any) -> int:
+        calls.append((args, kwargs))
+        return code
+
+    module, _, name = target.rpartition(".")
+    monkeypatch.setattr(importlib.import_module(f"health_data_registry.{module}"), name, note)
+    return calls
+
+
+# The command typed, the function it runs, and what that function is given. REGISTRY and LAKE stand for the run's.
+REGISTRY, LAKE = "<registry>", "<lake>"
+DISPATCH: list[tuple[str, str, tuple[Any, ...], dict[str, Any]]] = [
+    ("validate", "cli.validate", (REGISTRY, LAKE), {}),
+    ("eval", "cli.run_eval", (Path("eval/sealed"), None), {}),
+    ("eval --sealed s --run r", "cli.run_eval", (Path("s"), Path("r")), {}),
+    ("check-contracts", "cli.check_contracts", (REGISTRY, None, None), {}),
+    ("check-contracts --hosting public --source s", "cli.check_contracts", (REGISTRY, "public", "s"), {}),
+    (
+        "harvest-doi c",
+        "cli.harvest_doi",
+        (REGISTRY, "c"),
+        {"year": None, "max_records": None, "enrich": True, "lake": LAKE},
+    ),
+    (
+        "harvest-doi c --year 2024 --max-records 3 --no-enrich",
+        "cli.harvest_doi",
+        (REGISTRY, "c"),
+        {"year": 2024, "max_records": 3, "enrich": False, "lake": LAKE},
+    ),
+    (
+        "crawl-listing s --years 2019 --max-requests 2",
+        "cli.crawl_listing",
+        (REGISTRY, "s", "2019"),
+        {"max_requests": 2, "lake": LAKE},
+    ),
+    (
+        "export-public --to d",
+        "cli.export_public",
+        (REGISTRY, "d"),
+        {"lake": LAKE, "run_date": None, "tag_file": None, "build": None},
+    ),
+    (
+        "export-public --to d --run-date r --tag-file t --build b",
+        "cli.export_public",
+        (REGISTRY, "d"),
+        {"lake": LAKE, "run_date": "r", "tag_file": Path("t"), "build": "b"},
+    ),
+    ("discover --out o", "cli.discover", (REGISTRY, Path("o"), None, None), {}),
+    ("discover --out o --previous p --settings s", "cli.discover", (REGISTRY, Path("o"), Path("p"), Path("s")), {}),
+    ("parse s", "cli.parse", (REGISTRY, "s"), {"lake": LAKE}),
+    ("fill-private d", "cli.fill_private", (REGISTRY, "d"), {"only": None, "lake": LAKE, "if_due": False}),
+    (
+        "fill-private d --only p q --if-due",
+        "cli.fill_private",
+        (REGISTRY, "d"),
+        {"only": ["p", "q"], "lake": LAKE, "if_due": True},
+    ),
+    ("build-private-marts d", "cli.build_private_marts", (REGISTRY, "d"), {"lake": LAKE}),
+    (
+        "ingest d",
+        "ingest.command",
+        (REGISTRY, LAKE, "d"),
+        {"years": None, "scheduled": False, "store": True, "max_requests": None},
+    ),
+    (
+        "ingest d --years 2019 --scheduled --no-store --max-requests 3",
+        "ingest.command",
+        (REGISTRY, LAKE, "d"),
+        {"years": "2019", "scheduled": True, "store": False, "max_requests": 3},
+    ),
+    ("refresh x y", "cli.refresh", (REGISTRY, ["x", "y"]), {"max_rows": None, "lake": LAKE}),
+    ("refresh --all --max-rows 2", "cli.refresh", (REGISTRY, ["a", "b"]), {"max_rows": 2, "lake": LAKE}),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("typed", "target", "args", "kwargs"), DISPATCH, ids=[d[0] for d in DISPATCH])
+def test_each_command_runs_its_own_job_with_what_was_typed_and_gives_its_exit_code(
+    named: tuple[Named, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    typed: str,
+    target: str,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> None:
+    registry, lake = named
+    calls = stub(monkeypatch, target)
+    stands_for = {REGISTRY: registry, LAKE: lake}
+
+    def real(value: Any) -> Any:
+        return stands_for.get(value, value) if isinstance(value, str) else value
+
+    assert cli.main(typed.split()) == 7
+    assert calls == [(tuple(real(a) for a in args), {k: real(v) for k, v in kwargs.items()})]
+
+
+def test_fetch_reads_one_source_with_its_retry_waits(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry, lake = named
+    calls = stub(monkeypatch, "cli.refresh")
+    monkeypatch.setattr(cli, "_retry_waits", lambda root, source: [root, source])
+    assert cli.main(["fetch", "s", "--max-rows", "5"]) == 7
+    assert calls == [((registry, ["s"]), {"max_rows": 5, "lake": lake, "waits": [registry.root, "s"]})]
+
+
+@pytest.mark.parametrize(
+    ("typed", "target", "expected"),
+    [
+        ("caps-report", "cli.caps_report", {"log": None}),
+        ("caps-report l", "cli.caps_report", {"log": Path("l")}),
+        (
+            "publication-outlook --conference c --design d --data-source a --data-source b --json",
+            "cli.publication_outlook",
+            {"conference": "c", "design": "d", "data_sources": ["a", "b"], "json": True},
+        ),
+        (
+            "choose-output-format --contribution c --data-maturity m --worked-examples 2 "
+            "--needs-methods-section no --weeks-to-deadline 3 --priority p --priority q",
+            "cli.choose_output_format",
+            {"worked_examples": 2, "weeks_to_deadline": 3, "priorities": ["p", "q"], "json": False},
+        ),
+        ("gate", "cli.gate", {"target": Path("transform/target"), "confirm": None, "pin": None}),
+        (
+            "gate --target t --ops o --confirm v --run-date r --commit c --pin p --outputs u",
+            "cli.gate",
+            {"target": Path("t"), "ops": Path("o"), "confirm": "v", "run_date": "r", "commit": "c",
+             "pin": Path("p"), "outputs": Path("u")},
+        ),
+        (
+            "digest-build",
+            "cli.digest_build",
+            {"db": None, "target": Path("transform/target"),
+             "out": Path("transform/target/build-outputs.json")},
+        ),
+        (
+            "pin-build",
+            "cli.pin_build",
+            {"out": Path("transform/target/build-pin.json"), "commit": None, "id_only": False,
+             "live_only_fixtures": False, "private_tier": False},
+        ),
+        (
+            "digest-build --db d --target t --out o",
+            "cli.digest_build",
+            {"db": Path("d"), "target": Path("t"), "out": Path("o")},
+        ),
+        ("pin-build --out o --commit c", "cli.pin_build", {"out": Path("o"), "commit": "c"}),
+        (
+            "pin-build --id-only --live-only-fixtures --private-tier",
+            "cli.pin_build",
+            {"id_only": True, "live_only_fixtures": True, "private_tier": True},
+        ),
+    ],
+)  # fmt: skip
+def test_the_commands_with_their_own_inputs_never_load_the_registry(
+    monkeypatch: pytest.MonkeyPatch, typed: str, target: str, expected: dict[str, Any]
+) -> None:
+    monkeypatch.setattr(cli, "load_registry", lambda: pytest.fail("loaded the registry"))
+    calls = stub(monkeypatch, target)
+    assert cli.main(typed.split()) == 7
+    (((given,), _),) = calls
+    assert {name: getattr(given, name) for name in expected} == expected
+
+
+@pytest.mark.parametrize(
+    ("typed", "target", "expected"),
+    [
+        (
+            "decide review c --by me --reason why --state draft --version 1 --sha256 h --ops o --export e",
+            "cli.decide",
+            {"contract": "c", "by": "me", "reason": "why", "state": "draft", "version": "1", "sha256": "h",
+             "ops": Path("o"), "export": Path("e")},
+        ),
+        (
+            "decide compatibility c --by me --reason why --from 1 --from-sha256 f --to 2 --to-sha256 t "
+            "--class k --withdraw",
+            "cli.decide",
+            {"from": "1", "from_sha256": "f", "to": "2", "to_sha256": "t", "change_class": "k",
+             "withdraw": True},
+        ),
+        ("decide review c --by me --reason why --state reviewed", "cli.decide", {"state": "reviewed"}),
+        ("readiness status --json", "cli.readiness", {"readiness_cmd": "status", "json": True}),
+        ("readiness record r --ops o", "cli.readiness", {"record": "r", "ops": Path("o")}),
+        (
+            "readiness export --ops o --export e --check",
+            "cli.readiness",
+            {"ops": Path("o"), "export": Path("e"), "check": True},
+        ),
+    ],
+)  # fmt: skip
+def test_control_plane_commands_are_given_what_was_typed(
+    named: tuple[Named, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    typed: str,
+    target: str,
+    expected: dict[str, Any],
+) -> None:
+    registry, lake = named
+    calls = stub(monkeypatch, target)
+    assert cli.main(typed.split()) == 7
+    (((held, given), kwargs),) = calls
+    assert held == (registry.root if target == "cli.decide" else registry) and kwargs == {"lake": lake}
+    assert {name: getattr(given, name) for name in expected} == expected
+
+
+def test_a_damaged_decision_export_is_rewritten_without_loading_it(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.registry import default_root
+
+    monkeypatch.setattr(cli, "load_registry", lambda: pytest.fail("loaded the registry"))
+    calls = stub(monkeypatch, "cli.decide")
+    assert cli.main(["decide", "export", "--check"]) == 7
+    (((root, given), kwargs),) = calls
+    assert (root, given.check, kwargs) == (default_root().resolve(), True, {"lake": named[1]})
+
+
+def test_the_offline_commands_are_given_what_was_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "load_registry", lambda: pytest.fail("loaded the registry"))
+    audit = stub(monkeypatch, "access_audit.run")
+    assert cli.main(["access-audit", "f", "--lake", "l", "--as-of", "2026-03-01"]) == 7
+    ((folder, lake, as_of), _) = audit[0]
+    assert (folder, lake, as_of.date().isoformat()) == (Path("f"), Path("l"), "2026-03-01")
+    scan = stub(monkeypatch, "dashboard_scan.command", code=3)
+    assert (
+        cli.main(["dashboard-scan", "--settings", "s", "--sitemaps", "m", "--out", "o", "--previous", "p"])
+        == 3
+    )
+    assert scan[0][0][1:] == (Path("s"), Path("m"), Path("o"), Path("p"))
+
+
+@pytest.mark.parametrize(("typed", "bound"), [("", ("127.0.0.1", 7860)), ("--host h --port 9", ("h", 9))])
+def test_serve_http_listens_where_it_is_told(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch, typed: str, bound: tuple[str, int]
+) -> None:
+    from health_data_registry import hosted
+
+    calls = stub(monkeypatch, "hosted.main")
+    assert cli.main(["serve", "--http", *typed.split()]) == 0
+    assert calls == [((), {"host": bound[0], "port": bound[1]})]
+
+    def refuses(**_: Any) -> None:
+        raise hosted.StartRefused("set it up first")
+
+    monkeypatch.setattr(hosted, "main", refuses)
+    assert cli.main(["serve", "--http"]) == 2
+
+
+def test_the_job_list_is_printed_for_the_workflow_to_read(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    from health_data_registry import ingest
+
+    asked: list[tuple[Any, ...]] = []
+
+    def jobs(registry: Any, kind: str, *, scheduled: bool) -> list[str]:
+        asked.append((registry, kind, scheduled))
+        return ["one", "two"]
+
+    monkeypatch.setattr(ingest, "jobs", jobs)
+    for typed, scheduled in (("fill", False), ("listing --scheduled", True)):
+        assert cli.main(["ingest-jobs", *typed.split()]) == 0
+        name, _, value = capsys.readouterr().out.strip().partition("=")
+        assert (name, json.loads(value)) == ("sources", ["one", "two"])
+        assert asked[-1] == (named[0], typed.split()[0], scheduled)
+
+
+def test_refresh_that_names_nothing_is_a_usage_error(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "refresh", lambda *_a, **_k: pytest.fail("refreshed"))
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["refresh"])
+    assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize(("failure", "code"), [(None, 0), (ValueError("no saved responses"), 1)])
+def test_parse_reads_the_saved_responses_of_one_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception | None, code: int
+) -> None:
+    from health_data_registry import crawl
+
+    read: list[tuple[Any, Path]] = []
+
+    def parse_landed(ds: Any, lake: Path) -> Any:
+        read.append((ds, lake))
+        if failure:
+            raise failure
+        return SimpleNamespace(row_count=1, snapshot_id="s")
+
+    monkeypatch.setattr(crawl, "parse_landed", parse_landed)
+    registry: Any = SimpleNamespace(get={"toy": "the toy source"}.__getitem__)
+    assert cli.parse(registry, "toy", lake=tmp_path) == code
+    assert read == [("the toy source", tmp_path)]
+
+
+def test_a_row_command_runs_over_what_is_served(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = stub(monkeypatch, "cli.run_analysis")
+    assert cli.main(["query-sql", "select 1"]) == 7
+    (((served, given), _),) = calls
+    assert (served, given.cmd, given.sql) == ("what is served", "query-sql", "select 1")
+
+
+def test_a_context_pack_is_built_for_the_dataset_named_and_written_where_asked(
+    named: tuple[Named, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    from health_data_registry import context_pack
+
+    registry, lake = named
+    registry.datasets = {"a": "dataset a"}
+    built: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(context_pack, "build", lambda *args: built.append(args) or "pack")
+    monkeypatch.setattr(context_pack, "render", lambda pack: f"the {pack}, rendered")
+    out = tmp_path / "pack.md"
+    assert cli.main(["context-pack", "a", "--out", str(out)]) == 0
+    assert (out.read_text(encoding="utf-8"), built) == ("the pack, rendered", [(registry, "dataset a", lake)])
+    assert cli.main(["context-pack", "a"]) == 0
+    assert "the pack, rendered" in capsys.readouterr().out
+    assert cli.main(["context-pack", "no_such"]) == 1 and len(built) == 2
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "",
+        "ingest-jobs other",
+        "choose-output-format --contribution c --data-maturity m --worked-examples 1",
+        "choose-output-format --contribution c --data-maturity m --worked-examples 1 --needs-methods-section ok",
+        "decide",
+        "decide review c --by me --reason why",
+        "decide review c --by me --reason why --state maybe",
+        "decide compatibility c --by me --reason why --from 1",
+        "readiness",
+        "sitemaps",
+    ],
+)
+def test_a_command_missing_what_it_needs_runs_nothing(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch, typed: str
+) -> None:
+    for target in ("decide", "readiness", "choose_output_format", "private_command", "refresh"):
+        monkeypatch.setattr(cli, target, lambda *_a, **_k: pytest.fail("ran"))
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(typed.split())
+    assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("kind", ["harvest", "listing", "fill", "dashboard"])
+def test_every_kind_of_ingest_can_be_listed(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    calls = stub(monkeypatch, "cli.private_command")
+    assert cli.main(["ingest-jobs", kind]) == 7 and calls[0][0][1].kind == kind

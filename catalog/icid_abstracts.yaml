@@ -57,6 +57,9 @@ apa:
   publisher: "Elsevier"
 source:
   portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
   host: api.crossref.org
   dataset: journals/1201-9712
   landing_url: https://www.ijidonline.com/
@@ -179,6 +182,7 @@ caveats:
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
   their authors, title, journal, DOI link and licence; other licences never are.
 - 'IJID lists 18 titles of ICID 2020 more than once under different DOIs, so a count of that year''s abstracts may be too high by about that many.'
+- "For ICID 2020, abstracts were told apart from the journal's regular articles by their one- and two-page length, so a count for that year may include or miss some."
 contract: contracts/icid_abstracts.odcs.yaml
 semantic_model: semantic/icid_abstracts.yaml
 status: draft

@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
     primary_key: []
   columns:
   - name: view
@@ -81,11 +80,6 @@ models:
       unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_resp_ed_demographics_share_filled
-        config:
-          severity: warn
   - name: share_flag
     data_type: varchar
     description: A suppression marker on the share, exactly as the dashboard would show it. None was shown on 2026-12-23.

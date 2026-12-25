@@ -16,79 +16,16 @@ those models exist, so the declarations only shrink. Nothing about any source is
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
-import yaml
 from pydantic import ValidationError
 
 from health_data_registry import transform_gen as tg
-from health_data_registry.registry import Dataset, DbtModels, load_registry, parse_contract
+from health_data_registry.registry import DbtModels, load_registry
+from tests.model_completeness_helpers import MODELS, REPO, marts_reading, missing_layers, unkeyed
 
-REPO = Path(__file__).resolve().parents[1]
-MODELS = REPO / "transform" / "models"
 LAYERS = ("staging", "intermediate", "marts")
-
-
-# The conformed dimensions themselves (ADR 0020): built from many sources (dim_place lists the counties the Census
-# load names), never one source's mart, so they are not checked as one.
-CONFORMED_DIMENSIONS = frozenset({"dim_place"})
-
-
-def marts_reading(dataset_id: str, models: Path = MODELS) -> list[Path]:
-    """Every mart model whose SQL reads int_<id>, or one of its generated period models int_<id>_by_<period>, with
-    ref(): a mart reading a period model (sourceModel) is still that source's mart and is checked the same way."""
-    reads = re.compile(r"""ref\(\s*['"]int_""" + re.escape(dataset_id) + r"""(_by_[a-z0-9_]+)?['"]\s*\)""")
-    return [
-        p
-        for p in sorted((models / "marts").rglob("*.sql"))
-        if p.stem not in CONFORMED_DIMENSIONS and reads.search(p.read_text(encoding="utf-8"))
-    ]
-
-
-def missing_layers(dataset_id: str, models: Path = MODELS) -> list[str]:
-    """The layers a dataset has no model on: staging (stg_<id>), intermediate (int_<id>), and marts (any model in
-    marts/ whose SQL reads int_<id> with ref())."""
-    missing = []
-    if not (models / "staging" / f"stg_{dataset_id}.sql").is_file():
-        missing.append("staging")
-    if not (models / "intermediate" / f"int_{dataset_id}.sql").is_file():
-        missing.append("intermediate")
-    if not marts_reading(dataset_id, models):
-        missing.append("marts")
-    return missing
-
-
-def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
-    """What keeps a dataset's marts from being keyed to the conformed dimensions (ADR 0020): a mart with no model
-    contract or no conformedDimensions, a condition bound to a column other than the catalog's condition column,
-    or time bound to a column other than the semantic model's time dimension."""
-    problems = []
-    time_columns = {d.column for d in ds.semantic.dimensions if d.type == "time"}
-    named = {d.name: d.column for d in ds.semantic.dimensions}
-    condition_column = named.get(str(ds.entry.conditions.dimension), ds.entry.conditions.dimension)
-    for sql in marts_reading(ds.id, root / "transform" / "models"):
-        path = root / tg.MODEL_CONTRACTS / f"{sql.stem}.odcs.yaml"
-        if not path.is_file():
-            problems.append(f"{sql.stem} has no model contract")
-            continue
-        contract = parse_contract(yaml.safe_load(path.read_text(encoding="utf-8")), expected_id=sql.stem)
-        bound = tg.conformed_dimensions(contract)
-        if bound is None:
-            problems.append(f"{sql.stem} declares no conformedDimensions")
-            continue
-        # A mart reading a period model names that model's columns: trace them to int_<id>'s own.
-        read = re.search(r"""ref\(\s*['"](int_[a-z0-9_]+)['"]\s*\)""", sql.read_text(encoding="utf-8"))
-        lineage = tg.period_lineage(ds).get(read.group(1) if read else "", {})
-        source_of = {c.name: lineage.get(c.source_field, c.source_field) for c in contract.columns}
-        condition, time = bound["condition"].get("column"), bound["time"].get("column")
-        # The catalog names the condition's semantic dimension; the mart reads that dimension's column.
-        if ds.entry.conditions.dimension and source_of.get(str(condition)) != condition_column:
-            problems.append(f"{sql.stem}: condition is not the catalog's condition column")
-        if time_columns and source_of.get(str(time)) not in time_columns:
-            problems.append(f"{sql.stem}: time is not the semantic model's time dimension")
-    return problems
 
 
 REGISTRY = load_registry(REPO)

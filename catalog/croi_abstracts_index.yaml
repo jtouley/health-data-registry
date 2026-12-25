@@ -89,10 +89,11 @@ source:
 codebook_url: https://www.croiconference.org/search-abstracts/
 caveats:
   - "Metadata index; abstract text © CROI Foundation, kept in its own private store. Each abstract and poster is also on CROI's site through its link."
-  - "Kept in this source's private store only, until the maintainer confirms the metadata may be redistributed; never in a public release."
+  - "Kept in this source's private store only; never in a public release."
   - "Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent."
   - "An abstract is not a peer-reviewed paper; many are never published in full."
-  - "Crawled with `health-data-registry crawl-listing croi_abstracts_index` at CROI's own pace (one request per robots.txt crawl delay, 120 s), in slices, for the five most recent conference years. A year is stored only when every abstract page CROI's listing counts has been saved; until then the index doesn't hold that year, and find_prior_work says it was not searched rather than that nothing matched. A page that couldn't be read in full is kept with what could be read."
+  - "Read from CROI's own site at its pace, for the five most recent conference years. A year is complete only when every abstract page CROI's listing counts has been saved. Until then the index holds the abstracts read so far, and find_prior_work says how many of the listed ones those are rather than that nothing matched. A listed page CROI's site no longer has doesn't hold its year back: answers say how many are missing, and later runs ask for them again. A page that couldn't be read in full is kept with what could be read."
+  - "One abstract can have two pages (for example a themed discussion and a poster) with the same abstract number, so counts may include it twice."
 contract: contracts/croi_abstracts_index.odcs.yaml
 semantic_model: semantic/croi_abstracts_index.yaml
 status: draft

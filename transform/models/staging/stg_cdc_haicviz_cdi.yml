@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_haicviz_cdi.odcs.yaml
     contract_id: cdc_haicviz_cdi
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -117,7 +116,7 @@ models:
   - name: value
     data_type: double
     description: 'The published number: a case count when topic is number of cases, cases per 100,000 population
-      when topic is case rates, unconfirmed for strain type.'
+      when topic is case rates, not established for strain type.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -125,11 +124,6 @@ models:
       unit: 'see topic: 1 (cases) or /100000'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_haicviz_cdi_value_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

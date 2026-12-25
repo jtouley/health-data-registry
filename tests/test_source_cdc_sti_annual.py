@@ -277,7 +277,8 @@ def test_the_marts_provisional_label_is_the_contracts_footnote() -> None:
     column, so the two can never quote different footnotes."""
     import yaml
 
-    from health_data_registry.query import _q, period_mark_sql
+    from health_data_registry.query import period_mark_sql
+    from health_data_registry.sql_quoting import quote_ident as _q
     from health_data_registry.transform_gen import derived_columns
 
     contract = load_registry(ROOT).get(DS).contract

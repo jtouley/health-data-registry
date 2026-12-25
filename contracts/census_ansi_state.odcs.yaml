@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_ansi_state
 name: 2020 Census codes for states and state equivalents
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: reference
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt", description: "The file (fetched 2026-12-23: 57 data rows, Last-Modified 13 Feb 2023, sha256 167942161ec455bf7b0ee81b6ad76c109eb65e63136125d3683f8a44f51bbc66)"}
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau ANSI/FIPS code lists: field names and examples for the 2020 files (read 2026-12-23)"}
+context:
+  instructions: "The Census Bureau's 2020 list of codes for states, the District of Columbia, Puerto Rico and the Island Areas. It is an internal input for matching places between sources, not health data and not a population denominator."
 servers:
   - id: www2_census_gov
     server: www2.census.gov
@@ -25,6 +27,17 @@ schema:
     logicalType: object
     description: "One row per state or state equivalent."
     dataGranularityDescription: "One row per state or state equivalent."
+    context:
+      instructions: "Read one row as a state's or territory's postal abbreviation, FIPS code and name."
+      constraints:
+        - id: never-data-of-its-own
+          constraint: "Do not give this list, or a count of its rows, as a condition, series, rate or denominator. It only matches place names and codes between sources."
+        - id: rows-are-not-all-states
+          constraint: "Do not count the rows as states. The list also holds the District of Columbia, Puerto Rico and the Island Areas."
+        - id: freely-associated-states
+          constraint: "Do not expect the freely associated states here. They are not in the file."
+        - id: iso-form-is-derived
+          constraint: "Do not say US- plus the postal abbreviation was read from ISO's files. It is the Census postal code written as ISO 3166-2 writes it."
     customProperties:
       - property: totalRows
         value: none

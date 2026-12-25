@@ -56,6 +56,9 @@ apa:
   publisher: "Oxford University Press"
 source:
   portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
   host: api.crossref.org
   dataset: journals/2328-8957
   landing_url: https://academic.oup.com/ofid
@@ -225,6 +228,7 @@ caveats:
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
   their authors, title, journal, DOI link and licence; other licences never are.
+- Which IDWeek a journal supplement holds is inferred from its timing and titles.
 contract: contracts/idweek_abstracts.odcs.yaml
 semantic_model: semantic/idweek_abstracts.yaml
 status: draft

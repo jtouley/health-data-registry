@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_index
 name: CROI conference abstracts (metadata index)
-version: 0.3.1
+version: 0.3.3
 status: draft
 domain: research_landscape
 description:
@@ -14,11 +14,15 @@ description:
     CROI's own crawl delay. find_prior_work reads it, and fct_croi_abstracts models it in the private tier. Each row gives the title, year, session and links; the abstract
     and its poster are read on CROI's site.
   limitations: Metadata only; the text is kept apart (croi_abstracts_text). Tags are from fixed word rules over the
-    title and text. A year is held only once every abstract CROI's listing counts for it has been read.
+    title and text. A year is complete only once every abstract CROI's listing counts for it has been read, except
+    pages CROI's site no longer has; answers say how many of those are missing. Until then the abstracts read so far are held and answers
+    say how many of the listed ones they are.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/
     description: CROI's searchable abstract database (structure read 24 Nov 2026)
+context:
+  instructions: "An index of CROI abstracts: what has been presented, with each abstract's link. An abstract is a conference report, not a full paper."
 servers:
 - id: croi
   server: www.croiconference.org
@@ -33,6 +37,26 @@ schema:
   logicalType: object
   description: One row per abstract page of a conference year.
   dataGranularityDescription: abstract page (its address names one abstract of one year)
+  context:
+    instructions: "Read one row as one abstract of one conference year, cited with its authors, title, conference, year and link. This index holds no abstract text."
+    constraints:
+      - id: abstract-is-not-a-paper
+        constraint: "Do not present an abstract as a peer-reviewed or published full paper. Many are never published in full."
+      - id: counts-are-not-cases
+        constraint: "Do not read a count of abstracts as a count of cases, or as how common a disease is."
+      - id: tags-are-word-rules
+        constraint: "Do not take a missing tag to mean the abstract does not cover a topic, place, design or data source. Tags come from fixed word rules."
+      - id: study-places
+        constraint: "Do not say the index covers a place. Each study names its own."
+      - id: metadata-kept-private
+        constraint: "Do not publish or redistribute this index. Redistribution is not confirmed."
+      - id: unindexed-year-is-not-empty
+        constraint: "Do not say nothing was presented in a year the index does not hold in full. That year was not searched."
+      - id: number-needs-year
+        constraint: "Do not cite an abstract by number alone. Numbers restart each meeting, and two pages can share one, so use the link."
+    verifiedStatements:
+      - question: "What has been presented at CROI on doxycycline post-exposure prophylaxis?"
+      - question: "Which CROI abstracts from 2024 to 2026 are about long-acting PrEP?"
   quality:
   - id: one_page_per_abstract
     dimension: uniqueness
@@ -96,7 +120,8 @@ schema:
     logicalType: string
     required: false
     description: The abstract's title as its page's heading prints it, without the abstract's own number and dash
-      where the heading starts with them (2025 on); empty when the page has no heading.
+      where the heading starts with them (2025 on); a number raised after a number is written with ^
+      (10^5); empty when the page has no heading.
     customProperties:
     - property: role
       value: attribute
@@ -104,7 +129,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: Authors' names exactly as CROI lists them on the abstract page.
+    description: Authors' names as CROI lists them on the abstract page, except that a number raised after a number
+      is written with ^.
     customProperties:
     - property: role
       value: attribute
@@ -123,7 +149,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The session's number and title as published, such as (P-A1) and its topic.
+    description: The session's number and title as published, such as (P-A1) and its topic, except that a
+      number raised after a number is written with ^.
     customProperties:
     - property: role
       value: attribute

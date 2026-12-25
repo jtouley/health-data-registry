@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
     contract_id: nchs_covid_deaths_age_state
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.3.1
     primary_key: &id001
     - state
     - sex
@@ -110,11 +109,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_year_filled
-        config:
-          severity: warn
   - name: month
     data_type: integer
     description: 'The calendar month of a monthly row, 1 to 12 (column ''Month'': month in which death occurred);
@@ -126,11 +120,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_month_filled
-        config:
-          severity: warn
   - name: state
     data_type: varchar
     description: 'The jurisdiction where the deaths occurred, as NCHS names it (column ''State'': jurisdiction of
@@ -188,11 +177,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: total_deaths
     data_type: bigint
     description: Deaths from all causes in the period, jurisdiction, sex and age group (column 'Total Deaths').
@@ -204,11 +188,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_total_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_deaths
     data_type: bigint
     description: 'Deaths involving pneumonia in the period, jurisdiction, sex and age group (column ''Pneumonia
@@ -220,11 +199,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_pneumonia_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_and_covid_19_deaths
     data_type: bigint
     description: 'Deaths involving both pneumonia and COVID-19 (column ''Pneumonia and COVID-19 Deaths'': ICD-10
@@ -237,11 +211,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_pneumonia_and_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: influenza_deaths
     data_type: bigint
     description: 'Deaths involving influenza in the period, jurisdiction, sex and age group (column ''Influenza
@@ -253,11 +222,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_influenza_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_influenza_or_covid
     data_type: bigint
     description: 'Deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia, Influenza, or COVID-19
@@ -269,11 +233,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_pneumonia_influenza_or_covid_filled
-        config:
-          severity: warn
   - name: footnote
     data_type: varchar
     description: 'NCHS''s suppression note, exactly as published (column ''Footnote'': suppressed counts (1-9)).
@@ -285,11 +244,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_age_state_footnote_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

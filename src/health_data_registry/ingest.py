@@ -10,6 +10,9 @@ A source's kind is read from its catalog entry, so a new source of an existing k
     fill       a private store of records, read a partition at a time
     dashboard  a dashboard the publisher overwrites (`history`)
 
+`ingest-jobs keep` lists the sources read live, and `ingest` on one saves its intermediate and mart tables
+(kept_live.py), never a raw response, so it uses neither the checkpoint nor the crawl state.
+
 A run restores the source's private stores and its crawl state from private Hugging Face datasets, reads, and sends
 back what it saved, during the run as well as at the end. A publisher error leaves the crawl unfinished: it is tried
 again in the same run after the configured waits, and again by the next run, from where it stopped
@@ -22,7 +25,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
@@ -33,6 +36,7 @@ from health_data_registry.registry import Dataset, Registry
 
 KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
+KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
@@ -77,6 +81,10 @@ def dataset(registry: Registry, name: str) -> Dataset:
 
 def jobs(registry: Registry, kind: str, *, scheduled: bool = False) -> list[str]:
     """The catalog's sources of one kind, one per run, by job name. A schedule leaves out a blocked source."""
+    if kind == KEEP:
+        from health_data_registry.kept_live import live_sources
+
+        return live_sources(registry)
     if kind not in KINDS:
         raise IngestRefused(f"{kind!r} is not a kind of ingest; choose one of {', '.join(KINDS)}")
     found = []
@@ -158,6 +166,7 @@ class Run:
     # Every page was asked for, though some couldn't be read: the next run asks for them all afresh, since a saved
     # page that can't be read would otherwise be read again, unchanged, every time.
     asked_all: bool = False
+    spent: bool = False  # the job's request limit is used up, so nothing more is asked
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -173,6 +182,10 @@ class Job:
     scheduled: bool = False
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
+    requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    unread_years: set[int] = field(
+        default_factory=set
+    )  # a listing year that failed and is not yet read whole
 
 
 def _polite(job: Job) -> Any:
@@ -279,15 +292,25 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
     if job.years:
         first, _, last = job.years.partition("-")
         years = range(int(first), int(last or first) + 1)
+    limit = job.cfg.listing_max_requests if job.max_requests is None else job.max_requests
     result = crawl_into_private(
         job.registry,
         job.lake,
         job.ds.id,
         years,
         get=crawl.wrap(_polite(job), replay=False),
-        max_requests=job.max_requests or job.cfg.listing_max_requests,
+        max_requests=limit - job.requests_sent,
     )
-    return Run(done=result.ok, said=result.lines(), failed=None if result.ok else "a year was not stored")
+    job.requests_sent += result.requests or 0
+    for year in result.years:
+        if year.complete:
+            job.unread_years.discard(year.year)
+        elif year.code != "slice_spent":
+            job.unread_years.add(year.year)
+    # A retry on a small remainder can run out before it reaches the page that failed: that is no finished slice.
+    done = result.ok and not job.unread_years
+    failed = None if done else "a year was not stored"
+    return Run(done=done, said=result.lines(), failed=failed, spent=job.requests_sent >= limit)
 
 
 def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
@@ -309,6 +332,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
         ]
         failed = f"{len(summary.unread)} partitions couldn't be read ({', '.join(summary.unread)})"
         return Run(False, said, failed=failed, asked_all=True)
+    if summary.stale is not None:  # no marts either: they run the same models
+        return Run(False, said, failed=summary.stale, asked_all=True)
     if dashboard:
         from health_data_registry.derived_marts import materialize
 
@@ -346,6 +371,23 @@ def crawl_of(
 
 def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.sleep) -> int:
     """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished."""
+    if job.ds.entry.tier == "live":
+        from health_data_registry import kept_live
+        from health_data_registry.crawl import fetcher, shared_robots
+
+        # No fetch log: with one, a file type streams the publisher's file to lake/raw/, and no raw response of a
+        # live source is saved. The pace is the access policy's, as on the server.
+        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry))
+        return kept_live.run(
+            job.lake,
+            job.ds,
+            get,
+            api=api,
+            scheduled=job.scheduled,
+            max_age_days=job.cfg.live_copy_max_age_days,
+            retry_waits_s=job.cfg.retry_waits_s,
+            sleep=sleep,
+        )
     kind = kind_of(job.ds)
     if kind is None:
         raise IngestRefused(f"{job.ds.id} is loaded by refresh, not by ingest")
@@ -398,7 +440,7 @@ def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[
         if run.done or run.asked_all:
             crawl.complete()
             return run
-        if not waits or not crawl.errors or crawl.blocked:
+        if run.spent or not waits or not crawl.errors or crawl.blocked:
             return run
         print(f"{job.ds.id}: {run.failed}; trying again in {waits[0]:.0f} s")
         sleep(waits.pop(0))
@@ -438,6 +480,8 @@ def command(registry: Registry, lake: Path, source_id: str, *, years: str | None
     try:
         if config is None:
             raise IngestRefused("control_plane/ingestion.yaml is missing")
+        if max_requests is not None and max_requests < 1:
+            raise IngestRefused(f"--max-requests is 1 or more, not {max_requests}")
         job = Job(registry, lake, dataset(registry, source_id), config.crawl, years=years or None,
                   scheduled=scheduled, max_requests=max_requests)  # fmt: skip
         return ingest(job, api=client() if store else None)

@@ -20,8 +20,14 @@ an outside service; the registry never does that.
 3. **Private, never released.** NLM provides the data free and says some abstracts may be protected by copyright. The
    records stay in the source's private store, each shown with its citation, and every answer that searched them says
    they are courtesy of NLM and may not be the most current.
-4. **A bounded first selection:** case reports indexed under infections of the heart, heart valves and large vessels.
+4. **A bounded first selection:** case reports indexed under infections of the heart, heart valves and large vessels,
+   and of devices in the heart or blood vessels. A heart-assist device counts with any infection heading, because
+   PubMed files most driveline infections that way.
    Widening is a change to the catalog's `term` (and the words that describe it), not to code.
+   Widened on 25 Dec 2026 to add any infection with an organ or stem cell transplant, pregnancy, travel,
+   immunosuppression or an immune deficiency (79,066 records, four times the first selection). Each year's manifest
+   records the selection it was read under, so a year read under an earlier term counts as read in part until it
+   is read again.
 5. **Access.** `eutils.ncbi.nlm.nih.gov` is a US government host whose robots.txt disallows every path. E-utilities is
    NLM's documented service for programs, and the government-host policy (ADR 0016 section 4) overrides the disallow
    and records it. The pace is that policy's 10 seconds between requests, far under NCBI's three a second. No `tool`,
@@ -45,8 +51,10 @@ an outside service; the registry never does that.
 
 ## Consequences
 
-- The store is read whole into memory to be searched. That suits the first selection (under 20,000 records). Every
-  infection is about 378,000 records, and needs a look at memory and answer time on the hosted server first.
+- The store is read whole into memory to be searched. Measured on 25 Dec 2026 on copies of a sample of records,
+  with the hosted query isolation: 80,000 records are 230 MB stored, about 1.5 GB of memory, 27 s for the first
+  answer and 9 s after it. Every infection is about 378,000 records, an estimated 7 GB and 2 minutes, close to the
+  server's 200 s limit: the search needs to cost less first.
 - A stored year changes only when it is read again. The weekly run reads last year, this year and next, and every retracted record; older years need
   a run with `--years all` to pick up later indexing, errata and expressions of concern.
 - NLM asks for large jobs at weekends or between 9 PM and 5 AM Eastern. The weekly run starts at 03:41 UTC on

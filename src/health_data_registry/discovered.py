@@ -83,8 +83,8 @@ CODE_COLUMNS: Final = [
     "suppression",
     "rated_by_current_screen",
 ]
-NOT_REVIEWED: Final = "not yet reviewed by a person"
-MICHIGAN_INDEX: Final = "the registry maintainer's list of Michigan sources"
+SUGGESTION_ONLY: Final = "a suggestion only"
+MICHIGAN_INDEX: Final = "a list of Michigan sources"
 DASHBOARD_SCAN: Final = "the weekly dashboard scan"
 CHECK_PAGE: Final = "Check the publisher's page before using it."
 
@@ -288,8 +288,8 @@ def _suggestion(row: Mapping[str, str], config: discovery.Config) -> str:
         return "Not yet rated by the automated screen."
     rating = _rating(row, config)
     if not rating:
-        return f"The automated screen gave no rating; {NOT_REVIEWED}."
-    return f"An automated screen rated this {rating}; {NOT_REVIEWED}."
+        return "The automated screen gave no rating."
+    return f"An automated screen rated this {rating}; {SUGGESTION_ONLY}."
 
 
 WITHHELD: Final = "Not described or linked here, as it may hold one row per person."
@@ -430,11 +430,11 @@ def _michigan_what(r: Mapping[str, str]) -> str:
         for k, label in (("topics", "Covers"), ("geography", "Area:"), ("years", "Years:"))
         if r.get(k, "").strip().rstrip(".")
     ]
-    return ". ".join(parts) + "." if parts else "The maintainer's list doesn't describe it."
+    return ". ".join(parts) + "." if parts else "The list doesn't describe it."
 
 
 def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) -> list[Row]:
-    """Each source in the maintainer's Michigan list, in the maintainer's own words. The list doesn't say whether a
+    """Each source in the Michigan list, in its own words. The list doesn't say whether a
     source holds one row per person, so that is said as not checked (and null in JSON), unless the list's own
     wording uses one of the config's person_level_terms, which marks it."""
     words = topic_words(topic)
@@ -459,12 +459,12 @@ def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) 
                 "source": r.get("name", ""),
                 "published_by": r.get("publisher", ""),
                 "what_it_is": WITHHELD if person else _michigan_what(r),
-                "how_current": f"The maintainer's list says: {cadence}." if cadence
-                else "The maintainer's list doesn't say how often it's updated.",
+                "how_current": f"The list says: {cadence}." if cadence
+                else "The list doesn't say how often it's updated.",
                 "loaded_here": "Not checked against what's loaded.",
-                "one_row_per_person": "Possibly: the maintainer's list's wording suggests it. It isn't described or "
-                "linked here." if person else f"Not checked: the maintainer's list doesn't say. {CHECK_PAGE}",
-                "small_counts": f"The maintainer's list says: {notes}." if notes and not person else "",
+                "one_row_per_person": "Possibly: the list's wording suggests it. It isn't described or "
+                "linked here." if person else f"Not checked: the list doesn't say. {CHECK_PAGE}",
+                "small_counts": f"The list says: {notes}." if notes and not person else "",
                 "automated_suggestion": f"From {MICHIGAN_INDEX}, not an automated screen.",
                 "link": "" if person else r.get("url", ""),
             },

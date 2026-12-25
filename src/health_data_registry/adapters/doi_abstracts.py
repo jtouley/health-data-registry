@@ -21,20 +21,22 @@ aggregators (ADR 0014, the maintainer's decision of 25 Nov 2026):
   read OpenAlex or Europe PMC keeps Crossref's rows and says which API was missing (doi_harvest).
 
 Each API's answer becomes ``ApiRecord`` rows; ``merge`` folds them into one ``Abstract`` per DOI (the same DOI
-from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them (markup
-removed), and an abstract's text is kept whenever an API returns it, with its licence and the tier read from it
-beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
+from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them, inline
+markup included (the inline_markup staging step reads them as plain text), and an abstract's text is kept whenever an
+API returns it, with its licence and the tier read from it beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
 """
 
 from __future__ import annotations
 
-import html
+import functools
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
+
+import duckdb
 
 from health_data_registry.adapters import LayoutError
 from health_data_registry.registry import Supplement
@@ -68,8 +70,6 @@ _OPENALEX_FIELDS = (
 )
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
-_TAG = re.compile(r"<[^>]+>")
-_SPACE = re.compile(r"\s+")
 # IDWeek titles start with the abstract or poster number: "568. Comparative ..." or "P-1589. Home ...".
 _NUMBER = re.compile(r"^\s*((?:[A-Z]{1,3}-)?\d{1,5})\.\s+\S")
 
@@ -131,7 +131,7 @@ class Abstract:
 
     @property
     def abstract_number(self) -> str | None:
-        return abstract_number(self.title)
+        return abstract_number(plain(self.title))
 
 
 def normalize_doi(value: object) -> str | None:
@@ -148,12 +148,27 @@ def normalize_doi(value: object) -> str | None:
     return text if _DOI.fullmatch(text) else None
 
 
-def plain(text: object) -> str | None:
-    """Markup removed (JATS or HTML tags, entities) and runs of space collapsed; None for nothing."""
-    if not isinstance(text, str):
+@functools.cache
+def _reader() -> tuple[duckdb.DuckDBPyConnection, str]:
+    from health_data_registry.adapters.extensions.inline_markup import plain_sql
+
+    return duckdb.connect(), " ".join(("SELECT", plain_sql("CAST(? AS VARCHAR)")))
+
+
+def plain(text: str | None) -> str | None:
+    """The text as staging reads it (extensions/inline_markup, the same SQL): what the word rules and the abstract's
+    number are read from. The row itself keeps the text as sent."""
+    if text is None:
         return None
-    out = _SPACE.sub(" ", html.unescape(_TAG.sub(" ", text))).strip()
-    return out or None
+    con, sql = _reader()
+    found = con.cursor().execute(sql, [text]).fetchone()
+    return found[0] if found else None
+
+
+def as_sent(text: object) -> str | None:
+    """A title or text exactly as the API sent it, markup and spaces included; None when a reader would see nothing, so
+    a blank one never stands in for another API's."""
+    return text if isinstance(text, str) and plain(text) else None
 
 
 def abstract_number(title: str | None) -> str | None:
@@ -226,12 +241,30 @@ def crossref_url(sup: Supplement, cursor: str = "*", rows: int = CROSSREF_ROWS) 
     return f"https://{CROSSREF_HOST}/journals/{sup.issn}/works?{query}"
 
 
+def still_in_supplement(row: Mapping[str, Any], sup: Supplement) -> bool:
+    """Does a stored row (contract columns) still belong to the supplement as the catalog declares it now? The
+    filters Crossref items pass (in_supplement), plus the two that only shape the request: the row was listed under
+    the supplement's ISSN (its source_url), and its publication date isn't wholly outside the window (a date known
+    to the year or month is kept unless that whole year or month is outside)."""
+    item = {
+        "DOI": row.get("doi"),
+        "volume": row.get("volume"),
+        "issue": row.get("issue"),
+        "page": row.get("pages"),
+    }
+    listed_under = urlsplit(str(row.get("source_url") or "")).path
+    when = str(row.get("published") or "")
+    outside = when != "" and not sup.from_pub_date[: len(when)] <= when <= sup.until_pub_date[: len(when)]
+    return in_supplement(item, sup) and listed_under == f"/journals/{sup.issn}/works" and not outside
+
+
 @dataclass(frozen=True)
 class CrossrefPage:
     records: list[ApiRecord]
     next_cursor: str | None
     total: int
     items: int  # items on the page before the supplement filters
+    rejected: frozenset[str] = frozenset()  # DOIs the page listed that a supplement filter turned away
 
 
 def in_supplement(item: Mapping[str, Any], sup: Supplement) -> bool:
@@ -304,6 +337,12 @@ def crossref_licence(licences: Any) -> str | None:
     return None
 
 
+def _turned_away(items: Sequence[Any], sup: Supplement) -> frozenset[str]:
+    """The DOIs among a page's items that a supplement filter turns away."""
+    out = (normalize_doi(i.get("DOI")) for i in items if isinstance(i, Mapping) and not in_supplement(i, sup))
+    return frozenset(d for d in out if d)
+
+
 def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
     try:
         body = json.loads(content)
@@ -326,14 +365,14 @@ def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
             ApiRecord(
                 doi=doi,
                 api="crossref",
-                title=plain(titles[0]) if titles else None,
+                title=as_sent(titles[0]) if titles else None,
                 authors=crossref_authors(item.get("author")),
-                journal=plain(journals[0]) if journals else None,
+                journal=as_sent(journals[0]) if journals else None,
                 volume=_clean(item.get("volume")),
                 issue=_clean(item.get("issue")),
                 pages=_clean(item.get("page")),
                 published=_date_parts(item.get("published")) or _date_parts(item.get("issued")),
-                abstract=plain(item.get("abstract")),
+                abstract=as_sent(item.get("abstract")),
                 licence=crossref_licence(item.get("license")),
             )
         )
@@ -343,6 +382,7 @@ def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
         next_cursor=str(cursor) if cursor and items else None,
         total=total,
         items=len(items),
+        rejected=_turned_away(items, sup),
     )
 
 
@@ -404,7 +444,7 @@ def parse_openalex(content: bytes) -> list[ApiRecord]:
             ApiRecord(
                 doi=doi,
                 api="openalex",
-                title=plain(w.get("title")),
+                title=as_sent(w.get("title")),
                 authors="; ".join(n for n in names if n) or None,
                 journal=_clean(src.get("display_name")),
                 volume=_clean(biblio.get("volume")),
@@ -451,14 +491,14 @@ def parse_europepmc(content: bytes) -> list[ApiRecord]:
             ApiRecord(
                 doi=doi,
                 api="europepmc",
-                title=plain(r.get("title")),
+                title=as_sent(r.get("title")),
                 authors=_clean(r.get("authorString")),
                 journal=_clean(journal.get("title")),
                 volume=_clean(info.get("volume")),
                 issue=_clean(info.get("issue")),
                 pages=_clean(r.get("pageInfo")),
                 published=_clean(r.get("firstPublicationDate")) or _clean(r.get("pubYear")),
-                abstract=plain(r.get("abstractText")),
+                abstract=as_sent(r.get("abstractText")),
                 licence=_clean(r.get("license")),
                 pmid=_clean(r.get("pmid")),
                 pmcid=_clean(r.get("pmcid")),

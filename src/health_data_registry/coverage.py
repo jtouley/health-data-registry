@@ -50,12 +50,16 @@ class Vocabulary:
     version: int
     generic_words: frozenset[str]
     abbreviations: Mapping[str, str]
+    word_forms: tuple[tuple[str, ...], ...]
     gbd_measures: tuple[str, ...]
     literature_phrases: tuple[str, ...]
     outlook_verbs: tuple[str, ...]
     outlook_outcomes: tuple[str, ...]
     literature_words: frozenset[str]
     search_filler: frozenset[str]
+    search_names: tuple[tuple[tuple[str, ...], str, str], ...]  # (names searched together, relation, source)
+    spread_names: Mapping[str, int]  # a name whose words are also found this many words apart (words_between)
+    general_words: tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...]  # (names, condition tags, kinds)
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
     place_lead: frozenset[str]
@@ -69,6 +73,71 @@ def _words_of(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
     if not isinstance(got, list) or not got or not all(isinstance(w, str) and w.strip() for w in got):
         raise VocabularyError(f"{VOCABULARY_FILE}: '{key}' must be a non-empty list of words")
     return tuple(w.strip().lower() for w in got)
+
+
+def _word_forms(raw: Mapping[str, Any]) -> tuple[tuple[str, ...], ...]:
+    """The declared groups of forms of one word; each word in one group only."""
+    groups = raw.get("word_forms")
+    if not isinstance(groups, list) or not groups:
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: 'word_forms' must be a list of groups of forms of one word"
+        )
+    got = tuple(_words_of({"word_forms": g}, "word_forms") for g in groups)
+    every = [w for g in got for w in g]
+    if (
+        any(len(g) < 2 for g in got)
+        or len(set(every)) != len(every)
+        or any(len(w.split()) > 1 for w in every)
+    ):
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: each 'word_forms' group needs two or more single words, each in one group only"
+        )
+    return got
+
+
+def _name_groups(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], str, str], ...]:
+    groups = raw.get("search_names")
+    if (
+        not isinstance(groups, list)
+        or not groups
+        or not all(
+            isinstance(g, Mapping)
+            and all(isinstance(g.get(k), str) and g[k] for k in ("relation", "source"))
+            and len(g.get("names") or []) > 1
+            for g in groups
+        )
+    ):
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: 'search_names' must list each group's names (two or more), relation and source"
+        )
+    for g in groups:
+        _words_of(g, "names")  # refuses a name that isn't text
+    # As written in the file, so an answer says "S. bovis" and "TAVR", not the lower-cased form.
+    return tuple((tuple(g["names"]), g["relation"], g["source"]) for g in groups)
+
+
+def _spread_names(raw: Mapping[str, Any]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for g in raw["search_names"]:  # checked by _name_groups
+        if (between := g.get("words_between")) is None:
+            continue
+        if type(between) is not int or not 0 < between <= 3:
+            raise VocabularyError(f"{VOCABULARY_FILE}: 'words_between' must be a number from 1 to 3")
+        out.update({n.casefold(): between for n in g["names"] if " " in n})
+    return out
+
+
+def _general_words(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...]:
+    groups = raw.get("general_words")
+    if (
+        not isinstance(groups, list)
+        or not groups
+        or not all(isinstance(g, Mapping) and isinstance(g.get("kinds"), str) and g["kinds"] for g in groups)
+    ):
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: 'general_words' must list each group's names, tags and kinds"
+        )
+    return tuple((_words_of(g, "names"), _words_of(g, "tags"), g["kinds"]) for g in groups)
 
 
 def parse_vocabulary(raw: Any) -> Vocabulary:
@@ -100,12 +169,16 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         version=raw["version"],
         generic_words=frozenset(_words_of(raw, "generic_words")),
         abbreviations={k.strip().lower(): v.strip().lower() for k, v in abbreviations.items()},
+        word_forms=_word_forms(raw),
         gbd_measures=_words_of(raw, "gbd_measures"),
         literature_phrases=_words_of(raw, "literature_phrases"),
         outlook_verbs=_words_of(outlook, "verbs"),
         outlook_outcomes=_words_of(outlook, "outcomes"),
         literature_words=frozenset(_words_of(raw, "literature_words")),
         search_filler=frozenset(_words_of(raw, "search_filler")),
+        search_names=_name_groups(raw),
+        spread_names=_spread_names(raw),
+        general_words=_general_words(raw),
         literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
         not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
         place_lead=frozenset(_words_of(raw, "place_lead")),
@@ -133,6 +206,26 @@ GENERIC_WORDS = vocabulary().generic_words
 # Clinical abbreviations a question may use for a condition, read as the condition's own words. Routing only: an
 # abbreviation never changes which rows are returned or any number.
 ABBREVIATIONS: Mapping[str, str] = vocabulary().abbreviations
+
+
+WORD_FORMS: Mapping[str, tuple[str, ...]] = {w: g for g in vocabulary().word_forms for w in g}
+
+
+def with_forms(got: Iterable[str]) -> set[str]:
+    """The words, each with every declared form of it (routing_vocabulary.yaml word_forms)."""
+    return {x for w in got for x in WORD_FORMS.get(w, (w,))}
+
+
+def other_spellings(text: str) -> list[str]:
+    """The normalised words written with the other declared forms: one text per form, never every combination, so
+    a long question stays cheap."""
+    said = text.split()
+    most = max((len(WORD_FORMS[w]) for w in said if w in WORD_FORMS), default=0)
+    texts = [
+        " ".join(WORD_FORMS[w][i % len(WORD_FORMS[w])] if w in WORD_FORMS else w for w in said)
+        for i in range(most)
+    ]
+    return [t for t in dict.fromkeys(texts) if t != text]
 
 
 Span = tuple[int, int | None, str, tuple[str, ...] | None]  # valid_from, valid_to, part, counties
@@ -347,13 +440,13 @@ def declared_coverage(ds: Dataset) -> Coverage:
         parts = []  # a source outside infectious disease (a population denominator) declares no condition
     # The agency's and places' own names sit in labels ("... (Detroit Health Department)"): never a condition. The
     # publisher's full name is not dropped: it can name the conditions it covers ("RSV-NET", "respiratory").
-    not_conditions = words(f"{e.agency} {place_words}") | GENERIC_WORDS
+    not_conditions = with_forms(words(f"{e.agency} {place_words}") | GENERIC_WORDS)
     return Coverage(
         place_keys=frozenset(keys) if keys else None,
         place_words=place_words,
         # Each label read on its own, so a letter never pairs with the next label's word ("tuberculosis c").
         condition_words=frozenset(
-            w for w in set().union(*map(words, parts)) - not_conditions if not w.isdigit()
+            w for w in with_forms(set().union(*map(words, parts))) - not_conditions if not w.isdigit()
         ),
         year_start=e.years.start,
         year_end=e.years.end,
@@ -361,5 +454,5 @@ def declared_coverage(ds: Dataset) -> Coverage:
         levels=frozenset(e.geography),
         national_scope=decl.national_scope.includes if decl and decl.national_scope else None,
         spans=spans,
-        label_words=frozenset(w for w in words(" ".join(parts)) - words(f"{e.agency} {place_words}")),
+        label_words=frozenset(with_forms(words(" ".join(parts))) - words(f"{e.agency} {place_words}")),
     )

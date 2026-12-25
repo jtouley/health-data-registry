@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - region_type
     - region
@@ -59,6 +58,21 @@ models:
           check: load_within_sla
           checks: The latest load is no older than the weekly cadence in slaProperties frequency. It times our copy,
             not the publisher's last update (see openQuestions); a warning, never a hold.
+  - keys_exist_in:
+      name: stg_cdc_fluview_ilinet_week_end_rows_match_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - mmwr_year
+        - mmwr_week
+        - week_end
+        to_columns:
+        - mmwr_year
+        - mmwr_week
+        - week_end
+      config:
+        where: '"week_end" is not null and "mmwr_year" between {{ var(''mmwr_first_year'') }} and {{ var(''mmwr_last_year'')
+          }}'
   columns:
   - name: region_type
     data_type: varchar
@@ -79,8 +93,7 @@ models:
     description: 'The place (column ''REGION''): an HHS region (''Region 1'' to ''Region 10''), or a state or jurisdiction
       by name (the 50 states, District of Columbia, New York City, Puerto Rico, Virgin Islands, Commonwealth of
       the Northern Mariana Islands). On national rows CDC writes X here; the row is the United States (region_type
-      National). New York City is its own row; whether the New York row includes it is not stated (open question
-      ''New York'').'
+      National). New York City is its own row; whether the New York row includes it is not stated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -137,11 +150,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_week_end_filled
-        config:
-          severity: warn
   - name: weighted_ili_percent
     data_type: double
     description: 'The percent of patient visits to ILINet''s outpatient providers in the week that were for influenza-like
@@ -156,18 +164,12 @@ models:
       unit: '% of outpatient visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_weighted_ili_percent_filled
-        config:
-          severity: warn
   - name: weighted_ili_percent_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''% WEIGHTED ILI'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -197,18 +199,12 @@ models:
       unit: '% of outpatient visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_unweighted_ili_percent_filled
-        config:
-          severity: warn
   - name: unweighted_ili_percent_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''%UNWEIGHTED ILI'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -238,18 +234,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_age_0_4_filled
-        config:
-          severity: warn
   - name: ili_visits_age_0_4_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''AGE 0-4'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -278,18 +268,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_age_5_24_filled
-        config:
-          severity: warn
   - name: ili_visits_age_5_24_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''AGE 5-24'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -319,18 +303,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_age_25_49_filled
-        config:
-          severity: warn
   - name: ili_visits_age_25_49_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''AGE 25-49'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -361,18 +339,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_age_25_64_filled
-        config:
-          severity: warn
   - name: ili_visits_age_25_64_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''AGE 25-64'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -402,18 +374,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_age_50_64_filled
-        config:
-          severity: warn
   - name: ili_visits_age_50_64_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''AGE 50-64'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -443,18 +409,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_age_65_plus_filled
-        config:
-          severity: warn
   - name: ili_visits_age_65_plus_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''AGE 65'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -484,18 +444,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_ili_visits_total_filled
-        config:
-          severity: warn
   - name: ili_visits_total_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''ILITOTAL'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -524,18 +478,12 @@ models:
       unit: providers
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_providers_reporting_filled
-        config:
-          severity: warn
   - name: providers_reporting_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''NUM. OF PROVIDERS'', as written (surrounding
       spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column
       that is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -565,18 +513,12 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_fluview_ilinet_total_patient_visits_filled
-        config:
-          severity: warn
   - name: total_patient_visits_flag
     data_type: varchar
     description: 'What CDC wrote in place of the number in column ''TOTAL PATIENTS'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR

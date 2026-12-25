@@ -1,21 +1,24 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: pubmed_case_reports
-name: 'PubMed case reports: infections of the heart, heart valves and large vessels'
-version: 0.1.0
+name: 'PubMed case reports of selected infections'
+version: 0.1.2
 status: draft
 domain: research_landscape
 description:
-  purpose: A stored copy of PubMed's records of published case reports about infections of the heart, heart valves and
-    large vessels, so a clinician can find published reports of a rare infection without their question being sent to
-    an outside service.
+  purpose: A stored copy of PubMed's records of published case reports about infections of the heart, heart valves,
+    large vessels and the devices in them, about patients with a heart-assist device and any infection, and about
+    infections with an organ or stem cell transplant, pregnancy, travel, immunosuppression or an immune
+    deficiency (HIV included), so a clinician can find
+    published reports of a rare infection without their question being sent to an outside service.
   usage: PubMed's own elements are stored as sent; the pubmed_record staging step makes the readable columns. Filled
     by `health-data-registry ingest pubmed_case_reports` (eutils_harvest.py), a publication year at a time. find_prior_work
     searches it beside the conference abstracts, and fct_pubmed_case_reports models it in the private tier.
   limitations: OtherAbstract elements, and element attributes beyond those the columns name, are not stored. Only records
     PubMed indexes under the catalog's search term with the publication type Case Reports. PubMed assigns headings and
     publication types after a record arrives, so the newest reports can be missing. Tags are from fixed word rules. Courtesy
-    of the U.S. National Library of Medicine; a stored copy that may not hold the most current records.
+    of the U.S. National Library of Medicine; a stored copy that may not hold the most current records. A publication year read
+    before the search term last changed holds only what that earlier term selected, until it is read again.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
@@ -560,8 +563,8 @@ customProperties:
     description: 'None: a list of published reports holds no rates or counts, so no value is marked unreliable.'
 - property: openQuestions
   value:
-  - Confirm that the catalog's search term selects what 'infections of the heart, heart valves and large vessels' should
-    mean.
+  - Confirm that the catalog's search term selects what is meant by heart and vessel infections, and by
+    infections with a transplant, pregnancy, travel or immunosuppression.
   - 'Whether abstracts may be shown in full to a user: NLM says some may be protected by copyright and gives no licence;
     the registry shows them with their citation and copyright line, as it does conference abstracts.'
   - NLM's E-utilities usage-policy page on ncbi.nlm.nih.gov could not be read by a program (it asks for a browser check);

@@ -24,7 +24,7 @@ licence:
   # permission; the maintainer's decision of 11 Dec 2026 (#549) keeps MDHHS's tables in a private store of their own.
   id: michigan-gov-policies
   name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,\
-    \ by the maintainer's decision, and never published"
+    \ and never published"
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: "Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. HIV Trends Report, New diagnoses\
@@ -641,9 +641,17 @@ caveats:
 - "People of unknown race are in the totals but in no race group. Black/AA, Latino, White and Multi/other don't overlap;\
   \ Latino people may be of any race."
 - "Transgender people are also counted in the sex-at-birth rows."
-- "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11\
-  \ Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published,\
-  \ never in a public release, and the terms are shown with every answer."
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are kept
+  in a private copy used only to answer questions: never published, never in a public release, and the terms are shown
+  with every answer.'
+- 'Michigan, White, 2017: the printed rate is zero although the count and population beside it are not. Don''t use that
+  rate.'
+- 'Detroit metro area, White: rates are printed rounded to whole numbers, unlike other rates.'
+- 'Detroit Health Department jurisdiction: the 2025 populations repeat 2024''s.'
+- MDHHS lists Flint among the Detroit metro area's cities, although Genesee County is not one of the area's six counties.
+- A note beside one row says a reporting method changed in 2024 but doesn't describe the change.
+- The regional figures add up to Michigan without the prison rows. MDHHS doesn't say whether people in prison are now
+  counted within the regions.
 gbd:
   location_column: place
   causes:

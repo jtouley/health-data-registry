@@ -15,9 +15,6 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.query import Engine
-from health_data_registry.registry import load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
 from tests import source_cdc_abcs_group_a_strep_helpers as gas
 from tests import source_cdc_abcs_group_b_strep_helpers as gbs
 from tests import source_cdc_abcs_meningococcal_helpers as imd
@@ -26,25 +23,9 @@ from tests import source_cdc_haicviz_isa_helpers as isa
 from tests import source_cdc_haicviz_mugsi_helpers as mugsi
 from tests import source_cdc_lyme_county_helpers as lyme
 from tests import source_nchs_resp_deaths_pct_helpers as nchs
-from tests.conftest import raw_fetch
+from tests.breakdown_helpers import REG, _engine, _rows
 
 ROOT = Path(__file__).resolve().parents[1]
-REG = load_registry(ROOT)
-
-
-def _engine(tmp_path: Path, records: dict[str, list[dict[str, Any]]]) -> Engine:
-    lake = tmp_path / "lake"
-    lake.mkdir(parents=True)
-    for ds, rows in records.items():
-        f = tmp_path / f"{ds}.ndjson"
-        write_ndjson(f, rows)
-        build_snapshot(lake, REG.get(ds), [raw_fetch(f"https://data.cdc.gov/resource/{ds}.json", rows)], [f])
-    return Engine(registry=REG, lake=lake)
-
-
-def _rows(out: Any) -> list[dict[str, Any]]:
-    assert isinstance(out, dict) and "rows" in out, out
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
 
 
 # (source, its records, condition, subgroup argument, asked, the publisher's row: (year, value), label ending)
@@ -206,3 +187,23 @@ def test_abcs_age_matches_cdcs_years_old_label_in_every_spelling(tmp_path: Path)
             REG, eng, condition=gas.BUG, measure="rate", source_id=gas.DS, age_group=asked, fmt="json"
         )
         assert [(r["year"], r["value"]) for r in _rows(out)] == [(2022, 20.0)], asked
+
+
+@pytest.mark.parametrize(("asked", "sex"), [("women", "Female"), ("men", "Male")])
+def test_nchs_age_series_collapse_to_one_all_ages_row_by_sex(tmp_path: Path, asked: str, sex: str) -> None:
+    """NCHS has no sex-by-age rows, so the three age series of one cause read the same Female or Male rows once
+    bound (#446): one is kept, and its label says all ages, never the age of whichever series came first."""
+    ds = REG.get(nchs.DS)
+    by_age = [s for s in ds.semantic.series if s.condition == "COVID-19 deaths"]
+    assert [s.filters["group"] for s in by_age] == ["0-17 years", "18-64 years", "65+ years"]
+    females_and_males = [
+        {**nchs.RECORDS[0], "demographic_type": "Sex", "demographic_values": v} for v in ("Female", "Male")
+    ]
+    eng = _engine(tmp_path, {nchs.DS: [*nchs.RECORDS, *females_and_males]})
+    got, _, _ = tools.with_breakdowns(REG, eng, [(ds, s) for s in by_age], {"sex": asked})
+    assert [(s.label, s.filters) for _, s in got] == [
+        (
+            f"COVID-19 deaths as a percent of all deaths, {sex}, all ages (NCHS, national, weekly, provisional)",
+            {"cause": "COVID-19", "group_kind": "Sex", "group": sex},
+        )
+    ]

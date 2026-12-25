@@ -94,9 +94,10 @@ source:
           poster_url: {selector: "a[title]", where: {title: "Download Poster"}, kind: href, href_prefix: "https://www.croiconference.org/"}
 codebook_url: https://www.croiconference.org/search-abstracts/
 caveats:
+  - "A year may be part-read: until every abstract page CROI's listing counts has been saved, the store holds the texts read so far. A listed page CROI's site no longer has doesn't hold its year back. find_prior_work says how many are held or missing."
   - "Abstract text © CROI Foundation: copy or print for personal, non-commercial use only. Kept only in this source's private store, never published."
   - "Poster PDFs and figures are never copied; they are linked on CROI's site."
-  - "Abstract search gives each abstract's full text with its citation and the link to CROI's page (the maintainer's decision of 23 Dec 2026). Paraphrase and cite it; don't copy it into your own work."
+  - "Abstract search gives each abstract's full text with its citation and the link to CROI's page. Paraphrase and cite it; don't copy it into your own work."
 contract: contracts/croi_abstracts_text.odcs.yaml
 semantic_model: semantic/croi_abstracts_text.yaml
 status: draft

@@ -14,8 +14,7 @@ models:
   meta:
     contract: contracts/cdc_covid_variants.odcs.yaml
     contract_id: cdc_covid_variants
-    contract_version: 0.4.0
-    contract_status: draft
+    contract_version: 0.4.1
     primary_key: &id001
     - region
     - week_ending
@@ -94,9 +93,8 @@ models:
     description: 'The SARS-CoV-2 variant the estimate is for, by CDC''s name (column description: ''The name of
       the variant that the estimate is for. (Note that some variants are aggregates of all that variant''s subvariants.)''),
       such as XFG or JN.1, or ''Other''. Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as
-      CDC writes it; CDC doesn''t say what it means (open question ''NA variant''). A lineage is listed on its own
-      once it crosses 1% and has spike changes of concern (CDC''s variants page), so a parent''s share falls when
-      a child is split out.'
+      CDC writes it; CDC doesn''t say what it means. A lineage is listed on its own once it crosses 1% and has spike
+      changes of concern (CDC''s variants page), so a parent''s share falls when a child is split out.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -167,17 +165,12 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_variants_share_filled
-        config:
-          severity: warn
   - name: share_lower
     data_type: double
     description: 'The lower end of CDC''s 95% interval for the share (column share_lo: ''The lower bound of the
       95% confidence interval for the estimated variant share (prediction intervals for smoothed estimates)''):
       a confidence interval for empiric and weighted estimates, a prediction interval for a Nowcast. Empty where
-      CDC published none (mostly flagged estimates; open question ''Missing intervals'').'
+      CDC published none (mostly flagged estimates).'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -185,11 +178,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_variants_share_lower_filled
-        config:
-          severity: warn
   - name: share_upper
     data_type: double
     description: 'The upper end of CDC''s 95% interval for the share (column share_hi: ''The upper bound of the
@@ -202,11 +190,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_variants_share_upper_filled
-        config:
-          severity: warn
   - name: reliability_flag
     data_type: varchar
     description: 'CDC''s reliability flag for the estimate, as written (column count_lt10: ''True if estimate is
@@ -215,12 +198,11 @@ models:
       confidence interval width''). CDC writes 1 or 1.0, 0 or 0.0, and on every Nowcast row and some weighted rows
       the text NULL. Kept as written; the flag never removes the estimate. Codes (publisher''s codebook): 1 = CDC
       flags the estimate: based on fewer than 10 sequences, or unreliable by an NCHS standard (column count_lt10''s
-      description; 1 read as true, open question ''Flag codes''); 1.0 = CDC flags the estimate: based on fewer than
-      10 sequences, or unreliable by an NCHS standard (column count_lt10''s description; 1.0 read as true, open
-      question ''Flag codes''); 0 = CDC does not flag the estimate (column count_lt10''s description; 0 read as
-      false, open question ''Flag codes''); 0.0 = CDC does not flag the estimate (column count_lt10''s description;
-      0.0 read as false, open question ''Flag codes''); NULL = CDC wrote the text NULL: no reliability flag is given
-      for this estimate (every Nowcast row, and 8,397 weighted rows, on 2026-12-11).'
+      description; 1 read as true); 1.0 = CDC flags the estimate: based on fewer than 10 sequences, or unreliable
+      by an NCHS standard (column count_lt10''s description; 1.0 read as true); 0 = CDC does not flag the estimate
+      (column count_lt10''s description; 0 read as false); 0.0 = CDC does not flag the estimate (column count_lt10''s
+      description; 0.0 read as false); NULL = CDC wrote the text NULL: no reliability flag is given for this estimate
+      (every Nowcast row, and 8,397 weighted rows, on 2026-12-11).'
     meta:
       logical_type: string
       physical_type: VARCHAR

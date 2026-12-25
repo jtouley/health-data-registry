@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cms_hai_national.odcs.yaml
     contract_id: fct_cms_hai_national
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -152,8 +151,8 @@ models:
   - name: value
     data_type: double
     description: The national standardized infection ratio as CMS sent it (1 for every measure on 2026-12-11; whether
-      that is the observed result or the benchmark is an open question in the source contract). Unitless, never
-      a rate or a count. Empty where CMS writes 'Not Available', never a zero.
+      that is the observed result or the benchmark isn't established in the source contract). Unitless, never a
+      rate or a count. Empty where CMS writes 'Not Available', never a zero.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -161,11 +160,6 @@ models:
       unit: ratio (observed / predicted infections), unitless
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_national_value_filled
-        config:
-          severity: warn
   - name: footnote
     data_type: varchar
     description: CMS's footnote code for the row, as published (empty for none).

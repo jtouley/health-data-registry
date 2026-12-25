@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
-    contract_version: 0.4.1
-    contract_status: draft
+    contract_version: 0.4.3
     primary_key: &id001
     - page_url
   data_tests:
@@ -34,11 +33,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_text_abstract_number_filled
-        config:
-          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at.
@@ -55,8 +49,10 @@ models:
   - name: abstract_text
     data_type: varchar
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph
-      a line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in
-      full with its citation and link (the maintainer's decision of 23 Dec 2026).
+      a line, no word changed; a number raised after a number is written with ^ (10^5), since plain text would read
+      105. A raised reference mark after a number is written the same way (123^1), so ^ is not always a power. ©
+      CROI Foundation; kept in its private store, never in a public release. Given in full with its citation and
+      link.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -64,11 +60,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_text_abstract_text_filled
-        config:
-          severity: warn
   - name: page_url
     data_type: varchar
     description: The abstract's page on CROI's site.

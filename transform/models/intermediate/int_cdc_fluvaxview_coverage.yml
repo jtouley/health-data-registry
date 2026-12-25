@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
     contract_id: cdc_fluvaxview_coverage
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.3.1
   data_tests:
   - odcs_check:
       name: cdc_fluvaxview_coverage_has_rows
@@ -134,7 +133,7 @@ models:
           checks: 'Every row has either a number or CDC''s code in its place: staging splits the one published field
             between the two columns, and the field was never empty on 2026-12-02 (252,501 rows). Both empty is a
             gap with no reason given, reported for review; the row is still shown, and the fact says the publisher''s
-            cell is empty (ADR 0018), so it warns rather than holding the build.'
+            cell is empty, so it warns rather than holding the build.'
   - odcs_check:
       name: cdc_fluvaxview_coverage_estimate_codes_known
       arguments:
@@ -150,8 +149,8 @@ models:
           rule: estimate_codes_known
           contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
           checks: The codes published in place of an estimate on 2026-12-02, other than 'NR â€ ' (108 rows), which
-            looks like NR † with its mark garbled and is reported here rather than read as NR † (open question 'Garbled
-            mark'). Another code is kept as published and reported here, never read.
+            looks like NR † with its mark garbled and is reported here rather than read as NR †. Another code is
+            kept as published and reported here, never read.
   - odcs_check:
       name: cdc_fluvaxview_coverage_interval_text_form
       arguments:
@@ -166,9 +165,9 @@ models:
           contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
           checks: 'Structural: of the 249,231 intervals published on 2026-12-02, all but 27 were two numbers joined
             by '' to '' (the lower end below zero on 16 rows, as CDC printed it), optionally followed by '' ‡'',
-            or one of the codes NR * and NR †. The 27 end in ''â€¡'', which looks like ‡ garbled at CDC (open question
-            ''Garbled mark''), so this warns from the first load. A value in any other form is a change to review
-            before the interval is split into lower and upper ends.'
+            or one of the codes NR * and NR †. The 27 end in ''â€¡'', which looks like ‡ garbled at CDC, so this
+            warns from the first load. A value in any other form is a change to review before the interval is split
+            into lower and upper ends.'
   - odcs_check:
       name: cdc_fluvaxview_coverage_sample_sizes_not_negative
       arguments:
@@ -181,8 +180,7 @@ models:
           rule: sample_sizes_not_negative
           contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
           checks: A sample size counts people surveyed (column description), so it is never negative. CDC publishes
-            0 on 5 place-of-vaccination rows (Workplace, 2023-24) whose estimate and interval are 0.0 (open question
-            'Sample size 0').
+            0 on 5 place-of-vaccination rows (Workplace, 2023-24) whose estimate and interval are 0.0.
   - odcs_check:
       name: cdc_fluvaxview_coverage_fill_rate_coverage_estimate
       arguments:
@@ -378,8 +376,8 @@ models:
       ''95% CI (%)''): the lower and upper ends in one text field, ''lower to upper'', sometimes followed by footnote
       mark ‡ (''10.0 to 35.0 ‡'': the estimate might not be reliable because the interval''s half-width is >10),
       or CDC''s code (NR *, NR †) where no estimate was published. Kept as sent: splitting it into two numbers waits
-      for a staging extension (#172); the dbt fact fct_cdc_fluvaxview_coverage carries the two ends. Empty where
-      CDC gives no interval.'
+      for a staging extension; the dbt fact fct_cdc_fluvaxview_coverage carries the two ends. Empty where CDC gives
+      no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR

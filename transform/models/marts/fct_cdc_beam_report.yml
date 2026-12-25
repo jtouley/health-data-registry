@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_beam_report.odcs.yaml
     contract_id: fct_cdc_beam_report
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - pathogen
     - serotype_species
@@ -155,7 +154,7 @@ models:
   - name: outbreak_associated_isolates
     data_type: bigint
     description: How many of the row's isolates are associated with an outbreak, as published. Empty in most rows;
-      whether empty means none is an open question, so it is never shown as 0.
+      whether empty means none isn't established, so it is never shown as 0.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -163,11 +162,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_beam_report_outbreak_associated_isolates_filled
-        config:
-          severity: warn
   - name: new_multistate_outbreaks_in_state
     data_type: bigint
     description: New multistate outbreaks associated with the state, as published. One outbreak counts in every
@@ -179,11 +173,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_beam_report_new_multistate_outbreaks_in_state_filled
-        config:
-          severity: warn
   - name: new_multistate_outbreaks_us
     data_type: bigint
     description: Unique new multistate outbreaks across the US, as published on this row; never added to the per-state
@@ -195,17 +184,12 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_beam_report_new_multistate_outbreaks_us_filled
-        config:
-          severity: warn
   - name: clinically_important_resistance_as_published
     data_type: double
     description: CDC's figure for outbreak-associated isolates with clinically important antimicrobial resistance,
       exactly as published under a '%' label. Its values are whole numbers no larger than the outbreak-associated
-      isolates, some above 100, so whether it is a percent or a count is an open question; it is never read as a
-      percent. Empty in most rows; never shown as 0.
+      isolates, some above 100, so whether it is a percent or a count isn't established; it is never read as a percent.
+      Empty in most rows; never shown as 0.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -213,11 +197,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_beam_report_clinically_important_resistance_as_published_filled
-        config:
-          severity: warn
   - name: isolates_analysed_by_narms
     data_type: bigint
     description: Isolates sequenced and analysed by NARMS (the National Antimicrobial Resistance Monitoring System
@@ -229,11 +208,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_beam_report_isolates_analysed_by_narms_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source

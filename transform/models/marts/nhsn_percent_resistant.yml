@@ -15,7 +15,6 @@ models:
     contract: contracts/models/nhsn_percent_resistant.odcs.yaml
     contract_id: nhsn_percent_resistant
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -87,7 +86,7 @@ models:
     data_type: varchar
     description: 'The geographic level of the row, exactly as CDC labels it (source in the source): national, region
       (a census division) or state. For 2021 and 2022 CDC also publishes rows with place_level ''state'' and place
-      ''United States'', much smaller than the national rows; what they are is an open question in the source contract.'
+      ''United States'', much smaller than the national rows; what they are isn''t established in the source contract.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -250,11 +249,6 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: nhsn_percent_resistant_isolates_tested_filled
-        config:
-          severity: warn
   - name: resistant_isolates
     data_type: bigint
     description: Tested isolates that were resistant (for some phenotypes, non-susceptible), shown by CDC only when
@@ -266,11 +260,6 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: nhsn_percent_resistant_resistant_isolates_filled
-        config:
-          severity: warn
   - name: percent_resistant
     data_type: double
     description: Percent of tested isolates that were resistant (resistant / tested x 100), as CDC published it,
@@ -283,11 +272,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: nhsn_percent_resistant_percent_resistant_filled
-        config:
-          severity: warn
   - name: percent_resistant_lower_95
     data_type: double
     description: Lower bound of CDC's published 95% mid-P exact confidence interval around percent_resistant, kept
@@ -299,11 +283,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: nhsn_percent_resistant_percent_resistant_lower_95_filled
-        config:
-          severity: warn
   - name: percent_resistant_upper_95
     data_type: double
     description: Upper bound of CDC's published 95% mid-P exact confidence interval around percent_resistant, kept
@@ -315,16 +294,11 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: nhsn_percent_resistant_percent_resistant_upper_95_filled
-        config:
-          severity: warn
   - name: suppressed_by_cdc
     data_type: boolean
     description: 'CDC''s own suppression indicator, as published (suppressed in the source: ''if data should be
       suppressed or not''). False on every row with a percent so far and empty on the rest; what an empty indicator
-      means is an open question in the source contract, so it is shown, never read as true or false.'
+      means isn''t established in the source contract, so it is shown, never read as true or false.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

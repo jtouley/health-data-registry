@@ -13,15 +13,16 @@ or a group that is empty.
 
 from __future__ import annotations
 
-from typing import Final
-
 from pydantic import Field, field_validator, model_validator
 
-from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, register
+from health_data_registry.adapters.extensions import (
+    Extension,
+    ExtensionLayoutRefused,
+    part_names,
+    register,
+)
 from health_data_registry.adapters.html import parse_html, select
 from health_data_registry.source_config import Strict, check_selector, match_whole, safe_pattern
-
-_NAME: Final = r"[a-z][a-z0-9_]{1,40}"
 
 
 class Args(Strict):
@@ -37,12 +38,7 @@ class Args(Strict):
     @field_validator("into")
     @classmethod
     def _names(cls, v: list[str]) -> list[str]:
-        for name in v:
-            if match_whole(_NAME, name) is None:
-                raise ValueError(f"text_parts field name {name!r} must be lower case letters, digits and _")
-        if len(set(v)) != len(v):
-            raise ValueError("text_parts names each field once")
-        return v
+        return part_names("text_parts", v)
 
     @model_validator(mode="after")
     def _groups(self) -> Args:

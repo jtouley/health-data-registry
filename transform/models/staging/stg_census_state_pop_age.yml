@@ -17,7 +17,6 @@ models:
     contract: contracts/census_state_pop_age.odcs.yaml
     contract_id: census_state_pop_age
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - state_fips
     - sex

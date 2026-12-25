@@ -9,6 +9,7 @@ damaged earlier text: all still refused, exactly as before. Synthetic releases o
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
@@ -17,8 +18,10 @@ import pytest
 import yaml
 
 from health_data_registry import contract_check, contract_history
+from health_data_registry import hub as hub_module
 from health_data_registry.contract_changes import classify, load_config
 from health_data_registry.hub import Hub, HubError
+from health_data_registry.publish import CONTRACT_FILE
 from health_data_registry.registry import load_registry
 from tests.contract_compatibility_helpers import (
     HOSTED,
@@ -33,6 +36,11 @@ from tests.contract_compatibility_helpers import (
 
 DS = HOSTED[0]
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def no_release_text_read_yet(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hub_module, "_RELEASE_TEXTS", {})  # kept for the process, by the text's sha256
 
 
 def _keep(root: Path, ds_id: str, text: bytes) -> Path:
@@ -137,6 +145,123 @@ def test_a_missing_damaged_or_mislabelled_earlier_text_fails_closed(tmp_path: Pa
         Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
 
 
+def _ship_text(release: Path, text: bytes, listed: str | None = None) -> None:
+    """Put a contract text in the release beside DS's data, as export-public does, listed with `listed`."""
+    (release / DS / CONTRACT_FILE).write_bytes(text)
+    manifest = json.loads((release / "manifest.json").read_text())
+    manifest["files"][f"{DS}/{CONTRACT_FILE}"] = {"sha256": listed or hashlib.sha256(text).hexdigest()}
+    (release / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_the_releases_own_contract_text_is_read_when_none_is_kept(tmp_path: Path) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    ds = load_registry(root).get(DS)
+    assert ds.metadata_from == frozenset()  # nothing kept in contracts/_history
+    hub = Hub(url=str(_shipped(tmp_path / "release", old, before)), cache=tmp_path / "cache")
+    assert hub.why_unreadable(ds) is None
+    _, m = hub.snapshot(ds)
+    assert m.release_contract_version == old
+
+
+@pytest.mark.parametrize("case", ["no file", "another text", "listed as another sha256", "schema change"])
+def test_the_releases_own_contract_text_fails_closed(tmp_path: Path, case: str) -> None:
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    if case == "schema change":
+        old, _new = _bump(root, DS, lambda t: t.replace("required: true", "required: false", 1), "minor")
+    else:
+        old, _new = _bump(root, DS, _reword, "patch")
+    sha = hashlib.sha256(before).hexdigest()
+    released = _release(tmp_path / "release", DS, old, sha)
+    if case == "another text":  # listed with the sha256 the manifest records, but holding other bytes
+        _ship_text(released, before + b"# tampered\n", listed=sha)
+    elif case == "listed as another sha256":
+        _ship_text(released, before + b"# tampered\n")
+    elif case == "schema change":
+        _ship_text(released, before)
+    with pytest.raises(HubError) as refused:
+        Hub(url=str(released), cache=tmp_path / "cache").snapshot(load_registry(root).get(DS))
+    assert refused.value.code == "contract_mismatch"
+
+
+@pytest.fixture
+def fetched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every file a Hub is asked to fetch."""
+    seen: list[str] = []
+    fetch = Hub.fetch
+
+    def counting(self: Hub, path: str) -> Path:
+        seen.append(path)
+        return fetch(self, path)
+
+    monkeypatch.setattr(Hub, "fetch", counting)
+    return seen
+
+
+def _reworded_with_no_kept_text(tmp_path: Path) -> tuple[Path, str, bytes]:
+    """A registry after a rewording that kept no earlier text, with that text and its version."""
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    old, _new = _bump(root, DS, _reword, "patch")
+    return root, old, before
+
+
+def _shipped(at: Path, version: str, text: bytes) -> Path:
+    released = _release(at, DS, version, hashlib.sha256(text).hexdigest())
+    _ship_text(released, text)
+    return released
+
+
+def test_one_download_of_a_release_text_answers_for_every_release_that_holds_it(
+    tmp_path: Path, fetched: list[str]
+) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    ds = load_registry(root).get(DS)
+    for name in ("first", "second"):
+        hub = Hub(url=str(_shipped(tmp_path / name, old, before)), cache=tmp_path / "cache")
+        assert hub.why_unreadable(ds) is None
+    assert fetched.count(f"{DS}/{CONTRACT_FILE}") == 1
+
+
+def test_a_release_text_that_cant_be_fetched_is_refused_as_without_it(tmp_path: Path) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    released = _shipped(tmp_path / "release", old, before)
+    (released / DS / CONTRACT_FILE).unlink()  # listed, but the hub doesn't give it
+    refused = Hub(url=str(released), cache=tmp_path / "cache").why_unreadable(load_registry(root).get(DS))
+    assert refused is not None and refused.code == "contract_mismatch"
+
+
+def test_a_hub_that_cant_be_reached_is_not_a_contract_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    hub = Hub(url=str(_shipped(tmp_path / "release", old, before)), cache=tmp_path / "cache")
+    ds, fetch = load_registry(root).get(DS), hub.fetch
+
+    def down(path: str) -> Path:
+        if path.endswith(CONTRACT_FILE):
+            raise HubError("hub_unreachable", "The open data hub could not be reached.")
+        return fetch(path)
+
+    monkeypatch.setattr(hub, "fetch", down)
+    with pytest.raises(HubError) as refused:
+        hub.why_unreadable(ds)
+    assert refused.value.code == "hub_unreachable"
+    monkeypatch.setattr(hub, "fetch", fetch)
+    assert hub.why_unreadable(ds) is None  # nothing was settled: the next question reads it
+
+
+def test_the_release_text_is_fetched_only_when_nothing_else_allows_the_read(
+    tmp_path: Path, fetched: list[str]
+) -> None:
+    root, old, _new, old_sha = _changed(tmp_path, _reword)  # the earlier text is kept
+    kept = (root / contract_history.history_path(DS, old, old_sha)).read_bytes()
+    Hub(url=str(_shipped(tmp_path / "release", old, kept)), cache=tmp_path / "cache").snapshot(
+        load_registry(root).get(DS)
+    )
+    assert f"{DS}/{CONTRACT_FILE}" not in fetched
+
+
 def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     before = _contract(root, DS).read_bytes()
@@ -160,11 +285,11 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 # releases are no longer served without a rebuild: REBUILD below checks that instead.
 # #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too, but moving the flag
 # codes to enum (#1152) is a schema-class change, so no NNDSS release built before it is read any more. The county
-# code list's server type (#301) is metadata, so a release built before it is.
+# code list's server type (#301) and context (#1152) are metadata, so a release built before them is.
 METADATA = {
     "census_ansi_county": (
         "0.1.0",
-        "0.1.1",
+        "0.1.2",
         "547d70ca068fae63c2f7f279f56d3c9ebfc6445bcb436c0a34b99e098e1e5137",
     ),
 }
@@ -190,7 +315,7 @@ REBUILD = {
     "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
     "cdc_nssp_ed_trajectories": (
         "0.1.1",
-        "0.2.0",
+        "0.2.1",
         "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
     ),
 }
@@ -307,6 +432,33 @@ def test_a_config_change_may_not_widen_what_is_read_without_a_decision(tmp_path:
     )
     found, _ = contract_check.check(root, base)
     assert any("may never widen what is served without a decision" in f for f in found)
+
+
+def test_a_config_change_that_stops_an_earlier_text_being_read_is_noted_not_failed(tmp_path: Path) -> None:
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    old, _new = _bump(root, DS, _reword, "patch")
+    _keep(root, DS, before)
+    # The same pair as a model contract: kept and no longer read, but no server data hangs on it.
+    model = root / "contracts" / "models" / "fct_toy.odcs.yaml"
+    model.parent.mkdir(parents=True)
+    model.write_text(_contract(root, DS).read_text(encoding="utf-8").replace(DS, "fct_toy"), encoding="utf-8")
+    _keep(root, "fct_toy", before.replace(DS.encode(), b"fct_toy"))
+    base = _commit(root, "a metadata bump, its earlier text kept")
+    assert load_registry(root).get(DS).metadata_from
+    config = root / "contracts" / "_change_classes.yaml"
+    # The reworded purpose's rule leaves metadata, so main's config reads the kept text and this change's doesn't.
+    text = config.read_text(encoding="utf-8")
+    assert '      - "description.**"\n' in text
+    config.write_text(text.replace('      - "description.**"\n', ""), encoding="utf-8")
+    found, notes = contract_check.check(root, base)
+    said = f"will stop reading data built with {old} "
+    assert any(n.startswith(f"{DS}: ") and said in n for n in notes)
+    assert not any(said in f for f in found)
+    assert not any("fct_toy" in n for n in notes)
+    assert contract_history.readable_without_decision(  # main's config does read the model's kept text
+        root, "fct_toy", _new, yaml.safe_load(model.read_bytes()), load_config(ROOT)
+    )
 
 
 def test_the_check_notes_an_earlier_text_the_new_version_no_longer_reads(tmp_path: Path) -> None:

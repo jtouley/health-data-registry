@@ -1,6 +1,6 @@
 id: cdc_nwss_mpox
 title: CDC Wastewater Data for Mpox
-summary: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
+summary: NWSS mpox and orthopoxvirus wastewater sample results by sampling site (some results non-commercial).
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)
 level: federal
@@ -47,11 +47,11 @@ caveats:
 - 'A wastewater result counts no cases: it is the target measured in sewage, and can include people who never sought care.'
 - 'Units differ: copies per litre of wastewater or per gram of dry sludge. Read the units beside every figure.'
 - Some results come from WastewaterSCAN, which CDC says are experimental and not for diagnosing or treating disease, under
-  Stanford's CC BY-NC 4.0 (non-commercial) terms, with research use to be agreed with its team. So this source is read
-  live and never republished.
+  Stanford's CC BY-NC 4.0 (non-commercial) terms, with research use to be agreed with its team.
 - CDC says data may be revised as new data arrives or methods change; each read is of the current table.
 - 'Read for the states a question names (and its years, where a series or trend question gives them): the whole table
   is too large to read for one answer, so a question naming no state reads nothing.'
+- "A concentration of 0 is not proof of no virus: another concentration column CDC publishes holds a value above zero there, about half the detection limit."
 gbd:
   location_column: null
   causes: []

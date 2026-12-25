@@ -15,6 +15,10 @@ be deleted on its own. The owner comes from ``HDR_PRIVATE_HF_OWNER`` and the rea
 from ``HDR_PRIVATE_HF_TOKEN`` (a Space secret): it is never shown to users and nobody signs in. This module
 never creates or uploads to a Hugging Face dataset; the maintainer does that.
 
+``python -m health_data_registry.private --lake DIR --release DIR --wait-s N`` copies each text store into DIR's hub
+cache (``HF_TOKEN``) and prints how many strings of a staged release match one, by file and source: the weekly
+publish job's report (publish.private_text_matches), which stops nothing. DIR is a throwaway folder, never the lake.
+
 Read order: the local private area, then the source's private hub dataset, then nothing, in which case each
 tool falls back to the source's live links with a plain note. ``purge`` deletes one source's private copies.
 
@@ -24,6 +28,7 @@ undeclared field (a poster PDF, a page's HTML) can never slip into a store.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
@@ -33,20 +38,22 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+import warnings
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Literal
 
-from health_data_registry import __version__, history, naming
+from health_data_registry import __version__, deadline, history, naming, research_tags
 from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import CatalogEntry, Dataset, Registry, load_registry
 from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
 HUB_CACHE_DIR = "_hub"
+BUILT_DIR = ".built"  # under private/; not a source id, so no source's store
 HF_OWNER_ENV = naming.OWNER_ENV
 HF_TOKEN_ENV = "HDR_PRIVATE_HF_TOKEN"  # noqa: S105 - the name of an environment variable, not a secret
 HUB_TTL_S = 3600.0
@@ -88,6 +95,7 @@ class PrivateRows:
     # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
     history_notes: list[str] = field(default_factory=list)
     overdue: str | None = None  # history.overdue, for get_provenance only
+    selection: str | None = None  # selection_digest, for a source served by infection tag
 
     @property
     def complete(self) -> bool:
@@ -96,9 +104,10 @@ class PrivateRows:
 
     @property
     def version(self) -> str:
-        """The rows' version: a digest of every partition's sha256, in partition order."""
+        """The rows' version: a digest of every partition's sha256, in partition order, and of the selection where
+        one is made (selected_version)."""
         joined = "".join(str(m.get("sha256")) for m in self.manifests)
-        return hashlib.sha256(joined.encode()).hexdigest()[:12]
+        return selected_version(hashlib.sha256(joined.encode()).hexdigest()[:12], self.selection)
 
 
 Downloader = Callable[[str, str, Path], "str | None"]  # (repo_id, token, local_dir) -> the revision read
@@ -114,6 +123,11 @@ def _check_id(source_id: str) -> str:
             "bad_source_id", f"{source_id!r} is not a source id (snake_case letters and digits)"
         )
     return source_id
+
+
+def built_folder(lake: Path, source_id: str) -> Path:
+    """Where the server writes a store's built table (built_files.py): a copy of its rows, purged with them."""
+    return private_root(lake) / BUILT_DIR / _check_id(source_id)
 
 
 def area(lake: Path, source_id: str) -> Path:
@@ -133,6 +147,12 @@ def hf_repo(source_id: str, owner: str | None = None) -> str | None:
 
 def is_private(ds: Dataset) -> bool:
     return ds.entry.tier == "private"
+
+
+def text_column(ds: Dataset) -> str | None:
+    """The column of a private-tier store that holds its text (research_columns.text, #1066), or None."""
+    columns = ds.entry.research_columns
+    return columns.text if is_private(ds) and columns is not None else None
 
 
 def require_private(ds: Dataset) -> None:
@@ -482,6 +502,33 @@ def write_mart(
     return True
 
 
+KEPT_DIR = "kept"  # saved tables of a source read live (kept_live.py): no read of a private store opens it
+
+
+def kept_area(lake: Path, source_id: str) -> Path:
+    """Where one live source's saved tables are, one folder per saved copy."""
+    return area(lake, source_id) / KEPT_DIR
+
+
+def write_kept(lake: Path, dataset_id: str, copy: str, files: Mapping[str, str]) -> Path:
+    """Write one saved copy's files, owner-only, into a new folder that appears whole. A copy is never rewritten."""
+    if not _PARTITION.fullmatch(copy):
+        raise PrivateRefused("bad_partition", f"{copy!r} is not a valid copy name")
+    _private_dir(private_root(lake))
+    _private_dir(area(lake, dataset_id))
+    folder = _private_dir(kept_area(lake, dataset_id))
+    target, fresh = folder / copy, folder / f".{copy}.tmp"
+    if target.exists():
+        raise PrivateRefused("bad_partition", f"{dataset_id}: the saved copy {copy} is already there")
+    shutil.rmtree(fresh, ignore_errors=True)
+    _private_dir(fresh)
+    for name, text in files.items():
+        (fresh / name).write_text(text, encoding="utf-8")
+        (fresh / name).chmod(0o600)
+    fresh.rename(target)
+    return target
+
+
 def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -> None:
     tmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
     tmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -498,15 +545,19 @@ def write_rows(
     complete: bool = False,
     replace: bool = False,
     moving: bool = False,
+    search: str | None = None,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
     By default the rows are upserted by primary key. ``replace`` (a complete run) makes the partition exactly
-    these rows, so a DOI that has left the supplement, or text kept under an earlier policy, is removed. Stored
+    these rows, so whatever the caller didn't pass is removed (the DOI harvest passes the stored rows its listing
+    left out: doi_harvest.left_out). Stored
     rows are projected onto the current contract's columns. A key already stored in another partition of the
     source is refused (the primary key is unique across the source). A manifest beside the partition
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
-    contract and harvester versions: its sha256 is the partition's version.
+    contract and harvester versions: its sha256 is the partition's version. ``search`` names what the source's
+    search selected when the partition was last read through (search_digest), whether or not every record came
+    back; None keeps the one already recorded.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -553,6 +604,8 @@ def write_rows(
         "harvester_version": __version__,
         "store": "rows",
     }
+    if searched := search or (before or {}).get("search"):
+        manifest["search"] = searched
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)
@@ -562,6 +615,13 @@ def write_rows(
     tmp.replace(target)
     mtmp.replace(_manifest_path(folder, partition))
     return len(current)
+
+
+def search_digest(ds: Dataset) -> str | None:
+    """What a source read by search term selects now, as a digest of the term; None for any other source. A
+    partition whose manifest records another, or none, was read before the term changed: it is not whole."""
+    term = getattr(ds.entry.source.config(), "term", None)
+    return None if term is None else hashlib.sha256(" ".join(term.split()).encode()).hexdigest()[:16]
 
 
 # ------------------------------------------------------------------------------------------------ read
@@ -605,7 +665,8 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
     """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
     they were read in full and that hold `kind` (what the catalog declares the store holds, #768), each with the
     sha256 of its bytes. Raises PrivateStoreChanged when a complete partition's bytes don't match the sha256 its
-    manifest records. Reads the local area only, never the hub."""
+    manifest records. Reads the local area only, never the hub.
+    """
     if kind not in _KIND_WORDS:
         # Only a dbt build or a pin reaches this, never a question: a raw source or catalog entry gone wrong.
         raise ValueError(
@@ -701,6 +762,68 @@ def _rows_kept(ds: Dataset) -> Keep:
         return None if manifest is None else _not_this_kind(ds, manifest)
 
     return keep
+
+
+def _rules_in_use(entry: CatalogEntry) -> dict[str, Any]:
+    """The word rules that select a source's served rows. Refused (ResearchTagsError) when they can't be read, or
+    lack a tag the entry asks for: they may be another root's than the ones the entry was checked against, and a
+    missing tag would silently serve nothing."""
+    tables = research_tags.tables()
+    if unknown := sorted(set(entry.infection_tags or []) - set(tables["CONDITION_RULES"])):
+        raise research_tags.ResearchTagsError(
+            f"{research_tags.CONFIG_PATH.as_posix()} has no condition tag {', '.join(map(repr, unknown))}, which "
+            f"{entry.id}'s infection_tags names"
+        )
+    return tables
+
+
+def selection_digest(entry: CatalogEntry) -> str | None:
+    """A digest of what decides which stored rows are served and how they are tagged: the entry's infection_tags and
+    the word rules in use. None for a source served whole."""
+    if entry.infection_tags is None:
+        return None
+    t = _rules_in_use(entry)
+    what = [
+        sorted(entry.infection_tags),
+        t["CONDITION_RULES"],
+        t["DESIGN_RULES"],
+        t["DATA_SOURCE_RULES"],
+        t["GEOGRAPHY_RULES"],
+        sorted(t["_CASE_SENSITIVE_PLACES"]),
+    ]
+    return hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()
+
+
+def selected_version(version: str, selection: str | None) -> str:
+    """A store's version as answers cite it: the stored bytes' digest, mixed with the selection's where one is made,
+    so two different selections of the same bytes never share a version (hard rule 8)."""
+    if selection is None:
+        return version
+    return hashlib.sha256(f"{version}:{selection}".encode()).hexdigest()[:12]
+
+
+def served_rows(entry: CatalogEntry, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stored rows of a source that are served: all of them, unless its catalog entry names infection_tags; then
+    only the abstracts that carry one (hard rule 11). Every reader of a store of rows goes through here (read_rows,
+    and dbt_raw for the private-tier models); the harvest and the publish leak check read the store whole.
+
+    The tags are worked out again from each row's title and text, by today's word rules, not taken from the tag
+    columns stored at harvest: a rule added since reaches the abstracts already held without a new harvest, and a
+    rule tightened since stops serving what it no longer matches. The served row carries those tags, so what an
+    answer shows is why the row is there. The stored files are never changed. Only the wanted rules are run on a row
+    that is left out, and the call's deadline is checked on every row."""
+    if entry.infection_tags is None:
+        return rows
+    conditions = _rules_in_use(entry)["CONDITION_RULES"]
+    wanted = {tag: conditions[tag] for tag in entry.infection_tags}
+    text = entry.research_columns.text if entry.research_columns else ""
+    out = []
+    for r in rows:
+        deadline.check()
+        title, body = str(r.get("title") or ""), str(r.get(text) or "")
+        if research_tags.tags(wanted, research_tags.words_read(title, body)):
+            out.append({**r, **research_tags.tag_record(title, body)})
+    return out
 
 
 def held_rows(lake: Path, ds: Dataset) -> list[dict[str, Any]]:
@@ -872,7 +995,14 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
     if ds.entry.history is None:
         keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
         rows, manifests, skipped = _read_folder(folder, keep)
-        return PrivateRows(rows, origin, manifests, revision, skipped)
+        return PrivateRows(
+            served_rows(ds.entry, rows),
+            origin,
+            manifests,
+            revision,
+            skipped,
+            selection=selection_digest(ds.entry),
+        )
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
     said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
@@ -934,9 +1064,15 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             return None
         _hub_read_at[repo] = time.monotonic()
     got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
-    if got is None or (not got.rows and not got.skipped):
-        return None
-    return got
+    return None if got is None or _holds_nothing(ds, got) else got
+
+
+def _holds_nothing(ds: Dataset, got: PrivateRows) -> bool:
+    """Whether a hub copy gave nothing at all. A store served by infection tag whose partitions were read but hold
+    nothing served is reached, not missing."""
+    if ds.entry.infection_tags is not None and got.manifests:
+        return False
+    return not got.rows and not got.skipped
 
 
 def reached_and_empty(lake: Path, ds: Dataset) -> bool:
@@ -1071,6 +1207,23 @@ def notes(ds: Dataset) -> list[str]:
 # ------------------------------------------------------------------------------------------------ purge
 
 
+def _purge_kept(api: Any, source_id: str, owner: str | None) -> list[str]:
+    """Delete a live source's folder of the shared saved-tables dataset (kept_live), and squash the dataset's
+    history so the files are gone for good."""
+    shared = hf_repo("saved_live_tables", owner)
+    if (
+        shared is None
+        or not hasattr(api, "list_repo_files")
+        or not api.repo_exists(shared, repo_type="dataset")
+    ):
+        return []
+    if not any(f.startswith(f"{source_id}/") for f in api.list_repo_files(shared, repo_type="dataset")):
+        return []
+    api.delete_folder(path_in_repo=source_id, repo_id=shared, repo_type="dataset")
+    api.super_squash_history(shared, repo_type="dataset")
+    return [f"deleted {source_id}'s saved tables from {shared}, and its history"]
+
+
 def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = None) -> list[str]:
     """Delete every private copy of one source: its local area, its hub cache and its private hub dataset.
 
@@ -1081,6 +1234,7 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
     hub = hub_cache(lake, source_id)
     for folder, what in (
         (area(lake, source_id), "local private area"),
+        (built_folder(lake, source_id), "server's built copy"),
         (hub, "hub cache"),
         (hub.with_name(f".{hub.name}.old"), "previous hub cache"),
         (hub.with_name(f".{hub.name}.new"), "staging hub cache"),
@@ -1089,6 +1243,11 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
             shutil.rmtree(folder)
             done.append(f"deleted the {what} {folder}")
     repo = hf_repo(source_id, owner)
+    if repo is not None and api is None and os.environ.get("HF_TOKEN"):
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=os.environ["HF_TOKEN"])
+    done += _purge_kept(api, source_id, owner)
     if repo is not None:
         if api is None and os.environ.get("HF_TOKEN"):
             from huggingface_hub import HfApi
@@ -1103,3 +1262,83 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
             )
     _hub_read_at.pop(repo or "", None)
     return done or [f"{source_id} had no private copy on this computer"]
+
+
+# ------------------------------------------------------------------------------------------------ the leak check's copy
+
+
+class _NotCopied(RuntimeError):
+    """Why one text store wasn't copied, in words that are safe to print."""
+
+
+def _fetch_text_store(
+    lake: Path, ds: Dataset, token: str, wait_s: float, downloader: Downloader
+) -> str | None:
+    """Copy one text store into the hub cache; why its text isn't held, or None. The reason never repeats an
+    error's message, which can name the dataset."""
+
+    def fetch() -> None:
+        repo = str(hf_repo(ds.id, naming.private_owner()))
+        swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
+
+    if not token:
+        return "there is no Hugging Face token"
+    try:
+        _within(fetch, wait_s)
+    except PrivateRefused:  # require_private_repo's
+        return "it is not a private dataset"
+    except Exception as e:  # huggingface_hub's and httpx's errors: only the type is kept
+        raise _NotCopied(f"it couldn't be read ({type(e).__name__})") from e
+    try:
+        return None if held_rows(lake, ds) else "it holds no rows"
+    except (OSError, ValueError) as e:
+        return f"its copy can't be read ({type(e).__name__})"
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    registry: Registry | None = None,
+    downloader: Downloader = _hf_download,
+) -> int:
+    """Copy every text store, saying which can't be read, then count the staged release's possible matches, never
+    printing text. Always 0: neither a match nor an unreadable store stops a release. Nothing on the hub changes."""
+    from huggingface_hub.utils import logging as hub_logging
+
+    from health_data_registry.publish import private_text_matches  # publish reads this module's stores
+
+    parser = argparse.ArgumentParser(prog="python -m health_data_registry.private", description=main.__doc__)
+    parser.add_argument("--lake", type=Path, required=True)
+    parser.add_argument("--release", type=Path, required=True, help="the staged release to search")
+    parser.add_argument("--wait-s", type=float, required=True, help="the longest to wait for one store")
+    args = parser.parse_args(argv)
+    hub_logging.set_verbosity(
+        logging.CRITICAL
+    )  # its warnings carry the request's URL, which names the dataset
+    token = os.environ.get("HF_TOKEN", "").strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        registry = registry if registry is not None else load_registry()
+        for ds in registry:
+            if text_column(ds) is None:
+                continue
+            try:
+                why = _fetch_text_store(args.lake, ds, token, args.wait_s, downloader)
+            except _NotCopied as e:
+                why = str(e)
+            if why:
+                print(
+                    f"::warning::The private text report does not cover {ds.id}: {why}. The release is checked "
+                    "only for links into the private area there."
+                )
+            else:
+                print(f"{ds.id}: its text is held for the release's private text report.")
+    matches = private_text_matches(registry, args.lake, args.release)
+    for (name, source), count in sorted(matches.items()):
+        print(f"::warning::{name}: {count} value(s) may hold text from {source}. Nothing was stopped.")
+    print(f"{len(matches)} possible match(es) between a release file and a private text store.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

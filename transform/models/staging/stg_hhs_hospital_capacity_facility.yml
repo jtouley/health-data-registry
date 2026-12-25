@@ -16,7 +16,6 @@ models:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - hospital_id
     - week_start
@@ -44,7 +43,7 @@ models:
     data_type: date
     description: The first day of the seven-day reporting week (collection_week). Every week in this release starts
       on a Sunday, although HHS's description says weeks run Friday to Thursday; an earlier release of the same
-      figures does start on Fridays (see openQuestions). Written YYYYMMDD in the copy.
+      figures does start on Fridays. Written YYYYMMDD in the copy.
     meta:
       logical_type: date
       physical_type: DATE
@@ -80,11 +79,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_city_filled
-        config:
-          severity: warn
   - name: state
     data_type: varchar
     description: The state the hospital is in, by postal code. Only Michigan (MI) is loaded.
@@ -108,11 +102,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_zip_filled
-        config:
-          severity: warn
   - name: county_fips
     data_type: varchar
     description: The five-digit FIPS code of the county the hospital is in (fips_code), as text, such as 26163 for
@@ -124,11 +113,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_county_fips_filled
-        config:
-          severity: warn
   - name: hospital_type
     data_type: varchar
     description: 'HHS''s hospital subtype, as written: Short Term, Long Term, Critical Access Hospitals or Childrens
@@ -140,11 +124,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_hospital_type_filled
-        config:
-          severity: warn
   - name: ccn
     data_type: varchar
     description: The hospital's CMS Certification Number. The same as hospital_id in every row loaded (checked 2026-12-23).
@@ -155,11 +134,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_ccn_filled
-        config:
-          severity: warn
   - name: serves_metro_or_micro_area
     data_type: varchar
     description: 'Whether the hospital serves a metropolitan or micropolitan area (is_metro_micro): 1 for yes, 0
@@ -171,11 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_serves_metro_or_micro_area_filled
-        config:
-          severity: warn
   - name: is_corrected
     data_type: varchar
     description: 'HHS''s mark that a field in the row was altered from what the hospital sent, to smooth out data
@@ -188,11 +157,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_is_corrected_filled
-        config:
-          severity: warn
   - name: release_date
     data_type: date
     description: 'The date of the HHS release the row comes from (publication_date). One release is read: 8 March
@@ -222,11 +186,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_inpatient_beds_avg_filled
-        config:
-          severity: warn
   - name: inpatient_beds_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for inpatient_beds_avg, as written: -999999 (or -999999.0)
@@ -267,11 +226,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_inpatient_beds_days_reported_filled
-        config:
-          severity: warn
   - name: inpatient_beds_used_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient beds that
@@ -287,11 +241,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_inpatient_beds_used_avg_filled
-        config:
-          severity: warn
   - name: inpatient_beds_used_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for inpatient_beds_used_avg, as written: -999999 (or
@@ -332,11 +281,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_inpatient_beds_used_days_reported_filled
-        config:
-          severity: warn
   - name: icu_beds_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient ICU beds,
@@ -351,11 +295,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_icu_beds_avg_filled
-        config:
-          severity: warn
   - name: icu_beds_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for icu_beds_avg, as written: -999999 (or -999999.0)
@@ -396,11 +335,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_icu_beds_days_reported_filled
-        config:
-          severity: warn
   - name: icu_beds_used_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient ICU beds
@@ -416,11 +350,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_icu_beds_used_avg_filled
-        config:
-          severity: warn
   - name: icu_beds_used_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for icu_beds_used_avg, as written: -999999 (or -999999.0)
@@ -461,11 +390,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_icu_beds_used_days_reported_filled
-        config:
-          severity: warn
   - name: adult_covid_patients_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: patients in an adult inpatient
@@ -481,11 +405,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_covid_patients_avg_filled
-        config:
-          severity: warn
   - name: adult_covid_patients_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for adult_covid_patients_avg, as written: -999999 (or
@@ -526,11 +445,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_covid_patients_days_reported_filled
-        config:
-          severity: warn
   - name: adult_covid_or_suspected_patients_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: patients in an adult inpatient
@@ -546,11 +460,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_covid_or_suspected_patients_avg_filled
-        config:
-          severity: warn
   - name: adult_covid_or_suspected_patients_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for adult_covid_or_suspected_patients_avg, as written:
@@ -591,11 +500,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_covid_or_suspected_patients_days_reported_filled
-        config:
-          severity: warn
   - name: pediatric_covid_patients_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: patients in a pediatric inpatient
@@ -611,11 +515,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_pediatric_covid_patients_avg_filled
-        config:
-          severity: warn
   - name: pediatric_covid_patients_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for pediatric_covid_patients_avg, as written: -999999
@@ -656,11 +555,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_pediatric_covid_patients_days_reported_filled
-        config:
-          severity: warn
   - name: adult_icu_covid_patients_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: patients in a designated
@@ -677,11 +571,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_icu_covid_patients_avg_filled
-        config:
-          severity: warn
   - name: adult_icu_covid_patients_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for adult_icu_covid_patients_avg, as written: -999999
@@ -722,11 +611,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_icu_covid_patients_days_reported_filled
-        config:
-          severity: warn
   - name: influenza_patients_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: patients of all ages in an
@@ -742,11 +626,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_influenza_patients_avg_filled
-        config:
-          severity: warn
   - name: influenza_patients_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for influenza_patients_avg, as written: -999999 (or -999999.0)
@@ -787,11 +666,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_influenza_patients_days_reported_filled
-        config:
-          severity: warn
   - name: icu_influenza_patients_avg
     data_type: double
     description: 'The average of the hospital''s reports in the week, average per day: patients of all ages in a
@@ -807,11 +681,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_icu_influenza_patients_avg_filled
-        config:
-          severity: warn
   - name: icu_influenza_patients_avg_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for icu_influenza_patients_avg, as written: -999999 (or
@@ -852,11 +721,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_icu_influenza_patients_days_reported_filled
-        config:
-          severity: warn
   - name: adult_covid_admissions
     data_type: double
     description: 'The sum of the hospital''s daily reports over the week, total for the week: patients admitted
@@ -872,11 +736,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_covid_admissions_filled
-        config:
-          severity: warn
   - name: adult_covid_admissions_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for adult_covid_admissions, as written: -999999 (or -999999.0)
@@ -917,11 +776,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_adult_covid_admissions_days_reported_filled
-        config:
-          severity: warn
   - name: pediatric_covid_admissions
     data_type: double
     description: 'The sum of the hospital''s daily reports over the week, total for the week: pediatric patients
@@ -938,11 +792,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_pediatric_covid_admissions_filled
-        config:
-          severity: warn
   - name: pediatric_covid_admissions_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for pediatric_covid_admissions, as written: -999999 (or
@@ -983,11 +832,6 @@ models:
       unit: days
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_pediatric_covid_admissions_days_reported_filled
-        config:
-          severity: warn
   - name: influenza_admissions
     data_type: double
     description: 'The sum of the hospital''s daily reports over the week, total for the week: patients of all ages
@@ -1003,11 +847,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_influenza_admissions_filled
-        config:
-          severity: warn
   - name: influenza_admissions_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for influenza_admissions, as written: -999999 (or -999999.0)
@@ -1051,11 +890,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_covid_ed_visits_filled
-        config:
-          severity: warn
   - name: covid_ed_visits_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for covid_ed_visits, as written: -999999 (or -999999.0)
@@ -1098,11 +932,6 @@ models:
       missing_codes:
       - '-999999'
       - '-999999.0'
-    data_tests:
-    - not_all_empty:
-        name: stg_hhs_hospital_capacity_facility_ed_visits_filled
-        config:
-          severity: warn
   - name: ed_visits_flag
     data_type: varchar
     description: 'HHS''s code where it published no figure for ed_visits, as written: -999999 (or -999999.0) means

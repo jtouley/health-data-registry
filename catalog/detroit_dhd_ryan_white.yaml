@@ -20,7 +20,7 @@ grain: One row is one cascade step, one gender or race group, or one headline co
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/RyanWhitePartADashboard
 citation: City of Detroit Health Department. Ryan White Part A clients, Detroit (Detroit Health Department
@@ -52,8 +52,8 @@ caveats:
 - Gender and race charts carry fractions, not counts. Cascade and headline charts carry counts of individuals.
 - The dashboard does not put a period on these rows.
 - Groups are never added to make a total the dashboard did not show.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't say what the gender and race fractions are shares of (for example, clients in care).
 gbd:
   location_column: null
   causes:

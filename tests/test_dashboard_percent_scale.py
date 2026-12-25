@@ -56,3 +56,19 @@ def test_percent_figures_are_declared_on_the_scale_the_page_shows(source_id: str
             assert measure.unit.startswith("percent (0 to 100)")
             assert not figures or max(figures) > 1
             assert in_percent(measure.unit, 25.0) == ""
+
+
+def test_detroits_measles_vaccination_is_described_as_the_percent_it_is() -> None:
+    """The dashboard's data carry 0 to 100. The caveat and the meaning said "a fraction", which invites a reader to
+    multiply by 100; the unit already said percent."""
+    ds = load_registry(ROOT).get("detroit_dhd_measles_vaccination")
+    said = [*ds.entry.caveats, json.dumps(ds.contract.raw)]
+    assert not [text for text in said if "fraction" in text.casefold()]
+
+
+def test_every_percent_of_detroits_vaccination_by_place_is_a_share_of_one() -> None:
+    ds = load_registry(ROOT).get("detroit_dhd_covid_vax_places")
+    units = {c.name: c.unit for c in ds.contract.columns if c.name.endswith("_percent")}
+    assert len(units) == 4 and {str(u).split(" as published")[0] for u in units.values()} == {
+        "proportion (0 to 1)"
+    }

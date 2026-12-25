@@ -21,7 +21,7 @@ grain: One row is one coverage figure by age group, or one coverage series and y
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
 citation: City of Detroit Health Department. MMR and childhood-series coverage in Detroit by age and year
@@ -51,8 +51,8 @@ caveats:
   added.
 - 'The MMR by Zip map is not read: its worksheet names two ZIP fields and a figure called Measure Values,
   and the person-level guard refuses a ZIP table whose figure is not named as a count.'
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
+- "The age charts don't say what period they cover."
 gbd:
   location_column: null
   causes:

@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_admissions.odcs.yaml
     contract_id: mdhhs_resp_admissions
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: mdhhs_resp_admissions_has_rows

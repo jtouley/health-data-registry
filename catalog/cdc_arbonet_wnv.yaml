@@ -45,6 +45,7 @@ caveats:
   - "The '1999-2025' rows are CDC's cumulative counts for the whole period; they equal the sum of the yearly rows (checked for every state and type on 2026-12-11) and sit beside them, never added again."
   - "CDC: 'All data are finalized as of September 16, 2026.' Year is probably the year of illness onset (the page's yearly and monthly charts are by onset; not stated for this file). The current season (2026) is preliminary and is not in this file."
   - "Counts only: CDC publishes no state incidence in this file. A rate per 100,000 here is computed from the Census population of the state of residence."
+  - "CDC's page and file don't state the case definition, or whether the counts include probable as well as confirmed cases."
 gbd:
   location_column: state
   causes: []
@@ -55,15 +56,6 @@ conditions:
   source: "The whole file is CDC's ArboNET West Nile virus human disease cases (the map title 'West Nile virus human disease cases reported by state of residence' on CDC's historic data page, checked 11 Dec 2026)."
   labels:
     - "West Nile virus disease"
-  aliases:
-    - alias: "West Nile virus"
-      label: "West Nile virus disease"
-      source: "https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html (CDC titles the data 'West Nile virus human disease cases'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "West Nile"
-      label: "West Nile virus disease"
-      source: "https://www.cdc.gov/west-nile-virus/data-maps/current-year-data.html ('View the data for West Nile'; read 2026-12-11)"
-      review: publisher_codebook
 contract: contracts/cdc_arbonet_wnv.odcs.yaml
 semantic_model: semantic/cdc_arbonet_wnv.yaml
 status: draft

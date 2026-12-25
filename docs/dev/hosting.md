@@ -11,7 +11,7 @@ refusals), served over Streamable HTTP by `health-data-registry serve --http`, w
 Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Face proxy)
     --> container: uvicorn on 0.0.0.0:7860 --> /mcp (Streamable HTTP, stateless), /healthz, /
         --> hub releases (hf://datasets/jtouley/health-data-registry@release-<date>), cached on disk
-        --> restricted sources (WHO GHO) read live per question, memory only (live.py)
+        --> restricted sources (WHO GHO): privately saved tables, else read live (live.py)
 ```
 
 - **Transport:** Streamable HTTP at `/mcp`, the MCP Python SDK's (2.3) `stateless_http` mode. No session state
@@ -127,6 +127,12 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   the server didn't send as needing more memory than one question may use; any other death (a crash) as the
   engine stopping; a reply that can't be decoded, or a child that can't be started, in plain words too. The
   server itself is untouched.
+- **Private stores of rows** (the abstract indexes and the case reports) are built and checked once, written as a
+  Parquet file under `lake/private/.built/` (readable by the server's user only; [built_files.py](../../src/health_data_registry/built_files.py))
+  and dropped from memory. A child opens that file and reads only the columns its query names, so it is not handed
+  every row again. The server builds the stores `find_prior_work` searches when it starts, one at a time, so a first
+  question doesn't wait for them unless it arrives during the build. Measured on 2 cores with 80,000 case-report
+  rows (copies of a sample): about 14 s to build, and 0.7 s an answer after that (8.5 s before).
 - **Live PDF reads** (`adapters/pdf_table.py`, issue #160). A private source's PDF tables are read from the
   publisher when its private store can't be reached, and one page can hold a content stream that expands hugely.
   Each report of a live read is parsed in the same kind of child: the same memory limit

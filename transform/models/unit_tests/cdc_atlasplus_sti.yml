@@ -64,9 +64,15 @@ unit_tests:
     - {indicator: Congenital Syphilis, year: 2023, geography: United States, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 3600, rate: 100.0, population: 3600000, suppression: Not Suppressed, suppression_meaning: "CDC published the figures for this row.", _snapshot_id: s1, _raw_sha256: h1}
     - {indicator: Primary and Secondary Syphilis, year: 2023, geography: Michigan, race_ethnicity: Hispanic/Latino, sex: Both sexes, age_group: All age groups, cases: null, rate: null, population: 1000000, suppression: Data suppressed, suppression_meaning: "withheld", _snapshot_id: s1, _raw_sha256: h1}
     - {indicator: A new CDC indicator, year: 2023, geography: Michigan, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 5, rate: 1.0, population: 500000, suppression: Not Suppressed, suppression_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: Chlamydia, year: 2023, geography: Puerto Rico, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 5, rate: 1.0, population: 500000, suppression: Not Suppressed, suppression_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: Chlamydia, year: 2023, geography: District of Columbia, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 5, rate: 1.0, population: 500000, suppression: Not Suppressed, suppression_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: Chlamydia, year: 2023, geography: "not in CDC's codebook of 2026-01-08: code 9", race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 5, rate: 1.0, population: 500000, suppression: Not Suppressed, suppression_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {condition: Chlamydia, place: Michigan, cases: 40000, rate: 400.0, rate_unit: "per 100,000 population", denominator: 10000000, suppression: Not Suppressed}
-    - {condition: Congenital Syphilis, place: United States, cases: 3600, rate: 100.0, rate_unit: "per 100,000 live births", denominator: 3600000, suppression: Not Suppressed}
-    - {condition: Primary and Secondary Syphilis, place: Michigan, cases: null, rate: null, rate_unit: "per 100,000 population", denominator: 1000000, suppression: Data suppressed}
-    - {condition: A new CDC indicator, place: Michigan, cases: 5, rate: 1.0, rate_unit: "not stated: an indicator AtlasPlus's STI notes don't describe", denominator: 500000, suppression: Not Suppressed}
+    - {condition: Chlamydia, place: Michigan, cases: 40000, rate: 400.0, rate_unit: "per 100,000 population", denominator: 10000000, suppression: Not Suppressed, place_level: state}
+    - {condition: Congenital Syphilis, place: United States, cases: 3600, rate: 100.0, rate_unit: "per 100,000 live births", denominator: 3600000, suppression: Not Suppressed, place_level: nation}
+    - {condition: Primary and Secondary Syphilis, place: Michigan, cases: null, rate: null, rate_unit: "per 100,000 population", denominator: 1000000, suppression: Data suppressed, place_level: state}
+    - {condition: A new CDC indicator, place: Michigan, cases: 5, rate: 1.0, rate_unit: "not stated: an indicator AtlasPlus's STI notes don't describe", denominator: 500000, suppression: Not Suppressed, place_level: state}
+    - {condition: Chlamydia, place: Puerto Rico, cases: 5, rate: 1.0, rate_unit: "per 100,000 population", denominator: 500000, suppression: Not Suppressed, place_level: territory}
+    - {condition: Chlamydia, place: District of Columbia, cases: 5, rate: 1.0, rate_unit: "per 100,000 population", denominator: 500000, suppression: Not Suppressed, place_level: state}
+    - {condition: Chlamydia, place: "not in CDC's codebook of 2026-01-08: code 9", cases: 5, rate: 1.0, rate_unit: "per 100,000 population", denominator: 500000, suppression: Not Suppressed, place_level: not stated}

@@ -7,6 +7,8 @@ lake/ planted in a folder a clinician opens is never read (issue #74).
     raw/<sha256>                         every byte fetched from a publisher, never rewritten (ADR 0005), and
                                          re-hashed whenever it is reused: one whose bytes no longer match its
                                          name is refused (RawObjectCorrupt), never trusted for its name
+    raw/.flagged/<sha256>.<UTC time>     such a file, moved aside and kept when a fetch had the right bytes in
+                                         hand to write in its place; it is not a raw object
     datasets/<id>/run_date=<YYYY-MM-DD>/<snapshot_id>/
         data.parquet                     the normalised table, for publishing
         data.duckdb                      the same table, attached read-only by the server
@@ -59,7 +61,9 @@ from health_data_registry.quality import (
     QualityReport,
     blocked_message,
     expected_ids,
+    key_rules,
     person_level_message,
+    rules_for,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
@@ -255,6 +259,11 @@ def read_fetch_log(lake: Path, source: str) -> list[dict[str, Any]]:
     return rows
 
 
+# The folders a load writes its pages into while it is read (crawl._refresh): inside the lake, so large files land on
+# the lake's disk, removed when the load ends, and never counted among the lake's files.
+PAGES_SCRATCH = ".pages-"
+
+
 def default_lake() -> Path:
     """The per-user data folder the lake lives in when HDR_LAKE is not set (platformdirs' user_data_dir layout).
 
@@ -293,10 +302,6 @@ def sha256_file(path: Path) -> str:
     # hashlib.file_digest reads in chunks itself; a hand-written read loop gave mutmut a mutant that never ends.
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -341,8 +346,9 @@ def raw_problem(lake: Path, sha256: str) -> str | None:
     if got != sha256:
         return (
             f"the raw file raw/{sha256} no longer holds the bytes it is named for (they hash to {got[:12]}...), so "
-            "it may have been edited or cut short. Restore it from the private raw archive, or delete it and "
-            "refresh the source again"
+            "it may have been edited or cut short. Refresh the source again: if the publisher sends the same file, "
+            "this copy is kept under raw/.flagged and the file is written again. Otherwise restore it from the "
+            "private raw archive"
         )
     return None
 
@@ -359,10 +365,30 @@ def verify_raw(lake: Path, sha256s: Sequence[str]) -> None:
         raise RawObjectCorrupt("; ".join(problems))
 
 
+def set_aside_bad(target: Path) -> bool:
+    """Move a raw file whose bytes don't match its name to raw/.flagged/, where it is kept; False when ``target``
+    is anything else (a link, a missing or unreadable file, or intact), which stays where it is."""
+    try:
+        if target.is_symlink() or not target.is_file() or sha256_file(target) == target.name:
+            return False
+    except OSError:
+        return False
+    flagged = target.parent / ".flagged" / f"{target.name}.{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}"
+    flagged.parent.mkdir(exist_ok=True)
+    target.rename(flagged)
+    logger.warning(
+        "raw/%s did not hold the bytes it is named for; kept as raw/.flagged/%s and written again",
+        target.name,
+        flagged.name,
+    )
+    return True
+
+
 def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
     """Keep each fetch's bytes at raw/<sha256>. An object already stored is re-hashed whenever it is reused (a
-    refresh that streamed the page earlier hands over empty content), and one whose bytes no longer match its name
-    is refused with RawObjectCorrupt: it is never trusted for its name alone."""
+    refresh that streamed the page earlier hands over empty content): it is never trusted for its name alone. One
+    whose bytes no longer match is moved aside and written again when this fetch holds the right bytes, and is
+    refused with RawObjectCorrupt when it doesn't."""
     raw = lake / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     for f in fetches:
@@ -371,7 +397,8 @@ def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
         target = raw / f.sha256
         if f.content and hashlib.sha256(f.content).hexdigest() != f.sha256:
             raise ValueError(f"sha256 mismatch for {f.url}")
-        if target.exists() or target.is_symlink():
+        in_hand = bool(f.content) or f.sha256 == _EMPTY_SHA256  # checked against the sha256 above
+        if (target.exists() or target.is_symlink()) and not (in_hand and set_aside_bad(target)):
             verify_raw(lake, [f.sha256])  # reused (or streamed earlier): the stored bytes must still match
             continue
         if not f.content and f.sha256 != _EMPTY_SHA256:
@@ -514,7 +541,7 @@ def build_snapshot(
         finally:
             con.close()
         # The contract's rules run only after the file is closed for writing, on a read-only connection.
-        staged = Staged(report, check_snapshot(str(tmp / "data.duckdb"), ds.contract, ds.id))
+        staged = Staged(report, _checked(tmp / "data.duckdb", ds))
         manifest = Manifest(
             dataset=ds.id,
             snapshot_id=snapshot_id,
@@ -580,24 +607,32 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
     or a field the publisher didn't send then. Fields are compared only between copies read the same way: when our own
     way of reading the source changed, a field new to the copy isn't new from the publisher."""
     from health_data_registry.adapters import method_digest
-    from health_data_registry.landing import ingestion
 
     before = latest_snapshot(lake, ds.id)
     if before is None or present is None:
         return []
     old = before[1]
     notes = []
-    config = None if ds.root is None else ingestion(ds.root)
-    if config is not None and report.row_count < old.row_count * (1 - config.row_drop_warn_fraction):
-        notes.append(
-            f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "
-            "missing."
-        )
+    if note := row_drop_note(ds, report.row_count, old.row_count):
+        notes.append(note)
     same_way = old.method.get("digest") == method_digest(ds.entry)
     fields = old.silver.get("fields") if same_way else None
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes
+
+
+def row_drop_note(ds: Dataset, rows: int, before: int, *, earlier: bool = False) -> str | None:
+    """What an answer says when a copy has far fewer rows (the configured fraction, ingestion.yaml) than the copy
+    before it (``earlier``: a copy further back), else None. Shared with export-public, which compares with the last
+    published release (publish.py)."""
+    from health_data_registry.landing import ingestion
+
+    config = None if ds.root is None else ingestion(ds.root)
+    if config is None or rows >= before * (1 - config.row_drop_warn_fraction):
+        return None
+    other = "an earlier one" if earlier else "the one before it"
+    return f"This copy has {rows:,} rows; {other} had {before:,}. Rows may be missing."
 
 
 def load_metadata(
@@ -681,6 +716,16 @@ def keep_raw_records(
     return target
 
 
+def _checked(db: Path, ds: Dataset) -> QualityReport:
+    """A stored copy's checks: the contract's rules, and that no two rows share its key."""
+    from health_data_registry.transform_gen import (
+        primary_key,
+    )  # imported here: only a check of a copy needs it
+
+    keyed = key_rules(primary_key(ds.contract), rules_for(ds.contract))
+    return check_snapshot(str(db), ds.contract, ds.id, keyed)
+
+
 def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
     """The contract's current quality rules, run again read-only on a kept snapshot's data.duckdb, as a manifest's
     `quality` record. Promotion and export-public decide from this, never from the record stored at build time,
@@ -690,7 +735,7 @@ def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
     try:
         if not db.is_file():
             raise FileNotFoundError(f"{db.name} is missing from the snapshot")
-        return check_snapshot(str(db), ds.contract, ds.id).as_dict()
+        return _checked(db, ds).as_dict()
     except (OSError, duckdb.Error) as e:
         error = {"test": WHOLE_RUN, "error": (str(e).splitlines() or [type(e).__name__])[0]}
         return QualityReport((), (error,), expected_ids(ds.contract)).as_dict()

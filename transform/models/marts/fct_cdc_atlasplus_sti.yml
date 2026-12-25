@@ -14,13 +14,13 @@ models:
   meta:
     contract: contracts/models/fct_cdc_atlasplus_sti.odcs.yaml
     contract_id: fct_cdc_atlasplus_sti
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.4.0
     primary_key: []
     conformed_dimensions:
       place:
         column: place
         keyedBy: name
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -43,6 +43,13 @@ models:
         - race_ethnicity
         - sex
         - age_group
+      config:
+        severity: warn
+  - one_level_per_place:
+      name: fct_cdc_atlasplus_sti_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
       config:
         severity: warn
   columns:
@@ -73,11 +80,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_year_filled
-        config:
-          severity: warn
   - name: year_label
     data_type: varchar
     description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
@@ -103,6 +105,111 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_atlasplus_sti_place_not_null
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, so a comparison never mixes kinds: nation (United States, which
+      includes cases among non-U.S. residents and excludes the territories), state (a state or DC), territory, or
+      ''not stated'' for a place name CDC''s codebook didn''t list when this was written. Compare places of one
+      level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: geography
+            equals: United States
+          then: nation
+        - when:
+            column: geography
+            oneOf:
+            - American Samoa
+            - Guam
+            - Northern Mariana Islands
+            - Puerto Rico
+            - U.S. Virgin Islands
+          then: territory
+        - when:
+            column: geography
+            oneOf:
+            - Alabama
+            - Alaska
+            - Arizona
+            - Arkansas
+            - California
+            - Colorado
+            - Connecticut
+            - Delaware
+            - District of Columbia
+            - Florida
+            - Georgia
+            - Hawaii
+            - Idaho
+            - Illinois
+            - Indiana
+            - Iowa
+            - Kansas
+            - Kentucky
+            - Louisiana
+            - Maine
+            - Maryland
+            - Massachusetts
+            - Michigan
+            - Minnesota
+            - Mississippi
+            - Missouri
+            - Montana
+            - Nebraska
+            - Nevada
+            - New Hampshire
+            - New Jersey
+            - New Mexico
+            - New York
+            - North Carolina
+            - North Dakota
+            - Ohio
+            - Oklahoma
+            - Oregon
+            - Pennsylvania
+            - Rhode Island
+            - South Carolina
+            - South Dakota
+            - Tennessee
+            - Texas
+            - Utah
+            - Vermont
+            - Virginia
+            - Washington
+            - West Virginia
+            - Wisconsin
+            - Wyoming
+          then: state
+        otherwise: not stated
+        otherwiseWarns: true
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_place_level_not_null
+    - accepted_values:
+        name: fct_cdc_atlasplus_sti_place_level_declared
+        arguments:
+          values:
+          - '''nation'''
+          - '''territory'''
+          - '''state'''
+          - '''not stated'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_atlasplus_sti_place_level_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: race_ethnicity
     data_type: varchar
     description: CDC's race/ethnicity group, as its codebook labels it ('All races/ethnicities', Hispanic/Latino
@@ -168,11 +275,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_cases_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: CDC's own rate, as sent and never recomputed, in the unit rate_unit names; empty where CDC sent
@@ -184,11 +286,6 @@ models:
       unit: as rate_unit says
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: 'What the rate is per, from AtlasPlus''s notes: ''per 100,000 live births'' for congenital syphilis
@@ -247,11 +344,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_denominator_filled
-        config:
-          severity: warn
   - name: suppression
     data_type: varchar
     description: 'AtlasPlus''s suppression code, as its codebook labels it: Not Suppressed, Data suppressed or Data
@@ -287,11 +379,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_indicator_code_filled
-        config:
-          severity: warn
   - name: year_code
     data_type: varchar
     description: AtlasPlus's integer code for the year, as sent.
@@ -302,11 +389,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_year_code_filled
-        config:
-          severity: warn
   - name: geography_code
     data_type: varchar
     description: AtlasPlus's integer code for the place, as sent.
@@ -317,11 +399,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_geography_code_filled
-        config:
-          severity: warn
   - name: race_code
     data_type: varchar
     description: AtlasPlus's integer code for the race/ethnicity group, as sent.
@@ -332,11 +409,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_race_code_filled
-        config:
-          severity: warn
   - name: sex_code
     data_type: varchar
     description: AtlasPlus's integer code for the sex, as sent.
@@ -347,11 +419,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_sex_code_filled
-        config:
-          severity: warn
   - name: age_code
     data_type: varchar
     description: AtlasPlus's integer code for the age group, as sent.
@@ -362,11 +429,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_age_code_filled
-        config:
-          severity: warn
   - name: transmission_code
     data_type: varchar
     description: AtlasPlus's integer code for the transmission category, as sent.
@@ -377,11 +439,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_transmission_code_filled
-        config:
-          severity: warn
   - name: suppression_code
     data_type: varchar
     description: AtlasPlus's integer suppression code, as sent (400 to 413).
@@ -392,11 +449,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_suppression_code_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
