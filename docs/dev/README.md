@@ -645,12 +645,20 @@ Every table's provenance line must be complete and carry the sha256 of the raw b
 A source that only needs configuration takes three files, written by hand: `catalog/<id>.yaml`,
 `contracts/<id>.odcs.yaml` and `semantic/<id>.yaml`. `make contracts` writes a plain mart for it (below).
 
-1. Write the files.
+1. Write the files. Start from a catalogued source of the same `source.type` and shape: for a weekly percentage
+   from Socrata, `cdc_covid_adult_coverage`; for a table on a web page, `cdc_tb_age_group`. An `html_table`,
+   `https_file` or `pdf_table` source also declares the columns the adapter adds (`document_url`, `document_sha256`,
+   `document_retrieved_at`); `make source` names any that are missing. The blind questions in "The parts" are
+   written by someone else.
 2. Run `make source ID=<id>`. It generates what follows from them and prints PASS or FAIL for each step: validate,
    contract versions, the fixture, the tests about this source, its dbt models and their tests on the fixtures, a
    live read into a scratch lake under `lake/source-check/` (where the contract's rules run on the real data), what
-   the tools answer with and without the source, and the DEV routing questions.
-3. Read the fixture rows it drafted, and correct them. It never overwrites a fixture.
+   the tools answer with and without the source, and the DEV routing questions. It takes the place of the commands
+   listed under "Then" below.
+3. Read the fixture rows it drafted, and correct them, with `row_count` in the fixture's `manifest.json`. It never
+   overwrites a fixture. Read the answers too: a `CHANGED` line is a question that now reaches your source first.
+   Where your source covers only part of what was asked (pregnant women, for a question about flu vaccination),
+   give its condition a narrower name.
 4. Add a `changelog.d/` note, commit and open the PR.
 
 The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
