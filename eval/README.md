@@ -445,7 +445,7 @@ is run read-only on the lake (within the config's row, memory, thread and time l
 sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the maintainer's age key and stored in
 the private ops dataset), the answerer (`eval/drive.py`) answers through the real server, the judge scores it, and
 `golive_run record` writes the readiness record. The writer, answerer and judge models are the config's
-(`ci.writer_model`, `ci.answerer_model`, `ci.judge_model`), and a run counts toward going live only when its models
+(`ci.writer_model`, `ci.answerer_model`, `ci.judge_model`), and a run counts toward a pass only when its models
 are those. An export job appends the runs to the ops log, writes the job summary (scores, answered rates, pass or
 fail, prompt-cache totals per dataset), and files the fix items as issues (labelled type, area and priority,
 de-duplicated against every earlier one, open or closed). A last job opens a bot pull request with `GITHUB_TOKEN` that

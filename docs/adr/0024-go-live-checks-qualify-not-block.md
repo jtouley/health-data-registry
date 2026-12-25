@@ -25,8 +25,7 @@ We might just need a golden question set to check for overall regressions that h
   enables it.
 - The tests block and gate nothing. A dataset goes live without them.
 - Unchanged: what a pass needs (3 sets for the exact contract text, under the config's thresholds).
-- A golden question set for overall regressions is an idea in the decision. This amendment does not decide or build
-  it.
+- The golden question set for overall regressions is separate work and calls no model.
 
 ## Context
 
