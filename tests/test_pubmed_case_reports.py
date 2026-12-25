@@ -730,3 +730,13 @@ def test_the_search_stores_include_each_index_and_purge_removes_the_built_copy(
     assert list(private.built_folder(tmp_path, SOURCE).iterdir())
     private.purge(tmp_path, SOURCE, owner=None)
     assert not private.built_folder(tmp_path, SOURCE).exists()
+
+
+def test_a_file_written_under_a_relative_folder_is_kept(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    con = duckdb.connect(":memory:")
+    con.execute(f'CREATE TABLE "{SOURCE}" (pmid VARCHAR)')
+    path = built_files.write(con, Path("lake"), SOURCE)
+    assert path.is_file()

@@ -2553,9 +2553,11 @@ class Engine:
         cols = [(own_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
+        seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
         for r in got.rows:
             for u, h in cols:
-                if r.get(u) and r.get(h) and r[h] not in shas:
+                if r.get(u) and r.get(h) and r[h] not in seen:
+                    seen.add(r[h])
                     urls.append(str(r[u]))
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")

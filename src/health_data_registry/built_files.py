@@ -62,7 +62,7 @@ def write(con: Any, lake: Path, source_id: str) -> Path:
         path.unlink(missing_ok=True)  # never a partial copy of private rows left behind
         raise
     for old in folder.iterdir():
-        if old != path:
+        if old.name != path.name:  # mkstemp gives a full path whatever the folder was given as
             old.unlink(missing_ok=True)
     return path
 
