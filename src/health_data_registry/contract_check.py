@@ -285,15 +285,18 @@ def _readable_at(
 
 def _history_problems(
     root: Path, commit: str, changed: Sequence[tuple[str, str]], rules: Sequence[ChangeConfig]
-) -> list[str]:
-    """contracts/_history only ever grows, and only with real, readable earlier texts (contract_history.py, ADR 0026):
+) -> tuple[list[str], list[str]]:
+    """contracts/_history only ever grows, and only with real, readable earlier texts (contract_history.py, ADR 0026).
+    Returns (problems, notes):
 
     - a file there is never edited, renamed or removed;
     - an added file is byte for byte a text its contract had in git, at a commit reachable from the merge base;
     - an added file reads as metadata-only to the contract as it now stands, under every config the check applies;
     - a change to the change-class config may not make any kept text newly readable without a decision: that would
-      widen what the server serves with no one deciding it (the reviews of #999)."""
+      widen what the server serves with no one deciding it (the reviews of #999). A kept text it stops reading is
+      only noted (#1004)."""
     found: list[str] = []
+    notes: list[str] = []
     history = contract_history.HISTORY.as_posix() + "/"
     # Files not yet added to git are checked too, so the commit hook and a working copy see what CI will see.
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", history).decode().split("\n")
@@ -344,24 +347,39 @@ def _history_problems(
                 )
                 break
     if len(rules) == 2:
-        head, base_config = rules
-        folder = root / contract_history.HISTORY
-        for cid_dir in sorted(folder.iterdir()) if folder.is_dir() else []:
-            cpath = contract_file(root, cid_dir.name)
-            if cpath is None or not (root / cpath).is_file():
-                continue
-            current = _doc((root / cpath).read_bytes())
-            version = str(current.get("version") or "")
-            newly = contract_history.readable_without_decision(
-                root, cid_dir.name, version, current, head
-            ) - contract_history.readable_without_decision(root, cid_dir.name, version, current, base_config)
-            for v, s in sorted(newly):
-                found.append(
-                    f"{cid_dir.name}: this change-class config would let the server read data built with {v} (sha256 "
-                    f"{s[:12]}...) without a decision, which main's config doesn't; a config change may never widen "
-                    "what is served without a decision on its own"
-                )
-    return found
+        widened, notes = _config_change(root, *rules)
+        found += widened
+    return found, notes
+
+
+def _config_change(root: Path, head: ChangeConfig, base_config: ChangeConfig) -> tuple[list[str], list[str]]:
+    """(problems, notes) for the kept texts the two change-class configs read differently."""
+    found: list[str] = []
+    notes: list[str] = []
+    folder = root / contract_history.HISTORY
+    for cid_dir in sorted(folder.iterdir()) if folder.is_dir() else []:
+        cpath = contract_file(root, cid_dir.name)
+        if cpath is None or not (root / cpath).is_file():
+            continue
+        current = _doc((root / cpath).read_bytes())
+        version = str(current.get("version") or "")
+        by_head = contract_history.readable_without_decision(root, cid_dir.name, version, current, head)
+        by_base = contract_history.readable_without_decision(
+            root, cid_dir.name, version, current, base_config
+        )
+        for v, s in sorted(by_base - by_head):
+            notes.append(
+                f"{cid_dir.name}: with this change-class config the server will stop reading data built with {v} "
+                f"(sha256 {s[:12]}...) until a release is rebuilt, unless a decision covers it; main's config "
+                "reads it without one"
+            )
+        for v, s in sorted(by_head - by_base):
+            found.append(
+                f"{cid_dir.name}: this change-class config would let the server read data built with {v} (sha256 "
+                f"{s[:12]}...) without a decision, which main's config doesn't; a config change may never widen "
+                "what is served without a decision on its own"
+            )
+    return found, notes
 
 
 def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list[str], list[str]]:
@@ -414,7 +432,9 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     hosted = hub_served(root) | hub_served(root, commit)
     # The earlier contract texts kept so metadata-only changes need no decision (contract_history.py) are never
     # edited or removed: a release built with one would stop being read, or be read against another text.
-    found += _history_problems(root, commit, changed, rules)
+    history_found, history_notes = _history_problems(root, commit, changed, rules)
+    found += history_found
+    notes += history_notes
     pairs, deleted = _pair(root, commit, changed)
     for cid in deleted:
         if cid in hosted:
