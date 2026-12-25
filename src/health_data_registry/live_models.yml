@@ -7,7 +7,7 @@ datasets:
   # ahead_ehe_indicators
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.3.2
+    contract_version: 0.3.3
     # what the live read of ahead_ehe_indicators runs
     raw_fields:
     - count
@@ -299,7 +299,7 @@ datasets:
   # ahead_ehe_jurisdictions
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.3.2
+    contract_version: 0.3.3
     # what the live read of ahead_ehe_jurisdictions runs
     raw_fields:
     - count
