@@ -45,6 +45,7 @@ caveats:
 - Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are not read.
 - The rate's denominator (per how many persons with HIV) is not stated.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every answer.
+- "The charts don't define HIV-related and non-HIV-related deaths, or say whether recent years are still being revised."
 gbd:
   location_column: null
   causes:

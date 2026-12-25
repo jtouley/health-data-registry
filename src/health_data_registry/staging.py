@@ -105,9 +105,8 @@ class StagingReport:
             for col, reason, rows in self.problems
         ]
         codes_outside = [
-            f"The publisher's {col} column holds the code{'s' if len(codes) > 1 else ''} "
-            f"{', '.join(repr(c) for c in codes)}, which the reviewed contract doesn't list, so what "
-            f"{'they mean' if len(codes) > 1 else 'it means'} is not known here."
+            f"The publisher's file shows {', '.join(repr(c) for c in codes)} in its {col} column for some rows; "
+            f"see the publisher's own codebook for what {'they mean' if len(codes) > 1 else 'it means'}."
             for col, codes in sorted(self.unlisted_codes.items())
         ]
         return [*missing, *unread, *codes_outside]

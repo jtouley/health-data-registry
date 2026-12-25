@@ -362,7 +362,7 @@ After merge, with nothing for you to run:
 
 | What | Who |
 |---|---|
-| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, on the push to main, **if the workflow is enabled**; until a source passes, its answers carry a "hasn't yet passed" note |
+| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, started by the maintainer; going live doesn't wait for it |
 | First pull and publication (public) | `refresh.yml`, Tuesdays ([automation](../../../docs/dev/automation.md)) |
 | First private fill | `fill-private.yml`, `fill-dashboards.yml` or `crawl-doi.yml`, on schedule or by the maintainer. The source's private dataset must exist: say so in the PR |
 | Server release | the release process ([distribution](../../../docs/dev/distribution.md#releasing)) |

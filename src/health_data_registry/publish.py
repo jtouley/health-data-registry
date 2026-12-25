@@ -80,7 +80,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
+from health_data_registry.registry import Dataset, Registry, as_fact, data_notes, load_yaml
 from health_data_registry.store import (
     SNAPSHOT_FILES,
     Manifest,
@@ -254,8 +254,7 @@ def _suppression(ds: Dataset) -> list[str]:
 
 def _caveats(ds: Dataset) -> list[str]:
     out = [f"- {c}" for c in ds.entry.labelled_caveats()]
-    out += [f"- {n}" for n in standing_notes(ds)]
-    out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]
+    out += [f"- {n}" for n in data_notes(ds)]
     return out
 
 
@@ -346,7 +345,7 @@ def hosted_card(
     }
     where = f"hf://datasets/{repo}/{path}" if repo else path
     cols = ["| Column | What it means | Unit |", "|---|---|---|"]
-    cols += [f"| `{c.name}` | {c.description} | {c.unit or ''} |" for c in ds.contract.columns]
+    cols += [f"| `{c.name}` | {as_fact(c.description)} | {c.unit or ''} |" for c in ds.contract.columns]
     body = [
         f"# {e.title}",
         "",

@@ -34,6 +34,16 @@ caveats:
   - "Overall means all participating sites of that network combined; site lists differ by network and season."
   - "Some estimated cumulative rates for the current season are published with an empty estimate."
   - "Clinical outcome percents (ICU, mechanical ventilation, in-hospital death, underlying condition) are per season, not per week."
+  - FluSurv-NET's 2025-26 all-ages percents admitted to intensive care (72.8) and given invasive mechanical ventilation
+    (50.2), read 2 December 2026, are far above every other season (13.3 to 18.2 and 4.9 to 6.5). CDC's dataset notes
+    don't say why, so don't compare them with other seasons.
+  - Some clinical percents in the season under way are 0.0. CDC doesn't say whether that is a true zero, too few patients
+    or not yet reported, so read early-season percents with care.
+  - CDC gives no confidence interval for the clinical outcome percents.
+  - CDC's dataset doesn't say which standard population the age-adjusted rates use.
+  - CDC doesn't say whether a Combined rate counts a patient with more than one of the three viruses once.
+  - CDC states no season dates. In the published weeks, 2018-19 runs only from October 2018 to early May 2019, and
+    2020-21 and 2025-26 have 53 weeks, so compare season totals with care.
 gbd:
   location_column: state
   causes:

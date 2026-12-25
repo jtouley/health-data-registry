@@ -281,17 +281,6 @@ def mismatch_phrase(ds: Dataset, release_version: str) -> str:
 NOT_ON_HUB_PHRASE = "isn't served by this server (it isn't in the open data release this server reads)"
 
 
-def release_checks_note(ds: Dataset, source_manifest: Mapping[str, Any]) -> list[str]:
-    """golive.CHECKS_PENDING for a source that passed the go-live checks when its release was built from another
-    contract text than the one that passed (same version, by a decision in force, or recorded before the text
-    changed): the checks passed for how its figures are read now, not for this copy (ADR 0024). A source that
-    hasn't passed carries the note already (registry.standing_notes), so it is never said twice."""
-    text = (source_manifest.get("contract") or {}).get("sha256")
-    if ds.golive.ready and text is not None and text != ds.contract_sha256:
-        return [golive.CHECKS_PENDING]
-    return []
-
-
 def mismatch_message(ds: Dataset, release_version: str) -> str:
     """The clinician's refusal for a release built with another contract version, by which side is newer."""
     if _release_is_older(ds, release_version):
@@ -910,7 +899,7 @@ class Hub:
         # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
         # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
         # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
-        # it being read (ADR 0024); its answers say so (registry.standing_notes).
+        # it being read (ADR 0024).
         if golive.grandfathered_match(ds, sm, files):
             return None
         release_cv = str(contract.get("version", ""))
@@ -925,18 +914,6 @@ class Hub:
                 release_version=release_cv,
             )
         return None
-
-    def held_checks_note(self, ds: Dataset) -> list[str]:
-        """release_checks_note for a source this release serves, only when the release manifest has already been
-        read (never fetches it): what list_caveats says beside the data answers' own note."""
-        if self._release is None:
-            return []
-        try:
-            if self.why_unreadable(ds) is not None:
-                return []
-        except HubError:  # a damaged manifest is told when a figure is asked
-            return []
-        return release_checks_note(ds, self._release["sources"][ds.id])
 
     def checked_build(self, rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
         """The build a source's release entry names (release_build), once build.json itself is checked: downloaded
@@ -1020,7 +997,6 @@ class Hub:
                 "notes": [
                     *hub_notes(snap),
                     *([golive.kept_note(ds)] if kept else []),
-                    *release_checks_note(ds, sm),
                 ],
                 "quality": dict(sm.get("quality") or {}),
                 "build_id": build_id,

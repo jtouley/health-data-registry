@@ -409,8 +409,8 @@ needs.
 
 With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `scorer_version`, each a list), a run
 counts only when all three of its own values are named there; without the block every recorded run counts, whatever
-judged it. A run that stops counting stays in the log, but its dataset is no longer passed, its answers carry the
-note below, and the next plans run it again (`ci.cooldown` doesn't hold those runs against it). To change the rubric,
+judged it. A run that stops counting stays in the log, but its dataset is no longer passed (`ci.cooldown` doesn't hold
+those runs against its next one). To change the rubric,
 a prompt (`drive_prompt.md`, which CI's answerer uses, included) or the scorer: first add the new value beside the old one in a config pull request (compute it with
 `golive_run.rubric_sha256()` or `golive_run.prompts_sha256()` on the changed files, or read `score.SCORER_VERSION`),
 then merge the change, then drop the old value in another config pull request, which is when earlier passes stop
@@ -418,8 +418,8 @@ counting. A test fails when the config doesn't accept the current three.
 
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way, and so is every restricted source, live or from its private store
-(ADR 0027). An answer from a dataset whose contract text hasn't passed carries one
-short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
+(ADR 0027). No answer says whether a dataset has passed (the maintainer's decision of 25 Dec 2026);
+`readiness status` and the release manifest do.
 
 A dataset the config lists under `grandfathered`, if any, is carried forward unchanged from the release named there until
 it passes or its entry is removed in a pull request of its own. Every other dataset is published from the week's own fetch.
@@ -582,9 +582,8 @@ counted in the run's `precheck_disagreements`.
   byte from the release it was kept from.
 - The release gate records the passed, kept and pending datasets with each verdict.
 - `hub.py` and the hosted server read every source the release holds; none is refused for the checks.
-- Every answer from a dataset that hasn't passed carries the one note above (`registry.standing_notes`).
-  `list_sources` shows `automated_checks` ("passed" or "not passed yet") and `list_caveats` adds the note;
-  `readiness status` keeps the details for maintainers.
+- No answer, `list_sources` or `list_caveats` says whether a dataset has passed; `readiness status` keeps the
+  details for maintainers.
 
 ## The routing check
 

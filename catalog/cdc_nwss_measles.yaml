@@ -50,6 +50,8 @@ caveats:
 - CDC says data may be revised as new data arrives or methods change; each read is of the current table.
 - 'Read for the states a question names (and its years, where a series or trend question gives them): the whole table
   is too large to read for one answer, so a question naming no state reads nothing.'
+- 'A concentration of 0 is not proof of no virus: another concentration column CDC publishes holds a value above zero there,
+  about half the detection limit, and its column description doesn''t explain this.'
 gbd:
   location_column: null
   causes: []

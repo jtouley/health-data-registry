@@ -551,7 +551,7 @@ def _attach_final(
         f = fr.by_key.get(key) if key is not None else None
         if key is None or f is None:
             _set(row, final_state="not matched: the finalized table names its areas differently, and the registry "
-                 "has no reviewed link between this area and one of its rows")  # fmt: skip
+                 "has no link between this area and one of its rows")  # fmt: skip
             continue
         used.add(key)
         if f.n > 1:
@@ -737,7 +737,7 @@ def _with_final(
         )
         notes.append(
             f"{fds.id}: the finalized table also prints these areas, not matched to a weekly area here (the registry "
-            f"has no reviewed link between their names): {said}."
+            f"has no link between their names): {said}."
         )
     notes += _dataset_notes(fds, fr.manifest, "", [], [src.header])
     return notes

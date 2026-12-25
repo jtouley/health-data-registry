@@ -472,13 +472,13 @@ def test_stage_reports_unlisted_codes_and_keeps_them(tmp_path: Path) -> None:
         ("Q",),
     ]
     assert report.notes() == [
-        "The publisher's cases_flag column holds the codes 'Q', 'X', which the reviewed contract doesn't list, so "
-        "what they mean is not known here."
+        "The publisher's file shows 'Q', 'X' in its cases_flag column for some rows; see the "
+        "publisher's own codebook for what they mean."
     ]
     one = StagingReport(row_count=1, unlisted_codes={"cases_flag": ("Q",)})
     assert one.notes() == [
-        "The publisher's cases_flag column holds the code 'Q', which the reviewed contract doesn't list, so what "
-        "it means is not known here."
+        "The publisher's file shows 'Q' in its cases_flag column for some rows; see the "
+        "publisher's own codebook for what it means."
     ]
     assert one.as_dict() == {"layout_version": "1", "row_count": 1, "unlisted_codes": {"cases_flag": ["Q"]}}
     comments = dict(

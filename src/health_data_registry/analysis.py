@@ -53,8 +53,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     breakdown_words,
-    standing_notes,
-    unconfirmed_notes,
+    data_notes,
 )
 from health_data_registry.tools import (
     BREAKDOWN_KIND,
@@ -491,17 +490,15 @@ def _undeclared_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]
 
 
 def _open_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]:
-    """Each open question the contract marks as about its caseDefinitions, quoted, so an answer across years never
-    claims the definition stayed the same while the contract says that is unconfirmed (ADR 0018: say so, never
-    refuse). The numbers are not changed by it. Empty when the contract has no such question."""
-    span = _span_words(years)
-    asked = [q for about, q in ds.contract.open_questions_about if about == CASE_DEFINITIONS]
+    """One note when the contract has a question about its caseDefinitions, so an answer across years never claims
+    the definition stayed the same while the publisher doesn't say (ADR 0018: say so, never refuse). The numbers are
+    not changed by it. Empty when the contract has no such question."""
+    if not any(about == CASE_DEFINITIONS for about, _ in ds.contract.open_questions_about):
+        return []
     return [
-        f"{ds.id}: these years{span} may span a change of case definition. The contract records no year in which "
-        f'it changed, but lists this as not yet confirmed with the publisher: "{q}" The figures are worked out '
-        "across the years as one, so part of any change may be the case definition, not the disease; the "
-        "publisher's technical notes say which definition applies each year."
-        for q in asked
+        f"{ds.id}: these years{_span_words(years)} may span a change of case definition, and the publisher's year of "
+        "change isn't stated here. The figures are worked out across the years as one, so part of any change may be "
+        "the case definition, not the disease; the publisher's technical notes say which definition applies each year."
     ]
 
 
@@ -639,8 +636,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in data_notes(ds, (conditions or {}).get(ds.id, ()))]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes
@@ -1218,7 +1214,7 @@ def _whole_area_notes(matches: Sequence[tuple[Dataset, Series]], missing: Sequen
                 else f"which this server doesn't yet treat as {', '.join(missing)}, so it is not used for "
                 f"{'it' if len(missing) == 1 else 'them'}. "
             )
-            + "get_series shows that figure as published, and list_caveats says what is not yet confirmed about it."
+            + "get_series shows that figure as published."
             for ds, s in matches
             if s.location_dimension is None
         )

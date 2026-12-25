@@ -21,7 +21,7 @@ from health_data_registry import golive, hosted
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry, standing_notes
+from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
 from tests.publish_helpers import write_hub_registry
@@ -198,7 +198,6 @@ def test_passes_that_stop_counting_leave_the_dataset_unpassed_and_planned_again(
         reg = load_registry(root)
         ds = reg.get("toy_cases")
         assert ds.golive.ready is ready and ds.golive.status == ("live" if ready else "pending")
-        assert (golive.CHECKS_PENDING in standing_notes(ds)) is not ready
         assert golive_ci.plan(reg, [])[0] == planned
 
 
@@ -318,14 +317,13 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_publishes_every_other_p
         "question_sets": [sha(f"set toy_cases {n}") for n in range(3)], "missing": [],
     }  # fmt: skip
     # The one that hasn't passed: published from this run's lake all the same, stamped with what it still needs,
-    # and its card carries the one short note.
+    # and its card doesn't say so.
     new = m["sources"]["toy_new"]
     assert new["hosted"] and (out / "toy_new" / "data" / "toy_new.parquet").is_file()
     assert (
         new["golive"]["status"] == "pending" and new["golive"]["ready"] is False and new["golive"]["missing"]
     )
-    assert golive.CHECKS_PENDING in (out / "toy_new" / "README.md").read_text()
-    assert golive.CHECKS_PENDING not in (out / "toy_cases" / "README.md").read_text()
+    assert "automated test questions" not in (out / "toy_new" / "README.md").read_text()
 
     # The live Space's old code (contract 0.1.0 installed) reads the kept dataset, unchanged.
     assert old_space_reads(out, "toy_old", "0.1.0") == old_space_reads(previous, "toy_old", "0.1.0") > 0
@@ -392,34 +390,6 @@ def test_the_hub_reads_a_source_released_before_it_passed(
     assert man.origin == "hub" and man.release_id == rel["release_id"]
 
 
-def test_an_answer_from_a_dataset_that_hasnt_passed_carries_one_short_note(tmp_path: Path) -> None:
-    """The answer is given, with the one note beside the review note, said once and nothing more (ADR 0022)."""
-    from health_data_registry import tools
-    from health_data_registry.registry import DRAFT_NOTE, standing_notes
-
-    root = toy_root(tmp_path)
-    reg = load_registry(root)
-    ds = reg.get("toy_cases")
-    assert not ds.golive.ready and standing_notes(ds) == [DRAFT_NOTE, golive.CHECKS_PENDING]
-    lake = tmp_path / "lake"
-    snapshot(lake, reg, "toy_cases", tmp_path)
-    engine = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
-    out = engine.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis"})
-    assert out["rows"] and out["caveats"].count(golive.CHECKS_PENDING) == 1
-    caveats = tools.list_caveats(reg, source_id="toy_cases", fmt="json")
-    assert isinstance(caveats, dict)
-    assert ["toy_cases", "automated checks", golive.CHECKS_PENDING] in caveats["rows"]
-    listed = tools.list_sources(reg, fmt="json")
-    assert isinstance(listed, dict) and "not yet live" not in json.dumps(listed)
-    col = listed["columns"].index("automated_checks")
-    assert listed["rows"][0][col] == "not passed yet"
-    # Once it passes, the note goes.
-    import dataclasses
-
-    passed = dataclasses.replace(ds, golive=golive.GoLive(True))
-    assert golive.CHECKS_PENDING not in standing_notes(passed)
-
-
 def test_the_real_registry_publishes_every_licence_allowed_dataset() -> None:
     """Every `hosting: public` dataset (which needs a licence that allows redistribution) is in the release plan;
     no restricted licence is (hard rule 10)."""
@@ -475,9 +445,6 @@ def test_a_clinician_never_sees_why_the_records_broke(tmp_path: Path) -> None:
     reg = load_registry(root)
     ds = reg.get("toy_cases")
     assert ds.golive.missing == (golive.UNREADABLE,)
-    from health_data_registry.registry import standing_notes
-
-    assert golive.CHECKS_PENDING in standing_notes(ds) and not any("Errno" in n for n in standing_notes(ds))
     assert any("Errno" in p or "No such file" in p for p in reg.golive_problems)  # validate still says why
     assert golive.at_release(ds, root).missing == (golive.UNREADABLE,)
 
@@ -572,12 +539,11 @@ def test_the_hosted_engine_answers_from_a_source_that_hasnt_passed(tmp_path: Pat
         reg, eng, condition="Candida auris", year=2024, locations=["Michigan"], fmt="json"
     )
     assert isinstance(out, dict) and "refused" not in out and out["rows"], out
-    assert f"cdc_nndss_weekly: {golive.CHECKS_PENDING}" in out["notes"]
-    assert f"census_county_pop: {golive.CHECKS_PENDING}" not in out["notes"]
+    assert not any("automated test questions" in n for n in out["notes"])
     assert "not yet live" not in json.dumps(out) and "isn't yet live" not in json.dumps(out)
     series = tools.get_series(reg, eng, condition="Candida auris", locations=["Michigan"], fmt="json")
     assert isinstance(series, dict) and series.get("rows"), series
-    assert f"cdc_nndss_weekly: {golive.CHECKS_PENDING}" in series["notes"]
+    assert not any("automated test questions" in n for n in series["notes"])
 
 
 def test_the_discovery_tools_name_a_source_that_hasnt_passed_as_any_other(tmp_path: Path) -> None:
@@ -586,7 +552,6 @@ def test_the_discovery_tools_name_a_source_that_hasnt_passed_as_any_other(tmp_pa
     from health_data_registry import tools
 
     reg = load_registry(REPO)
-    wnv = reg.get("cdc_arbonet_wnv")
     eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
     for engine in (eng, None):
         found = tools.search_datasets(reg, topic="West Nile virus", engine=engine, fmt="json")
@@ -602,7 +567,7 @@ def test_the_discovery_tools_name_a_source_that_hasnt_passed_as_any_other(tmp_pa
     listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
     assert isinstance(listed, dict)
     row = next(r for r in listed["rows"] if r[0] == "cdc_arbonet_wnv")
-    assert row[listed["columns"].index("automated_checks")] == wnv.golive.summary()
+    assert "automated_checks" not in listed["columns"]
 
 
 def test_a_covariate_is_judged_the_same_on_the_hosted_engine(tmp_path: Path) -> None:
@@ -631,13 +596,11 @@ def test_a_refusal_with_no_source_says_not_to_fill_from_news_or_memory() -> None
     assert "news reports or memory as surveillance data" in tools.NO_DATA_HERE
     assert "news reports or memory as surveillance data" in " ".join(server.INSTRUCTIONS.split())
     assert "not yet live" not in server.INSTRUCTIONS
-    assert "hasn't yet passed the registry's automated test questions is still an answer" in " ".join(
-        server.INSTRUCTIONS.split()
-    )
+    assert "automated test questions" not in server.INSTRUCTIONS
 
 
 def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: Path) -> None:
-    """#728: the go-live reason sits beside DRAFT_NOTE in list_caveats and list_sources, which no longer say
+    """#728: the go-live reason, read in the readiness command, never says
     "contract" (hard rule 17); this reason doesn't either."""
     ds = load_registry(toy_root(tmp_path)).get("toy_cases")
     assert ds.golive.missing and all("contract" not in m for m in ds.golive.missing)
@@ -659,13 +622,8 @@ def test_the_release_log_names_what_each_pending_source_still_needs(tmp_path: Pa
     assert "Served, checks not passed yet: toy_cases: " in lines and "left out" not in lines
 
 
-def test_the_note_is_short_and_never_says_more_than_that(tmp_path: Path) -> None:
-    """ADR 0022 and 0023: one short sentence, in a physician's words, with no contract, version, run count or
-    threshold; a kept copy's note doesn't say it a second time."""
-    note = golive.CHECKS_PENDING
-    assert note.count(". ") == 0 and note.endswith(".") and len(note) < 160
-    assert not any(w in note.lower() for w in ("contract", "eval", "version", "%", "live", "gate"))
-    assert not any(c.isdigit() for c in note)
+def test_a_kept_copys_note_never_mentions_the_checks(tmp_path: Path) -> None:
+    """A copy kept from an earlier release gives its date, and says nothing of go-live checks."""
     root = toy_root(tmp_path)
     (root / golive.CONFIG_PATH).write_text(config_text({"toy_cases": {
         "contract_version": "0.1.0", "contract_sha256": "0" * 64, "snapshot_id": "s", "data_sha256": "0" * 64,
@@ -756,25 +714,6 @@ def test_a_source_is_switched_off_by_name(
     assert "toy_new" in reg.datasets  # validate, refresh and publishing see every source
 
 
-def test_a_release_built_from_another_contract_text_carries_the_note(tmp_path: Path) -> None:
-    """/code-review and sharp-edges on #837: the checks passed for how a source's figures are read now; a release
-    built from another contract text carries the note, so it is never said to have passed for that copy."""
-    import dataclasses
-
-    from health_data_registry.hub import release_checks_note
-
-    ds = dataclasses.replace(load_registry(toy_root(tmp_path)).get("toy_cases"), golive=golive.GoLive(True))
-    same = {"contract": {"version": "0.1.0", "sha256": ds.contract_sha256}}
-    other = {"contract": {"version": "0.1.0", "sha256": "0" * 64}}
-    assert (
-        release_checks_note(ds, same) == []
-        and release_checks_note(ds, {"contract": {"version": "0.1.0"}}) == []
-    )
-    assert release_checks_note(ds, other) == [golive.CHECKS_PENDING]
-    pending = dataclasses.replace(ds, golive=golive.GoLive(False, ("x",)))
-    assert release_checks_note(pending, other) == []  # standing_notes says it already; never twice
-
-
 def test_hosted_discovery_shows_a_release_published_before_it_passed_as_servable(tmp_path: Path) -> None:
     """#814, under ADR 0024: a hub release published before its source passed the go-live checks is read like any
     other, so discovery never marks it not yet live (#868 made discovery and reads agree by refusing both; now
@@ -796,8 +735,7 @@ def test_hosted_discovery_shows_a_release_published_before_it_passed_as_servable
     assert isinstance(found, dict) and isinstance(asked, dict) and isinstance(listed, dict)
     assert any(r[0] == ds_id for r in found["rows"])
     assert next(r for r in asked["rows"] if r[0] == ds_id)[1] in ("yes", "unknown", "no")
-    row = next(r for r in listed["rows"] if r[0] == ds_id)
-    assert row[listed["columns"].index("automated_checks")] == "passed"
+    assert any(r[0] == ds_id for r in listed["rows"]) and "automated_checks" not in listed["columns"]
     for out in (found, asked, listed):
         assert "not yet live" not in json.dumps(out)
 

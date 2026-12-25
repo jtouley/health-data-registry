@@ -319,8 +319,8 @@ GBD's place and cause names so you can set them beside what the IHME GBD connect
    yet known (for example, whether GBD's cause counts the same infections), you can run the call it gives, but show
    GBD's figure as unconfirmed and say what isn't known. Where it says "Background only", show GBD as background
    at most: the row's year is after GBD's last year, GBD's cause or pathogen is broader than the condition, GBD's
-   lookup lacks the measure or the row covers only part of a place. Until a maintainer declares that a GBD cause counts the same infections as a condition, no
-   row is a possible counterpart, so most notes say it isn't yet known.
+   lookup lacks the measure or the row covers only part of a place. Most notes say it isn't yet known, because no publisher says that GBD's cause counts the same
+   infections.
 5. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
    pair, not to a fraction of a total.
 6. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
@@ -368,14 +368,10 @@ Every fact that changes a number comes from the source's **contract**, never fro
   Each dataset on the hub is one of its "output ports", marked hosted or not, and points to that dataset's
   contract.
 - A fact in a contract comes only from the publisher's own documentation, an exact fact about the file's
-  structure, or a maintainer's reviewed note. Anything else is written down as an open question, and
-  `list_caveats` shows it to you.
+  structure, or a maintainer's reviewed note. Anything else is written down as an open question, never
+  guessed.
 - **Every note that qualifies a number names its source:** the contract rule, the data check result or the
   recorded finding it comes from ([#225](https://github.com/jtouley/health-data-registry/issues/225)).
 - **A copy of the data whose checks never ran is never used.** A check that ran is reported, pass or fail; one
   that didn't run can't vouch for anything. A failed check adds a note and holds nothing back. See
   [Show everything](#show-everything-qualify-dont-decide).
-
-**How every source is read is still a draft:** the project's maintainer hasn't checked how its figures are read
-from the publisher's files (the figures themselves are the publisher's). Every answer says so in plain words, never
-as a "contract" or a version number.

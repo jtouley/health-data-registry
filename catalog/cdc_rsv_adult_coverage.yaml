@@ -30,7 +30,7 @@ source:
   api_url: https://data.cdc.gov/resource/qeq7-f3ir.json
 codebook_url: https://www.cdc.gov/rsvvaxview/dashboard/adults-50-coverage-intent.html
 caveats:
-  - "CDC labels the estimate column % but publishes values between 0 and 1. They look like shares (0.41 would be about 41%), which CDC hasn't confirmed. They are shown exactly as published, never rescaled; the half width beside them reads as percentage points, so the two look to be on different scales and are never added or subtracted as they stand."
+  - "CDC labels the estimate column % but publishes values between 0 and 1. They look like shares (0.41 would be about 41%), but CDC doesn't say so. They are shown exactly as published, never rescaled; the half width beside them reads as percentage points, so the two look to be on different scales and are never added or subtracted as they stand."
   - "Vaccination coverage, not RSV disease: the share of adults 75 and older, or 50 to 74 with a high-risk condition, who say they ever received an RSV vaccine, from a weighted cellular telephone survey (NIS-FRVM). It answers vaccination questions only."
   - "National and HHS region figures only: no state figure is published."
   - "Cumulative and recalculated every week from all interviews so far, so an earlier week's figure can change in a later load."
