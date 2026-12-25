@@ -5,8 +5,9 @@ models:
   description: 'One row per case cell CDC sent in cdc_heptracker, suppressed cells included (a code in place of
     the count, with its status): every row of fct_cdc_heptracker whose case_or_death is ''Case'', none removed among
     them, none changed or added. The nationwide Total row is marked by is_total_row and is never added to the states
-    beside it. The other columns carry fct_cdc_heptracker''s descriptions unchanged, so condition, grouping, reported_count
-    and rate also speak of deaths; this port holds no death rows.'
+    beside it. The other columns carry fct_cdc_heptracker''s descriptions unchanged; condition, grouping, reported_count
+    and rate, which also speak of deaths, add a note that this port holds no death rows. reported_count''s unit
+    is the mart''s too (cases or deaths): here every count is of cases.'
   config:
     materialized: table
     contract:
@@ -17,7 +18,7 @@ models:
   meta:
     contract: contracts/models/us_hepatitis_cases.odcs.yaml
     contract_id: us_hepatitis_cases
-    contract_version: 0.3.1
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -51,7 +52,8 @@ models:
       name: us_hepatitis_cases_no_respelt_case_or_death_left_out
       arguments:
         compare_model: ref('fct_cdc_heptracker')
-        compare_row_condition: lower(trim("case_or_death")) in ('case')
+        compare_row_condition: lower(trim(regexp_replace("case_or_death", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('case')
       config:
         severity: warn
   columns:
@@ -74,7 +76,8 @@ models:
   - name: condition
     data_type: varchar
     description: 'The viral hepatitis condition as CDC names it: Hepatitis A, Acute, Chronic or Perinatal Hepatitis
-      B or C for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths.'
+      B or C for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths. This port holds cases only: none of
+      its rows is a death.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -135,7 +138,8 @@ models:
     data_type: varchar
     description: 'The grouping category: Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth,
       HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping counts
-      the same cases or deaths again: never add across groupings.'
+      the same cases or deaths again: never add across groupings. This port holds cases only, so here each grouping
+      counts the same cases again.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -192,7 +196,7 @@ models:
   - name: reported_count
     data_type: bigint
     description: Number of cases or deaths as CDC published it, its digit grouping removed; empty where CDC wrote
-      a code instead, never a zero.
+      a code instead, never a zero. In this port it is always a number of cases, never of deaths.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -236,7 +240,7 @@ models:
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave
       no rate (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted,
       and from which population estimates, is an open question in the source contract: never compare it with an
-      age-standardised rate until that is confirmed.'
+      age-standardised rate until that is confirmed. In this port it is always cases per 100,000, never deaths.'
     meta:
       logical_type: number
       physical_type: DOUBLE

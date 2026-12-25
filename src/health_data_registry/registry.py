@@ -20,7 +20,7 @@ from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
@@ -37,6 +37,7 @@ from health_data_registry.source_config import (
     PORTAL_TYPES,
     REQUIRED_LEGACY,
     DashboardExportConfig,
+    EutilsConfig,
     ExtensionUse,
     HtmlTableConfig,
     HttpsFileConfig,
@@ -241,6 +242,9 @@ class Supplement(_Strict):
     # unverified year harvests one record at most (a route check), never a full year. Which conference year a
     # supplement holds stays the maintainer's to confirm (an open question in the contract) either way.
     verified: bool = False
+    # A regular expression for text the APIs give in place of an abstract (e.g. only the congress name and dates).
+    # A text it matches whole is stored as sent but tags nothing, so the congress's name and city don't tag the study.
+    placeholder_pattern: str | None = None
 
     @field_validator("issn")
     @classmethod
@@ -256,15 +260,15 @@ class Supplement(_Strict):
             raise ValueError("publication dates are YYYY-MM-DD")
         return v
 
-    @field_validator("doi_pattern")
+    @field_validator("doi_pattern", "placeholder_pattern")
     @classmethod
-    def _pattern(cls, v: str | None) -> str | None:
+    def _pattern(cls, v: str | None, info: ValidationInfo) -> str | None:
         if v is not None:
             try:
                 re.compile(v)
             except re.error as e:
-                raise ValueError(f"doi_pattern is not a regular expression: {e}") from e
-            if v != v.lower():
+                raise ValueError(f"{info.field_name} is not a regular expression: {e}") from e
+            if info.field_name == "doi_pattern" and v != v.lower():
                 raise ValueError("doi_pattern matches lower-case DOIs, so write it in lower case")
         return v
 
@@ -407,6 +411,7 @@ class Source(_Strict):
     html_table: HtmlTableConfig | None = None
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
+    eutils: EutilsConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -628,6 +633,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "html_table",
     "pdf_table",
     "dashboard_export",
+    "eutils",
 )
 
 
@@ -856,6 +862,14 @@ class ResearchColumns(_Strict):
     text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
     text_tier: str | None = None  # public, private or link_only, kept with the text
     text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    # What a row of this research-index source is: find_prior_work says it beside each result, and never passes a
+    # meeting abstract off as a published paper.
+    record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
+    # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
+    search: list[str] = Field(default_factory=list)
+    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # parts), so the release leak check can read what the store holds.
+    text_stored: str | None = None
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -868,7 +882,15 @@ class ResearchColumns(_Strict):
 
     def named(self) -> list[str]:
         """Every column named here."""
-        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        out = [
+            self.text,
+            self.text_tier,
+            self.text_licence,
+            *self.ids,
+            *self.index,
+            *self.search,
+            self.text_stored,
+        ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
         out += [
@@ -1368,17 +1390,35 @@ class Column:
 # The edge characters label_key trims, in Python and in SQL alike: space, tab, newline, vertical tab, form feed,
 # carriage return. str.strip() with no argument also trims other Unicode spaces, which DuckDB's trim() does not.
 LABEL_EDGE = " \t\n\v\f\r"
+# Zero-width characters, which nobody sees or types (CDC's PDFs print one after some hyphens): no key holds them.
+ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff"
+_DROP_ZERO_WIDTH = str.maketrans("", "", ZERO_WIDTH)
+# The same set as an RE2 character class body, written as escapes so that no SQL holds an invisible literal.
+_ZERO_WIDTH_CLASS = "".join(f"\\x{{{ord(c):04X}}}" for c in ZERO_WIDTH)
+
+
+def visible_text(text: str) -> str:
+    """The text without characters nobody can see (ZERO_WIDTH), otherwise unchanged."""
+    return str(text).translate(_DROP_ZERO_WIDTH)
+
+
+def visible_text_sql(expr: str) -> str:
+    """DuckDB SQL computing visible_text of `expr` (an SQL expression)."""
+    return f"regexp_replace({expr}, '[{_ZERO_WIDTH_CLASS}]', '', 'g')"
 
 
 def label_key(text: str) -> str:
-    """A publisher label compared ignoring case, edge whitespace and dots (U.S. RESIDENTS = US RESIDENTS)."""
-    return str(text).strip(LABEL_EDGE).upper().replace(".", "")
+    """A publisher label compared ignoring case, edge whitespace, dots (U.S. RESIDENTS = US RESIDENTS) and
+    zero-width characters."""
+    return visible_text(text).strip(LABEL_EDGE).upper().replace(".", "")
 
 
 def label_key_sql(expr: str) -> str:
-    """DuckDB SQL computing label_key of `expr` (an SQL expression): the same edge characters, case and dots."""
+    """DuckDB SQL computing label_key of `expr` (an SQL expression): the same zero-width and edge characters,
+    case and dots."""
     edge = " || ".join(["' '", *(f"chr({ord(c)})" for c in LABEL_EDGE[1:])])
-    return f"regexp_replace(upper(trim(CAST({expr} AS VARCHAR), {edge})), '[.]', '', 'g')"
+    seen = visible_text_sql(f"CAST({expr} AS VARCHAR)")
+    return f"regexp_replace(upper(trim({seen}, {edge})), '[.]', '', 'g')"
 
 
 UNRELIABLE_KINDS = ("none", "min_count", "max_relative_ci_width", "publisher_suppressed")
@@ -3513,6 +3553,18 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=shown, **fields)
 
 
+def label_parts(label: str) -> tuple[str, str]:
+    """A series label as (head, aside): the aside is its closing parenthetical, parentheses kept ("(BRFSS, by
+    year)"), or "" when it has none, so a breakdown label can name a group before it."""
+    if label.endswith(")"):
+        depth = 0
+        for i in range(len(label) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(label[i], 0)
+            if depth == 0:
+                return label[:i].rstrip(), label[i:]
+    return label, ""
+
+
 BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
 BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
 # get_series' sex, age_group and race_ethnicity arguments, in this order
@@ -3541,6 +3593,8 @@ class Breakdown(_Strict):
     filters: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, str] = Field(default_factory=dict)
     # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    # {label_head} and {label_aside} are the series' label without its closing parenthetical and that parenthetical,
+    # so the group can sit before a long method aside ("{label_head}, {value} {label_aside}").
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
@@ -3598,12 +3652,20 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series."""
+        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
+        read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        if any(k in s.filters and s.filters[k] != v for k, v in self.filters.items()):
+            fields["covers_ages"] = None
+        head, aside = label_parts(s.label)
         fields["label"] = (
             self.label.replace("{label}", s.label)
+            .replace("{label_head}", head)
+            .replace(" {label_aside}", f" {aside}" if aside else "")
+            .replace("{label_aside}", aside)
             .replace("{condition}", s.condition)
             .replace("{value}", self.said(value))
         )
@@ -4571,7 +4633,9 @@ def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticM
     """Which place a figure is for is the contract's fact (conformedDimensions.place); a series only names it."""
     from health_data_registry import geo  # geo loads the registry's places
 
-    known = {p.key for p in contract.conformed_places}
+    # A matchOnly declaration ("X" on national rows is the United States) claims no coverage, but it does say which
+    # place those rows are, so a series' place_is may rest on it.
+    known = {p.key for p in (contract.conformed.places if contract.conformed else ())}
     if odd := sorted(
         {s.place_is for s in semantic.series if s.place_is and geo.key_for(s.place_is) not in known}
     ):
@@ -4611,6 +4675,21 @@ def _check_template_labels(
         raise RegistryError(
             f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
             "needs one"
+        )
+
+
+def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
+    """A source whose text a staging step makes on each read says which stored column the text is in
+    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    from health_data_registry.staging import made_fields, raw_fields
+
+    cols = entry.research_columns
+    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+        return
+    if cols.text not in raw_fields(entry, [cols.text]):
+        raise RegistryError(
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
+            "it is made from"
         )
 
 
@@ -4658,6 +4737,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
+    _text_is_readable_in_the_store(entry)
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")

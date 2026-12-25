@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_ahead_ehe_indicators.odcs.yaml
     contract_id: fct_ahead_ehe_indicators
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -307,7 +307,7 @@ models:
           then: meets AHEAD's standard of reliability (relative standard error under 30%)
         - when:
             column: relative_standard_error
-            below: 50.000001
+            atMost: 50
           then: 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         otherwise: 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
     data_tests:

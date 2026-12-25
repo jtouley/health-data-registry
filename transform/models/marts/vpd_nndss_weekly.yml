@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/vpd_nndss_weekly.odcs.yaml
     contract_id: vpd_nndss_weekly
-    contract_version: 0.4.1
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -61,16 +61,17 @@ models:
       name: vpd_nndss_weekly_no_respelt_condition_left_out
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
-        compare_row_condition: lower(trim("condition")) in ('haemophilus influenzae, invasive disease, age <5 years,
-          non-b serotype', 'haemophilus influenzae, invasive disease, age <5 years, nontypeable', 'haemophilus influenzae,
-          invasive disease, age <5 years, serotype b', 'haemophilus influenzae, invasive disease, age <5 years,
-          unknown serotype', 'haemophilus influenzae, invasive disease, all ages, all serotypes', 'invasive pneumococcal
-          disease, age <5 years, confirmed', 'invasive pneumococcal disease, age <5 years, probable', 'invasive
-          pneumococcal disease, all ages, confirmed', 'invasive pneumococcal disease, all ages, probable', 'measles,
-          imported', 'measles, indigenous', 'meningococcal disease, all serogroups', 'meningococcal disease, other
-          serogroups', 'meningococcal disease, serogroup b', 'meningococcal disease, serogroups acwy', 'meningococcal
-          disease, unknown serogroup', 'mumps', 'pertussis', 'poliomyelitis, paralytic', 'poliovirus infection,
-          nonparalytic', 'rubella', 'rubella, congenital syndrome', 'tetanus', 'varicella disease', 'varicella morbidity')
+        compare_row_condition: lower(trim(regexp_replace("condition", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('haemophilus influenzae, invasive disease, age <5 years, non-b serotype', 'haemophilus
+          influenzae, invasive disease, age <5 years, nontypeable', 'haemophilus influenzae, invasive disease, age
+          <5 years, serotype b', 'haemophilus influenzae, invasive disease, age <5 years, unknown serotype', 'haemophilus
+          influenzae, invasive disease, all ages, all serotypes', 'invasive pneumococcal disease, age <5 years,
+          confirmed', 'invasive pneumococcal disease, age <5 years, probable', 'invasive pneumococcal disease, all
+          ages, confirmed', 'invasive pneumococcal disease, all ages, probable', 'measles, imported', 'measles,
+          indigenous', 'meningococcal disease, all serogroups', 'meningococcal disease, other serogroups', 'meningococcal
+          disease, serogroup b', 'meningococcal disease, serogroups acwy', 'meningococcal disease, unknown serogroup',
+          'mumps', 'pertussis', 'poliomyelitis, paralytic', 'poliovirus infection, nonparalytic', 'rubella', 'rubella,
+          congenital syndrome', 'tetanus', 'varicella disease', 'varicella morbidity')
       config:
         severity: warn
   columns:

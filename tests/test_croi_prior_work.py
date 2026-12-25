@@ -135,7 +135,7 @@ def test_croi_text_from_its_own_store_is_searched_and_given_in_full(
         assert r["abstract_text"] == BODY and r["authors"] == "Doe J" and r["conference"] == CROI
         assert r["year"] and r["link"].startswith("https://www.croiconference.org/abstract/")
         assert r["abstract_licence"] == "croi-abstract-text" and r["retrieved_at"]
-    assert any("Cite any abstract you use" in n for n in out["notes"])
+    assert any("Cite any abstract or paper you use" in n for n in out["notes"])
     assert any(n.startswith("Abstract text © CROI Foundation") for n in out["notes"])
     assert not any("only titles" in n for n in out["notes"])
     for name in (TEXT, TEXT.upper(), f'"{TEXT.upper()}"'):

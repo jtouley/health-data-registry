@@ -222,9 +222,14 @@ def test_the_dbt_test_and_the_read_path_agree(tmp_path: Path, rows: int) -> None
 
 
 def test_label_keys_match_in_python_and_duckdb() -> None:
-    from health_data_registry.registry import label_key, label_key_sql
+    from health_data_registry.registry import ZERO_WIDTH, label_key, label_key_sql
 
     labels = ["New York\t", " U.S. Residents\n", "\r\fMinnesota\v", "MICHIGAN", "a "]
+    # Zero-width characters are dropped from anywhere, before the edges are trimmed; the SQL holds none itself.
+    hidden = [f"{c} Non-{c}U.S.{c} Residents {c}" for c in ZERO_WIDTH]
+    assert {label_key(x) for x in hidden} == {"NON-US RESIDENTS"}
+    assert label_key_sql("?").isascii()
+    labels += [*hidden, f" {ZERO_WIDTH} ", "a\u200d\tb"]
     con = duckdb.connect()
     for label in labels:
         assert con.execute(f"SELECT {label_key_sql('?')}", [label]).fetchone() == (label_key(label),), repr(

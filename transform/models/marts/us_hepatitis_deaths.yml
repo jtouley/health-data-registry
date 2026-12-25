@@ -51,7 +51,8 @@ models:
       name: us_hepatitis_deaths_no_respelt_case_or_death_left_out
       arguments:
         compare_model: ref('fct_cdc_heptracker')
-        compare_row_condition: lower(trim("case_or_death")) in ('death')
+        compare_row_condition: lower(trim(regexp_replace("case_or_death", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('death')
       config:
         severity: warn
   columns:
