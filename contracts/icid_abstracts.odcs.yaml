@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: icid_abstracts
 name: ICID abstracts (IJID supplement)
-version: 0.3.1
+version: 0.4.0
 status: draft
 domain: research_landscape
 description:
@@ -110,6 +110,22 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: title_is_not_front_matter
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'No row is a supplement''s front matter (an introduction, index or withdrawal notice) rather than an
+        abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author index|editorial board|supplement title page|(this )?abstract (has been |was )?withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\\b.*(congress|conference).*')"
+      mustBe: 0
+    - id: one_title_per_year
+      dimension: uniqueness
+      severity: warn
+      type: sql
+      description: 'A title listed twice in one conference year, under two DOIs, may be one abstract counted twice.'
+      query: "SELECT COUNT(*) FROM (SELECT year, lower(title) FROM {object} GROUP BY year, lower(title) HAVING COUNT(*) > 1) AS repeated"
+      mustBe: 0
   - name: authors
     physicalType: VARCHAR
     logicalType: string
@@ -252,6 +268,14 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: abstract_text_is_an_abstract
+      dimension: completeness
+      severity: warn
+      type: sql
+      description: 'Text shorter than 200 characters is a placeholder or a fragment, not an abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200"
+      mustBe: 0
   - name: abstract_tier
     physicalType: VARCHAR
     logicalType: string
@@ -447,18 +471,17 @@ customProperties:
   - Confirm that IJID volume 130's supplement works under 10.1016/j.ijid.2023.04.* (May 2023, 373 works, excluding
     .001 and .006 of the World TB Day supplement) are the ICID 2022 abstracts. IJID's site blocks agents, so this
     was read from Crossref only.
-  - IJID volume 152 (March 2025) also holds 424 abstracts with article numbers (107xxx), which look like a later ISID
-    meeting's abstracts (ICID 2024 or IMED 2024); catalogued as 2024 with verified false until the maintainer says
-    which meeting it is.
+  - 'IJID volume 152 (March 2025) is catalogued as ICID 2024 (Cape Town) from ISID''s page and an author''s
+    institute record of its first article; confirm on the journal''s supplement page.'
   - 'ICID is held every other year. Earlier congresses are catalogued from Crossref, each checked with a three-record
     sample harvest, and each named by the author index or front item Crossref lists beside the abstracts (15th ICID
     2012, 16th 2014, 17th 2016, 18th 2018): IJID volumes 16, 21, 45 and 73, one DOI per abstract every year, not
     only 2022. The route differs by year: e pages and a DOI prefix in 2012; a DOI prefix without S pages in 2014 and
     2018; in 2016 a DOI range, since the abstracts share their DOI stem with that volume''s regular articles. Licence:
     Elsevier''s open-access user licence in 2012 (link only), CC BY-NC-ND 4.0 from 2014.'
-  - 'ICID 2020: IJID volume 101 (December 2020) opens with Abstracts: International Congress on Infectious Diseases,
-    but its abstracts and regular articles share DOI stems and page numbers, so no catalog filter separates them;
-    catalogued as verified false until a maintainer-reviewed exclude list or another route exists.'
+  - 'ICID 2020: confirm that the DOI ranges 10.1016/j.ijid.2020.09.044 to .1416 and 2020.11.002 onwards of IJID
+    volume 101 are the congress abstracts; they were separated from the regular articles by their one- and
+    two-page lengths, as read from Crossref.'
   - 'Crossref gives no abstract text for these works and most are CC BY-NC-ND 4.0: a row keeps the text (private
     tier) only when an API supplies it.'
   - 'Redistribution: CC BY (any version) and CC0 text may now be shared publicly with full attribution on every
@@ -470,3 +493,5 @@ customProperties:
     that this plain-text form is acceptable as published text.
   - Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself; matching
     abstracts to later papers is not built yet.
+  - 'ICID 2020: 18 titles appear more than once under different DOIs in IJID volume 101; confirm whether
+    these are repeat submissions or different abstracts. No row is removed.'

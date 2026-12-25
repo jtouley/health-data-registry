@@ -1,0 +1,66 @@
+dataset: who_gho_tb_deaths
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: tb_death_rate_hiv_negative
+  column: numeric_value
+  kind: estimate
+  unit: per 100,000 population per year
+  description: Estimated tuberculosis deaths among HIV-negative people per 100,000 population per year.
+- name: tb_death_rate_hiv_negative_low
+  column: low
+  kind: lower_bound
+  unit: per 100,000 population per year
+  description: Lower bound of WHO's range.
+- name: tb_death_rate_hiv_negative_high
+  column: high
+  kind: upper_bound
+  unit: per 100,000 population per year
+  description: Upper bound of WHO's range.
+metrics:
+- name: tb_death_rate_hiv_negative
+  description: Tuberculosis deaths among HIV-negative people per 100,000 (WHO estimate).
+  measure: tb_death_rate_hiv_negative
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty:
+    lower: tb_death_rate_hiv_negative_low
+    upper: tb_death_rate_hiv_negative_high
+series:
+- condition: MDG_0000000017
+  label: Tuberculosis deaths among HIV-negative people per 100,000 (WHO estimate)
+  metric: tb_death_rate_hiv_negative
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - deaths
+  - mortality
+  - died
+condition_synonyms:
+- synonym: TB
+  labels:
+  - Deaths due to tuberculosis among HIV-negative people (per 100 000 population)
+  kind: abbreviation
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/deaths-due-to-tuberculosis-among-hiv-negative-people-(per-100-000-population)
+  quote: tuberculosis (TB)
+  note: TB is WHO's abbreviation for tuberculosis.
