@@ -124,7 +124,9 @@ Both ODCS skills are **required** for every new source, run with the Skill tool,
 
 **a. `/odcs-data-contracts`** writes the contract. Only codebook facts and exact structural facts (hard rules 1, 9);
 everything else is an open question. `0.1.0`, `status: draft`. Include `conformedDimensions.place` (how place labels
-reach `dim_place`), flag codes, total rows and `unreliableRule`
+reach `dim_place`), flag codes, total rows and `unreliableRule`. A `label` match that names only some of the source's
+places needs `matchOnly: true`, or answers say the source covers those places alone; then say what it does cover in
+the contract's `coverage` property (copy a contract of the same area type)
 ([docs](../../../docs/dev/README.md#adding-a-dataset) step 2;
 [which field holds which fact](../../../docs/adr/0007-odcs-contracts-and-semantic-models.md#which-field-holds-which-fact-note-of-24-dec-2026-1152)).
 
@@ -140,7 +142,8 @@ people: here the publisher's documentation answers first, and what only a person
   repeat them in the contract.
 - `verifiedStatements`: the questions a clinician would ask of this table. Give an `answer` (SQL) only after running
   it on the real data and comparing the figure with one the publisher **prints somewhere else**, such as a report or
-  a page. The API or file you loaded from doesn't count: it only shows you read it correctly. With no such figure,
+  a page. The API or file you loaded from doesn't count: it only shows you read it correctly. Nor does a sibling
+  table of the same system: report that comparison in the PR, but as a check of consistency. With no such figure,
   record the question alone. Each
   `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
 
@@ -174,7 +177,7 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 - **Prove the rules can fail.** `tests/test_rules_seen_failing.py` does it for `library` rules from your fixture.
   For each `sql` rule that matters, add a test in `tests/test_source_<id>.py` that breaks a copy of the fixture
   records (`fixture_lake_helpers.built(tmp_path, DS, records)`) and asserts `fail` or `warn` in
-  `manifest.quality["results"]`, never a rule error. A rule no broken input can trip is not worth writing.
+  `manifest.quality["results"]` (each result has `test`, the rule's `id`, and `status`), never a rule error. A rule no broken input can trip is not worth writing.
   (`custom` rules are exercised by `scripts/dq_bad_fixtures.py`, a script: adding a scenario is not config.)
 
 ## 6. Semantic model: `semantic/<id>.yaml`
@@ -182,8 +185,10 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 Counts are summed only with total rows excluded; rates, percents and estimates are never summed. Declare what makes
 two figures different series (`separates`, `per_figure`), the breakdowns the publisher prints, and condition
 synonyms only where the publisher's own text ties the two names, with `source`, `quote` and `note`
-([docs](../../../docs/dev/README.md#adding-a-dataset) step 3). Give a weekly or monthly series its own time grain,
-not yearly, declare `generic_series` where any catalogued condition should be askable through one metric (a routing
+([docs](../../../docs/dev/README.md#adding-a-dataset) step 3). Give a weekly series its own time grain,
+not yearly. There is no month grain: use the year or season as the time dimension, declare the month as a categorical
+dimension with its `non_additive_reason` when figures are cumulative (copy `cdc_fluvaxview_coverage`), and check that
+an answer says which month each figure is for. Also declare `generic_series` where any catalogued condition should be askable through one metric (a routing
 test needs a plain question to reach the series), and say what a figure is and is not (`measureMeaning` on the contract's measure column) where the label
 alone would claim more than the publisher states. No measure kind fits a count of something other than people, such
 as tests done: don't declare it as cases. Leave it in the mart for `query_sql`, as `cdc_nssp_lab_positivity` does, and
@@ -196,7 +201,7 @@ Apply `/using-dbt-for-analytics-engineering` as criteria if it is installed
 
 `make contracts` (`make source` runs it) writes the staging and intermediate models, their tests, raw sources, flag
 and condition models, the hub port in `contracts/health-data-registry.odps.yaml`, `live_models.yml`, and a plain mart
-with its contract: `fct_<id>`, every column as the source contract declares it, a status beside each optional number,
+with its contract: `fct_<id>`, every column with its type, key and value list, a status beside each optional number,
 and `place_key` where place is keyed. **Never edit these**; fix the contract and run it again.
 
 Write the mart's model contract yourself, `contracts/models/fct_<id>.odcs.yaml` at `0.1.0`, only where the plain one
@@ -215,7 +220,8 @@ total row if the source has them.
 - **Fixture.** `make source` drafts it from the contract the first time (`tests/fixtures/transform/`: the
   `raw_records/<id>/` rows, `LATEST` and `manifest.json`) and prints every row. Read and correct them: values as the
   publisher sends them (text stays text), `row_count` matching. It never overwrites a fixture. For a source with a
-  staging extension, write it by hand from a neighbour's.
+  staging extension, write it by hand from a neighbour's: `LATEST` names the snapshot, and
+  `manifest.json` needs your source's id, that same new `snapshot_id`, `row_count` and a final newline.
 - **No tests to copy for a plain source.** Shared tests read every stored source's fixture through its models
   (`tests/test_every_source_read.py`) and every source live (`tests/integration/test_live_every_source.py`).
 - `tests/test_source_<id>.py` for what is this source's own: that its `sql` rules can fail (step 5), or an answer that
