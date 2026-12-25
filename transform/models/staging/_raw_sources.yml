@@ -6626,6 +6626,69 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nrevss_enteric_positivity
+    description: 'Raw records of Percent Positivity of Enteric Adenovirus, Norovirus and Rotavirus NAATs (NREVSS)
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nrevss_enteric_positivity.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - level
+      - mmwrweek_end
+      - pathogen
+      - percent_positive_3wma
+      - posted
+      - surveillance_year
+      - tests
+      live_only: false
+    columns:
+    - name: level
+      data_type: varchar
+      description: 'Publisher field level, as text; read into level (Geographic level: National, or one of the four
+        Census regions (column level), written by CDC as NE, MID, SOUTH and WEST; answers show them as Northeast,
+        Midwest, South and West.)'
+    - name: mmwrweek_end
+      data_type: varchar
+      description: Publisher field mmwrweek_end, as text; read into week_end (The Saturday that ends the reported
+        week (column mmwrweek_end).)
+    - name: pathogen
+      data_type: varchar
+      description: 'Publisher field pathogen, as text; read into pathogen (The virus tested for, as CDC writes it
+        (column pathogen): Enteric_Adenovirus, Norovirus or Rotavirus. Answers show Enteric_Adenovirus as Enteric
+        adenovirus.)'
+    - name: percent_positive_3wma
+      data_type: varchar
+      description: 'Publisher field percent_positive_3wma, as text; read into percent_positive_3wma (Percent of
+        NAATs positive, as a 3-week centred moving average: the average of the weekly percent positive of this week
+        and the weeks just before and after it (column percent_positive_3wma; dataset description). Not this week''s
+        own percent. Tests, not people.)'
+    - name: posted
+      data_type: varchar
+      description: 'Publisher field posted, as text; read into posted (The date CDC published this copy of the table
+        (column posted: ''Date that this dataset was published''). Every row of a copy carried the same date on
+        2026-12-25.)'
+    - name: surveillance_year
+      data_type: varchar
+      description: Publisher field surveillance_year, as text; read into surveillance_year (CDC's surveillance year,
+        August to September, as written, such as 2022-23 (column surveillance_year).)
+    - name: tests
+      data_type: varchar
+      description: Publisher field tests, as text; read into tests (Number of tests performed for the virus in the
+        week, for the nation or region (column tests). For this one week, not the 3 weeks the percent covers.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nrevss_positivity
     description: 'Raw records of Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS) as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural

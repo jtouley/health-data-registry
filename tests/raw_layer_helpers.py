@@ -57,6 +57,8 @@ STORED = (
     "cdc_nndss_weekly",
     "cdc_nors_outbreaks",
     "cdc_nursing_home_vax_coverage",
+    "cdc_nrevss_covid_regions",
+    "cdc_nrevss_enteric_positivity",
     "cdc_nrevss_positivity",
     "cdc_nssp_ed_demographics",
     "cdc_nssp_ed_trajectories",

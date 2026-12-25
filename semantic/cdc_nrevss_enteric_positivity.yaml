@@ -1,0 +1,53 @@
+dataset: cdc_nrevss_enteric_positivity
+# 0.1.0: first draft. Each figure is read from its one published cell; nothing is added. The percent is CDC's 3-week
+# centred moving average, named so on every metric and series.
+version: 0.1.0
+dimensions:
+  - {name: virus, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each virus comes from its own set of tests", description: "The virus tested for: enteric adenovirus, norovirus or rotavirus."}
+  - {name: place, column: level, type: categorical, non_additive: true, non_additive_reason: "National is CDC's own figure beside the Census regions, and percents are never added across places", description: "National, or a Census region: Northeast (NE), Midwest (MID), South or West."}
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "each week's average overlaps its neighbours', so weeks can't be added", description: "The Saturday that ends the reported week."}
+measures:
+  - {name: test_positivity_3wma, column: percent_positive_3wma, kind: percent, unit: "% of NAAT tests (3-week centred moving average)", description: "Percent of NAATs positive as a 3-week centred moving average (the week, the one before and the one after)."}
+  - {name: tests, column: tests, kind: count, unit: "tests", description: "Number of NAATs performed in the single week."}
+metrics:
+  - name: percent_tests_positive_3_week_average
+    description: "Percent of NAATs positive for one virus in one place, as CDC's 3-week centred moving average for the week (not that week's own percent); never added up."
+    measure: test_positivity_3wma
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no confidence interval for these averaged percents, and none is computed here."
+  - name: weekly_tests
+    description: "Number of NAATs for one virus in one place in the single week; never added across places or viruses."
+    measure: tests
+    aggregation: none
+    exclude_total_rows: false
+series:
+  - condition: "Norovirus"
+    label: "Norovirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    metric: percent_tests_positive_3_week_average
+    measure: percent
+    filters: {virus: "Norovirus"}
+    location_dimension: place
+    time_dimension: week_ending
+  - condition: "Rotavirus"
+    label: "Rotavirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    metric: percent_tests_positive_3_week_average
+    measure: percent
+    filters: {virus: "Rotavirus"}
+    location_dimension: place
+    time_dimension: week_ending
+  - condition: "Enteric adenovirus"
+    label: "Enteric adenovirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    metric: percent_tests_positive_3_week_average
+    measure: percent
+    filters: {virus: "Enteric_Adenovirus"}
+    location_dimension: place
+    time_dimension: week_ending
+# Any virus in the catalog (conditions.labels): the same published 3-week average, never added.
+generic_series:
+  - metric: percent_tests_positive_3_week_average
+    measure: percent
+    label_template: "{label} percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    location_dimension: place
+    time_dimension: week_ending

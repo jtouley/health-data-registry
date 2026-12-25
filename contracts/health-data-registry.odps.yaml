@@ -513,6 +513,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nrevss_enteric_positivity
+    description: NREVSS weekly percent of NAATs positive for norovirus, rotavirus and enteric adenovirus (3-week centred moving average) with test counts, the United States and the four Census regions.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nrevss_enteric_positivity
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables

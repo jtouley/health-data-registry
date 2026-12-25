@@ -176,6 +176,11 @@ from {{ ref('int_cdc_nrevss_covid_regions_place_keys') }} as src
 where src."level" is not null and src.place_key is null
 group by src."level"
 union all
+select 'cdc_nrevss_enteric_positivity' as dataset, cast(src."level" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_enteric_positivity_place_keys') }} as src
+where src."level" is not null and src.place_key is null
+group by src."level"
+union all
 select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as src
 where src."geography" is not null and src.place_key is null

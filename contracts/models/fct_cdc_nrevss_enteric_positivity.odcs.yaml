@@ -1,0 +1,275 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nrevss_enteric_positivity
+name: Fact - NREVSS enteric virus percent positive
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of CDC's enteric virus NAAT percent positive (cdc_nrevss_enteric_positivity) as one fact per virus,
+    place and week, with the MMWR week and whether the percent was published.
+  usage: Read one virus, place and week, or follow one virus in one place over the weeks; say the percent is a 3-week
+    centred moving average. Never add or average percents, viruses or places. Built by transform/models/marts/fct_cdc_nrevss_enteric_positivity.sql
+    from int_cdc_nrevss_enteric_positivity.
+  limitations: 'The same limits as the source contract: a moving average; tests, not people; national and Census regions
+    only.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nrevss_enteric_positivity.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nrevss_enteric_positivity
+  physicalName: fct_cdc_nrevss_enteric_positivity
+  physicalType: table
+  logicalType: object
+  description: 'One row per virus, place and week: every row of int_cdc_nrevss_enteric_positivity, none removed, each
+    with value_status.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: Place is CDC's code (National, NE, MID, SOUTH, WEST), with place_level saying which kind; dim_place
+      (#223) joins on it once it lands.
+    value:
+      place:
+        column: level
+        keyedBy: label
+        level: place_level
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        week_end: week_end
+    description: The MMWR calendar gives each row's MMWR year, week and start date, matched on the Saturday that ends
+      the week.
+  - property: source
+    value: cdc_nrevss_enteric_positivity
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'The virus as CDC writes it: Enteric_Adenovirus, Norovirus or Rotavirus.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: 'The place as CDC writes it: National, NE, MID, SOUTH or WEST.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What kind of place the row is for: ''nation'' for National, ''census_region'' for one of the four Census
+      regions, or ''not stated'' for any other label (none on 2026-12-25).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: level
+            equals: National
+          then: nation
+        - when:
+            column: level
+            equals: NE
+          then: census_region
+        - when:
+            column: level
+            equals: MID
+          then: census_region
+        - when:
+            column: level
+            equals: SOUTH
+          then: census_region
+        - when:
+            column: level
+            equals: WEST
+          then: census_region
+        otherwise: not stated
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: The Saturday that ends the reported week.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is outside
+      the calendar's years.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week number (1 to 52, or 53), from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_week
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: One MMWR week.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        value: week
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the MMWR week, from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Saturday that ends the week, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: week_end
+  - name: surveillance_year
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: CDC's surveillance year, August to September, such as 2022-23.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: percent_positive_3_week_average
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Percent of NAATs positive (0 to 100) as a 3-week centred moving average: this week, the one before
+      and the one after. Not this week''s own percent. Never added or averaged.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_positive_3wma
+    - property: unit
+      value: '%, 3-week centred moving average'
+  - name: tests
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of tests in the single week; not the tests behind the 3-week average.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: tests
+  - name: value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the percent was published: ''published'', or that the publisher''s cell is empty. It qualifies
+      the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: percent_positive_3wma
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: posted
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: The date CDC published the copy of the table the row came from.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
+      retrieval time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order (hard
+      rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+      the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s
+      label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places
+      queues it. Also empty, and not queued, where the contract says the label is only part of a place or
+      a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC marks no percent unreliable or suppressed; nothing is computed or removed here.
+- property: openQuestions
+  value:
+  - Every open question of contracts/cdc_nrevss_enteric_positivity.odcs.yaml applies here.

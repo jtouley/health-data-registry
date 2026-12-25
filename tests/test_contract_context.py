@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,17 @@ def _nndss(
         "states": states, "year": str(year), "week": str(week), "label": label, "m3": m3, "m3_flag": flag, home: states,
         "m1_flag": "-", "m2_flag": "-", "m4_flag": "-",
     }  # fmt: skip
+
+
+def _covid(level: str, week: str, posted: str, percent: str) -> dict[str, str]:
+    """One made-up release row of CDC's COVID-19 positivity by HHS region."""
+    return {
+        "level": level,
+        "mmwrweek_end": f"{week}T00:00:00.000",
+        "posted": f"{posted}T10:00:00.000",
+        "percent_pos": percent,
+        "number_tested": "100",
+    }
 
 
 CAURIS, LEGIONELLOSIS = "Candida auris, clinical", "Legionellosis"
@@ -129,6 +141,18 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
             _personnel("2017-18", "Michigan", "All Health Care Personnel", "90.6"),
         ],
         [[["Michigan", 92.2], ["United States", 90.0]]],
+    ),
+    "cdc_nrevss_covid_regions": (
+        [
+            _covid("National", "2024-08-03", "2024-08-09", "9.0"),
+            _covid("National", "2024-08-10", "2024-08-16", "20.0"),
+            _covid("National", "2024-08-10", "2024-08-23", "11.0"),
+            _covid("Region 5", "2024-08-10", "2024-08-23", "30.0"),
+            _covid("National", "2025-08-23", "2025-08-29", "7.0"),
+            _covid("National", "2025-08-30", "2025-09-05", "6.0"),
+        ],
+        # The later release's 11.0 is read, not the earlier 20.0, and no region's row.
+        [[[date(2024, 8, 10), 11.0]], [[date(2025, 8, 23), 7.0]]],
     ),
 }
 
