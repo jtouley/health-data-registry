@@ -77,8 +77,8 @@ This is the main path. It needs no terminal and no install.
 
 Screenshots of these steps are coming.
 
-Not yet checked: whether Claude on the web and the mobile app show a connector's ready-made starters the way
-Claude Desktop does. If yours doesn't, use the copy-paste versions on the [helpers page](helpers.md).
+If your app doesn't show a connector's ready-made starters, use the copy-paste versions on the
+[helpers page](helpers.md).
 
 ## Team and Enterprise plans
 
@@ -221,7 +221,7 @@ If IHME GBD later shows "Sign-in expired" or a warning icon, open its connector 
 
 ## PubMed and bioRxiv/medRxiv connectors
 
-PubMed finds published papers; bioRxiv and medRxiv find preprints. These steps come from Anthropic's
+PubMed finds published papers; bioRxiv and medRxiv find preprints. The PubMed steps come from Anthropic's
 [PubMed connector tutorial](https://claude.com/resources/tutorials/using-the-pubmed-connector-in-claude).
 
 1. In Claude, open Settings → Connectors, find **PubMed**, and click Connect. Do the same for bioRxiv and medRxiv
