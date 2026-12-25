@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
-    contract_version: 0.4.2
+    contract_version: 0.4.3
     primary_key: &id001
     - page_url
   data_tests:

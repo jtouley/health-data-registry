@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_ansi_place
 name: 2020 Census codes for places
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: reference
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt", description: "The file (fetched 2026-12-23: 32,188 data rows, Last-Modified 13 Feb 2023, sha256 302ff3cf031217aca032d89f42c0dd93611a76d72ab2036944fa40d5c23c6613)"}
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau ANSI/FIPS code lists: field names and examples for the 2020 files (read 2026-12-23)"}
+context:
+  instructions: "The Census Bureau's 2020 list of codes for incorporated places and census designated places. It is an internal input for matching places between sources, not health data and not a population denominator."
 servers:
   - id: www2_census_gov
     server: www2.census.gov
@@ -25,6 +27,21 @@ schema:
     logicalType: object
     description: "One row per place in a state."
     dataGranularityDescription: "One row per place in a state."
+    context:
+      instructions: "Read one row as one place within one state, keyed by state_fips and place_fips."
+      constraints:
+        - id: never-data-of-its-own
+          constraint: "Do not give this list, or a count of its rows, as a condition, series, rate or denominator. It only matches place names and codes between sources."
+        - id: name-needs-state
+          constraint: "Do not match a city or town by name alone. Names repeat across states."
+        - id: cdp-not-government
+          constraint: "Do not call a census designated place a city or a government. It is a statistical area."
+        - id: several-counties
+          constraint: "Do not assign a place to one county where counties lists several (separated by ~~~)."
+        - id: not-iso-codes
+          constraint: "Do not call these ISO codes. ISO 3166 has no codes for cities."
+        - id: 2020-codes
+          constraint: "Do not say a code or name is current. These are 2020 codes."
     customProperties:
       - property: totalRows
         value: none

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_cases.odcs.yaml
     contract_id: detroit_dhd_measles_cases
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: detroit_dhd_measles_cases_has_rows
