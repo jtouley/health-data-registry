@@ -89,11 +89,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_parent_location_code_filled
-        config:
-          severity: warn
   - name: parent_location
     data_type: varchar
     description: WHO region name of the country (e.g. Americas); empty for aggregate rows.
@@ -104,11 +99,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_parent_location_filled
-        config:
-          severity: warn
   - name: time_dim
     data_type: bigint
     description: Calendar year of the estimate (TimeDimType YEAR).
@@ -133,11 +123,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_value_text_filled
-        config:
-          severity: warn
   - name: numeric_value
     data_type: double
     description: 'Estimated new and relapse tuberculosis cases (all forms) per 100,000 population in the year: a
@@ -149,11 +134,6 @@ models:
       unit: /100000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_numeric_value_filled
-        config:
-          severity: warn
   - name: low
     data_type: double
     description: 'Lower bound of WHO''s 95% uncertainty interval for the incidence estimate: the 2.5th percentile
@@ -165,11 +145,6 @@ models:
       unit: /100000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_low_filled
-        config:
-          severity: warn
   - name: high
     data_type: double
     description: 'Upper bound of WHO''s 95% uncertainty interval for the incidence estimate: the 97.5th percentile
@@ -181,11 +156,6 @@ models:
       unit: /100000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_high_filled
-        config:
-          severity: warn
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given.
@@ -196,11 +166,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_comments_filled
-        config:
-          severity: warn
   - name: date
     data_type: varchar
     description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset), read as the date the
@@ -212,11 +177,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_tb_incidence_date_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

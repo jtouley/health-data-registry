@@ -379,11 +379,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_year_filled
-        config:
-          severity: warn
   - name: month
     data_type: integer
     description: The calendar month of a monthly row (1 to 12); empty on other rows.
@@ -394,11 +389,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_month_filled
-        config:
-          severity: warn
   - name: mmwr_week
     data_type: integer
     description: The MMWR week of a weekly row (1 to 53); empty on other rows.
@@ -409,11 +399,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_mmwr_week_filled
-        config:
-          severity: warn
   - name: week_ending_date
     data_type: date
     description: The Saturday that ends a weekly row's week; empty on other rows.
@@ -424,11 +409,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_week_ending_date_filled
-        config:
-          severity: warn
   - name: covid_19_deaths
     data_type: bigint
     description: 'Deaths with COVID-19 (ICD-10 U07.1) anywhere on the death certificate, in the period and jurisdiction
@@ -441,11 +421,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: covid_19_deaths_status
     data_type: varchar
     description: 'Why covid_19_deaths is or isn''t there: ''published''; ''suppressed by NCHS (a count from 1 to
@@ -492,11 +467,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_pneumonia_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_deaths_status
     data_type: varchar
     description: 'Why pneumonia_deaths is or isn''t there: ''published''; ''suppressed by NCHS (a count from 1 to
@@ -543,11 +513,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_influenza_deaths_filled
-        config:
-          severity: warn
   - name: influenza_deaths_status
     data_type: varchar
     description: 'Why influenza_deaths is or isn''t there: ''published''; ''suppressed by NCHS (a count from 1 to
@@ -594,11 +559,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_pneumonia_and_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_and_covid_19_deaths_status
     data_type: varchar
     description: 'Why pneumonia_and_covid_19_deaths is or isn''t there: ''published''; ''suppressed by NCHS (a count
@@ -645,11 +605,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_pneumonia_influenza_or_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_influenza_or_covid_19_deaths_status
     data_type: varchar
     description: 'Why pneumonia_influenza_or_covid_19_deaths is or isn''t there: ''published''; ''suppressed by
@@ -695,11 +650,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_all_cause_deaths_filled
-        config:
-          severity: warn
   - name: all_cause_deaths_status
     data_type: varchar
     description: 'Why all_cause_deaths is or isn''t there: ''published''; ''suppressed by NCHS (a count from 1 to
@@ -746,11 +696,6 @@ models:
       unit: '% of expected deaths'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_covid_deaths_week_state_percent_of_expected_deaths_filled
-        config:
-          severity: warn
   - name: suppression_note
     data_type: varchar
     description: 'NCHS''s suppression note, exactly as published: present when one or more death counts in the row

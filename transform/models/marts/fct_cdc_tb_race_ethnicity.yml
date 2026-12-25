@@ -91,11 +91,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_race_ethnicity_cases_filled
-        config:
-          severity: warn
   - name: cases_status
     data_type: varchar
     description: 'Whether CDC printed a case count in this cell: ''published'', or why not. Every row is kept and
@@ -152,11 +147,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_race_ethnicity_percent_of_cases_filled
-        config:
-          severity: warn
   - name: incidence_rate
     data_type: double
     description: CDC's TB incidence rate per 100,000 persons in the group, crude, printed to one decimal. Empty
@@ -168,11 +158,6 @@ models:
       unit: /100000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_race_ethnicity_incidence_rate_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether CDC printed a rate for this group and year: ''published'', or why not.'

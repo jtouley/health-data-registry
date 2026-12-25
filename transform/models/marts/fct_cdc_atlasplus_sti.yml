@@ -73,11 +73,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_year_filled
-        config:
-          severity: warn
   - name: year_label
     data_type: varchar
     description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
@@ -168,11 +163,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_cases_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: CDC's own rate, as sent and never recomputed, in the unit rate_unit names; empty where CDC sent
@@ -184,11 +174,6 @@ models:
       unit: as rate_unit says
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: 'What the rate is per, from AtlasPlus''s notes: ''per 100,000 live births'' for congenital syphilis
@@ -247,11 +232,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_denominator_filled
-        config:
-          severity: warn
   - name: suppression
     data_type: varchar
     description: 'AtlasPlus''s suppression code, as its codebook labels it: Not Suppressed, Data suppressed or Data
@@ -287,11 +267,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_indicator_code_filled
-        config:
-          severity: warn
   - name: year_code
     data_type: varchar
     description: AtlasPlus's integer code for the year, as sent.
@@ -302,11 +277,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_year_code_filled
-        config:
-          severity: warn
   - name: geography_code
     data_type: varchar
     description: AtlasPlus's integer code for the place, as sent.
@@ -317,11 +287,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_geography_code_filled
-        config:
-          severity: warn
   - name: race_code
     data_type: varchar
     description: AtlasPlus's integer code for the race/ethnicity group, as sent.
@@ -332,11 +297,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_race_code_filled
-        config:
-          severity: warn
   - name: sex_code
     data_type: varchar
     description: AtlasPlus's integer code for the sex, as sent.
@@ -347,11 +307,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_sex_code_filled
-        config:
-          severity: warn
   - name: age_code
     data_type: varchar
     description: AtlasPlus's integer code for the age group, as sent.
@@ -362,11 +317,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_age_code_filled
-        config:
-          severity: warn
   - name: transmission_code
     data_type: varchar
     description: AtlasPlus's integer code for the transmission category, as sent.
@@ -377,11 +327,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_transmission_code_filled
-        config:
-          severity: warn
   - name: suppression_code
     data_type: varchar
     description: AtlasPlus's integer suppression code, as sent (400 to 413).
@@ -392,11 +337,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_suppression_code_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

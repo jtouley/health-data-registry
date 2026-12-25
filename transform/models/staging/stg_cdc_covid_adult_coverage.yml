@@ -166,11 +166,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_adult_coverage_estimate_filled
-        config:
-          severity: warn
   - name: ci_half_width_95pct
     data_type: double
     description: 'Half the width of the estimate''s 95% confidence interval, in percentage points (column ''95%
@@ -183,11 +178,6 @@ models:
       unit: percentage points
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_adult_coverage_ci_half_width_95pct_filled
-        config:
-          severity: warn
   - name: unweighted_sample_size
     data_type: bigint
     description: Number of survey respondents behind the estimate, before weighting (column 'Unweighted Sample Size').
@@ -200,11 +190,6 @@ models:
       unit: respondents
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_adult_coverage_unweighted_sample_size_filled
-        config:
-          severity: warn
   - name: current_season_week_ending
     data_type: date
     description: 'The matching week ending date in the current season''s calendar, so the same point in different
@@ -217,11 +202,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_adult_coverage_current_season_week_ending_filled
-        config:
-          severity: warn
   - name: covid_season
     data_type: varchar
     description: The vaccination season the week belongs to, as CDC writes it ('2025-2026'); coverage counts vaccination

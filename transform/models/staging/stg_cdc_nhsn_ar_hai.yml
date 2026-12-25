@@ -224,11 +224,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_isolates_tested_filled
-        config:
-          severity: warn
   - name: resistant_isolates
     data_type: bigint
     description: Number of tested isolates that were resistant (for some phenotypes, non-susceptible); shown only
@@ -240,11 +235,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_resistant_isolates_filled
-        config:
-          severity: warn
   - name: percent_resistant
     data_type: double
     description: 'Percent of tested isolates that were resistant: resistant / tested x 100; calculated only when
@@ -257,10 +247,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_percent_resistant_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_nhsn_ar_hai_percent_resistant_in_range
         arguments:
@@ -311,11 +297,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_lower_confidence_interval_filled
-        config:
-          severity: warn
   - name: upper_confidence_interval
     data_type: double
     description: 'Upper bound of the 95% mid-P exact confidence interval around percent resistant. Kept as published
@@ -329,11 +310,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_upper_confidence_interval_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

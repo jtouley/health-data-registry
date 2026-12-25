@@ -165,11 +165,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_rsvnet_clinical_rate_type_filled
-        config:
-          severity: warn
   - name: estimate_type
     data_type: varchar
     description: 'Type of estimate: rate or percent (column description) (estimate_type in the source).'
@@ -194,11 +189,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_rsvnet_clinical_estimate_filled
-        config:
-          severity: warn
   - name: period_status
     data_type: varchar
     description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and

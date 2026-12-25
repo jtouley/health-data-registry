@@ -145,11 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_sti_county_sex_filled
-        config:
-          severity: warn
   - name: value
     data_type: double
     description: 'The figure as MDHHS prints it: cases on the case pages, MDHHS''s rate per 100,000 of that sex
@@ -162,11 +157,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_sti_county_value_filled
-        config:
-          severity: warn
   - name: value_flag
     data_type: varchar
     description: 'MDHHS''s code in place of the figure, as printed: ''*'' (not reliable or precise enough to print)
@@ -189,11 +179,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_sti_county_value_margin_filled
-        config:
-          severity: warn
   - name: value_margin_flag
     data_type: varchar
     description: The text MDHHS printed after a rate where it isn't a number, as printed; empty wherever the margin

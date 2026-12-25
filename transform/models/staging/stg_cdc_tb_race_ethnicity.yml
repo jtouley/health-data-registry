@@ -109,10 +109,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_race_ethnicity_cases_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_race_ethnicity_cases_not_negative
         arguments:
@@ -162,11 +158,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_race_ethnicity_percent_of_cases_filled
-        config:
-          severity: warn
   - name: incidence_rate
     data_type: double
     description: 'CDC''s TB incidence rate for the group: cases that year per 100,000 persons in the group (column
@@ -183,10 +174,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_race_ethnicity_incidence_rate_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_race_ethnicity_rate_not_negative
         arguments:

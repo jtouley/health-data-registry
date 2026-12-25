@@ -8,6 +8,7 @@ import json
 import re
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
@@ -19,6 +20,7 @@ from health_data_registry.live import load_live
 from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import (
     DUCKDB_TYPES,
+    Registry,
     RegistryError,
     UnknownDataset,
     load_registry,
@@ -316,8 +318,10 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     assert cols["reporting_area"]["data_tests"] == [
         {"not_null": {"name": "stg_toy_cases_reporting_area_not_null"}}
     ]
-    assert cols["cases"]["data_tests"] == [
-        {"not_all_empty": {"name": "stg_toy_cases_cases_filled", "config": {"severity": "warn"}}}]  # fmt: skip
+    # No fill-rate test on staging: int_toy_cases checks the same values with the contract's fill-rate rule (#456).
+    assert "data_tests" not in cols["cases"]
+    int_tests = yaml.safe_load(tg.intermediate_yml(ds))["models"][0]["data_tests"]
+    assert "toy_cases_fill_rate_cases" in [t["odcs_check"]["name"] for t in int_tests]
     assert cols["cases_flag"]["description"] == (
         "Why the count is empty. Codes (publisher's codebook): - = no reported cases; U = unavailable."
     )
@@ -1346,7 +1350,7 @@ customProperties:
 
 def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path: Path) -> None:
     # #644: a publisher's flag is empty wherever it flags nothing (CMS's national file: no footnotes), which is a
-    # clean release, not a renamed field; a measure beside it still takes its fill-rate test.
+    # clean release, not a renamed field. A measure beside it is checked once, by int_'s fill-rate rule (#456).
     root = write_registry(tmp_path / "reg", contract=FLAGGED)
     (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
     (root / tg.MODEL_CONTRACTS / "fct_flagged.odcs.yaml").write_text(FLAG_MART, encoding="utf-8")
@@ -1356,7 +1360,8 @@ def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path
     model = yaml.safe_load(tg.generate(reg)[tg.MODELS_DIR / "marts" / "fct_flagged.yml"])["models"][0]
     tests = {c["name"]: str(c.get("data_tests")) for c in model["columns"]}
     assert "not_all_empty" not in tests["flag"] and "not_all_empty" not in tests["flag_meaning"]
-    assert "fct_flagged_cases_filled" in tests["cases"]
+    assert "not_all_empty" not in tests["cases"]
+    assert tg.mart_int_checked(contract, reg) == {"cases"}
 
 
 def test_mart_flag_columns_reads_a_column_by_its_own_name_and_needs_a_source(tmp_path: Path) -> None:
@@ -1782,3 +1787,75 @@ def test_a_source_that_keeps_every_read_keys_on_the_read_date() -> None:
     assert keyed
     for ds in keyed:
         assert "read_date" in tg.primary_key(ds.contract), ds.id
+
+
+def _int_rule_covering(
+    reg: Registry, contracts: dict[str, Any], files: dict[Path, str], model: str, column: str
+) -> str:
+    """The int_ fill-rate test that covers a model's column, following plain copies down to it."""
+    if model.startswith("stg_"):
+        source, field = model.removeprefix("stg_"), column
+    else:
+        contract = contracts[model]
+        custom = tg._custom_props(next(p for p in tg._mart_properties(contract) if p["name"] == column))
+        assert tg.DERIVED_BY not in custom, f"{model}.{column} is derived"
+        field = str(custom.get("sourceField") or column)
+        sql = files[tg.MODELS_DIR / tg.model_layer(contract) / f"{model}.sql"]
+        assert f'"{field}" as "{column}"' in sql, f"{model}.{column} is not a plain copy"
+        view = tg.mart_view(contract)
+        if view is not None:
+            assert "where" not in view, f"{model}.{column}: a subset of rows needs its own check"
+            return _int_rule_covering(reg, contracts, files, view["model"], field)
+        source = str(tg.mart_source(contract))
+        assert tg.mart_input(contract) == f"int_{source}", f"{model} doesn't read int_{source} row for row"
+    name = f"{source}_fill_rate_{field}"
+    (int_model,) = yaml.safe_load(files[tg.INTERMEDIATE_DIR / f"int_{source}.yml"])["models"]
+    assert name in [t["odcs_check"]["name"] for t in int_model["data_tests"] if "odcs_check" in t]
+    return name
+
+
+def _expected_empty(reg: Registry, contracts: dict[str, Any], model: str) -> frozenset[str]:
+    """A model's columns that take no fill-rate test for a reason other than int_'s rule."""
+    if model.startswith("stg_"):
+        return frozenset()
+    contract = contracts[model]
+    view = tg.mart_view(contract)
+    if view is None:
+        return tg.mart_flag_columns(contract, reg) | tg.mart_may_be_empty(contract, reg)
+    mart = contracts[view["model"]]
+    return tg.view_flag_columns(contract, mart, reg) | ({tg.PLACE_KEY} & tg.mart_may_be_empty(mart, reg))
+
+
+def _lost_fill_rate_tests(
+    reg: Registry, contracts: dict[str, Any], model: dict[str, Any]
+) -> list[tuple[str, str]]:
+    """A generated model's columns that could be all empty and take no not_all_empty test of their own."""
+    name = model["name"]
+    stg = name.startswith("stg_")
+    contract = reg.get(name.removeprefix("stg_")).contract if stg else contracts[name]
+    tested = {c["name"] for c in model["columns"] if "not_all_empty" in str(c.get("data_tests"))}
+    skip = tested | _expected_empty(reg, contracts, name)
+    return [
+        (name, c.name)
+        for c in contract.columns
+        if not (c.required or c.may_be_empty or c.flag_for is not None) and c.name not in skip
+    ]
+
+
+def test_every_fill_rate_test_left_to_intermediate_is_covered_by_an_int_rule() -> None:
+    # #456: the same all-empty column was reported by staging, int_ and the mart. A column that lost its
+    # not_all_empty test must be a plain copy of an int_ column whose fill-rate rule checks it.
+    reg = load_registry(REPO)
+    files = tg.generate(reg)
+    contracts = {c.id: c for _p, c in tg.filled_contracts(reg)[0]}
+    lost = [
+        pair
+        for path, text in files.items()
+        if path.suffix == ".yml" and path.is_relative_to(tg.MODELS_DIR) and path != tg.SOURCES_FILE
+        for model in yaml.safe_load(text).get("models") or []
+        if model["name"] in contracts or model["name"].startswith("stg_")
+        for pair in _lost_fill_rate_tests(reg, contracts, model)
+    ]
+    assert lost
+    for model, column in lost:
+        _int_rule_covering(reg, contracts, files, model, column)

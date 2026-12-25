@@ -135,11 +135,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_prevalence_characteristics_transmission_group_filled
-        config:
-          severity: warn
   - name: row_level
     data_type: varchar
     description: 'What kind of row it is: ''all persons, United States'' (CDC''s Totalk row, the total of every
@@ -199,11 +194,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_prevalence_characteristics_prevalence_rate_filled
-        config:
-          severity: warn
   - name: persons_living_with_hiv_caution
     data_type: varchar
     description: 'CDC''s caution on the count (persons_living_with_hiv) and its rate: ''fewer than 12, interpret

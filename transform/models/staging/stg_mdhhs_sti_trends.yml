@@ -196,11 +196,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_trends_value_filled
-        config:
-          severity: warn
   - name: value_flag
     data_type: varchar
     description: The cell's text where it isn't a number, as printed; the report explains no such mark.
@@ -223,11 +218,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_trends_mdhhs_change_filled
-        config:
-          severity: warn
   - name: figure_note
     data_type: varchar
     description: 'What a reader needs to know about this line''s figures: what an area covers, or that a printed
@@ -240,11 +230,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_trends_figure_note_filled
-        config:
-          severity: warn
   - name: table_title
     data_type: varchar
     description: The table's title, as printed.
@@ -268,11 +253,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_trends_section_filled
-        config:
-          severity: warn
   - name: parent_label
     data_type: varchar
     description: 'Empty here: no line of this report is set in under another.'
@@ -319,11 +299,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_trends_row_note_filled
-        config:
-          severity: warn
   - name: page_notes
     data_type: varchar
     description: The footnotes of the page, as printed.
@@ -334,11 +309,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_trends_page_notes_filled
-        config:
-          severity: warn
   - name: page_number
     data_type: bigint
     description: The page of the PDF (metadata the adapter adds).

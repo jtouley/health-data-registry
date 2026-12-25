@@ -93,11 +93,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_vax_age_coverage_filled
-        config:
-          severity: warn
   - name: coverage_flag
     data_type: varchar
     description: Suppression marker on coverage.

@@ -44,11 +44,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nis_child_coverage_dose_filled
-        config:
-          severity: warn
   - name: geography_type
     data_type: varchar
     description: 'The kind of place: ''HHS Regions/National'' (the United States and the ten HHS regions) or ''States/Local
@@ -137,11 +132,6 @@ models:
       codes: []
       missing_codes:
       - NA
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nis_child_coverage_coverage_estimate_filled
-        config:
-          severity: warn
   - name: estimate_as_published
     data_type: varchar
     description: 'The estimate exactly as CDC published it, a number or NA (column ''Estimate (%)''). Kept so NA
@@ -172,11 +162,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nis_child_coverage_ci_95_filled
-        config:
-          severity: warn
   - name: population_sample_size
     data_type: bigint
     description: Number of children in the survey sample behind the estimate (column 'Sample Size'); not the number
@@ -188,11 +173,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nis_child_coverage_population_sample_size_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

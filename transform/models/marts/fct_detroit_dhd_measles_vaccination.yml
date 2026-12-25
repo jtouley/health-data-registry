@@ -89,11 +89,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_measles_vaccination_coverage_filled
-        config:
-          severity: warn
   - name: coverage_flag
     data_type: varchar
     description: A suppression marker on coverage, exactly as shown.

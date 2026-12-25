@@ -197,11 +197,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_respnet_rate_type_filled
-        config:
-          severity: warn
   - name: estimate
     data_type: double
     description: 'Point estimate: hospitalizations per 100,000 site catchment population (rates) or percent of hospitalized
@@ -213,11 +208,6 @@ models:
       unit: 'see estimate_type: /100000 or %'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_respnet_estimate_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

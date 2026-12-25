@@ -88,11 +88,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_ryan_white_individuals_filled
-        config:
-          severity: warn
   - name: individuals_flag
     data_type: varchar
     description: Suppression marker, exactly as shown.

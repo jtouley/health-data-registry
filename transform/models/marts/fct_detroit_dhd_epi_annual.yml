@@ -99,11 +99,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_epi_annual_cases_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: The case rate the chart plots for the place and year. The dashboard does not state its denominator
@@ -115,11 +110,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_epi_annual_rate_filled
-        config:
-          severity: warn
   - name: cases_flag
     data_type: varchar
     description: The dashboard's suppression marker for the year's count, exactly as shown (for example '<6'); empty

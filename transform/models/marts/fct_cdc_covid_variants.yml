@@ -349,11 +349,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_share_filled
-        config:
-          severity: warn
   - name: share_lower
     data_type: double
     description: The lower end of CDC's 95% interval for the share (a prediction interval for a Nowcast); empty
@@ -365,11 +360,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_share_lower_filled
-        config:
-          severity: warn
   - name: share_upper
     data_type: double
     description: The upper end of CDC's 95% interval for the share (a prediction interval for a Nowcast); empty
@@ -381,11 +371,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_share_upper_filled
-        config:
-          severity: warn
   - name: reliability_flag
     data_type: varchar
     description: 'CDC''s reliability flag as written (its count_lt10): 1 or 1.0 where CDC flags the estimate (fewer

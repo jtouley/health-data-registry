@@ -88,7 +88,7 @@ from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COL
 from health_data_registry.dq_checks import dbt_test
 from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
-from health_data_registry.quality import condition_sql, measure_sql, rules_for
+from health_data_registry.quality import condition_sql, fill_rate_rules, measure_sql, rules_for
 from health_data_registry.registry import (
     Column,
     ConformedDimensions,
@@ -612,13 +612,16 @@ def _columns(
     made: Mapping[str, str] | None = None,
     flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
+    int_checked: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
     names the staging step that makes a source field the publisher never sent (wide_to_long's key). ``flags`` names
     the columns that carry a publisher's flag or its meaning (a mart's, from its source contract), which take no
     fill-rate test: a flag is empty wherever the publisher flags nothing, which is a clean release.
     ``may_be_empty`` names columns a mart passes through from a source column declared mayBeEmpty
-    (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none."""
+    (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none.
+    ``int_checked`` names columns whose values int_<source>'s fill-rate rule already checks (int_fill_checked),
+    so the same all-empty column is reported once."""
     columns = []
     derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
@@ -675,7 +678,11 @@ def _columns(
             # A test, never an enforced constraint: a constraint fails the model's build on one unreadable value,
             # which staging keeps (ADR 0029). The test reports it, and the release build qualifies it.
             tests.append({"not_null": {"name": f"{model}_{c.name}_not_null"}})
-        elif not column.may_be_empty and column.flag_for is None and c.name not in flags | may_be_empty:
+        elif (
+            not column.may_be_empty
+            and column.flag_for is None
+            and c.name not in flags | may_be_empty | int_checked
+        ):
             # An all-empty column passes every value check: a renamed publisher field would load that way.
             # Warn here: a declared field that never appears is reported by the load (staging.stage). Not on a
             # flag column or its meaning, as quality.fill_rate_rules: empty there means nothing was flagged.
@@ -742,6 +749,7 @@ def _model_yml(
     flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
     provenance_docs: Mapping[str, str] = PROVENANCE_DOCS,
+    int_checked: frozenset[str] = frozenset(),
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -779,7 +787,7 @@ def _model_yml(
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
     column_tests = _with_key_test(contract, model, column_tests)
     entry["columns"] = _with_column_tests(
-        _columns(contract, model, made, flags, may_be_empty),
+        _columns(contract, model, made, flags, may_be_empty, int_checked),
         column_tests,
     )
     _key_fill_checked(contract, entry["columns"])
@@ -812,7 +820,32 @@ def staging_yml(ds: Dataset) -> str:
         column_tests=dq_column_tests(ds, "staging"),
         steps=steps or None,
         provenance_docs=_provenance_docs(ds),
+        int_checked=int_fill_checked(ds),
     )
+
+
+def int_fill_checked(ds: Dataset) -> frozenset[str]:
+    """The source columns int_<source> checks for being empty in every row: its contract's fill-rate rules
+    (quality.fill_rate_rules), which reach answers. Staging and a plain copy in a mart repeat none of them."""
+    return frozenset(str(r.column) for r in fill_rate_rules(ds.contract.columns))
+
+
+def mart_int_checked(contract: Contract, registry: Registry) -> frozenset[str]:
+    """A generated mart's columns that are a plain copy of an int_<source> column int_fill_checked names: every
+    row of int_<source> (the row-count test), so all empty there exactly when all empty here. A derived column, a
+    calendar's, a period model's, the place_key, and a hand-written, stacked or unnested model's keep their own."""
+    source = _pass_through(contract)
+    if source is None:
+        return frozenset()
+    return _reading(contract, int_fill_checked(registry.get(source))) - {PLACE_KEY}
+
+
+def view_int_checked(contract: Contract, mart: Contract, registry: Registry) -> frozenset[str]:
+    """A view's columns int_<source> already checks: those of its mart (mart_int_checked), for a view with no
+    where, which is every row of the mart. A where keeps a subset, which may be all empty on its own."""
+    if (mart_view(contract) or {}).get("where"):
+        return frozenset()
+    return _reading(contract, mart_int_checked(mart, registry))
 
 
 def model_contracts(root: Path) -> list[tuple[Path, Contract]]:
@@ -4698,6 +4731,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
                 flags=view_flag_columns(contract, mart, registry),
                 may_be_empty=frozenset({PLACE_KEY}) & mart_may_be_empty(mart, registry),
+                int_checked=view_int_checked(contract, mart, registry),
             )
             continue
         props = _schema_props(contract)
@@ -4769,6 +4803,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             meta={"conformed_dimensions": conformed} if conformed else None,
             flags=mart_flag_columns(contract, registry),
             may_be_empty=mart_may_be_empty(contract, registry),
+            int_checked=mart_int_checked(contract, registry),
         )
     if live_ids:
         out[LIVE_MODELS_FILE] = live_models_file(registry, out, models)

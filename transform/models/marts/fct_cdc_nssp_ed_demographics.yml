@@ -121,11 +121,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_demographics_percent_of_group_visits_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source

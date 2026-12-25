@@ -118,11 +118,6 @@ models:
       - N
       - S
       - UR
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_heptracker_reported_count_filled
-        config:
-          severity: warn
   - name: count_flag
     data_type: varchar
     description: 'CDC''s code where it published no count, as written (surrounding spaces trimmed); empty beside
@@ -172,11 +167,6 @@ models:
       - N
       - S
       - UR
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_heptracker_rate_filled
-        config:
-          severity: warn
   - name: rate_flag
     data_type: varchar
     description: 'CDC''s code where it published no rate, as written (surrounding spaces trimmed); empty beside

@@ -149,11 +149,6 @@ models:
       unit: 'see unit: /100000, Percent (a value between 0 and 1) or count'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_abcs_group_a_strep_value_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s

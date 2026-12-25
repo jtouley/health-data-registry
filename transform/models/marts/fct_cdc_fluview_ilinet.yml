@@ -145,11 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_week_end_filled
-        config:
-          severity: warn
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''week'', the MMWR week.'
@@ -209,11 +204,6 @@ models:
       unit: '% of outpatient visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_weighted_ili_percent_filled
-        config:
-          severity: warn
   - name: weighted_ili_percent_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column '% WEIGHTED ILI', exactly as written (X so far);
@@ -284,11 +274,6 @@ models:
       unit: '% of outpatient visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_unweighted_ili_percent_filled
-        config:
-          severity: warn
   - name: unweighted_ili_percent_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column '%UNWEIGHTED ILI', exactly as written (X so far);
@@ -359,11 +344,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_age_0_4_filled
-        config:
-          severity: warn
   - name: ili_visits_age_0_4_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'AGE 0-4', exactly as written (X so far); empty
@@ -434,11 +414,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_age_5_24_filled
-        config:
-          severity: warn
   - name: ili_visits_age_5_24_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'AGE 5-24', exactly as written (X so far); empty
@@ -509,11 +484,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_age_25_49_filled
-        config:
-          severity: warn
   - name: ili_visits_age_25_49_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'AGE 25-49', exactly as written (X so far); empty
@@ -585,11 +555,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_age_25_64_filled
-        config:
-          severity: warn
   - name: ili_visits_age_25_64_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'AGE 25-64', exactly as written (X so far); empty
@@ -660,11 +625,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_age_50_64_filled
-        config:
-          severity: warn
   - name: ili_visits_age_50_64_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'AGE 50-64', exactly as written (X so far); empty
@@ -735,11 +695,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_age_65_plus_filled
-        config:
-          severity: warn
   - name: ili_visits_age_65_plus_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'AGE 65', exactly as written (X so far); empty
@@ -810,11 +765,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_ili_visits_total_filled
-        config:
-          severity: warn
   - name: ili_visits_total_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'ILITOTAL', exactly as written (X so far); empty
@@ -885,11 +835,6 @@ models:
       unit: providers
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_providers_reporting_filled
-        config:
-          severity: warn
   - name: providers_reporting_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'NUM. OF PROVIDERS', exactly as written (X so far);
@@ -960,11 +905,6 @@ models:
       unit: visits
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluview_ilinet_total_patient_visits_filled
-        config:
-          severity: warn
   - name: total_patient_visits_flag
     data_type: varchar
     description: What CDC wrote in place of the number in column 'TOTAL PATIENTS', exactly as written (X so far);

@@ -139,11 +139,6 @@ models:
       codes: []
       missing_codes:
       - NA
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_sti_state_rates_rate_filled
-        config:
-          severity: warn
   - name: rate_flag
     data_type: varchar
     description: 'CDC''s code where it published no rate, as written (surrounding spaces trimmed); empty beside

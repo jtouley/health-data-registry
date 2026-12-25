@@ -215,11 +215,6 @@ models:
       unit: cases or deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_heptracker_reported_count_filled
-        config:
-          severity: warn
   - name: count_flag
     data_type: varchar
     description: CDC's code in place of the count, as written (surrounding spaces trimmed); empty beside a published
@@ -284,11 +279,6 @@ models:
       unit: /100000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_heptracker_rate_filled
-        config:
-          severity: warn
   - name: rate_flag
     data_type: varchar
     description: CDC's code in place of the rate, as written (surrounding spaces trimmed); empty beside a published

@@ -132,11 +132,6 @@ models:
       - —
       - N
       - U
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_annual_tables_cases_filled
-        config:
-          severity: warn
   - name: cases_flag
     data_type: varchar
     description: 'CDC''s legend code in place of the count, as printed: ''—'' no reported cases (the reporting jurisdiction
@@ -192,11 +187,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_annual_tables_failed_checks_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The PDF the cell was read from, on CDC Stacks.

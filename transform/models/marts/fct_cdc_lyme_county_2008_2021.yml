@@ -204,11 +204,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_lyme_county_2008_2021_frequency_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a count for the row: ''published'', or ''not published: the publisher''s

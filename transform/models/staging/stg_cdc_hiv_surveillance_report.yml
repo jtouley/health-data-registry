@@ -75,10 +75,6 @@ models:
       missing_codes:
       - ' '
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_diagnoses_13_plus_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_surveillance_report_diagnoses_13_plus_not_negative
         arguments:
@@ -104,11 +100,6 @@ models:
       codes: []
       missing_codes:
       - ' '
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_diagnoses_13_plus_rate_filled
-        config:
-          severity: warn
   - name: diagnoses_children
     data_type: bigint
     description: HIV diagnoses in 2024 among children under 13, by residence at diagnosis. As published; empty on
@@ -122,10 +113,6 @@ models:
       missing_codes:
       - ' '
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_diagnoses_children_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_surveillance_report_diagnoses_children_not_negative
         arguments:
@@ -151,11 +138,6 @@ models:
       codes: []
       missing_codes:
       - ' '
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_diagnoses_children_rate_filled
-        config:
-          severity: warn
   - name: diagnoses_total
     data_type: bigint
     description: HIV diagnoses in 2024, all ages, by residence at diagnosis. As published; empty on CDC's heading
@@ -169,10 +151,6 @@ models:
       missing_codes:
       - ' '
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_diagnoses_total_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_surveillance_report_diagnoses_total_not_negative
         arguments:
@@ -198,11 +176,6 @@ models:
       codes: []
       missing_codes:
       - ' '
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_diagnoses_total_rate_filled
-        config:
-          severity: warn
   - name: prevalence_13_plus
     data_type: bigint
     description: Persons aged 13 and older living with diagnosed HIV at the end of 2024, by most recent known address.
@@ -216,10 +189,6 @@ models:
       missing_codes:
       - ' '
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_prevalence_13_plus_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_surveillance_report_prevalence_13_plus_not_negative
         arguments:
@@ -246,11 +215,6 @@ models:
       codes: []
       missing_codes:
       - ' '
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_prevalence_13_plus_rate_filled
-        config:
-          severity: warn
   - name: prevalence_children
     data_type: bigint
     description: Children under 13 living with diagnosed HIV at the end of 2024. As published; empty on CDC's heading
@@ -264,10 +228,6 @@ models:
       missing_codes:
       - ' '
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_prevalence_children_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_surveillance_report_prevalence_children_not_negative
         arguments:
@@ -293,11 +253,6 @@ models:
       codes: []
       missing_codes:
       - ' '
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_prevalence_children_rate_filled
-        config:
-          severity: warn
   - name: prevalence_total
     data_type: bigint
     description: Persons living with diagnosed HIV at the end of 2024, all ages, by most recent known address. As
@@ -311,10 +266,6 @@ models:
       missing_codes:
       - ' '
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_prevalence_total_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_surveillance_report_prevalence_total_not_negative
         arguments:
@@ -340,11 +291,6 @@ models:
       codes: []
       missing_codes:
       - ' '
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_surveillance_report_prevalence_total_rate_filled
-        config:
-          severity: warn
   - name: sheet_row
     data_type: bigint
     description: 'Added by the adapter, not by CDC: the row''s 1-based row in the sheet. It keeps apart the two

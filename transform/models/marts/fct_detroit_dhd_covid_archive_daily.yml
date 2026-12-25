@@ -83,11 +83,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_archive_daily_case_status_filled
-        config:
-          severity: warn
   - name: cases
     data_type: bigint
     description: COVID-19 cases in Detroit on the day, as the daily bar carries them. Empty where the dashboard
@@ -99,11 +94,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_archive_daily_cases_filled
-        config:
-          severity: warn
   - name: cases_flag
     data_type: varchar
     description: The dashboard's suppression marker for the day, exactly as shown ('<16'); empty when the day's

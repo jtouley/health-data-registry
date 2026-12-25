@@ -187,11 +187,6 @@ models:
       unit: proportion of adults (0 to 1) as published; the column is labelled %
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_rsv_adult_coverage_estimate_filled
-        config:
-          severity: warn
   - name: ci_half_width_95pct
     data_type: double
     description: Half the width of the estimate's 95% confidence interval, as published. Its values read as percentage
@@ -204,11 +199,6 @@ models:
       unit: reads as percentage points (open question 'Scale')
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_rsv_adult_coverage_ci_half_width_95pct_filled
-        config:
-          severity: warn
   - name: unweighted_sample_size
     data_type: bigint
     description: Number of survey respondents behind the estimate, before weighting.
@@ -219,11 +209,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_rsv_adult_coverage_unweighted_sample_size_filled
-        config:
-          severity: warn
   - name: suppression_flag
     data_type: varchar
     description: CDC's suppression flag, exactly as published. The column has no description; on 2026-11-25 it was

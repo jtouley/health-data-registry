@@ -157,11 +157,6 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_beam_report_outbreak_associated_isolates_filled
-        config:
-          severity: warn
   - name: new_outbreaks
     data_type: bigint
     description: Number of new multistate outbreaks associated with the state (column description 'Number of new
@@ -176,11 +171,6 @@ models:
       unit: outbreaks
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_beam_report_new_outbreaks_filled
-        config:
-          severity: warn
   - name: new_outbreaks_us
     data_type: bigint
     description: Number of unique new multistate outbreaks across the US (column description 'Number of unique new
@@ -194,11 +184,6 @@ models:
       unit: outbreaks
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_beam_report_new_outbreaks_us_filled
-        config:
-          severity: warn
   - name: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance
     data_type: double
     description: 'CDC''s figure for outbreak-associated isolates with clinically important antimicrobial resistance,
@@ -214,11 +199,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_beam_report_percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance_filled
-        config:
-          severity: warn
   - name: number_of_sequenced_isolates_analyzed_by_narms
     data_type: bigint
     description: Number of the row's isolates that were sequenced and analysed by NARMS, the National Antimicrobial
@@ -231,11 +211,6 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_beam_report_number_of_sequenced_isolates_analyzed_by_narms_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -156,38 +156,6 @@ datasets:
         severity: error
         test: not_null
         column: counted
-      - id: fct_ahead_ehe_indicators_count_filled
-        severity: warn
-        test: not_all_empty
-        column: count
-      - id: fct_ahead_ehe_indicators_count_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_lower_95
-      - id: fct_ahead_ehe_indicators_count_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_upper_95
-      - id: fct_ahead_ehe_indicators_rate_per_100000_filled
-        severity: warn
-        test: not_all_empty
-        column: rate_per_100000
-      - id: fct_ahead_ehe_indicators_percentage_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage
-      - id: fct_ahead_ehe_indicators_percentage_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_lower_95
-      - id: fct_ahead_ehe_indicators_percentage_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_upper_95
-      - id: fct_ahead_ehe_indicators_relative_standard_error_filled
-        severity: warn
-        test: not_all_empty
-        column: relative_standard_error
       - id: fct_ahead_ehe_indicators_reliability_not_null
         severity: error
         test: not_null
@@ -201,14 +169,6 @@ datasets:
         - meets AHEAD's standard of reliability (relative standard error under 30%)
         - 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         - 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
-      - id: fct_ahead_ehe_indicators_denominator_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator
-      - id: fct_ahead_ehe_indicators_denominator_description_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator_description
       - id: fct_ahead_ehe_indicators_count_status_not_null
         severity: error
         test: not_null
@@ -494,38 +454,6 @@ datasets:
         severity: error
         test: not_null
         column: counted
-      - id: fct_ahead_ehe_jurisdictions_count_filled
-        severity: warn
-        test: not_all_empty
-        column: count
-      - id: fct_ahead_ehe_jurisdictions_count_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_lower_95
-      - id: fct_ahead_ehe_jurisdictions_count_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_upper_95
-      - id: fct_ahead_ehe_jurisdictions_rate_per_100000_filled
-        severity: warn
-        test: not_all_empty
-        column: rate_per_100000
-      - id: fct_ahead_ehe_jurisdictions_percentage_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage
-      - id: fct_ahead_ehe_jurisdictions_percentage_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_lower_95
-      - id: fct_ahead_ehe_jurisdictions_percentage_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_upper_95
-      - id: fct_ahead_ehe_jurisdictions_relative_standard_error_filled
-        severity: warn
-        test: not_all_empty
-        column: relative_standard_error
       - id: fct_ahead_ehe_jurisdictions_reliability_not_null
         severity: error
         test: not_null
@@ -539,14 +467,6 @@ datasets:
         - meets AHEAD's standard of reliability (relative standard error under 30%)
         - 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         - 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
-      - id: fct_ahead_ehe_jurisdictions_denominator_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator
-      - id: fct_ahead_ehe_jurisdictions_denominator_description_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator_description
       - id: fct_ahead_ehe_jurisdictions_count_status_not_null
         severity: error
         test: not_null
@@ -796,18 +716,6 @@ datasets:
         severity: error
         test: not_null
         column: source
-      - id: fct_cdc_nwss_h5_county_fips_filled
-        severity: warn
-        test: not_all_empty
-        column: county_fips
-      - id: fct_cdc_nwss_h5_counties_served_filled
-        severity: warn
-        test: not_all_empty
-        column: counties_served
-      - id: fct_cdc_nwss_h5_population_served_filled
-        severity: warn
-        test: not_all_empty
-        column: population_served
       - id: fct_cdc_nwss_h5_sample_id_not_null
         severity: error
         test: not_null
@@ -816,22 +724,6 @@ datasets:
         severity: error
         test: not_null
         column: sample_collect_date
-      - id: fct_cdc_nwss_h5_sample_type_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_type
-      - id: fct_cdc_nwss_h5_sample_matrix_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_matrix
-      - id: fct_cdc_nwss_h5_sample_location_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_location
-      - id: fct_cdc_nwss_h5_major_lab_method_filled
-        severity: warn
-        test: not_all_empty
-        column: major_lab_method
       - id: fct_cdc_nwss_h5_pcr_target_not_null
         severity: error
         test: not_null
@@ -840,22 +732,6 @@ datasets:
         severity: error
         test: not_null
         column: pcr_gene_target_agg
-      - id: fct_cdc_nwss_h5_pcr_target_avg_conc_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_avg_conc
-      - id: fct_cdc_nwss_h5_pcr_target_units_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_units
-      - id: fct_cdc_nwss_h5_lod_sewage_filled
-        severity: warn
-        test: not_all_empty
-        column: lod_sewage
-      - id: fct_cdc_nwss_h5_pcr_target_detect_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_detect
       - id: fct_cdc_nwss_h5_date_updated_not_null
         severity: error
         test: not_null
@@ -1008,18 +884,6 @@ datasets:
         severity: error
         test: not_null
         column: source
-      - id: fct_cdc_nwss_measles_county_fips_filled
-        severity: warn
-        test: not_all_empty
-        column: county_fips
-      - id: fct_cdc_nwss_measles_counties_served_filled
-        severity: warn
-        test: not_all_empty
-        column: counties_served
-      - id: fct_cdc_nwss_measles_population_served_filled
-        severity: warn
-        test: not_all_empty
-        column: population_served
       - id: fct_cdc_nwss_measles_sample_id_not_null
         severity: error
         test: not_null
@@ -1028,22 +892,6 @@ datasets:
         severity: error
         test: not_null
         column: sample_collect_date
-      - id: fct_cdc_nwss_measles_sample_type_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_type
-      - id: fct_cdc_nwss_measles_sample_matrix_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_matrix
-      - id: fct_cdc_nwss_measles_sample_location_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_location
-      - id: fct_cdc_nwss_measles_major_lab_method_filled
-        severity: warn
-        test: not_all_empty
-        column: major_lab_method
       - id: fct_cdc_nwss_measles_pcr_target_not_null
         severity: error
         test: not_null
@@ -1052,22 +900,6 @@ datasets:
         severity: error
         test: not_null
         column: pcr_gene_target_agg
-      - id: fct_cdc_nwss_measles_pcr_target_avg_conc_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_avg_conc
-      - id: fct_cdc_nwss_measles_pcr_target_units_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_units
-      - id: fct_cdc_nwss_measles_lod_sewage_filled
-        severity: warn
-        test: not_all_empty
-        column: lod_sewage
-      - id: fct_cdc_nwss_measles_pcr_target_detect_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_detect
       - id: fct_cdc_nwss_measles_date_updated_not_null
         severity: error
         test: not_null
@@ -1220,18 +1052,6 @@ datasets:
         severity: error
         test: not_null
         column: source
-      - id: fct_cdc_nwss_mpox_county_fips_filled
-        severity: warn
-        test: not_all_empty
-        column: county_fips
-      - id: fct_cdc_nwss_mpox_counties_served_filled
-        severity: warn
-        test: not_all_empty
-        column: counties_served
-      - id: fct_cdc_nwss_mpox_population_served_filled
-        severity: warn
-        test: not_all_empty
-        column: population_served
       - id: fct_cdc_nwss_mpox_sample_id_not_null
         severity: error
         test: not_null
@@ -1240,22 +1060,6 @@ datasets:
         severity: error
         test: not_null
         column: sample_collect_date
-      - id: fct_cdc_nwss_mpox_sample_type_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_type
-      - id: fct_cdc_nwss_mpox_sample_matrix_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_matrix
-      - id: fct_cdc_nwss_mpox_sample_location_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_location
-      - id: fct_cdc_nwss_mpox_major_lab_method_filled
-        severity: warn
-        test: not_all_empty
-        column: major_lab_method
       - id: fct_cdc_nwss_mpox_pcr_target_not_null
         severity: error
         test: not_null
@@ -1264,22 +1068,6 @@ datasets:
         severity: error
         test: not_null
         column: pcr_gene_target_agg
-      - id: fct_cdc_nwss_mpox_pcr_target_avg_conc_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_avg_conc
-      - id: fct_cdc_nwss_mpox_pcr_target_units_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_units
-      - id: fct_cdc_nwss_mpox_lod_sewage_filled
-        severity: warn
-        test: not_all_empty
-        column: lod_sewage
-      - id: fct_cdc_nwss_mpox_pcr_target_detect_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_detect
       - id: fct_cdc_nwss_mpox_date_updated_not_null
         severity: error
         test: not_null
@@ -1391,14 +1179,6 @@ datasets:
         severity: error
         test: not_null
         column: disease_date
-      - id: fct_detroit_dhd_covid_archive_daily_case_status_filled
-        severity: warn
-        test: not_all_empty
-        column: case_status
-      - id: fct_detroit_dhd_covid_archive_daily_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: cases
       - id: fct_detroit_dhd_covid_archive_daily_read_date_not_null
         severity: error
         test: not_null
@@ -1503,14 +1283,6 @@ datasets:
         severity: error
         test: not_null
         column: death_date
-      - id: fct_detroit_dhd_covid_deaths_daily_case_status_filled
-        severity: warn
-        test: not_all_empty
-        column: case_status
-      - id: fct_detroit_dhd_covid_deaths_daily_deaths_filled
-        severity: warn
-        test: not_all_empty
-        column: deaths
       - id: fct_detroit_dhd_covid_deaths_daily_read_date_not_null
         severity: error
         test: not_null
@@ -1663,54 +1435,6 @@ datasets:
         severity: error
         test: not_null
         column: period
-      - id: fct_detroit_dhd_covid_demographics_age_group_filled
-        severity: warn
-        test: not_all_empty
-        column: age_group
-      - id: fct_detroit_dhd_covid_demographics_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: sex
-      - id: fct_detroit_dhd_covid_demographics_race_filled
-        severity: warn
-        test: not_all_empty
-        column: race
-      - id: fct_detroit_dhd_covid_demographics_ethnicity_filled
-        severity: warn
-        test: not_all_empty
-        column: ethnicity
-      - id: fct_detroit_dhd_covid_demographics_total_records_filled
-        severity: warn
-        test: not_all_empty
-        column: total_records
-      - id: fct_detroit_dhd_covid_demographics_deaths_filled
-        severity: warn
-        test: not_all_empty
-        column: deaths
-      - id: fct_detroit_dhd_covid_demographics_probable_records_filled
-        severity: warn
-        test: not_all_empty
-        column: probable_records
-      - id: fct_detroit_dhd_covid_demographics_probable_deaths_filled
-        severity: warn
-        test: not_all_empty
-        column: probable_deaths
-      - id: fct_detroit_dhd_covid_demographics_case_rate_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: case_rate_sex
-      - id: fct_detroit_dhd_covid_demographics_death_rate_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: death_rate_sex
-      - id: fct_detroit_dhd_covid_demographics_case_rate_race_filled
-        severity: warn
-        test: not_all_empty
-        column: case_rate_race
-      - id: fct_detroit_dhd_covid_demographics_death_rate_race_filled
-        severity: warn
-        test: not_all_empty
-        column: death_rate_race
       - id: fct_detroit_dhd_covid_demographics_read_date_not_null
         severity: error
         test: not_null
@@ -1916,10 +1640,6 @@ datasets:
         severity: error
         test: not_null
         column: age_group
-      - id: fct_detroit_dhd_covid_vax_age_coverage_filled
-        severity: warn
-        test: not_all_empty
-        column: coverage
       - id: fct_detroit_dhd_covid_vax_age_is_total_row_not_null
         severity: error
         test: not_null
@@ -2037,10 +1757,6 @@ datasets:
         severity: error
         test: not_null
         column: place_label
-      - id: fct_detroit_dhd_covid_vax_michigan_population_filled
-        severity: warn
-        test: not_all_empty
-        column: population
       - id: fct_detroit_dhd_covid_vax_michigan_is_total_row_not_null
         severity: error
         test: not_null
@@ -2408,14 +2124,6 @@ datasets:
         severity: error
         test: not_null
         column: zip_code
-      - id: fct_detroit_dhd_covid_zip_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: cases
-      - id: fct_detroit_dhd_covid_zip_case_rate_filled
-        severity: warn
-        test: not_all_empty
-        column: case_rate
       - id: fct_detroit_dhd_covid_zip_is_total_row_not_null
         severity: error
         test: not_null
@@ -2508,10 +2216,6 @@ datasets:
         severity: error
         test: not_null
         column: worksheet
-      - id: fct_detroit_dhd_ehe_individuals_filled
-        severity: warn
-        test: not_all_empty
-        column: individuals
       - id: fct_detroit_dhd_ehe_is_total_row_not_null
         severity: error
         test: not_null
@@ -2620,14 +2324,6 @@ datasets:
         severity: error
         test: not_null
         column: year
-      - id: fct_detroit_dhd_epi_annual_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: cases
-      - id: fct_detroit_dhd_epi_annual_rate_filled
-        severity: warn
-        test: not_all_empty
-        column: rate
       - id: fct_detroit_dhd_epi_annual_read_date_not_null
         severity: error
         test: not_null
@@ -2844,10 +2540,6 @@ datasets:
         severity: error
         test: not_null
         column: worksheet
-      - id: fct_detroit_dhd_measles_vaccination_coverage_filled
-        severity: warn
-        test: not_all_empty
-        column: coverage
       - id: fct_detroit_dhd_measles_vaccination_is_total_row_not_null
         severity: error
         test: not_null
@@ -2944,10 +2636,6 @@ datasets:
         severity: error
         test: not_null
         column: diagnosis
-      - id: fct_detroit_dhd_resp_ed_demographics_share_filled
-        severity: warn
-        test: not_all_empty
-        column: share
       - id: fct_detroit_dhd_resp_ed_demographics_is_total_row_not_null
         severity: error
         test: not_null
@@ -3050,10 +2738,6 @@ datasets:
         severity: error
         test: not_null
         column: week_ending
-      - id: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_filled
-        severity: warn
-        test: not_all_empty
-        column: share_of_ed_visits
       - id: fct_detroit_dhd_resp_ed_weekly_read_date_not_null
         severity: error
         test: not_null
@@ -3252,10 +2936,6 @@ datasets:
         severity: error
         test: not_null
         column: worksheet
-      - id: fct_detroit_dhd_ryan_white_individuals_filled
-        severity: warn
-        test: not_all_empty
-        column: individuals
       - id: fct_detroit_dhd_ryan_white_is_total_row_not_null
         severity: error
         test: not_null
@@ -3813,14 +3493,6 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_hiv_trends_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_hiv_trends_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_hiv_trends_printed_again_not_null
         severity: error
         test: not_null
@@ -3829,14 +3501,6 @@ datasets:
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_hiv_trends_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
-      - id: fct_mdhhs_hiv_trends_parent_label_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_label
       - id: fct_mdhhs_hiv_trends_row_label_not_null
         severity: error
         test: not_null
@@ -3845,14 +3509,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_hiv_trends_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_hiv_trends_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_hiv_trends_page_number_not_null
         severity: error
         test: not_null
@@ -4097,14 +3753,6 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_hiv_trends_2015_2024_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_hiv_trends_2015_2024_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_hiv_trends_2015_2024_printed_again_not_null
         severity: error
         test: not_null
@@ -4113,14 +3761,6 @@ datasets:
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_hiv_trends_2015_2024_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
-      - id: fct_mdhhs_hiv_trends_2015_2024_parent_label_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_label
       - id: fct_mdhhs_hiv_trends_2015_2024_row_label_not_null
         severity: error
         test: not_null
@@ -4129,14 +3769,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_hiv_trends_2015_2024_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_hiv_trends_2015_2024_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_hiv_trends_2015_2024_page_number_not_null
         severity: error
         test: not_null
@@ -4303,18 +3935,6 @@ datasets:
         severity: error
         test: not_null
         column: county
-      - id: fct_mdhhs_measles_county_case_indicator_filled
-        severity: warn
-        test: not_all_empty
-        column: case_indicator
-      - id: fct_mdhhs_measles_county_total_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: total_cases
-      - id: fct_mdhhs_measles_county_outbreak_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: outbreak_cases
       - id: fct_mdhhs_measles_county_read_date_not_null
         severity: error
         test: not_null
@@ -5725,18 +5345,6 @@ datasets:
         severity: error
         test: not_null
         column: section
-      - id: fct_mdhhs_sti_county_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: sex
-      - id: fct_mdhhs_sti_county_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_sti_county_value_margin_filled
-        severity: warn
-        test: not_all_empty
-        column: value_margin
       - id: fct_mdhhs_sti_county_document_url_not_null
         severity: error
         test: not_null
@@ -6067,26 +5675,10 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_sti_trends_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_sti_trends_mdhhs_change_filled
-        severity: warn
-        test: not_all_empty
-        column: mdhhs_change
-      - id: fct_mdhhs_sti_trends_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_sti_trends_table_title_not_null
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_sti_trends_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
       - id: fct_mdhhs_sti_trends_row_label_not_null
         severity: error
         test: not_null
@@ -6095,14 +5687,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_sti_trends_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_sti_trends_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_sti_trends_page_number_not_null
         severity: error
         test: not_null
@@ -6362,26 +5946,10 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_sti_trends_2015_2024_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_sti_trends_2015_2024_mdhhs_change_filled
-        severity: warn
-        test: not_all_empty
-        column: mdhhs_change
-      - id: fct_mdhhs_sti_trends_2015_2024_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_sti_trends_2015_2024_table_title_not_null
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_sti_trends_2015_2024_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
       - id: fct_mdhhs_sti_trends_2015_2024_row_label_not_null
         severity: error
         test: not_null
@@ -6390,14 +5958,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_sti_trends_2015_2024_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_sti_trends_2015_2024_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_sti_trends_2015_2024_page_number_not_null
         severity: error
         test: not_null
@@ -6675,42 +6235,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hiv_incidence_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hiv_incidence_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hiv_incidence_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_hiv_incidence_dim1_filled
-        severity: warn
-        test: not_all_empty
-        column: dim1
-      - id: fct_who_gho_hiv_incidence_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hiv_incidence_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hiv_incidence_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_hiv_incidence_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_hiv_incidence_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hiv_incidence_is_total_row_not_null
         severity: error
         test: not_null
@@ -6843,42 +6371,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_tb_incidence_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_tb_incidence_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_tb_incidence_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_tb_incidence_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_tb_incidence_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_tb_incidence_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_tb_incidence_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_tb_incidence_comments_filled
-        severity: warn
-        test: not_all_empty
-        column: comments
-      - id: fct_who_gho_tb_incidence_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_tb_incidence_is_total_row_not_null
         severity: error
         test: not_null

@@ -167,11 +167,6 @@ models:
       codes: []
       missing_codes:
       - ''
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_sex_filled
-        config:
-          severity: warn
   - name: value
     data_type: double
     description: 'The figure as MDHHS prints it, read as a number: on the case pages (statistic N) the number of
@@ -186,11 +181,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_value_filled
-        config:
-          severity: warn
   - name: value_flag
     data_type: varchar
     description: 'The code MDHHS prints in place of the figure, kept as printed: ''*'' (does not meet MDHHS''s standards
@@ -229,11 +219,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_value_margin_filled
-        config:
-          severity: warn
   - name: value_margin_flag
     data_type: varchar
     description: The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);

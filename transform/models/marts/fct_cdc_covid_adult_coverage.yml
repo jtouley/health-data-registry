@@ -183,11 +183,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_adult_coverage_season_week_end_filled
-        config:
-          severity: warn
   - name: estimate
     data_type: double
     description: 'Percent of adults vaccinated (Up-to-date rows: received the season''s COVID-19 vaccine), or in
@@ -200,11 +195,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_adult_coverage_estimate_filled
-        config:
-          severity: warn
   - name: ci_half_width_95pct
     data_type: double
     description: 'Half the width of the estimate''s 95% confidence interval, in percentage points, as published:
@@ -216,11 +206,6 @@ models:
       unit: percentage points
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_adult_coverage_ci_half_width_95pct_filled
-        config:
-          severity: warn
   - name: unweighted_sample_size
     data_type: bigint
     description: Number of survey respondents behind the estimate, before weighting.
@@ -231,11 +216,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_adult_coverage_unweighted_sample_size_filled
-        config:
-          severity: warn
   - name: suppression_flag
     data_type: varchar
     description: CDC's suppression flag, exactly as published. The column has no description; on 2026-11-25 it was

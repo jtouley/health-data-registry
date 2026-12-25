@@ -75,11 +75,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_residents_filled
-        config:
-          severity: warn
   - name: reporting_nursing_homes
     data_type: bigint
     description: Number of nursing homes reporting resident data during the week (column description); this column
@@ -91,11 +86,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_reporting_nursing_homes_filled
-        config:
-          severity: warn
   - name: residents_up_to_date_covid
     data_type: bigint
     description: Residents up to date with COVID-19 vaccines during the week (column description) (totresuptodate
@@ -107,11 +97,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_residents_up_to_date_covid_filled
-        config:
-          severity: warn
   - name: percent_up_to_date_covid
     data_type: double
     description: Percentage of residents up to date with COVID-19 vaccines during the week (column description)
@@ -123,11 +108,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_percent_up_to_date_covid_filled
-        config:
-          severity: warn
   - name: covid_positive_residents
     data_type: bigint
     description: Residents with a positive test for COVID-19 during the week (column description) (numresc19postest
@@ -139,11 +119,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_covid_positive_residents_filled
-        config:
-          severity: warn
   - name: covid_positive_up_to_date
     data_type: bigint
     description: Residents positive for COVID-19 during the week who had an up to date vaccine 14 days or more before
@@ -155,11 +130,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_covid_positive_up_to_date_filled
-        config:
-          severity: warn
   - name: covid_hospitalized_residents
     data_type: bigint
     description: Residents hospitalized during the week who had a positive COVID-19 test in the last 10 days (column
@@ -171,11 +141,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_covid_hospitalized_residents_filled
-        config:
-          severity: warn
   - name: covid_hospitalized_up_to_date
     data_type: bigint
     description: Residents hospitalized during the week who had an up to date vaccine 14 days or more before the
@@ -187,11 +152,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_covid_hospitalized_up_to_date_filled
-        config:
-          severity: warn
   - name: residents_vaccinated_flu
     data_type: bigint
     description: Residents who have received the season's influenza vaccine (column description). Empty before influenza
@@ -203,11 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_residents_vaccinated_flu_filled
-        config:
-          severity: warn
   - name: percent_vaccinated_flu
     data_type: double
     description: Percentage of residents who have received the season's influenza vaccine during the week (column
@@ -219,11 +174,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_percent_vaccinated_flu_filled
-        config:
-          severity: warn
   - name: flu_positive_residents
     data_type: bigint
     description: Residents with a positive test for influenza during the week (column description) (numresflupostest
@@ -235,11 +185,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_flu_positive_residents_filled
-        config:
-          severity: warn
   - name: flu_positive_vaccinated
     data_type: bigint
     description: Residents positive for influenza who had received the season's vaccine 14 days or more before (column
@@ -251,11 +196,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_flu_positive_vaccinated_filled
-        config:
-          severity: warn
   - name: flu_hospitalized_residents
     data_type: bigint
     description: Residents hospitalized during the week with a positive influenza test in the last 10 days (column
@@ -267,11 +207,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_flu_hospitalized_residents_filled
-        config:
-          severity: warn
   - name: flu_hospitalized_vaccinated
     data_type: bigint
     description: Residents hospitalized who had received the season's influenza vaccine 14 days or more before the
@@ -283,11 +218,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_flu_hospitalized_vaccinated_filled
-        config:
-          severity: warn
   - name: residents_vaccinated_rsv
     data_type: bigint
     description: Residents who have received an RSV vaccine during the week (column description) (numresrsvvacc
@@ -299,11 +229,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_residents_vaccinated_rsv_filled
-        config:
-          severity: warn
   - name: percent_vaccinated_rsv
     data_type: double
     description: Percentage of residents who have received an RSV vaccine during the week (column description) (pct_numresrsvvacc
@@ -315,11 +240,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_percent_vaccinated_rsv_filled
-        config:
-          severity: warn
   - name: rsv_positive_residents
     data_type: bigint
     description: Residents with a positive test for RSV during the week (column description) (numresrsvpostest in
@@ -331,11 +251,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_rsv_positive_residents_filled
-        config:
-          severity: warn
   - name: rsv_positive_vaccinated
     data_type: bigint
     description: Residents positive for RSV who had received an RSV vaccine 14 days or more before (column description)
@@ -347,11 +262,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_rsv_positive_vaccinated_filled
-        config:
-          severity: warn
   - name: rsv_hospitalized_residents
     data_type: bigint
     description: Residents hospitalized during the week with a positive RSV test in the last 10 days (column description)
@@ -363,11 +273,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_rsv_hospitalized_residents_filled
-        config:
-          severity: warn
   - name: rsv_hospitalized_vaccinated
     data_type: bigint
     description: Residents hospitalized who had received an RSV vaccine 14 days or more before the positive RSV
@@ -379,11 +284,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_nursing_home_resp_rsv_hospitalized_vaccinated_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source

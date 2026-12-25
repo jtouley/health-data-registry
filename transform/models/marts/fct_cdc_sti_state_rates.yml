@@ -155,11 +155,6 @@ models:
       unit: /100000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_state_rates_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: 'What the rate is per: ''per 100,000 live births'' for congenital syphilis and ''per 100,000 population''

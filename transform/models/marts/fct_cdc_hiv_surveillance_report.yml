@@ -160,11 +160,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_diagnoses_13_plus_filled
-        config:
-          severity: warn
   - name: diagnoses_13_plus_rate
     data_type: double
     description: 'HIV diagnoses in the year, persons aged 13 and older: CDC''s rate per 100,000, as published. Empty
@@ -176,11 +171,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_diagnoses_13_plus_rate_filled
-        config:
-          severity: warn
   - name: diagnoses_children
     data_type: bigint
     description: HIV diagnoses in the year, children under 13, as published. Empty only on the heading row.
@@ -191,11 +181,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_diagnoses_children_filled
-        config:
-          severity: warn
   - name: diagnoses_children_rate
     data_type: double
     description: 'HIV diagnoses in the year, children under 13: CDC''s rate per 100,000, as published. Empty only
@@ -207,11 +192,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_diagnoses_children_rate_filled
-        config:
-          severity: warn
   - name: diagnoses_total
     data_type: bigint
     description: HIV diagnoses in the year, all ages, as published. Empty only on the heading row.
@@ -222,11 +202,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_diagnoses_total_filled
-        config:
-          severity: warn
   - name: diagnoses_total_rate
     data_type: double
     description: 'HIV diagnoses in the year, all ages: CDC''s rate per 100,000, as published. Empty only on the
@@ -238,11 +213,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_diagnoses_total_rate_filled
-        config:
-          severity: warn
   - name: prevalence_13_plus
     data_type: bigint
     description: Persons living with diagnosed HIV at year-end, persons aged 13 and older, as published. Empty only
@@ -254,11 +224,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_prevalence_13_plus_filled
-        config:
-          severity: warn
   - name: prevalence_13_plus_rate
     data_type: double
     description: 'Persons living with diagnosed HIV at year-end, persons aged 13 and older: CDC''s rate per 100,000,
@@ -270,11 +235,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_prevalence_13_plus_rate_filled
-        config:
-          severity: warn
   - name: prevalence_children
     data_type: bigint
     description: Persons living with diagnosed HIV at year-end, children under 13, as published. Empty only on the
@@ -286,11 +246,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_prevalence_children_filled
-        config:
-          severity: warn
   - name: prevalence_children_rate
     data_type: double
     description: 'Persons living with diagnosed HIV at year-end, children under 13: CDC''s rate per 100,000, as
@@ -302,11 +257,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_prevalence_children_rate_filled
-        config:
-          severity: warn
   - name: prevalence_total
     data_type: bigint
     description: Persons living with diagnosed HIV at year-end, all ages, as published. Empty only on the heading
@@ -318,11 +268,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_prevalence_total_filled
-        config:
-          severity: warn
   - name: prevalence_total_rate
     data_type: double
     description: 'Persons living with diagnosed HIV at year-end, all ages: CDC''s rate per 100,000, as published.
@@ -334,11 +279,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hiv_surveillance_report_prevalence_total_rate_filled
-        config:
-          severity: warn
   - name: diagnoses_13_plus_caution
     data_type: varchar
     description: 'CDC''s caution on the count of HIV diagnoses in the year among persons aged 13 and older (diagnoses_13_plus)

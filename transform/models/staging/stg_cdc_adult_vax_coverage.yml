@@ -53,11 +53,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_adult_vax_coverage_dose_filled
-        config:
-          severity: warn
   - name: geography_type
     data_type: varchar
     description: 'The kind of place, as published: ''HHS Regions/National'', ''States/Local Areas'' or ''Counties''
@@ -158,11 +153,6 @@ models:
       missing_codes:
       - '*'
       - NR
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_adult_vax_coverage_coverage_estimate_filled
-        config:
-          severity: warn
   - name: estimate_as_published
     data_type: varchar
     description: 'The estimate exactly as CDC published it, number or symbol: ''*'' (CDC''s description: data not
@@ -191,11 +181,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_adult_vax_coverage_ci_95_filled
-        config:
-          severity: warn
   - name: population_sample_size
     data_type: bigint
     description: Number of adults surveyed behind the estimate (column 'Sample Size'); published for national, regional
@@ -207,11 +192,6 @@ models:
       unit: respondents
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_adult_vax_coverage_population_sample_size_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -74,11 +74,6 @@ models:
       unit: as published
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_ehe_individuals_filled
-        config:
-          severity: warn
   - name: individuals_flag
     data_type: varchar
     description: Suppression marker, exactly as shown.

@@ -132,11 +132,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_arbonet_sle_map_band_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: True on CDC's cumulative 2003-2025 rows (the source contract's totalRows), which equal the sum

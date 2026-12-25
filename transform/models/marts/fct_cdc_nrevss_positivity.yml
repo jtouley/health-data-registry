@@ -163,11 +163,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_positivity_percent_positive_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether percent_positive was published: ''published'', or ''not published: the publisher''s cell

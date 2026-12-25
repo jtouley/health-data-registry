@@ -90,11 +90,6 @@ models:
       unit: fraction of all ED visits, as published (see openQuestions)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_resp_ed_weekly_share_of_ed_visits_filled
-        config:
-          severity: warn
   - name: share_flag
     data_type: varchar
     description: A suppression marker on the week's share, exactly as the dashboard would show it. The dashboard

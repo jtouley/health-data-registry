@@ -157,11 +157,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m1_filled
-        config:
-          severity: warn
   - name: m1_flag
     data_type: varchar
     description: 'Why the current-week count is empty. Codes from the dataset notes: ''-'' no reported cases; U
@@ -211,11 +206,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m2_filled
-        config:
-          severity: warn
   - name: m2_flag
     data_type: varchar
     description: 'Why the previous 52-week maximum (m2) is empty: the publisher''s flag code. Codes (publisher''s
@@ -263,11 +253,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m3_filled
-        config:
-          severity: warn
   - name: m3_flag
     data_type: varchar
     description: 'Why the current-year year-to-date count (m3) is empty: the publisher''s flag code. Codes (publisher''s
@@ -316,11 +301,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m4_filled
-        config:
-          severity: warn
   - name: m4_flag
     data_type: varchar
     description: 'Why the previous-year year-to-date count (m4) is empty: the publisher''s flag code. Codes (publisher''s
@@ -363,11 +343,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_location1_filled
-        config:
-          severity: warn
   - name: location2
     data_type: varchar
     description: Name of a summary area (TOTAL, US RESIDENTS, US TERRITORIES, NON-US RESIDENTS or a census division);
@@ -379,11 +354,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_location2_filled
-        config:
-          severity: warn
   - name: sort_order
     data_type: varchar
     description: Publisher's row order key (year, week and area position); used only to keep the published table
@@ -395,11 +365,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_sort_order_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
