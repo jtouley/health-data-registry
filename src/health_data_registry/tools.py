@@ -757,20 +757,23 @@ def _names_series(ds: Dataset, s: Series, want: str) -> bool:
     # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
     # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
     # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
-    # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
-    # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
-    # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
+    # the condition's own label, one of the semantic model's condition_synonyms for it ("C. difficile SIR" for
+    # CMS's "Clostridium Difficile (C.Diff)" SIR series), or one of the catalog's declared aliases. Like every
+    # other alias route, any declared alias counts, whatever its review status (registry.ConditionAlias: quoted
+    # from the codebook, or pending the maintainer).
     gate = _gate_words(s)
     rest = set(want.split()) - gate - ds.matching.connectors
     if not gate or not rest:
         return False
-    # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
-    # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
+    # A synonym or alias is declared for the publisher's label; a gated series' condition is that label with a gate
+    # word ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
     core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
+    declared = [(x.synonym, label) for x in ds.semantic.condition_synonyms for label in x.labels]
+    declared += [(a.alias, a.label) for a in ds.entry.conditions.aliases]
     aliases = [
-        a.alias
-        for a in ds.entry.conditions.aliases
-        if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
+        name
+        for name, label in declared
+        if set(norm_label(label).split()) - gate - ds.matching.connectors == core
     ]
     aliases += _pinned_label(ds, s, core)
     return any(
@@ -790,11 +793,14 @@ def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id
 
 def _offered(ds: Dataset, s: Series, want: str, measure: str | None) -> bool:
     """Whether a pinned question is only told of this series (Series.offered_when_pinned): the source has another
-    series of the measure asked, named exactly what was asked."""
-    return (
-        s.offered_when_pinned
-        and norm_label(s.condition) != want
-        and any(norm_label(x.condition) == want and measure in (None, x.measure) for x in ds.semantic.series)
+    series of the measure asked, named exactly what was asked, or by the label a declared synonym asked for reads as
+    ("group B strep" is the all-ages rate, not the infant onset ones beside it)."""
+    if not s.offered_when_pinned:
+        return False
+    declared = ds.semantic.condition_synonyms
+    asked = {want, *(norm_label(y) for x in declared if norm_label(x.synonym) == want for y in x.labels)}
+    return norm_label(s.condition) not in asked and any(
+        norm_label(x.condition) in asked and measure in (None, x.measure) for x in ds.semantic.series
     )
 
 
@@ -1140,9 +1146,36 @@ def _synonyms_read(
     for ds in sources(datasets):
         labels, syn = registry.conditions.exact(ds.id, condition)
         if (
+            not labels
+        ):  # the words are no name as they stand: a gated series' name beside one of its gate words
+            labels, syn = _gated_synonym(registry, ds, condition)
+        if (
             syn is not None and syn.note is not None
         ):  # a catalog alias reads as the label itself, with no note
             yield ds, labels, syn
+
+
+def _gated_synonym(registry: Registry, ds: Dataset, condition: str) -> tuple[list[str], Name | None]:
+    """``ConditionDim.exact`` with the gate words of the gated series the words name left out of both sides ("C.
+    difficile SIR" reads the synonym "C. difficile"), compared as _names_series compares them: the labels and the
+    synonym's row. As in _names_series_of_ages, the age words are left out when the rest names it ("adult Td or Tdap
+    vaccination")."""
+    named = [s for s in ds.semantic.series if _names_series_of_ages(registry, ds, s, condition)]
+    gate = {w for s in named for w in _gate_words(s)}
+    if not gate:
+        return [], None
+    dim = registry.conditions
+    rows: list[Name] = []
+    for words in (norm_label(condition), _without_age_words(condition, _age_group_words(registry))):
+        rest = set(words.split()) - gate - ds.matching.connectors
+        if rest and not rows:
+            rows = [
+                n for n in dim.of(ds.id) if set(n.name_words.split()) - gate - ds.matching.connectors == rest
+            ]
+    if any(n.name_kind == dim.label_kind for n in rows):  # the publisher's own label needs no synonym
+        return [], None
+    noted = next((n for n in rows if n.note is not None), None)
+    return list(dict.fromkeys(n.label for n in rows)), noted
 
 
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:

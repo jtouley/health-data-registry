@@ -1,11 +1,12 @@
 dataset: cdc_sti_state_rates
+# 0.3.0: condition_synonyms (P&S syphilis, CS), moved here from the catalog's aliases (#781).
 # 0.2.1 (#537): each generic template names the labels it serves, so a congenital syphilis question runs only the
 # live-birth rate and any other question only the population rate. No figure changes.
 # 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every figure is one published rate, read from its own cell with CDC's code beside it where no
 # rate was published; nothing is ever added. Congenital syphilis is per 100,000 live births and the other three per
 # 100,000 population, so each has its own measure and metric and the two are never shown under one unit.
-version: 0.2.1
+version: 0.3.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year; for congenital syphilis, the infant's year of birth."}
   - name: condition
@@ -88,3 +89,19 @@ publisher_advice:
     kind: caution
     quote: "comparisons of case numbers and rates between jurisdictions should be interpreted with caution."
     source: https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "P&S syphilis"
+    labels: ["Primary and secondary syphilis"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
+    quote: "primary and secondary (P&S) syphilis"
+    note: "These figures count only the primary and secondary stages of syphilis, not all syphilis."
+  - synonym: "CS"
+    labels: ["Congenital syphilis"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
+    quote: "congenital syphilis (CS)"
+    note: "CS is read here as congenital syphilis, whose rate is per 100,000 live births, not per 100,000 people."

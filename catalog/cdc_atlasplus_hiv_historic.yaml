@@ -71,11 +71,6 @@ conditions:
   source: "The whole file is HIV: 13 indicators from the National HIV Surveillance System and the Medical Monitoring Project (CDC's ReadMe for the AtlasPlus historical data extract, read 12 Dec 2026)."
   labels:
     - "HIV"
-  aliases:
-    - alias: "HIV infection"
-      label: "HIV"
-      source: "https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf ('CDC collects, analyzes, and disseminates case surveillance data on HIV diagnoses in the National HIV Surveillance System'; read 2026-12-12)"
-      review: publisher_codebook
 contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
 semantic_model: semantic/cdc_atlasplus_hiv_historic.yaml
 status: draft
