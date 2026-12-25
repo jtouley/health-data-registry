@@ -41,7 +41,8 @@ warning per process saying that the address checks are advisory. Because of that
 set to that proxy's ``host:port``, declares that it allows only the catalogued publisher hosts on public addresses
 (``hosted.check_egress``); the local CLI is unchanged.
 
-Failures raise :class:`FetchRefused` with a short machine ``code`` and a plain sentence.
+Failures raise :class:`FetchRefused` with a short machine ``code`` and a plain sentence; a run with nothing
+installed raises :class:`NotInstalled` before anything is sent.
 """
 
 from __future__ import annotations
@@ -104,6 +105,21 @@ _ALWAYS_BLOCKED: Final = (
     ipaddress.IPv4Network("192.0.0.0/24"),  # IETF protocol assignments
     ipaddress.IPv6Network("2001::/23"),  # IETF protocol assignments (Teredo included)
 )
+
+
+class NotInstalled(RuntimeError):
+    """This run can't say which version it is, so it neither stores nor sends one. A fault in how it was set up,
+    not a publisher's or a rule's refusal, so it is not one of the refusal codes."""
+
+
+def require_installed() -> None:
+    """Raise NotInstalled when the version is "0+unknown", as when run straight from src/ with nothing installed
+    (#1040). Asked at each write or request, never at import."""
+    if __version__ == "0+unknown":
+        raise NotInstalled(
+            "health-data-registry isn't installed here, so this run can't say which version it is, and nothing "
+            "was sent or stored. Install the package first (uv sync), then run it again."
+        )
 
 
 class FetchRefused(Exception):
@@ -652,6 +668,7 @@ def fetch(
             f"only GET, or POST with a body, is sent (got {method!r} with a body or content type)"
         )
     extra = _check_headers(headers)
+    require_installed()
     proxy = _proxy_from_env()
     if proxy is not None:
         _warn_proxy_once()

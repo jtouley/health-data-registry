@@ -5,8 +5,6 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from pathlib import Path
 from typing import Any
@@ -19,27 +17,9 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.abcs import statuses
 from tests.conftest import raw_fetch
+from tests.source_cdc_abcs_pneumococcal_helpers import BUG, COUNT, DS, PCT, RATE, RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "cdc_abcs_pneumococcal"
-BUG = "Streptococcus pneumoniae"
-RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
-RECORDS = [
-    {"year": "2022", "value": "8.5", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Overall"},
-    {"year": "2023", "value": "9.5", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Overall"},
-    {"year": "2023", "value": "30.0", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Age",
-     "viewby2": "≥65 years old"},
-    {"year": "2023", "value": "9.5", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Age",
-     "viewby2": "Overall"},
-    {"year": "2023", "value": "9.5", "units": RATE, "bacteria": BUG, "topic": "Case Rates", "viewby": "Race",
-     "viewby2": "Black"},
-    {"year": "2023", "value": "1200", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "ALL", "viewby2": "Total cases"},
-    {"year": "2023", "value": "150", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "ALL", "viewby2": "Number of deaths"},
-    {"year": "2023", "value": "6.0", "units": PCT, "bacteria": BUG, "topic": "Syndromes", "viewby": "Meningitis"},
-    {"year": "2023", "units": PCT, "bacteria": BUG, "topic": "Antibiotic resistance", "viewby": "Tetracycline3"},
-]  # fmt: skip
 
 
 @pytest.fixture
@@ -57,7 +37,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+    return tools.csv_records(text)
 
 
 def test_a_plain_question_about_pneumococcal_serotypes_routes_here() -> None:

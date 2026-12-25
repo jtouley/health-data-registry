@@ -7,7 +7,7 @@ select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Demographic") <> '' THEN "Demographic" END AS "age_group",
-  TRY_CAST(NULLIF(trim("SUM(Censor cvg)"), '') AS DOUBLE) AS "coverage",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Censor cvg)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Censor cvg)") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
   "SUM(Censor cvg) flag" AS "coverage_flag",
   "AGG(Censor cvg text) (alias)" AS "coverage_shown",
   "AGG(Censor cvg text) flag" AS "coverage_shown_flag",

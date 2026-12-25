@@ -41,7 +41,13 @@ from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.crawl import MIN_INTERVAL_S
 from health_data_registry.editions import NEVER_HOSTS, Row, host_of, under
 from health_data_registry.fetch import FetchResult
-from health_data_registry.registry import Registry, is_government_host, load_registry, load_yaml
+from health_data_registry.registry import (
+    Registry,
+    definitions,
+    is_government_host,
+    load_registry,
+    load_yaml,
+)
 
 # What a document may be, by file type. The settings choose among these, never beyond them.
 DOCUMENT_TYPES: Final = frozenset({"pdf", "xls", "xlsx", "doc", "docx", "ppt", "pptx", "csv", "rtf"})
@@ -342,7 +348,7 @@ def dependencies(registry: Registry, urls: Iterable[str]) -> dict[str, tuple[str
             e.source.api_url,
             e.source.landing_url,
             e.codebook_url,
-            *editions.definitions(ds.contract.raw),
+            *definitions(ds.contract.raw),
         ):
             declared.setdefault(url.rstrip("/"), set()).add(ds.id)
     scoped = [d for d in registry if d.entry.source.scope_paths]

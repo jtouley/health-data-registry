@@ -5,7 +5,7 @@ select
   CASE WHEN trim("Type") <> '' THEN "Type" END AS "type",
   CASE WHEN trim("Year") <> '' THEN "Year" END AS "year",
   CASE WHEN trim("State") <> '' THEN "State" END AS "state",
-  CASE WHEN TRY_CAST(NULLIF(trim("Reported Cases"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Reported Cases"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Reported Cases"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "reported_cases",
+  CASE WHEN regexp_full_match(trim("Reported Cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Reported Cases") AS BIGINT) WHEN regexp_full_match(trim("Reported Cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Reported Cases") AS DOUBLE) = trunc(TRY_CAST(trim("Reported Cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Reported Cases") AS DOUBLE) AS BIGINT) END END AS "reported_cases",
   "Legend categories" AS "legend_categories",
   CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
   CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
