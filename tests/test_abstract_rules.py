@@ -12,7 +12,7 @@ from health_data_registry import doi_harvest, tools
 from health_data_registry.registry import load_registry
 
 REGISTRY = load_registry()
-MEETINGS = ("stjude", "ipasc", "stihiv", "bashh", "hivglasgow", "chest", "ats", "asn")
+MEETINGS = ("stjude", "ipasc", "stihiv", "bashh", "hivglasgow", "chest", "ats", "asn", "acc")
 GOOD = "A synthetic abstract body. " * 12
 
 
@@ -98,6 +98,7 @@ def test_icid_rules_can_fail(rule: str) -> None:
         ("CHEST Annual Meeting", "chest"),
         ("ATS", "ats"),
         ("Kidney Week", "asn"),
+        ("ACC", "acc"),
     ],
 )  # fmt: skip
 def test_a_meeting_is_found_by_the_name_people_use(asked: str, source: str) -> None:

@@ -895,6 +895,7 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records", "pubmed_case_reports": "rows",
         "bashh_abstracts": "rows", "hivglasgow_abstracts": "rows", "ipasc_abstracts": "rows",
         "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
+        "acc_abstracts": "rows",
         "asn_abstracts": "rows",
         "ats_abstracts": "rows",
         "chest_abstracts": "rows",

@@ -266,6 +266,7 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
         "chest_abstracts",
         "ats_abstracts",
         "asn_abstracts",
+        "acc_abstracts",
         "apic_abstracts",
         "bashh_abstracts",
         "croi_abstracts_index",

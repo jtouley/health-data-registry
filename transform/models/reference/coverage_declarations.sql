@@ -2,6 +2,7 @@
 -- One row per declared place and interval; a source that declares no place has one row with no place.
 select *
 from (values
+    ('acc_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.0', cast(null as varchar), cast(null as date), cast('2023' as bigint), cast(null as bigint), 'world', cast(null as varchar)),
     ('apic_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.1', cast(null as varchar), cast(null as date), cast('2017' as bigint), cast(null as bigint), 'world', cast(null as varchar)),
     ('asn_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.0', cast(null as varchar), cast(null as date), cast('2023' as bigint), cast(null as bigint), 'world', cast(null as varchar)),
     ('ats_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.0', cast(null as varchar), cast(null as date), cast('2025' as bigint), cast(null as bigint), 'world', cast(null as varchar)),

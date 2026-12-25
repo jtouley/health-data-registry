@@ -178,6 +178,11 @@ conferences:
     aliases: [asn, asn kidney week, kidney week]
     acceptance_rate: unknown
     abstract_to_paper: unknown
+  - name: ACC Annual Scientific Session
+    full_name: American College of Cardiology Annual Scientific Session
+    aliases: [acc, acc scientific session]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
   - name: ASM Microbe
     full_name: ASM Microbe
     aliases: [asm, asm microbe]

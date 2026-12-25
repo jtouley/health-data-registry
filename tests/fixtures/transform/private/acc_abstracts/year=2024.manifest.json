@@ -1,0 +1,9 @@
+{
+  "complete": true,
+  "contract_version": "0.1.0",
+  "harvester_version": "synthetic",
+  "partition": "year=2024",
+  "rows": 1,
+  "sha256": "a2dfcc511ecdded87581a343b13d1e16e5b4876a07da30584c03eb6decb25c05",
+  "written_at": "2026-12-01T00:00:00+00:00"
+}
