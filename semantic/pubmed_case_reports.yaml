@@ -1,0 +1,45 @@
+dataset: pubmed_case_reports
+version: 0.1.0
+dimensions:
+- name: pmid
+  column: pmid
+  type: categorical
+  description: The record's PubMed id.
+  non_additive: false
+- name: year
+  column: year
+  type: time
+  description: Year of the journal issue's publication date.
+  grain: year
+  non_additive: false
+- name: journal
+  column: journal
+  type: categorical
+  description: The journal that published the report.
+  non_additive: false
+- name: condition
+  column: condition_tags
+  type: categorical
+  description: Conditions named, by our word rules; one report can hold several, joined with '; ', so a count by it counts each report once under each of its tags and those counts overlap.
+  non_additive: false
+  separator: '; '
+- name: geography
+  column: geography_tags
+  type: categorical
+  description: Countries and regions named, by our word rules; one report can hold several, joined with '; ', so a count by it counts each report once under each of its tags and those counts overlap.
+  non_additive: false
+  separator: '; '
+measures:
+- name: reports
+  column: pmid
+  kind: record_count
+  unit: reports
+  description: Case reports held, each PubMed id counted once.
+  added_up: "case reports, each PubMed id counted once; a year the registry doesn't hold is missing, never 0"
+metrics:
+- name: report_count
+  description: Case reports held by year, journal or tag; each counted once. A count of published reports is not a count of cases.
+  measure: reports
+  aggregation: sum
+  exclude_total_rows: false
+series: []

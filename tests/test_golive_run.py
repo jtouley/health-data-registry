@@ -4,9 +4,11 @@ Synthetic data only, and no API is called: the tests pass a stand-in for message
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -76,10 +78,10 @@ def files(tmp: Path, registry: Registry, data: bytes, outcomes: dict[str, tuple[
     ids = sorted(outcomes)
     kinds = {str(q["id"]): str(q["expected_kind"]) for q in g.parse_set(data).questions}
     # eval/drive.py's transcript: a header naming the server commit, then one record per call.
-    calls = [{"drive_header": {"server_commit": "b" * 40}}]
+    calls = [{"drive_header": {"run_id": "r" * 32, "server_commit": "b" * 40}}]
     calls += [{"id": q, "tool": "get_series", "args": {}, "result": "r"} for q in ids]
     (tmp / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
-    answers: list[dict[str, Any]] = [{"drive_header": {}}]
+    answers: list[dict[str, Any]] = [{"drive_header": {"run_id": "r" * 32}}]
     answers += [{"id": q, "answer": "an answer", "usage": {"input_tokens": 10, "cache_read_input_tokens": 30}}
                 for q in ids]  # fmt: skip
     (tmp / "answers.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers))
@@ -186,7 +188,8 @@ def test_an_evaluation_that_skips_a_question_or_breaks_the_schema_is_refused(
 
 def test_an_empty_reply_is_neither_answered_nor_correct(tmp_path: Path, registry: Registry) -> None:
     f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
-    f["answers"].write_text(json.dumps({"id": "q00", "answer": " "}) + "\n")
+    head = json.dumps({"drive_header": {"run_id": "r" * 32}})
+    f["answers"].write_text(head + "\n" + json.dumps({"id": "q00", "answer": " "}) + "\n")
     rec, _ = g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
     assert rec["answered"] == 0 and rec["correct"] == 0
 
@@ -340,7 +343,9 @@ def test_without_a_ci_block_every_step_refuses(registry: Registry) -> None:
 def test_the_plan_names_the_configs_models_and_one_set_per_required_run(registry: Registry) -> None:
     out = ci.plan_outputs(ci_registry(registry), [])
     assert (out["writer_model"], out["answerer_model"], out["judge_model"]) == ("writer", "answerer", "judge")
-    assert out["sets"] == [0, 1, 2] and out["max_parallel"] == 2
+    assert (
+        out["sets"] == [0, 1, 2] and out["max_parallel"] == 1
+    )  # one dataset planned: nothing runs beside it
 
 
 def test_a_ci_block_with_fewer_focuses_than_required_sets_or_a_model_with_spaces_is_refused() -> None:
@@ -399,7 +404,10 @@ class _PlanRegistry:
         self.root = root
         self.datasets = {
             i: SimpleNamespace(
-                id=i, golive=SimpleNamespace(ready=ready), entry=SimpleNamespace(hosted=hosted)
+                id=i,
+                golive=SimpleNamespace(ready=ready),
+                entry=SimpleNamespace(hosted=hosted),
+                contract_sha256="c" * 64,
             )
             for i, (ready, hosted) in datasets.items()
         }
@@ -411,14 +419,20 @@ class _PlanRegistry:
         return iter(self.datasets.values())
 
 
+def _write_config(root: Path, **ci: Any) -> dict[str, Any]:
+    """control_plane/golive.yaml under ``root`` with these ci settings; the document written."""
+    doc = ci_config_doc(**ci)
+    (root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    return doc
+
+
 def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_under_the_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    doc = ci_config_doc(
-        max_datasets_per_run=3, priority=["d_e", "gone", "d_live", "d_private", "d_c", "d_nomart"]
+    _write_config(
+        tmp_path, max_datasets_per_run=3, priority=["d_e", "gone", "d_live", "d_private", "d_c", "d_nomart"]
     )
-    (tmp_path / golive.CONFIG_PATH).parent.mkdir(parents=True)
-    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
     monkeypatch.setattr(
         golive, "missing_models", lambda ds, root, cfg: ["no mart model"] if ds.id == "d_nomart" else []
     )
@@ -449,6 +463,55 @@ def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_u
     )
     assert ci.plan(reg, [])[0] == ["d_a", "d_b", "d_c"]
     assert ci.plan(reg, ["d_live"]) == ([], {"d_live": "it has already passed the go-live gate"})
+
+
+def a_run(ds_id: str, n: int, *, passed: bool, at: str, contract: str = "c" * 64) -> golive.Run:
+    """A go-live run for plan to read: only its dataset, contract text, set, outcome and time matter here."""
+    fields = {f.name: 0 for f in dataclasses.fields(golive.Run)}
+    strings = {f.name for f in dataclasses.fields(golive.Run) if f.type in ("str", str)}
+    fields |= {k: "x" for k in strings}
+    fields |= {"seq": n, "dataset_id": ds_id, "contract_sha256": contract, "set_sha256": f"{ds_id}-{n}",
+               "score": 1.0 if passed else 0.0, "run_at": at}  # fmt: skip
+    return golive.Run(**fields)
+
+
+def test_the_plan_rotates_by_attempts_skips_pending_passes_and_cools_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#719: fewest attempts at the current contract text first, then the oldest; #830: a dataset whose passing runs
+    wait in an open bot pull request is not run again; #459: ci.cooldown holds back one that keeps failing."""
+    doc = _write_config(tmp_path, max_datasets_per_run=2)
+    monkeypatch.setattr(golive, "missing_models", lambda ds, root, cfg: [])
+    monkeypatch.setattr(golive.Run, "passes", lambda self, cfg: self.score >= 0.8)
+    reg = cast(Registry, _PlanRegistry(tmp_path, {i: (False, True) for i in ("d_a", "d_b", "d_c", "d_d")}))
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    tried = [
+        a_run("d_a", 1, passed=False, at="2026-12-19T00:00:00+00:00"),
+        a_run("d_a", 2, passed=False, at="2026-12-19T01:00:00+00:00"),
+        a_run("d_b", 3, passed=False, at="2026-12-10T00:00:00+00:00"),
+        a_run("d_c", 4, passed=False, at="2026-12-18T00:00:00+00:00"),
+        a_run("d_c", 5, passed=False, at="2026-12-01T00:00:00+00:00", contract="o" * 64),  # an older text
+    ]
+    # #719: d_d (never tried) first, then d_b and d_c (one try each at this text), the older last attempt first.
+    run, skipped = ci.plan(reg, [], pending=tried, now=now)
+    assert run == ["d_d", "d_b"] and skipped == {
+        "d_c": "over this run's cap of 2 datasets (next run)",
+        "d_a": "over this run's cap of 2 datasets (next run)",
+    }
+    # #830: three passing runs waiting to be merged: not run again.
+    waiting = [a_run("d_d", 10 + i, passed=True, at="2026-12-19T00:00:00+00:00") for i in range(3)]
+    assert ci.plan(reg, ["d_d"], pending=waiting, now=now)[1] == {
+        "d_d": "its passing runs wait to be merged (an open bot pull request holds them)"
+    }
+    # #459: with ci.cooldown, d_a's last two runs failed a day ago: it waits; absent, it is planned as before.
+    doc["ci"]["cooldown"] = {"failed_runs": 2, "days": 7}
+    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    run, skipped = ci.plan(reg, ["d_a", "d_c"], pending=tried, now=now)
+    assert run == ["d_c"] and skipped["d_a"].startswith(
+        "cooling down: its last 2 runs at this contract text failed"
+    )
+    assert "from 2026-12-26" in skipped["d_a"]
+    assert ci.plan(reg, ["d_a"], pending=tried, now=datetime(2026, 12, 27, tzinfo=UTC))[0] == ["d_a"]
 
 
 def test_a_priority_list_with_a_repeated_or_malformed_id_is_refused() -> None:
@@ -583,16 +646,17 @@ def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: 
 def test_a_run_against_uncommitted_server_changes_is_refused(tmp_path: Path, registry: Registry) -> None:
     f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
     lines = f["calls"].read_text().splitlines()
-    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40, "server_dirty": True}})
-    f["calls"].write_text("\n".join(lines) + "\n")
-    with pytest.raises(g.RunError, match="uncommitted changes"):
-        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
-    # The harness's own records carry the flag on every call.
-    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40}})
-    lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
-    f["calls"].write_text("\n".join(lines) + "\n")
-    with pytest.raises(g.RunError, match="uncommitted changes"):
-        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    header = {"run_id": "r" * 32, "server_commit": "b" * 40}
+    # In the driver's header, or, for the harness's own records, on every call.
+    for dirty_header, dirty_call in ((True, False), (False, True)):
+        lines[0] = json.dumps(
+            {"drive_header": {**header, **({"server_dirty": True} if dirty_header else {})}}
+        )
+        if dirty_call:
+            lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
+        f["calls"].write_text("\n".join(lines) + "\n")
+        with pytest.raises(g.RunError, match="uncommitted changes"):
+            g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
 
 
 def test_a_private_file_is_new_owner_only_and_never_through_a_link(tmp_path: Path) -> None:
@@ -664,3 +728,40 @@ def test_sealing_without_a_recipient_keeps_only_the_sha256(
     (tmp_path / "set.age").write_bytes(b"anything")
     with pytest.raises(g.RunError, match="without an age recipient"):
         g.unseal(tmp_path / "set.age", entry["set_sha256"], tmp_path / "open.jsonl", "AGE-SECRET-KEY-1")
+
+
+def test_a_bad_pending_export_is_left_out_and_never_stops_the_plan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha = "a" * 64
+    good = dataclasses.replace(
+        a_run("d_a", 1, passed=True, at="2026-12-01T00:00:00+00:00"), contract_version="0.1.0", set_sha256=sha,
+        prompts_sha256=sha, rubric_sha256=sha, fix_items_sha256=sha, server_commit="0" * 40, score=0.0,
+        questions=1, checks=",".join(golive.REQUIRED_CHECKS),
+    )  # fmt: skip
+    files = {
+        "good": good.to_json(),
+        "not-json": "{",
+        "old-fields": json.dumps({"seq": 1}),
+        "no-zone": a_run("d_b", 2, passed=True, at="2026-12-01T00:00:00").to_json(),
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text + "\n", encoding="utf-8")
+    got = ci.pending_runs([tmp_path / n for n in [*files, "absent"]])
+    assert [r.dataset_id for r in got] == ["d_a"]
+    warned = capsys.readouterr().err
+    assert all(f"::warning::{n} is not a usable run export" in warned for n in files if n != "good")
+    assert "::warning::absent " in warned
+
+
+def test_datasets_with_no_recorded_attempt_take_turns_at_the_head_of_the_plan(tmp_path: Path) -> None:
+    # A dataset that fails before a run is recorded counts no attempt: it must not head every plan.
+    reg = _PlanRegistry(tmp_path, dict.fromkeys(("d_a", "d_b", "d_c"), (False, True)))
+    order = [ci._order(reg, [], list(reg.datasets), {}, start)[0] for start in range(4)]  # type: ignore[arg-type]
+    assert order == ["d_a", "d_b", "d_c", "d_a"]
+
+
+@pytest.mark.parametrize("model", ["../models", ".hidden", "a?b", "a/b", "a#b", "{a,b}"])
+def test_a_model_id_that_would_change_the_url_path_is_refused(model: str) -> None:
+    with pytest.raises(ValueError):
+        limits(judge_model=model)
