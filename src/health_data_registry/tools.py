@@ -791,11 +791,14 @@ def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id
 
 def _offered(ds: Dataset, s: Series, want: str, measure: str | None) -> bool:
     """Whether a pinned question is only told of this series (Series.offered_when_pinned): the source has another
-    series of the measure asked, named exactly what was asked."""
-    return (
-        s.offered_when_pinned
-        and norm_label(s.condition) != want
-        and any(norm_label(x.condition) == want and measure in (None, x.measure) for x in ds.semantic.series)
+    series of the measure asked, named exactly what was asked, or by the label a declared synonym asked for reads as
+    ("group B strep" is the all-ages rate, not the infant onset ones beside it)."""
+    if not s.offered_when_pinned:
+        return False
+    declared = ds.semantic.condition_synonyms
+    asked = {want, *(norm_label(y) for x in declared if norm_label(x.synonym) == want for y in x.labels)}
+    return norm_label(s.condition) not in asked and any(
+        norm_label(x.condition) in asked and measure in (None, x.measure) for x in ds.semantic.series
     )
 
 
