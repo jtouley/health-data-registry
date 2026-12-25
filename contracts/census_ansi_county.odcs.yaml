@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_ansi_county
 name: 2020 Census codes for counties and county equivalents
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: reference
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt", description: "The file (fetched 2026-12-23: 3,235 data rows, Last-Modified 13 Feb 2023, sha256 9f6e5f6eb6ac2f5e9a36d5fd01dec77991bddc75118f748a069441a4782970d6)"}
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau ANSI/FIPS code lists: field names and examples for the 2020 files (read 2026-12-23)"}
+context:
+  instructions: "The Census Bureau's 2020 list of county codes. It is an internal input for matching places between sources, not health data and not a population denominator."
 servers:
   - id: www2_census_gov
     server: www2.census.gov
@@ -25,6 +27,17 @@ schema:
     logicalType: object
     description: "One row per county or county equivalent."
     dataGranularityDescription: "One row per county or county equivalent."
+    context:
+      instructions: "Read one row as a county's codes and name in 2020. The key is the five digits of state_fips then county_fips."
+      constraints:
+        - id: never-data-of-its-own
+          constraint: "Do not give this list, or a count of its rows, as a condition, series, rate or denominator. It only matches place names and codes between sources."
+        - id: name-needs-state
+          constraint: "Do not match a county by name alone. Names repeat across states."
+        - id: connecticut-former-counties
+          constraint: "Do not join Connecticut's eight former counties here to figures for its nine planning regions. No reviewed crosswalk exists."
+        - id: 2020-codes
+          constraint: "Do not say a code or name is current. These are 2020 codes, and a later list can add, drop or rename a county."
     customProperties:
       - property: totalRows
         value: none

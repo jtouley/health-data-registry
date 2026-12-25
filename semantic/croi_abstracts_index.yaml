@@ -1,5 +1,6 @@
 dataset: croi_abstracts_index
-version: 0.3.0
+# 0.4.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.4.0
 entities:
 - name: croi_abstract
   type: primary
@@ -66,3 +67,6 @@ metrics:
   aggregation: sum
   exclude_total_rows: false
 series: []
+data_findings:
+- rule: every_page_parsed
+  says: "{n} of the abstracts are held without a number, title or other fact, because their page is laid out differently from the others; read those at their link."

@@ -29,6 +29,7 @@ from pydantic import Field, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
 from health_data_registry.source_config import ROW_FIELD_RESERVED, Strict
+from health_data_registry.sql_quoting import quote_ident as _q
 
 _NAME = r"^[^\"\x00-\x1f]{1,64}$"  # a field name generated SQL can quote
 _VALUE = r"^[^'\x00-\x1f]{1,64}$"  # a value generated SQL can write as a literal
@@ -83,11 +84,6 @@ class Args(Strict):
                 "reads it from the codebook or works with it"
             )
         return self
-
-
-def _q(ident: str) -> str:
-    """A DuckDB identifier, with every quote doubled."""
-    return '"' + '""'.join(ident.split('"')) + '"'
 
 
 def _lit(value: str) -> str:

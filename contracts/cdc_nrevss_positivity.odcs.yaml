@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nrevss_positivity
 name: Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/seuz-s2cv.json", description: "Socrata metadata (dataset description, column descriptions, update frequency), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/surveillance/nrevss/index.html", description: "NREVSS programme page, linked from the dataset description (not fetched; see openQuestions)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/flu/weekly/overview.html", description: "Influenza virologic surveillance overview, linked from the dataset description (not fetched; see openQuestions)"}
+context:
+  instructions: "The weekly percent of laboratory tests positive for COVID-19, influenza and RSV in the United States as a whole. All data are provisional."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,23 @@ schema:
     logicalType: object
     description: "Long table: one national percent of tests positive per week and virus."
     dataGranularityDescription: "MMWR week (its Saturday) x virus, for the United States as a whole"
+    context:
+      instructions: "Read one virus and one week, dated by its Saturday, as the percent of that virus's tests that were positive."
+      constraints:
+        - id: tests-are-not-people
+          constraint: "Do not call the percent a count of cases, a rate of infection or a percent of people. It is a percent of tests, and one person tested twice counts twice."
+        - id: national-only
+          constraint: "Do not give it as a state or HHS region figure. There is one national figure per week and virus."
+        - id: percents-not-pooled
+          constraint: "Do not add or average percents across viruses or weeks without saying that the number of tests behind each is not published, so they cannot be pooled."
+        - id: viruses-own-tests
+          constraint: "Do not compare the viruses' percents without saying that each comes from its own set of laboratories and tests."
+        - id: weeks-may-be-revised
+          constraint: "Do not present a recent week as final. CDC says all data are provisional and a later load can revise earlier weeks."
+      verifiedStatements:
+        - question: "What percent of tests were positive for influenza last week?"
+        - question: "Is RSV test positivity rising this month?"
+        - question: "How does this winter's COVID-19 test positivity compare with last winter's?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/seuz-s2cv.json"}
     customProperties:
@@ -150,7 +169,7 @@ slaProperties:
   - {property: frequency, value: 1, unit: w, driver: analytics}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
-  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-11-25). A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
+  - {property: licenceSource, value: "No licence field (read 2026-11-25) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System. Percent of Tests Positive for Viral Respiratory Pathogens. https://data.cdc.gov/d/seuz-s2cv. Accessed on <date>."}
   - {property: refresh, value: weekly}
   - property: rawLoad
@@ -162,7 +181,7 @@ customProperties:
     value:
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
-      - "Licence: the Socrata metadata has no licence field (2026-11-25). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
+      - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers this one, since these percents come from tests that clinical, public health and commercial laboratories report to NREVSS, when the page excepts contractors', third parties' and state governments' works."
       - "How many tests and laboratories stand behind each week's percent, and has the set of reporting laboratories changed over time? Not in the table; the NREVSS page was not fetched."
       - "Influenza: the dataset description says NREVSS 'includes clinical, public health and commercial laboratories', but that 'Influenza results include clinical laboratory test results from NREVSS and influenza collaborating laboratories'. Does the influenza percent include public health or commercial laboratory results, and which test types (the RSV and COVID-19 rows are NAAT only)?"
       - "Which date puts an influenza test in a week (the date the test was performed, as for COVID-19 and RSV, or another date)? The metadata states the week of testing for SARS-CoV-2 and RSV only."
@@ -171,3 +190,16 @@ customProperties:
       - "Is the percent rounded to one decimal place by CDC (every value seen on 2026-11-25 had one decimal)? Not stated."
       - "Does CDC publish a regional (HHS region) or state version of this percent elsewhere? This table is national only, so a question by region or state is declined here."
       - "Proposed GBD keys (catalog gbd.causes): COVID-19 to the cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus. A test positivity percent is not a GBD measure, so the keys align by cause only. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-25"
+        url: https://www.cdc.gov/other/agencymaterials.html
+        document: "CDC, Use of Agency Materials (page marked Last Reviewed October 28, 2026)"
+        route: "Direct HTTPS fetch of the page; quotes are verbatim with HTML tags removed"
+        raw_sha256: a739f909f94854345557e3a92767848ba3ab07e77629dad34cc36b8181b9977b
+        quotes:
+          - "Most of the information on the CDC and ATSDR websites is not subject to copyright, is in the public domain, and may be freely used or reproduced without obtaining copyright permission."
+          - "some resources, as well as images, on the CDC and ATSDR websites are restricted in their use because they were developed by government contractors or grantees, or have been licensed by a third party."
+          - "the U.S. government work designation does not apply to works of state and local governments; works of state and local governments may be protected by copyright."
+          - "Copyright-protected materials featured on the CDC and ATSDR websites should include a copyright statement."
+        settles: "CDC's general statement for its websites, with its exceptions. It does not name this dataset or data.cdc.gov, and 'should include' a copyright statement is not a promise that every protected item carries one. This dataset's metadata (read 2026-12-25) has no licence field and no copyright statement."

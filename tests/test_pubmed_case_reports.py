@@ -608,6 +608,15 @@ def test_a_year_before_the_source_starts_says_so(
         ("Propionibacterium endocarditis", "Endocarditis from Cutibacterium"),
         ("TAVR endocarditis", "Endocarditis after TAVI"),
         ("Streptococcus gallolyticus endocarditis", "Streptococcus bovis endocarditis"),
+        ("toxoplasmosis after heart transplant", "Toxoplasmosis: a case following cardiac transplantation"),
+        ("kidney transplant aortitis", "Aortitis in a man with a renal transplant"),
+        ("LVAD candidemia", "Candidemia with a ventricular assist device"),
+        ("melioidosis mycotic aneurysm", "Infected aneurysm due to melioidosis"),
+        ("pacemaker infection nontuberculous mycobacteria", "Pacemaker infection: atypical mycobacteria"),
+        ("toxoplasmosis heart transplant", "Toxoplasmosis in a heart and kidney transplant recipient"),
+        ("toxoplasmosis heart transplant", "Toxoplasmosis in a heart-transplant recipient"),
+        ("mycotic aneurysm", "Mycotic abdominal aortic aneurysm due to Salmonella"),
+        ("aortitis in kidney transplants", "Aortitis in a renal transplant"),
     ],
 )
 def test_a_renamed_organism_is_found_under_either_name(
@@ -618,6 +627,26 @@ def test_a_renamed_organism_is_found_under_either_name(
     assert len(_named(out)) == 1
     said = " ".join(out["notes"])  # type: ignore[index]
     assert "was also searched as" in said and "https://pubmed.ncbi.nlm.nih.gov/?term=" in said
+
+
+def test_a_transplant_of_another_organ_is_not_a_heart_transplant(catalogue: Registry, tmp_path: Path) -> None:
+    other = article("1", title="Chagas disease and heart failure in a renal transplant recipient")
+    _harvest(catalogue, tmp_path, {"1": (2024, other)})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="Chagas after heart transplant", fmt="json"
+    )
+    assert _named(out) == []
+
+
+def test_a_right_heart_pump_is_not_searched_as_a_left_one() -> None:
+    others = tools._renamed("right ventricular assist device infection")[0]
+    assert others == ["RVAD infection"]
+
+
+def test_a_third_renamed_name_is_said_to_be_searched_as_written() -> None:
+    term = "LVAD Mycobacterium abscessus infection after heart transplant"
+    notes = tools._match_notes([("condition", term)], {term: False}, [], counting=False)
+    assert any("'heart transplant' was searched only as written" in n for n in notes)
 
 
 def test_an_unrelated_condition_has_no_other_names(catalogue: Registry, tmp_path: Path) -> None:
