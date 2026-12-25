@@ -13,12 +13,22 @@ import re
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
+import anyio.to_thread
 from mcp import types
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from pydantic import Field, ValidationError
 
-from health_data_registry import __version__, analysis, format_choice, helpers, publication, revisions, tools
+from health_data_registry import (
+    __version__,
+    analysis,
+    deadline,
+    format_choice,
+    helpers,
+    publication,
+    revisions,
+    tools,
+)
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
@@ -85,7 +95,7 @@ week=..., locations=[...])
 locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
-  conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
+  published case reports and conference abstracts: find_prior_work(condition=..., dataset=..., years=...)
   public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
 find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
@@ -253,33 +263,38 @@ class _Server(MCPServer):
     the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
     def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
-        super().__init__(*args, **kw)
+        # No subscriptions/listen: nothing here ever publishes, and an open listen stream would hold up a stop.
+        super().__init__(*args, subscriptions=False, **kw)
         self.safe = safe
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        with deadline.arriving():  # before the hop to a worker thread, which may have to wait for one
+            return await self._call_tool(name, arguments, context)
+
+    async def _call_tool(self, name: str, arguments: dict[str, Any], context: Any) -> Any:
         tool = self._tool_manager.get_tool(name)
         if tool is None:
             listed = ", ".join(t.name for t in self._tool_manager.list_tools())
             said = f"'{name}'" if _SAFE_NAME.fullmatch(name) else "the tool asked for"
-            return self._decline(
+            return await self._decline(
                 "unknown_tool", f"This server has no tool {said}. Its tools: {listed}.", arguments, STEP_TOOL,
                 refused="unknown_tool",
             )  # fmt: skip
         if problem := argument_problem(name, tool.parameters, arguments):
             text, near = problem
-            return self._decline(name, text, arguments, STEP_NAMES, did_you_mean=near)
+            return await self._decline(name, text, arguments, STEP_NAMES, did_you_mean=near)
         try:
             return await super().call_tool(name, arguments, context)
         except UnexpectedToolError:
             raise  # a fault inside the tool, never the caller's argument
         except ToolError as e:
             if isinstance(e.__cause__, ValidationError):
-                return self._decline(
+                return await self._decline(
                     name, _value_problem(name, tool.parameters, e.__cause__), arguments, STEP_VALUE
                 )
             raise
 
-    def _decline(
+    async def _decline(
         self, name: str, text: str, arguments: dict[str, Any], step: str, *, refused: str = "bad_argument",
         did_you_mean: list[str] | None = None,
     ) -> types.CallToolResult:  # fmt: skip
@@ -288,7 +303,8 @@ class _Server(MCPServer):
         def answer() -> Out:
             return tools.message(text, fmt, refused=refused, next_step=step, did_you_mean=did_you_mean or [])
 
-        out = self.safe(name, answer, fmt)
+        # The guard blocks (it waits for the engine), so it runs off the event loop, as every tool body does.
+        out = await anyio.to_thread.run_sync(self.safe, name, answer, fmt)
         body = out if isinstance(out, str) else json.dumps(out)
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=body)],
@@ -710,13 +726,15 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data
-        set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came
-        from.
+        """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID and
+        CROI), found by topic, data set used, place or years, or counted, each with its link and where its record
+        came from. record_type says which each one is. The case reports held are those about infections of the
+        heart, heart valves and large vessels; no match there doesn't mean none was published.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
-        SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        SHEA, APIC, ICID, CROI or PubMed. A condition of several words is also found when a record holds all of them
+        apart; those holding it as written come first. count_by (conference, year, tag) counts the abstracts instead of listing them.
         Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false
         gives the short list without the text): cite it and put its findings in your own words. A CROI abstract's
         text comes with CROI's copyright line. The answer says which
