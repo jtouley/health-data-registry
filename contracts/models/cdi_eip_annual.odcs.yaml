@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdi_eip_annual
 name: Data product view - C. difficile infection cases and rates from the Emerging Infections Program
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -207,10 +207,11 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'How finely CDC rounds the year''s rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017,
-      1 decimal in 2018-2021, whole numbers in 2022; a later year says its rounding hasn''t been checked. A difference between
-      years smaller than the coarser rounding is not a real change. It is on every row of the year, counts and strain types
-      included; it describes the year''s rate rows.'
+    description: 'On a case-rate row (topic ''Case rates'', whatever its capitalisation), how finely CDC rounds that year''s
+      rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017, 1 decimal in 2018-2021, whole numbers in
+      2022; a later year says its rounding hasn''t been checked. A difference between years smaller than the coarser rounding
+      is not a real change. A count or strain-type row says it is not a case rate. A topic CDC hasn''t used before gets
+      a note that says so, and a warning test reports it.'
     customProperties:
     - property: role
       value: attribute

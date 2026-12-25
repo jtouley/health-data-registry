@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_haicviz_cdi
 name: Fact - HAICViz - CDI
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -111,17 +111,20 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "How finely CDC rounds the year's rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017, 1 decimal in 2018-2021, whole numbers in 2022; a later year says its rounding hasn't been checked. A difference between years smaller than the coarser rounding is not a real change. It is on every row of the year, counts and strain types included; it describes the year's rate rows."
+        description: "On a case-rate row (topic 'Case rates', whatever its capitalisation), how finely CDC rounds that year's rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017, 1 decimal in 2018-2021, whole numbers in 2022; a later year says its rounding hasn't been checked. A difference between years smaller than the coarser rounding is not a real change. A count or strain-type row says it is not a case rate. A topic CDC hasn't used before gets a note that says so, and a warning test reports it."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "Decimal places of every published rate, by year, counted on data.cdc.gov on 2026-12-02 for 2011-2022 (an exact structural fact of the values published then); no later year was counted."
+            description: "Decimal places of every published rate, by year, counted on data.cdc.gov on 2026-12-02 for 2011-2022 (an exact structural fact of the values published then); no later year was counted. The topics are the four spellings in the full table on 2026-12-25: 'Case rates (cases per 100,000)', 'Number of Cases', 'Number of cases' and 'Strain type'."
             value:
               cases:
-                - {when: {column: yearname, below: 2018}, then: "rates this year are published to up to 2 decimals"}
-                - {when: {column: yearname, below: 2022}, then: "rates this year are published to 1 decimal"}
-                - {when: {column: yearname, below: 2023}, then: "rates this year are published as whole numbers"}
-              otherwise: "how finely CDC rounds this year's rates has not been checked"
+                - {when: {column: topic, matches: "(?i)number of cases|strain type"}, then: "this row is not a case rate"}
+                - {when: {all: [{column: topic, matches: "(?i)case rates.*"}, {column: yearname, below: 2018}]}, then: "rates this year are published to up to 2 decimals"}
+                - {when: {all: [{column: topic, matches: "(?i)case rates.*"}, {column: yearname, below: 2022}]}, then: "rates this year are published to 1 decimal"}
+                - {when: {all: [{column: topic, matches: "(?i)case rates.*"}, {column: yearname, below: 2023}]}, then: "rates this year are published as whole numbers"}
+                - {when: {column: topic, matches: "(?i)case rates.*"}, then: "how finely CDC rounds this year's rates has not been checked"}
+              otherwise: "whether this row is a case rate is not known: its topic is new"
+              otherwiseWarns: true
       - name: coverage_note
         physicalType: VARCHAR
         logicalType: string
