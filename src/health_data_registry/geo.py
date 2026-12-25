@@ -335,13 +335,30 @@ def label_aliases() -> Mapping[str, str]:
 _NATION_MARKS = re.compile(r"(?<![\w.])(?:US|U\.S\.|USA|U\.S\.A\.)(?![\w])")
 
 
+def _territories_named(text: str) -> tuple[list[tuple[str, str]], str]:
+    """The U.S. territories a question names, and the text left once they are taken out, "U.S." and all."""
+    found: list[tuple[str, str]] = []
+    rest = text
+    for key, name in _load().territories:
+        own = re.escape(name.removeprefix("United States "))
+        # "Virgin Islands" alone may be the British ones, so the U.S. ones need their mark.
+        need = "" if name.startswith("United States ") else "?"
+        pat = re.compile(
+            rf"(?<![\w-])(?:(?:united states|u\.s\.a?\.?|usa?)\s+){need}{own}(?![\w-])", re.IGNORECASE
+        )
+        if pat.search(rest):
+            found.append((name, key))
+            rest = pat.sub(" ", rest)
+    return found, rest
+
+
 def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
     """The places a question names, as (name, conformed key), and the text left once they are taken out.
 
     Longest names first, so "New York City" is never read as New York State nor "West Virginia" as Virginia.
     """
-    found: list[tuple[str, str]] = []
-    rest = text
+    # A territory first: "U.S. Virgin Islands" holds "U.S.", and must never be read as the United States.
+    found, rest = _territories_named(text)
     for low, name, key in _load().named:
         pat = re.compile(rf"(?<![\w-]){re.escape(low)}(?![\w-])", re.IGNORECASE)
         if pat.search(rest):
@@ -381,7 +398,9 @@ def same_place(asked: str, area: str) -> bool:
     if comma and is_city(key) and key_for(head) == key:
         state = key_for(tail)
         return state is not None and within(state, key)
-    return key_for(asked) == key
+    # A smaller place written in a state ("Washtenaw County, Michigan") is not that state: key_for reads it as the
+    # state, to say what holds it, so it is never taken for the same place.
+    return containing_state(asked) is None and key_for(asked) == key
 
 
 def key_for(text: str) -> str | None:

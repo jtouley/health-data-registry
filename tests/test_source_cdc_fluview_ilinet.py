@@ -422,3 +422,13 @@ def test_lake_live_and_dbt_staging_give_the_same_rows_and_week_dates(
     dbt_rows = sorted(raw.execute(f"SELECT {names} FROM ({sql})").fetchall(), key=str)
     assert lake_rows == live_rows == dbt_rows
     assert {r[2:5] for r in lake_rows} >= {(2026, 46, date(2026, 11, 21)), (2026, 1, date(2026, 1, 10))}
+
+
+def test_the_united_states_asked_by_name_reads_cdcs_weighted_percent(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    # #672: the answer used to say the source had no rows for the United States.
+    reg, eng, _ = real
+    got = _series(eng, reg, locations=["United States"])
+    assert {r["value"] for r in got} == {4.5, 2.5}
+    assert all(str(r["location"]).startswith("the United States as a whole") for r in got)

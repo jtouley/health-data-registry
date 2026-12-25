@@ -8,6 +8,7 @@ the numbers came from. Every refusal is written for a clinician: what happened, 
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import functools
 import io
@@ -5227,8 +5228,11 @@ def get_series(
             refused="no_place_breakdown",
             next_step="Ask again without places to see the whole-area figure.",
             nearest_served=[
-                f"{s.label}: {s.place_coverage or 'the publisher areas combined'} ({ds.id})"
-                for ds, s in placeless
+                *held_for(engine, [ds for ds, _ in placeless], locations),
+                *(
+                    f"{s.label}: {s.place_coverage or 'the publisher areas combined'} ({ds.id})"
+                    for ds, s in placeless
+                ),
             ][:8],  # fmt: skip
         )
     if not rows and ran and not refused:
@@ -5431,6 +5435,79 @@ def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[s
     return [f"{n}: ask for this hospital by its full name ({ds.id})" for n in like]
 
 
+def _local_name(label: str) -> tuple[str, str]:
+    """A label for a county, city or local area as (name, state it is written with): "IL-City of Chicago" is
+    ("chicago", "il"), "New York-New York City" ("new york city", "new york"), "Washtenaw County" ("washtenaw", "").
+    Only to find rows to point a physician to, never to read one place's figure as another's."""
+    text = label.strip().casefold()
+    state = ""
+    head, dash, tail = text.partition("-")
+    if dash and (p := geo.place(head)) is not None and p.level == "state":
+        state, text = head.strip(), tail.strip()
+    return re.sub(r"\s+(?:county|parish)$", "", text.removeprefix("city of ")), state
+
+
+def _place_columns(ds: Dataset) -> list[str]:
+    """The columns a source names places in (its place-like categorical dimensions; never a FIPS code)."""
+    return [
+        d.column
+        for d in ds.semantic.dimensions
+        if d.type == "categorical"
+        and "fips" not in d.column
+        and re.search(r"place|geograph|county|city|location|area", d.name)
+    ]
+
+
+def _place_asked_name(asked: str) -> tuple[str, set[str]]:
+    """(the county or city's name as _local_name reads it, the state it is written in as name and postal code)."""
+    st = geo.containing_state(asked)
+    head = asked.partition(",")[0]
+    if st is None:
+        return _local_name(head)[0], set()
+    if head == asked:  # "Travis County TX": the state is the last words
+        head = re.sub(rf"\s+(?:{re.escape(st.name)}|{st.postal})$", "", asked, flags=re.IGNORECASE)
+    return _local_name(head)[0], {st.name.casefold(), st.postal.casefold()}
+
+
+def _labelled(values: Iterable[Any], want: str, states: set[str]) -> list[str]:
+    """The labels that name the county or city asked, leaving out another state's."""
+    out = []
+    for v in values:
+        name, state = _local_name(str(v))
+        if name == want and geo.place(str(v)) is None and (not state or not states or state in states):
+            out.append(str(v))
+    return sorted(set(out))
+
+
+def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
+    """Where a source's table holds rows for a county or city asked for that this answer didn't read, so it is never
+    said not to report one it does (by county, city or local area)."""
+    if geo.place(asked) is not None:
+        return []
+    want, states = _place_asked_name(asked)
+    found: dict[str, list[str]] = {}
+    for column in _place_columns(ds):
+        # The pointer is extra: where the table can't be read just now, the decline itself still stands.
+        with contextlib.suppress(QueryRefused, duckdb.Error, OSError):
+            if labels := _labelled(engine.distinct_values(ds.id, column), want, states):
+                found[column] = labels
+    if not found:
+        return []
+    where = " or ".join(f"{column} = '{v}'" for column, vs in found.items() for v in vs)
+    said = _listed_labels(sorted({v for vs in found.values() for v in vs}))
+    return [
+        f"{ds.id}: {ds.entry.title} does hold rows labelled {said}, which this answer doesn't read. What to do "
+        f"next: ask get_series again with that label as written; if it still shows none, read them with query_sql on "
+        f"{ds.id} where {where}, and check the state on each row, since county and city names repeat."
+    ]
+
+
+def held_for(engine: Engine, datasets: Sequence[Dataset], locations: Sequence[str]) -> list[str]:
+    """held_below for each source once and each place asked."""
+    once = {ds.id: ds for ds in datasets}
+    return [line for ds in once.values() for loc in locations for line in held_below(engine, ds, loc)]
+
+
 def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str]) -> str:
     """The places asked that this answer has no rows for, with the hospitals each may have meant."""
     near = [n for asked in unmatched for n in near_hospitals(engine, ds, s, asked)]
@@ -5470,9 +5547,10 @@ def matched_nothing(
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
+            nearest += held_below(engine, ds, loc)
             st = geo.containing_state(loc)
             if st is not None and st.name in places and st.name not in partial:
-                nearest.append(f"{st.name}: {ds.entry.title} reports by state, not by county or city")
+                nearest.append(f"{st.name}: the state's own rows of {ds.entry.title}, not {loc}")
         if not _years_overlap(ds, year_start, year_end):
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
