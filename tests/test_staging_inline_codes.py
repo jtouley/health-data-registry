@@ -16,6 +16,7 @@ from health_data_registry.registry import RegistryError, parse_contract
 from health_data_registry.staging import (
     inline_flag,
     inline_number,
+    problem_select,
     stage,
     typed_select,
     ungroup,
@@ -115,6 +116,53 @@ def test_a_double_keeps_its_decimals_and_drops_only_grouping() -> None:
     rows, _ = _stage(_contract(ptype="DOUBLE"), ["1,234.5", "0.07", "7.0000000000000007E-2", "UR"])
     assert rows == [("p0", 1234.5, None), ("p1", 0.07, None), ("p2", 0.07, None), ("p3", None, "UR")]
     assert "TRY_CAST" in typed_select(_contract(ptype="DOUBLE"))
+
+
+NOT_PLAIN = ["nan", "NaN", "inf", "-Infinity", "1_000", "0x1F", "1e400", "-1e400"]
+AS_BEFORE = ["31", "31.0", "1e3", " 5 ", "-2", "1.", "\t7\n", "\xa08"]
+
+
+@pytest.mark.parametrize(
+    ("ptype", "read", "unread"),
+    [
+        ("DOUBLE", dict(zip(AS_BEFORE, [31, 31, 1000, 5, -2, 1, 7, 8], strict=True)) | {".5": 0.5}, []),
+        (
+            "BIGINT",
+            dict(zip(AS_BEFORE, [31, 31, 1000, 5, -2, 1, 7, 8], strict=True))
+            | {
+                "1.5e1": 15,
+                "1.0000001e7": 10000001,
+                ".5e1": 5,
+                "100e-2": 1,
+                "0.0e-9": 0,
+                ".0": 0,
+                "9223372036854775807": 9223372036854775807,
+            },  # fmt: skip
+            [".5", "1.0000001", "1.00000001e1", "1e-7", "1." + "0" * 40 + "1", "9223372036854775808"],
+        ),
+    ],
+)
+def test_a_number_column_without_codes_reads_only_a_plain_number_it_can_hold(
+    ptype: str, read: dict[str, float], unread: list[str]
+) -> None:
+    contract = _contract([{"property": "unit", "value": "cases"}], flag=False, ptype=ptype)
+    texts = [*read, *NOT_PLAIN, *unread]
+    rows, report = _stage(contract, [*texts, "", None])
+    got = dict(rows)
+    # Every row is kept; what can't be read is an empty cell, listed with the value as sent. A blank isn't listed.
+    assert [got[f"p{i}"] for i in range(len(texts) + 2)] == [
+        *read.values(),
+        *[None] * (len(texts) - len(read) + 2),
+    ]
+    said = "a whole number" if ptype == "BIGINT" else "a number"
+    bad = len(NOT_PLAIN) + len(unread)
+    assert report.problems == (("cases", f"the publisher sent something here that isn't {said}", bad),)
+    con = duckdb.connect()
+    con.execute("CREATE TABLE src (place VARCHAR, count VARCHAR)")
+    con.executemany("INSERT INTO src VALUES ('p', ?)", [[t] for t in texts])
+    queue = problem_select(contract, "src")
+    assert queue is not None
+    assert sorted(r[2] for r in con.execute(queue).fetchall()) == sorted([*NOT_PLAIN, *unread])
 
 
 @pytest.mark.parametrize(("ptype", "sep"), [("VARCHAR", ","), ("BIGINT", "."), ("BIGINT", 1)])

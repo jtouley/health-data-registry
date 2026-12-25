@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import csv
-import io
 from pathlib import Path
-from typing import Any
 
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
@@ -66,8 +63,3 @@ def _lake(tmp_path: Path, records: dict[str, list[dict[str, str]]]) -> tuple[Reg
         url = f"https://data.cdc.gov/resource/{SOCRATA_ID[ds]}.json"
         build_snapshot(lake, reg.get(ds), [raw_fetch(url, rows)], [f])
     return reg, Engine(registry=reg, lake=lake), lake
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
