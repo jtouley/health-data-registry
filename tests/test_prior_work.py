@@ -197,7 +197,9 @@ def test_a_held_year_with_no_match_counts_zero(reg: Registry, eng: Engine) -> No
 def test_nothing_matched_points_forward_in_both_modes(reg: Registry, eng: Engine) -> None:
     for by in (None, ["year"]):
         o = _json(tools.find_prior_work(reg, eng, condition="measles", count_by=by, fmt="json"))
-        assert o["notes"][0].startswith("No abstract in the index matched") and "PubMed" in o["notes"][0]
+        # Published case reports aren't loaded in this lake, and that is said before anything else.
+        assert o["notes"][0].startswith("Published case reports aren't loaded here yet")
+        assert o["notes"][1].startswith("No abstract in the index matched") and "PubMed" in o["notes"][1]
 
 
 def test_named_data_set_does_not_widen_to_its_kind(reg: Registry, eng: Engine) -> None:

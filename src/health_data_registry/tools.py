@@ -6550,6 +6550,48 @@ def _paper_notes(
     return notes
 
 
+def _reports_missing(
+    sources: Sequence[Dataset], scope: Mapping[str, dict[str, Any]], condition: str | None
+) -> list[str]:
+    """What an answer says first when published case reports aren't loaded, or only some years are: that it can't
+    say whether any exist, and the PubMed search that can. Never read as "none found"."""
+    words = _literature_search(condition or "", [])
+    query = f"{words} AND Case Reports[pt]" if words else "Case Reports[pt] AND Infections[mh]"
+    for ds in sources:
+        if _record_type(ds) != "published_paper":
+            continue
+        seen = scope[_conference_name(ds)]
+        if not seen["read"]:
+            said = "aren't loaded here yet, so none were searched"
+        elif gap := sorted(seen["asked"] - seen["held"]):
+            said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
+        else:
+            continue
+        return [
+            f"Published case reports {said}. This answer can't say whether any exist. Search PubMed for '{query}'."
+        ]
+    return []
+
+
+def _nothing_read(
+    unread: Sequence[tuple[Dataset, QueryRefused]], missing: list[str], pubmed: str, fmt: Fmt
+) -> Out:
+    """The refusal when no source asked for could be read."""
+    abstracts = [str(why) for ds, why in unread if _record_type(ds) != "published_paper"]
+    said = [*missing]
+    if abstracts:
+        said.append(
+            "No conference abstracts could be read for this question: " + " ".join(dict.fromkeys(abstracts))
+        )
+    return message(
+        " ".join(said),
+        fmt,
+        refused=unread[0][1].code,
+        next_step=f"Open the pages listed. {pubmed}",
+        served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds, _ in unread],
+    )
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -6767,15 +6809,9 @@ def find_prior_work(
                 row.append(text or no_text)
             rows.append([*row, apis, when, src, sha])
             exact_flags.append(bool(as_written))
+    unloaded = _reports_missing(sources, scope, given.get("condition"))
     if unread and len(unread) == len(sources):
-        return message(
-            "No conference abstracts could be read for this question: "
-            + " ".join(dict.fromkeys(str(why) for _, why in unread)),
-            fmt,
-            refused=unread[0][1].code,
-            next_step=f"Open the abstracts at the pages listed. {pubmed}",
-            served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds, _ in unread],
-        )
+        return _nothing_read(unread, unloaded, pubmed, fmt)
     for ds, why in unread:
         notes.append(f"{_conference_name(ds)} was not searched: {why}")
     lines, partial = _search_coverage(scope)
@@ -6867,7 +6903,7 @@ def find_prior_work(
         )
         if not counted:
             notes.insert(0, none_matched)
-        return Result(cols, out, notes, extra=record(bool(counted)))
+        return Result(cols, out, [*unloaded, *notes], extra=record(bool(counted)))
     # Those found as written first; the order within each set stays as read.
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
     cols = ["source_id", "record_type", "conference", "year", "title", "doi", "pmid", "link", "condition_tags",
@@ -6896,7 +6932,7 @@ def find_prior_work(
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
-    return Result(cols, rows, notes, extra=record(bool(rows)))
+    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
 
 
 def _abstracts(n: int) -> str:

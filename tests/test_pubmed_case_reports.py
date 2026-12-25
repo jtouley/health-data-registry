@@ -311,3 +311,26 @@ def test_a_line_separator_inside_a_value_never_splits_a_stored_row(
     assert held["article_title"] == title
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
     assert sorted(r["pmid"] for r in _named(out)) == ["1", "2"]
+
+
+def test_before_the_first_fill_the_answer_says_reports_are_not_loaded(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    idweek = catalogue.get("idweek_abstracts")
+    row = a_row("10.1093/ofid/ofad500.001", year=2024, title="Unrelated")
+    private.write_rows(tmp_path, idweek, "year=2024", [row], complete=True)
+    engine = _engine(catalogue, tmp_path)
+    asked = {"condition": "Bartonella endocarditis", "fmt": "json"}
+    out = tools.find_prior_work(catalogue, engine, **asked)  # type: ignore[arg-type]
+    first = out["notes"][0]  # type: ignore[index]
+    assert first.startswith("Published case reports aren't loaded here yet")
+    assert "Search PubMed for 'Bartonella endocarditis AND Case Reports[pt]'" in first
+    alone = tools.find_prior_work(catalogue, engine, conference="PubMed", **asked)  # type: ignore[arg-type]
+    assert alone["message"].startswith("Published case reports aren't loaded here yet")  # type: ignore[index]
+    assert "conference abstracts" not in alone["message"]  # type: ignore[index]
+
+
+def test_a_partly_filled_store_says_so(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
+    assert out["notes"][0].startswith("Published case reports are only partly loaded")  # type: ignore[index]
