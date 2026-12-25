@@ -37,7 +37,6 @@ records are not rewritten.
 | [0029](0029-ingestion-gets-the-data-in.md) | Ingestion saves and lists every response before anything reads it; parsing and staging keep and flag what they can't use; raw travels only through private storage | Proposed |
 | [0030](0030-place-code-reference-lists.md) | Hard rule 11 widens to place-code reference lists that key infectious-disease, denominator and covariate rows: used only to key places, never a topic of their own, never a condition, series, rate or denominator, area-level only, no new fields of medicine | Accepted |
 | [0031](0031-pubmed-through-eutilities.md) | Published case reports from PubMed: one new adapter type (`eutils`), a stored private copy searched by `find_prior_work`, never a live lookup, never in a release | Proposed |
-| [0032](0032-facility-grain.md) | A source may declare that one row is a facility: the row guard reads its address, telephone, city and ZIP as its own, and flags any other person field by itself | Proposed |
 
 The spec's current positioning (three layers: crawler and lake, an open health data hub on Hugging Face, and the MCP
 server with analysis tools; datasets hosted on the hub wherever the licence allows; restricted sources "listed, not

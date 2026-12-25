@@ -1,4 +1,8 @@
 ### Added
 
-- CMS infection ratios by hospital (`cms_hai_hospital`). A source may now declare that one row is a facility (ADR 0032),
-  so a hospital's address and telephone don't flag it as person-level.
+- CMS infection ratios by hospital (`cms_hai_hospital`).
+
+### Changed
+
+- Whether a column identifies a person is tagged on the column in the source's contract (`pii` or `not_pii`),
+  so a hospital's own address and telephone number don't flag its file.

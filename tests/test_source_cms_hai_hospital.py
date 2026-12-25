@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.adapters.row_guard import check_grain
+from health_data_registry.adapters import PiiTags, check_tagged
+from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import load_registry
 from tests.fixture_lake_helpers import fixture_records, passing, suggested
 
@@ -16,11 +17,24 @@ DS = "cms_hai_hospital"
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_the_fixture_rows_pass_the_guard_as_a_facility_table() -> None:
+def tags() -> PiiTags:
+    """Read from the contract alone, as every load and live read does."""
+    return PiiTags.of(load_registry(ROOT).get(DS).contract)
+
+
+def test_the_hospitals_own_contact_columns_are_tagged_and_the_rows_pass() -> None:
     records = fixture_records(DS)
-    entry = load_registry(ROOT).get(DS).entry
-    assert "Address" in records[0]
-    check_grain(DS, list(records[0]), records, entry.facility_id)
+    assert tags().not_pii == {"Address", "Telephone Number", "City/Town", "ZIP Code"} and not tags().pii
+    check_tagged(DS, list(records[0]), records, tags())
+    with pytest.raises(RowLevelRefused, match="Address, Telephone Number"):
+        check_tagged(DS, list(records[0]), records)
+
+
+@pytest.mark.parametrize("added", [("Patient ID",), ("Sex", "Age"), ("Patient ZIP", "Age")])
+def test_an_untagged_person_column_in_the_same_file_is_still_flagged(added: tuple[str, ...]) -> None:
+    records = [{**r, **dict.fromkeys(added, "1")} for r in fixture_records(DS)]
+    with pytest.raises(RowLevelRefused, match=added[0]):
+        check_tagged(DS, list(records[0]), records, tags())
 
 
 def test_a_hospital_question_finds_the_source() -> None:

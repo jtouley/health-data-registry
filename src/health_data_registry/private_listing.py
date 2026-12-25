@@ -60,7 +60,7 @@ from health_data_registry.source_config import HtmlTableConfig, ListingConfig
 
 if TYPE_CHECKING:
     from health_data_registry.access import RequestBudget
-    from health_data_registry.adapters import Page
+    from health_data_registry.adapters import Page, PiiTags
     from health_data_registry.listing import Checkpoint
 
 CRAWL_DIR: Final = "_crawl"
@@ -318,8 +318,15 @@ def _check(yr: YearRun, records: list[dict[str, Any]], number_field: str | None)
         yr.shared = sorted(n for n, times in counts.items() if times > 1)
 
 
+def _tags(members: list[Dataset]) -> PiiTags:
+    """The column tags the row guard reads over pages these sources share: the first is the one crawled."""
+    from health_data_registry.adapters import PiiTags
+
+    return PiiTags.of(members[0].contract, *(m.contract for m in members[1:]))
+
+
 def _saved(
-    entry: CatalogEntry, root: Path, year: int, *, so_far: bool = False
+    entry: CatalogEntry, root: Path, year: int, tags: PiiTags, *, so_far: bool = False
 ) -> tuple[list[dict[str, Any]], bool]:
     """The year's records read again from its saved pages, with no request, each page through the row guard (hard
     rule 4), and whether its crawl is complete."""
@@ -335,7 +342,7 @@ def _saved(
     items = ck.done if so_far and not ck.listing_done else ck.listed_done()
     pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(items.values()))
     name = f"{entry.id} ({entry.source.host})"
-    guarded = [guard_page(name, page, facility_id=entry.facility_id) for page in pages]
+    guarded = [guard_page(name, page, tags=tags) for page in pages]
     if flagged := [p for p in guarded if p.person_level]:
         raise RowLevelRefused(flagged[0].person_level)
     return records_of(guarded, year, entry.source.conference_name), ck.complete
@@ -431,7 +438,7 @@ def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path
     from health_data_registry.adapters.row_guard import RowLevelRefused
 
     try:
-        records, whole = _saved(entry, root, year)
+        records, whole = _saved(entry, root, year, _tags(members))
         _check(yr, records, number_field)
         if whole and records and _changed(lake, members, year, _rows_of(members, records)):
             _store(lake, members, records, year, yr, withdrawn=_withdrawn(root, entry.id, year))
@@ -447,7 +454,7 @@ def _store_so_far(job: _Crawl, year: int, yr: YearRun) -> None:
     from health_data_registry.adapters.row_guard import RowLevelRefused
 
     try:
-        records, _ = _saved(one_year(job.owner.entry, year), job.root, year, so_far=True)
+        records, _ = _saved(one_year(job.owner.entry, year), job.root, year, _tags(job.members), so_far=True)
         fuller = any(
             _whole(job.lake, d, year) or len(private.stored_rows(job.lake, d, partition(year))) > len(records)
             for d in job.members
@@ -462,14 +469,14 @@ def _store_so_far(job: _Crawl, year: int, yr: YearRun) -> None:
 
 
 def _report(yr: YearRun, records: list[dict[str, Any]], entry: CatalogEntry, root: Path, year: int,
-            number_field: str | None) -> None:  # fmt: skip
+            number_field: str | None, tags: PiiTags) -> None:  # fmt: skip
     """Name what didn't parse among the year's saved pages: the records just built, or, for a year that stopped,
     what is saved so far."""
     from health_data_registry.adapters import LayoutError
     from health_data_registry.adapters.row_guard import RowLevelRefused
 
     try:
-        _check(yr, records or _saved(entry, root, year)[0], number_field)
+        _check(yr, records or _saved(entry, root, year, tags)[0], number_field)
     except LayoutError as e:
         yr.stopped, yr.code = str(e), "layout_changed"
     except RowLevelRefused as e:
@@ -477,7 +484,13 @@ def _report(yr: YearRun, records: list[dict[str, Any]], entry: CatalogEntry, roo
 
 
 def _read_year(
-    entry: CatalogEntry, year: int, get: Any, root: Path, budget: RequestBudget | None, yr: YearRun
+    entry: CatalogEntry,
+    year: int,
+    get: Any,
+    root: Path,
+    budget: RequestBudget | None,
+    yr: YearRun,
+    tags: PiiTags,
 ) -> list[Page]:
     """Crawl (or resume) one year's pages; a stop is recorded on the year's report, never raised."""
     from health_data_registry.access import CrawlStopped, ScopeRefused
@@ -487,7 +500,7 @@ def _read_year(
     from health_data_registry.listing import CrawlIncomplete
 
     try:
-        return list(pages(one_year(entry, year), get, lake=root, requests=budget))
+        return list(pages(one_year(entry, year), get, lake=root, requests=budget, tags=tags))
     except (CrawlIncomplete, CrawlStopped) as e:
         yr.stopped, yr.code = str(e), e.code
     except (LayoutError, ExtensionRefused, ScopeRefused) as e:
@@ -590,7 +603,7 @@ def _stored_year(job: _Crawl, year: int, yr: YearRun) -> bool:
     """A year stored whole: check its listing and ask for just its missing pages, once a run (or carry on the walk
     a changed listing started), and build its rows again from the saved pages. True when the run stops here."""
     if _progress(job.root, job.owner.id, year)[2] or _reopened(job.root, job.owner.id, year):
-        _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
+        _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr, _tags(job.members))
     asked = yr.code
     entry = one_year(job.owner.entry, year)
     _rebuild(job.lake, job.members, entry, job.root, year, job.number_field, yr)
@@ -608,14 +621,16 @@ def _crawl_year(job: _Crawl, year: int, yr: YearRun) -> bool:
     from health_data_registry.checkpoint import TimeUp
 
     try:
-        got = _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
+        got = _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr, _tags(job.members))
     except TimeUp:  # ingest's time limit ends the run; what is saved is stored first
         _store_so_far(job, year, yr)
         raise
     yr.total, yr.crawled, _ = _progress(job.root, job.owner.id, year)
     _flag_year(job.lake, job.owner.id, got, yr)
     records = records_of(got, year, job.conference) if yr.code is None else []
-    _report(yr, records, one_year(job.owner.entry, year), job.root, year, job.number_field)
+    _report(
+        yr, records, one_year(job.owner.entry, year), job.root, year, job.number_field, _tags(job.members)
+    )
     if yr.code is not None:
         stop = yr.code in RUN_STOPS
         if yr.code in SO_FAR_STOPS:

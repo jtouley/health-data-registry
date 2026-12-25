@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import duckdb
@@ -685,7 +686,9 @@ def test_the_guard_on_what_a_step_makes_runs_on_a_partial_load_too() -> None:
         extensions=[{"name": "wide_to_long", "hook": "staging", "args": args}],
     )
     with pytest.raises(RowLevelRefused):  # present=None: a --max-rows sample, whose fields aren't checked
-        stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=None)
+        stage_entry(
+            duckdb.connect(), e, cast(Contract, SimpleNamespace(columns=())), "raw", table="t", present=None
+        )
 
 
 def test_a_second_staging_extension_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -782,7 +785,7 @@ def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
     from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, write_ndjson
     from tests.conftest import raw_fetch
 
-    def made_fields_read_as_persons(name: str, *_a: object, **_declared: object) -> None:
+    def made_fields_read_as_persons(name: str, *_a: object) -> None:
         if name.endswith("(staged)"):
             raise RowLevelRefused(f"{name}: one row per person")
 

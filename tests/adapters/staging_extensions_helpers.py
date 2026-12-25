@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any, cast
 
 import duckdb
@@ -53,4 +54,11 @@ def row_level_staging_is_refused(name: str) -> None:
     }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):
-        stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=present)
+        stage_entry(
+            duckdb.connect(),
+            e,
+            cast(Contract, SimpleNamespace(columns=())),
+            "raw",
+            table="t",
+            present=present,
+        )

@@ -7192,7 +7192,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nwss_h5.odcs.yaml
       load: snapshot
       load_key: []
@@ -7210,6 +7210,7 @@ sources:
       - pcr_target_detect
       - pcr_target_units
       - population_served
+      - record_id
       - sample_collect_date
       - sample_id
       - sample_location
@@ -7267,6 +7268,10 @@ sources:
       description: Publisher field population_served, as text; read into population_served (Estimated number of
         people the site serves (column description); not a count of people tested or ill. Never added across sites,
         whose areas can overlap.)
+    - name: record_id
+      data_type: varchar
+      description: 'Publisher field record_id, as text; read into record_id (CDC''s identifier for the row, as sent.
+        CDC: "A unique identifier for each row of data." It names a row of results for a water sample, not a person.)'
     - name: sample_collect_date
       data_type: varchar
       description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
@@ -7314,7 +7319,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nwss_measles.odcs.yaml
       load: snapshot
       load_key: []
@@ -7332,6 +7337,7 @@ sources:
       - pcr_target_detect
       - pcr_target_units
       - population_served
+      - record_id
       - sample_collect_date
       - sample_id
       - sample_location
@@ -7389,6 +7395,10 @@ sources:
       description: Publisher field population_served, as text; read into population_served (Estimated number of
         people the site serves (column description); not a count of people tested or ill. Never added across sites,
         whose areas can overlap.)
+    - name: record_id
+      data_type: varchar
+      description: 'Publisher field record_id, as text; read into record_id (CDC''s identifier for the row, as sent.
+        CDC: "A unique identifier for each row of data." It names a row of results for a water sample, not a person.)'
     - name: sample_collect_date
       data_type: varchar
       description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
@@ -7436,7 +7446,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nwss_mpox.odcs.yaml
       load: snapshot
       load_key: []
@@ -7454,6 +7464,7 @@ sources:
       - pcr_target_detect
       - pcr_target_units
       - population_served
+      - record_id
       - sample_collect_date
       - sample_id
       - sample_location
@@ -7511,6 +7522,10 @@ sources:
       description: Publisher field population_served, as text; read into population_served (Estimated number of
         people the site serves (column description); not a count of people tested or ill. Never added across sites,
         whose areas can overlap.)
+    - name: record_id
+      data_type: varchar
+      description: 'Publisher field record_id, as text; read into record_id (CDC''s identifier for the row, as sent.
+        CDC: "A unique identifier for each row of data." It names a row of results for a water sample, not a person.)'
     - name: sample_collect_date
       data_type: varchar
       description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
@@ -9519,13 +9534,14 @@ sources:
       ratios by hospital as the adapter hands them on, every value as text: the file exactly as the publisher laid
       it out; staging reshapes it (label_columns). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cms_hai_hospital.odcs.yaml
       load: snapshot
       load_key: []
       updated_field: null
       plugin: hdr_raw
       source_fields:
+      - Address
       - City/Town
       - Compared to National
       - County/Parish
@@ -9538,12 +9554,17 @@ sources:
       - Score
       - Start Date
       - State
+      - Telephone Number
       - ZIP Code
       - document_retrieved_at
       - document_sha256
       - document_url
       live_only: false
     columns:
+    - name: Address
+      data_type: varchar
+      description: Publisher field Address, as text; read into address (The hospital's own street address (CMS's
+        data dictionary lists it among the facility's fields). Where the building is, not where patients live.)
     - name: City/Town
       data_type: varchar
       description: Publisher field City/Town, as text; read into city_town (The city or town of the hospital's address.)
@@ -9597,6 +9618,10 @@ sources:
       data_type: varchar
       description: Publisher field State, as text; read into state (The hospital's state or territory postal code,
         as CMS writes it.)
+    - name: Telephone Number
+      data_type: varchar
+      description: Publisher field Telephone Number, as text; read into telephone_number (The hospital's own telephone
+        number (CMS's data dictionary lists it among the facility's fields).)
     - name: ZIP Code
       data_type: varchar
       description: Publisher field ZIP Code, as text; read into zip_code (The ZIP code of the hospital's address,
@@ -11001,17 +11026,19 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
       load: snapshot
       load_key: []
       updated_field: null
       plugin: hdr_raw
       source_fields:
+      - address
       - ccn
       - city
       - collection_week
       - fips_code
+      - geocoded_hospital_address
       - hospital_name
       - hospital_pk
       - hospital_subtype
@@ -11049,6 +11076,11 @@ sources:
       - zip
       live_only: false
     columns:
+    - name: address
+      data_type: varchar
+      description: 'Publisher field address, as text; read into address (The street address of the hospital that
+        reported, as sent. HHS, as Connecticut''s portal republished it: "The address of the facility reporting."
+        It is where the hospital is, never where a patient lives, and figures are not looked up or grouped by it.)'
     - name: ccn
       data_type: varchar
       description: Publisher field ccn, as text; read into ccn (The hospital's CMS Certification Number. The same
@@ -11068,6 +11100,11 @@ sources:
       description: Publisher field fips_code, as text; read into county_fips (The five-digit FIPS code of the county
         the hospital is in (fips_code), as text, such as 26163 for Wayne County, Michigan. Where the building is,
         not where its patients live.)
+    - name: geocoded_hospital_address
+      data_type: varchar
+      description: Publisher field geocoded_hospital_address, as text; read into geocoded_hospital_address (The
+        hospital's location as a map point, longitude then latitude, as sent (see openQuestions). It is the hospital's,
+        never a patient's, and figures are not looked up or grouped by it.)
     - name: hospital_name
       data_type: varchar
       description: Publisher field hospital_name, as text; read into hospital_name (The hospital's name exactly

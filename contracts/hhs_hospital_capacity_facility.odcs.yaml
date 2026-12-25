@@ -3,7 +3,7 @@ kind: DataContract
 id: hhs_hospital_capacity_facility
 name: COVID-19 Reported Patient Impact and Hospital Capacity by Facility (HHS), Michigan hospitals, read from Carnegie Mellon
   University's copy
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -1627,6 +1627,33 @@ schema:
       mustBe: 0
       description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
         reported here.
+  - name: address
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The street address of the hospital that reported, as sent. HHS, as Connecticut''s portal republished it:
+      "The address of the facility reporting." It is where the hospital is, never where a patient lives, and figures are
+      not looked up or grouped by it.'
+    tags:
+    - not_pii
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: address
+  - name: geocoded_hospital_address
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The hospital''s location as a map point, longitude then latitude, as sent (see openQuestions). It is the
+      hospital''s, never a patient''s, and figures are not looked up or grouped by it.'
+    tags:
+    - not_pii
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: geocoded_hospital_address
 customProperties:
 - property: licence
   value: public-domain-us-federal
@@ -1663,6 +1690,9 @@ customProperties:
       beside each figure and never used to hide a row.
 - property: openQuestions
   value:
+  - Neither Carnegie Mellon's page nor HHS's dictionary as Connecticut republished it describes a column named
+    geocoded_hospital_address. Connecticut's copy has a map point named hospital_location, described as 'Geocoded hospital
+    location'. Is it the same column?
   - 'HHS''s own file: when HHS puts this dataset in its digital archives, read it there and compare it with the copy. Until
     then nothing here has been checked against HHS''s own bytes.'
   - HHS's own data dictionary is offline. The definitions here are HHS's text as Connecticut's portal republished it, and

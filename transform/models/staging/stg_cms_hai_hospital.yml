@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cms_hai_hospital.odcs.yaml
     contract_id: cms_hai_hospital
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     primary_key: &id001
     - facility_id
     - measure_id
@@ -100,6 +100,17 @@ models:
     data_tests:
     - not_null:
         name: stg_cms_hai_hospital_hospital_not_null
+  - name: address
+    data_type: varchar
+    description: The hospital's own street address (CMS's data dictionary lists it among the facility's fields).
+      Where the building is, not where patients live.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Address
+      unit: null
+      codes: []
+      missing_codes: []
   - name: city_town
     data_type: varchar
     description: The city or town of the hospital's address.
@@ -117,6 +128,16 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: ZIP Code
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: telephone_number
+    data_type: varchar
+    description: The hospital's own telephone number (CMS's data dictionary lists it among the facility's fields).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Telephone Number
       unit: null
       codes: []
       missing_codes: []

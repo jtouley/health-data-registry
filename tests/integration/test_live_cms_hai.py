@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 
-from health_data_registry.adapters import pages
-from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+from health_data_registry.adapters import PiiTags, check_tagged, pages
+from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.fetch import fetch
 from health_data_registry.registry import load_registry
 from health_data_registry.store import RawFetch
@@ -130,13 +130,13 @@ def test_national_one_sir_per_measure(national: Any) -> None:
 
 
 def test_hospital_file_is_a_facility_table(hospital: tuple[list[str], Rows]) -> None:
-    """The declaration ADR 0032 rests on: the real file passes the row guard as one row per facility, and not
-    without the declaration; every contract field is served; one row per hospital and measure."""
+    """The real file passes the row guard with the columns its contract tags not_pii left out, and not without
+    the tags; every contract field is served; one row per hospital and measure."""
     header, rows = hospital
-    entry = load_registry().get("cms_hai_hospital").entry
-    check_grain("cms_hai_hospital", header, rows, entry.facility_id)
+    tags = PiiTags.of(load_registry().get("cms_hai_hospital").contract)
+    check_tagged("cms_hai_hospital", header, rows, tags)
     with pytest.raises(RowLevelRefused):
-        check_grain("cms_hai_hospital", header, rows)
+        check_tagged("cms_hai_hospital", header, rows)
     _cat, con, _sem = _live.load("cms_hai_hospital")
     # "hospital" is the column label_columns makes in staging: the name with its state.
     named = [{**r, "hospital": f"{r['Facility Name']}, {r['State']}"} for r in rows]

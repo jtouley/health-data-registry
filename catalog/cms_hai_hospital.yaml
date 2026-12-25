@@ -22,8 +22,6 @@ grain: One row is one hospital, one healthcare-associated infection measure and 
   infection ratio, a confidence limit, observed or predicted infections, or device days, procedures or patient days),
   for CMS's 12-month reporting period, as CMS published it.
 refresh: quarterly
-facility_grain:
-  id_column: Facility ID
 licence:
   id: public-domain-us-federal
   redistribution: true
@@ -354,8 +352,8 @@ caveats:
   difficile are laboratory-identified events.
 - A row is where the hospital is, never where its patients live, and is never a figure for its city, county or state.
   SIRs are never averaged or added across hospitals.
-- CMS's file also has each hospital's street address and telephone number. They answer no clinical question and are not
-  read; one row is one hospital and one measure, never a patient.
+- A row's address and telephone number are the hospital's own; one row is one hospital and one measure, never a
+  patient.
 gbd:
   location_column: null
   causes:

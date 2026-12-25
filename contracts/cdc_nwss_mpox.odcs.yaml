@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_mpox
 name: CDC Wastewater Data for Mpox
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,7 +28,7 @@ servers:
   server: data.cdc.gov
   type: api
   location: https://data.cdc.gov/resource/xpxn-rzgz.json
-  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+  description: Socrata SODA API; every column it returns is requested; only the columns listed in the schema are read into the table.
 schema:
 - name: cdc_nwss_mpox
   physicalName: cdc_nwss_mpox
@@ -328,6 +328,19 @@ schema:
       value: attribute
     - property: sourceField
       value: date_updated
+  - name: record_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s identifier for the row, as sent. CDC: "A unique identifier for each row of data." It names a row
+      of results for a water sample, not a person.'
+    tags:
+    - not_pii
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: record_id
 customProperties:
 - property: licence
   value: CDC-NWSS-with-WastewaterSCAN-CC-BY-NC-4.0

@@ -608,11 +608,11 @@ datasets:
   # cdc_nwss_h5
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     # what the live read of cdc_nwss_h5 runs
-    contract_sha256: 2242d219420f82f45c283fa78e64afa9aebac5ba744ae6d3dc449f842b1660bd
+    contract_sha256: d73c5547972f79f3adf5fd9f6f743d890cc6a8fec4b41eb9ea06e7a92fd37336
     mart_contract: contracts/models/fct_cdc_nwss_h5.odcs.yaml
-    mart_contract_sha256: c337d318cbb42ae7ae314663ee31e37650b5f606c0f6fb2703528174dd5361d8
+    mart_contract_sha256: c4c426f09a69cacda637b6d9fd6e44840872c8f7207d7e567956fbb2afeb7b14
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - counties_served
@@ -626,6 +626,7 @@ datasets:
     - pcr_target_detect
     - pcr_target_units
     - population_served
+    - record_id
     - sample_collect_date
     - sample_id
     - sample_location
@@ -663,6 +664,7 @@ datasets:
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("lod_sewage"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("lod_sewage") END AS DOUBLE), 'inf'), '-inf') AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
           CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+          "record_id" AS "record_id",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_h5"
@@ -705,6 +707,7 @@ datasets:
           "lod_sewage" as "lod_sewage",
           "pcr_target_detect" as "pcr_target_detect",
           "date_updated" as "date_updated",
+          "record_id" as "record_id",
           case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
           "period_status" as "period_status",
           "_snapshot_id" as "snapshot_id",
@@ -783,11 +786,11 @@ datasets:
   # cdc_nwss_measles
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     # what the live read of cdc_nwss_measles runs
-    contract_sha256: 102ad6f3c1da64b17c0194f9963b3deb29b461b41e4a283ee7f4668b8bf594b3
+    contract_sha256: 3281be81410b68780b846593937970711de43b5f46b294097ccd9ee148a67ad9
     mart_contract: contracts/models/fct_cdc_nwss_measles.odcs.yaml
-    mart_contract_sha256: fb1a40f09e0bf8f1a19b223f79ef007ccb7549880d93a22c2d39ea00fdacc54a
+    mart_contract_sha256: d2d2f4a005bb7faa3181d8584182e34b44314f80460da2a985d2d0f0b4d4819f
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - counties_served
@@ -801,6 +804,7 @@ datasets:
     - pcr_target_detect
     - pcr_target_units
     - population_served
+    - record_id
     - sample_collect_date
     - sample_id
     - sample_location
@@ -838,6 +842,7 @@ datasets:
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("lod_sewage"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("lod_sewage") END AS DOUBLE), 'inf'), '-inf') AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
           CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+          "record_id" AS "record_id",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_measles"
@@ -880,6 +885,7 @@ datasets:
           "lod_sewage" as "lod_sewage",
           "pcr_target_detect" as "pcr_target_detect",
           "date_updated" as "date_updated",
+          "record_id" as "record_id",
           case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
           "period_status" as "period_status",
           "_snapshot_id" as "snapshot_id",
@@ -958,11 +964,11 @@ datasets:
   # cdc_nwss_mpox
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     # what the live read of cdc_nwss_mpox runs
-    contract_sha256: 045e0bab14d1c8376b81ecd416f76f69f707c2cfd40c87a05ae9802f9ba52632
+    contract_sha256: 39848771c3bfc4b3adedbea464cd107c4a17e4777616708f5bc350ce5c810c53
     mart_contract: contracts/models/fct_cdc_nwss_mpox.odcs.yaml
-    mart_contract_sha256: cde6b9d3a7fe6840247bd46e9de832c66720b9343fed42882ccf53c48be8e453
+    mart_contract_sha256: b29c624573c665e2f77fab650b695017deca9711a5ede1a1e2cffefba2b473b0
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - counties_served
@@ -976,6 +982,7 @@ datasets:
     - pcr_target_detect
     - pcr_target_units
     - population_served
+    - record_id
     - sample_collect_date
     - sample_id
     - sample_location
@@ -1013,6 +1020,7 @@ datasets:
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("lod_sewage"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("lod_sewage") END AS DOUBLE), 'inf'), '-inf') AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
           CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+          "record_id" AS "record_id",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_mpox"
@@ -1055,6 +1063,7 @@ datasets:
           "lod_sewage" as "lod_sewage",
           "pcr_target_detect" as "pcr_target_detect",
           "date_updated" as "date_updated",
+          "record_id" as "record_id",
           case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
           "period_status" as "period_status",
           "_snapshot_id" as "snapshot_id",

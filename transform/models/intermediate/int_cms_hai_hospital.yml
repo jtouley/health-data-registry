@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cms_hai_hospital.odcs.yaml
     contract_id: cms_hai_hospital
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: cms_hai_hospital_has_rows
@@ -94,6 +94,20 @@ models:
           checks: 'A value of measure_id is not one the contract lists for it: a new value to review, never read
             as one of the listed ones.'
   - odcs_check:
+      name: cms_hai_hospital_fill_rate_address
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("address" IS NULL OR trim(CAST("address"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_address
+          contract: contracts/cms_hai_hospital.odcs.yaml
+          checks: No row has a value for the hospital's own street address (CMS's data dictionary lists it among
+            the facility's fields).
+  - odcs_check:
       name: cms_hai_hospital_fill_rate_city_town
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("city_town" IS NULL OR
@@ -119,6 +133,20 @@ models:
           rule: fill_rate_zip_code
           contract: contracts/cms_hai_hospital.odcs.yaml
           checks: No row has a value for the ZIP code of the hospital's address, as text.
+  - odcs_check:
+      name: cms_hai_hospital_fill_rate_telephone_number
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("telephone_number" IS NULL
+          OR trim(CAST("telephone_number" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_telephone_number
+          contract: contracts/cms_hai_hospital.odcs.yaml
+          checks: No row has a value for the hospital's own telephone number (CMS's data dictionary lists it among
+            the facility's fields).
   - odcs_check:
       name: cms_hai_hospital_fill_rate_county_parish
       arguments:
@@ -192,6 +220,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: address
+    data_type: varchar
+    description: The hospital's own street address (CMS's data dictionary lists it among the facility's fields).
+      Where the building is, not where patients live.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Address
+      unit: null
+      codes: []
+      missing_codes: []
   - name: city_town
     data_type: varchar
     description: The city or town of the hospital's address.
@@ -209,6 +248,16 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: ZIP Code
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: telephone_number
+    data_type: varchar
+    description: The hospital's own telephone number (CMS's data dictionary lists it among the facility's fields).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Telephone Number
       unit: null
       codes: []
       missing_codes: []

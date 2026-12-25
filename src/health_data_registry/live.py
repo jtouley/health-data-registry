@@ -380,7 +380,7 @@ def _seconds_to_read(ds: Dataset, get: Any, tpl: Any, pages: int) -> float:
 def _read_pages(
     ds: Dataset, get: Any, scope: Scope | None
 ) -> tuple[list[dict[str, Any]], list[RawFetch], dict[str, str], dict[str, str]]:
-    from health_data_registry.adapters import merge_provenance, pages
+    from health_data_registry.adapters import PiiTags, merge_provenance, pages
     from health_data_registry.adapters.errors import PageScopeRefused
 
     if (narrow := ask_by(ds)) is not None and not (scope or {}).get(narrow.place_field):
@@ -393,7 +393,8 @@ def _read_pages(
     fetches: list[RawFetch] = []
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
-    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope):
+    tags = PiiTags.of(ds.contract)
+    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope, tags=tags):
         refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(
             replace(page.fetch, content=b"")

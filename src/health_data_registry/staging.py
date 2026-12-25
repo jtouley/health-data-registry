@@ -692,8 +692,9 @@ def _after_steps(
 ) -> StagingReport:
     """`run` on the relation the entry's staging extensions make of `source` (on `source` itself when it has none),
     with the row guard and the steps' declared cardinality around it."""
+    from health_data_registry.adapters import PiiTags, check_tagged
     from health_data_registry.adapters.extensions import ExtensionRefused
-    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+    from health_data_registry.adapters.row_guard import RowLevelRefused
 
     if not _steps(entry):
         return run(source, present)
@@ -704,7 +705,7 @@ def _after_steps(
     person_level = ""
     try:
         staged = sorted(fields if fields is not None else made_fields(entry))
-        check_grain(f"{entry.id} (staged)", staged, facility_id=entry.facility_id)
+        check_tagged(f"{entry.id} (staged)", staged, tags=PiiTags.of(contract, staged=True))
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
             raise

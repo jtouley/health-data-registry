@@ -33,9 +33,6 @@ The PDF reader's own fields are matched by their whole names (source_config): th
 "page_number" and "row_number" among them, say where a value was printed and are never counts; "cell_text", the
 value as printed, is one.
 
-A source declared one row per facility (catalog facility_grain, ADR 0032) is checked by _check_facility instead: none of
-the rules above that need two person-level fields, "most counts are 1" among them, runs for it.
-
 Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts, and an age bound ("Age <5 years")
 or "All ages" is a group of ages too; "Year, Rate" has no person-level field; and a population estimate ("Age,
 Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still
@@ -197,61 +194,11 @@ def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
     return ones, seen
 
 
-# A facility's own public contact columns, matched on the whole name only: "Patient ZIP", "Home Address" or
-# "Residence City" is not one, and stays a person's.
-_FACILITY_CONTACT: Final = re.compile(
-    r"^((street_)?address|(tele)?phone(_number)?|city(_town)?|town|zip(_?code)?)$"
-)
-
-
-def _blank(value: Any) -> bool:
-    return value is None or not str(value).strip()
-
-
-def _check_facility(
-    name: str, fields: Sequence[str], rows: Sequence[Mapping[str, Any]], id_column: str
-) -> None:
-    """A table declared one row per facility (catalog facility_grain): its facility ID is there on every row, each
-    facility has one value in each of its contact columns, and no other column names or describes a person. Any
-    that does is refused on its own, not only beside a second one."""
-    if is_identifier(id_column) or person_kind(id_column) is not None:
-        raise RowLevelRefused(
-            f"{name} names a person's field ({id_column}) as its facility ID, so its rows aren't served."
-        )
-    if id_column not in fields or any(_blank(r.get(id_column)) for r in rows):
-        raise RowLevelRefused(
-            f"{name} is declared one row per facility, but its facility ID ({id_column}) is missing or empty on some "
-            "rows, so its rows aren't served."
-        )
-    contact = [f for f in fields if _FACILITY_CONTACT.match(_norm(f))]
-    others = [f for f in fields if f not in contact and (is_identifier(f) or person_kind(f) is not None)]
-    if others:
-        raise RowLevelRefused(
-            f"{name} identifies or describes individual people ({', '.join(others)}), so its rows aren't served: "
-            "this registry serves population counts only."
-        )
-    for column in contact:
-        seen: dict[str, str] = {}
-        for r in rows:
-            value = str(r.get(column) or "")
-            if seen.setdefault(str(r[id_column]), value) != value:
-                raise RowLevelRefused(
-                    f"{name} has more than one {column} for one facility, so it isn't the facility's own; its rows "
-                    "aren't served."
-                )
-
-
-def check_grain(
-    name: str, fields: Sequence[str], rows: Sequence[Mapping[str, Any]] = (), facility_id: str | None = None
-) -> None:
+def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, Any]] = ()) -> None:
     """Raise RowLevelRefused when the table ``name`` (with these fields, and optionally rows) is one row per person.
 
-    The message names the table and the fields that gave it away, never a value. ``facility_id`` is the column a
-    source declares its facility by (catalog facility_grain, ADR 0032): _check_facility reads it instead.
+    The message names the table and the fields that gave it away, never a value.
     """
-    if facility_id is not None:
-        _check_facility(name, fields, rows, facility_id)
-        return
     ids = [f for f in fields if is_identifier(f)]
     if ids:
         raise RowLevelRefused(

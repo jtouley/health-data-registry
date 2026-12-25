@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_hospital
 name: 'Healthcare Associated Infections - Hospital (CMS Care Compare): standardized infection ratios by hospital'
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -11,9 +11,10 @@ description:
     or patient days, for one 12-month reporting period.'
   usage: Read one hospital (by CMS facility ID), one measure and one statistic. Read a SIR with its two limit rows. Never
     average, add or pool SIRs.
-  limitations: 'CMS''s file also has Address and Telephone Number columns, the hospital''s own contact details. The raw records keep them, as CMS sent them; staging leaves them out, since they answer no clinical question, and one row is one hospital and one measure, never
-    a person. A row is where the hospital is, never where its patients live. One reporting period per release. Limits
-    sit on their own rows. The licence, the NHSN baseline and the confidence level are open questions.'
+  limitations: 'Address, Telephone Number, City/Town and ZIP Code are the hospital''s own contact details, tagged
+    not_pii; one row is one hospital and one measure, never a person. A row is where the hospital is, never where
+    its patients live. One reporting period per release. Limits sit on their own rows. The licence, the NHSN baseline
+    and the confidence level are open questions.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://data.cms.gov/provider-data/dataset/77hc-ibv8
@@ -183,10 +184,24 @@ schema:
       value: dimension
     - property: sourceField
       value: hospital
+  - name: address
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    tags:
+    - not_pii
+    description: 'The hospital''s own street address (CMS''s data dictionary lists it among the facility''s fields). Where the building is, not where patients live.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Address
   - name: city_town
     physicalType: VARCHAR
     logicalType: string
     required: false
+    tags:
+    - not_pii
     description: The city or town of the hospital's address.
     customProperties:
     - property: role
@@ -197,12 +212,26 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
+    tags:
+    - not_pii
     description: The ZIP code of the hospital's address, as text.
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: ZIP Code
+  - name: telephone_number
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    tags:
+    - not_pii
+    description: 'The hospital''s own telephone number (CMS''s data dictionary lists it among the facility''s fields).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Telephone Number
   - name: county_parish
     physicalType: VARCHAR
     logicalType: string
