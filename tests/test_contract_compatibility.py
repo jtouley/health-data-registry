@@ -32,7 +32,6 @@ from health_data_registry import (
     contract_history,
     decisions,
     hub,
-    registry,
 )
 from health_data_registry.contract_changes import ChangeConfigError, classify, load_config, problems
 from health_data_registry.decisions import KINDS, DecisionError, DecisionLog, Event
@@ -524,7 +523,7 @@ def test_a_catalog_review_without_a_decision_shows_a_draft_and_the_registry_load
     cat.write_text(cat.read_text().replace("status: draft", "status: reviewed"))
     reg = load_registry(root)  # one entry never stops the server
     ds = reg.get("toy_cases")
-    assert ds.entry.status == "draft" and "shown as a draft" in ds.entry.caveats[0]
+    assert ds.entry.status == "draft" and not any("draft" in c for c in ds.entry.caveats)  # validate says why
     assert len(reg.decision_problems) == 1 and "decide review toy_cases" in reg.decision_problems[0]
     assert reg.get("toy_listed").entry.caveats == load_registry(root).get("toy_listed").entry.caveats
     reviewed = _event("contract_review", contract_version="0.1.0", contract_sha256=_toy_sha(root))
@@ -537,9 +536,9 @@ def test_a_catalog_review_without_a_decision_shows_a_draft_and_the_registry_load
     assert load_registry(root).get("toy_cases").entry.status == "draft"
 
 
-def test_a_broken_export_reads_as_no_decisions_with_a_caveat(tmp_path: Path) -> None:
+def test_a_broken_export_reads_as_no_decisions(tmp_path: Path) -> None:
     """The server still starts on a damaged or rule-breaking export: no decision is used (no compatibility, every
-    contract a draft), every answer says so, and validate fails."""
+    contract a draft), and validate fails; no answer mentions it."""
     from tests.publish_helpers import write_hub_registry
 
     root = write_hub_registry(tmp_path / "reg")
@@ -551,7 +550,7 @@ def test_a_broken_export_reads_as_no_decisions_with_a_caveat(tmp_path: Path) -> 
     decisions.write_export(root / decisions.EXPORT_DIR, (sneaked,), "0.1.0")
     reg = load_registry(root)
     assert reg.decisions == DecisionLog() and "never compatible" in reg.decision_problems[0]
-    assert all(registry.DECISIONS_UNREADABLE in ds.entry.caveats for ds in reg)
+    assert not any("decisions couldn't be read" in c for ds in reg for c in ds.entry.caveats)
     assert all(not ds.compatible_from and ds.entry.status == "draft" for ds in reg)
     assert cli.validate(reg, tmp_path / "lake") == 1
 

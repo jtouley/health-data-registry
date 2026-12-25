@@ -36,14 +36,27 @@ codebook_url: https://www.cdc.gov/abcs/methodology/index.html
 caveats:
   - "Rates and percents are for the ABCs surveillance areas, a catchment of selected counties in some states. They are not figures for any one state and are not keyed to any GBD location."
   - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
-  - "The numbers of cases, deaths and survivals are rounded (every one a multiple of 5, most of 100), unlike the numbers of isolates tested. Whether they are counts in the surveillance areas or CDC's estimates for the United States is not stated in the data, so they are never read as the surveillance areas' own counts (see the contract's open questions)."
-  - "Rows CDC labels Percent hold values between 0 and 1 (the emm type shares add to 1 in each year), so they read as fractions, not percents; whether 0.25 means 25% is not confirmed by CDC, and no value is rescaled (see the contract's open questions)."
+  - The numbers of cases, deaths and survivals are rounded (every one a multiple of 5, most of 100), unlike the numbers
+    of isolates tested. The data don't say whether they are counts in the surveillance areas or CDC's estimates for
+    the United States, so don't read them as the surveillance areas' own counts.
+  - Rows CDC labels Percent hold values between 0 and 1 (the emm type shares add to 1 in each year), so they read
+    as fractions, not percents; CDC doesn't say whether 0.25 means 25%, and no value is rescaled.
   - "Each topic is its own measure: case, death and syndrome rates per 100,000, counts of cases and deaths, emm type shares, and shares of isolates not susceptible to an antibiotic. They are never added to each other."
   - "Rates are never added. Age, race and sex groups sit beside their Overall rows, and the emm type shares and the antibiotic shares are each their own figure, so none of them is added either."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
   - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
-  - "Whether the rates are for the surveillance areas only or projected to the whole country is not yet confirmed (see the contract's open questions)."
-  - "Whether the antibiotic resistance shares count resistant isolates only or all nonsusceptible isolates (resistant plus intermediate) is not yet confirmed, so read them as not susceptible as CDC reports it."
+  - CDC's data don't say whether the rates are for the surveillance areas only or projected to the whole country,
+    so don't quote them as national rates.
+  - CDC's data don't say whether the antibiotic resistance shares count resistant isolates only or all nonsusceptible
+    isolates (resistant plus intermediate), so read them as not susceptible as CDC reports it.
+  - CDC doesn't say whether the Race view's groups (Black, White, Other races) include Hispanic patients, so don't
+    read them as non-Hispanic groups.
+  - CDC doesn't say what the whole number beside each emm type and Other is (it behaves like the number of typed isolates),
+    so don't quote it as a count.
+  - CDC marks Clindamycin with ** and the data don't say what the mark means (for example inducible resistance or
+    breakpoints).
+  - Some labels are spelled two ways across years ('1 years old' to 2018 and '1 year old' from 2019; 'Number of survivals'
+    to 2022 and 'Number of Survivals' after), so a comparison across those years needs both.
 gbd:
   # No GBD cause yet (hard rules 1 and 3). Invasive group A streptococcal disease spans GBD causes (cellulitis,
   # lower respiratory infections, among others) and bacteremia, streptococcal toxic shock and necrotizing fasciitis,

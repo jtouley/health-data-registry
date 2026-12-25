@@ -93,12 +93,12 @@ models:
   - name: rate
     data_type: double
     description: The case rate the chart plots for the place and year. The dashboard does not state its denominator
-      in the data (see openQuestions), so it is shown as published, never recomputed.
+      in the data, so it is shown as published, never recomputed.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Rate)
-      unit: as published (denominator unconfirmed)
+      unit: as published (denominator not established)
       codes: []
       missing_codes: []
   - name: cases_flag

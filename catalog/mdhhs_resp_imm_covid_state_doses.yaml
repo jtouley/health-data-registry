@@ -49,6 +49,8 @@ caveats:
 - The week used here includes a year.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- The dashboard doesn't say whether a dose is counted where it was given or where the person lives.
+- The dashboard doesn't say clearly whether the cumulative count is of doses or of people.
 gbd:
   location_column: null
   causes:

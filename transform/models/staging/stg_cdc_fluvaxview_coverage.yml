@@ -228,8 +228,8 @@ models:
       ''95% CI (%)''): the lower and upper ends in one text field, ''lower to upper'', sometimes followed by footnote
       mark ‡ (''10.0 to 35.0 ‡'': the estimate might not be reliable because the interval''s half-width is >10),
       or CDC''s code (NR *, NR †) where no estimate was published. Kept as sent: splitting it into two numbers waits
-      for a staging extension (#172); the dbt fact fct_cdc_fluvaxview_coverage carries the two ends. Empty where
-      CDC gives no interval.'
+      for a staging extension; the dbt fact fct_cdc_fluvaxview_coverage carries the two ends. Empty where CDC gives
+      no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR

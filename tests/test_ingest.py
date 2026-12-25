@@ -455,6 +455,10 @@ def test_a_stopped_fill_and_a_read_not_due_say_so(
     assert "last read 2026-12-20, so no read is due yet" in capsys.readouterr().out and marts == []
 
 
+def down(_url: str) -> RawFetch:
+    raise FetchRefused("rate_limited", "Run it again later.")
+
+
 class FakeListing:
     """private_listing.crawl_into_private: records what it is asked, and ends as told."""
 
@@ -463,7 +467,7 @@ class FakeListing:
 
     def __call__(self, _r: Any, _lake: Path, source: str, years: Any, *, get: Any, max_requests: int) -> Any:
         self.seen.append((source, years, get, max_requests))
-        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"])
+        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"], requests=0, years=[])
 
 
 def listed(monkeypatch: pytest.MonkeyPatch, *, ok: bool = True) -> FakeListing:
@@ -506,12 +510,77 @@ def test_a_year_that_was_not_stored_fails_the_run_and_waits_for_nothing(
 def test_a_publisher_that_keeps_failing_ends_the_run_after_the_configured_waits(
     catalogue: Registry, tmp_path: Path
 ) -> None:
-    def down(_url: str) -> RawFetch:
-        raise FetchRefused("rate_limited", "Run it again later.")
-
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", down), sleep=waited.append) == 1
     assert waited == [5.0]
+
+
+@pytest.mark.parametrize(("per_try", "asked_for"), [(2, [5, 3]), (5, [5])])
+def test_the_listing_request_limit_holds_across_every_try_of_one_job(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, per_try: int, asked_for: list[int]
+) -> None:
+    limits: list[int] = []
+
+    def crawl(*_args: Any, get: Any, max_requests: int) -> Any:
+        limits.append(max_requests)
+        with pytest.raises(FetchRefused):
+            get("u")
+        return SimpleNamespace(ok=False, lines=lambda: [], requests=per_try, years=[])
+
+    monkeypatch.setattr(private_listing, "crawl_into_private", crawl)
+    run = job(catalogue, tmp_path, "croi_abstracts_index", down, max_requests=5)
+    assert ingest.ingest(run, sleep=lambda _s: None) == 1
+    assert limits == asked_for
+
+
+@pytest.mark.parametrize(("retried", "code"), [(True, 0), (False, 1)])
+def test_a_retry_that_runs_out_before_the_failed_year_is_not_a_finished_slice(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retried: bool, code: int
+) -> None:
+    """The first try fails on 2024; the second spends what is left. It succeeds only if 2024 was read whole."""
+
+    def year(number: int, complete: bool, stop: str | None) -> Any:
+        return SimpleNamespace(year=number, complete=complete, code=stop)
+
+    tries = [
+        SimpleNamespace(
+            ok=False, lines=lambda: [], requests=7, years=[year(2024, False, "crawl_incomplete")]
+        ),
+        SimpleNamespace(
+            ok=True,
+            lines=lambda: [],
+            requests=1,
+            years=[year(2024, retried, None if retried else "slice_spent"), year(2025, False, "slice_spent")],
+        ),
+    ]
+
+    def crawl(*_args: Any, get: Any, **_kw: Any) -> Any:
+        with pytest.raises(FetchRefused):
+            get("u")
+        return tries.pop(0)
+
+    monkeypatch.setattr(private_listing, "crawl_into_private", crawl)
+    run = job(catalogue, tmp_path, "croi_abstracts_index", down, max_requests=8)
+    assert ingest.ingest(run, sleep=lambda _s: None) == code and tries == []
+
+
+@pytest.mark.parametrize("asked", [0, -1])
+def test_a_request_limit_below_one_is_refused(
+    catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str], asked: int
+) -> None:
+    assert (
+        ingest.command(
+            catalogue,
+            tmp_path,
+            "croi_abstracts_index",
+            years=None,
+            scheduled=False,
+            store=False,
+            max_requests=asked,
+        )  # fmt: skip
+        == 1
+    )
+    assert "--max-requests is 1 or more" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

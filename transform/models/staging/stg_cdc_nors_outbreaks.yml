@@ -205,7 +205,7 @@ models:
     data_type: varchar
     description: For foodborne outbreaks only, the IFSAC (Interagency Food Safety Analytics Collaboration) food
       category of the contaminated ingredient, or 'Multiple' when the ingredients fall in more than one category
-      (column description). 'N/A' is also published, with no meaning stated (open question). Empty when not categorised.
+      (column description). 'N/A' is also published, with no meaning stated. Empty when not categorised.
     meta:
       logical_type: string
       physical_type: VARCHAR

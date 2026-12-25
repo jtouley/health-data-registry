@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_svi_county
 name: CDC/ATSDR Social Vulnerability Index 2022, US counties
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: covariate
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://www.atsdr.cdc.gov/place-health/media/pdfs/2024/10/SVI2022Documentation.pdf", description: "CDC/ATSDR SVI 2022 Documentation: data dictionary, the -999 missing code, the ranking method and the flags"}
     - {type: businessDefinition, url: "https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html", description: "Publisher's data page: suggested citation, 'Data changes over time' (ranks from different years are not comparable) and data corrections"}
     - {type: businessDefinition, url: "https://www.atsdr.cdc.gov/place-health/php/svi/svi-frequently-asked-questions-faqs.html", description: "Publisher's FAQ: U.S. versus state databases, update cadence (every two years), categorising SVI values"}
+context:
+  instructions: "CDC/ATSDR's Social Vulnerability Index 2022 for US counties: percentile ranks from 0 to 1, higher meaning more vulnerable. It is a covariate, set beside an infectious-disease rate for the same county, never a topic of its own or a denominator."
 servers:
   - id: svi_cdc_gov
     server: svi.cdc.gov
@@ -27,6 +29,26 @@ schema:
     logicalType: object
     description: "One row per US county or county equivalent (50 states and DC), with its SVI 2022 percentile ranks and ACS population estimate."
     dataGranularityDescription: "county (five-digit FIPS), SVI 2022 edition"
+    context:
+      instructions: "Read one county's rank as its position among all US counties in the 2022 edition, joined by county_fips."
+      constraints:
+        - id: never-a-topic-alone
+          constraint: "Do not give a rank as an answer of its own. Set it beside an infectious-disease rate for the same county."
+        - id: never-a-denominator
+          constraint: "Do not compute a rate with acs_population. Rates use the Census Bureau's July 1 estimates."
+        - id: ranks-are-positions
+          constraint: "Do not read a rank as a percent of people, or add ranks. Do not average them without saying that an average of ranks is not an amount."
+        - id: one-edition-nationwide
+          constraint: "Do not compare these ranks with another SVI year or with a state database's ranks. Each ranks a different set."
+        - id: county-not-person
+          constraint: "Do not say a county's rank describes a patient or any one person."
+        - id: no-territories
+          constraint: "Do not give a rank for Puerto Rico or another territory. They are not in this file."
+        - id: flags-count-measures
+          constraint: "Do not read flags_total as a number of people. It counts the measures on which the county is at or above the 90th percentile."
+      verifiedStatements:
+        - question: "Do county Lyme disease rates differ between more and less socially vulnerable counties?"
+        - question: "How socially vulnerable is Wayne County, Michigan, beside its infectious-disease rates?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.atsdr.cdc.gov/place-health/media/pdfs/2024/10/SVI2022Documentation.pdf"}
     customProperties:

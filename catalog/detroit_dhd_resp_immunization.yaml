@@ -56,6 +56,9 @@ caveats:
 - The Coverage by Age chart uses different age bands from the Illness tab, and does not show the infant
   RSV antibody.
 - The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't say whose population the coverage is of (Detroit residents, or doses given in Detroit).
+- The age bands on Coverage by Age overlap (50 through 64 and 50 through 74), so don't add or compare them as separate
+  groups.
 gbd:
   location_column: null
   causes:

@@ -56,6 +56,7 @@ caveats:
 - Coverage is never added across weeks or counties.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- MDHHS's map doesn't say whether Wayne County includes Detroit.
 gbd:
   location_column: null
   causes:

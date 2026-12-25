@@ -329,8 +329,7 @@ models:
   - name: interval_field_11
     data_type: varchar
     description: Position 11 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -341,8 +340,7 @@ models:
   - name: interval_field_12
     data_type: varchar
     description: Position 12 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -353,8 +351,7 @@ models:
   - name: interval_field_13
     data_type: varchar
     description: Position 13 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -365,8 +362,7 @@ models:
   - name: interval_field_14
     data_type: varchar
     description: Position 14 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -377,8 +373,7 @@ models:
   - name: interval_field_15
     data_type: varchar
     description: Position 15 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR

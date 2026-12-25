@@ -134,7 +134,7 @@ summary rows beside it, or the `WHERE` to leave them out for a rank). An average
 weeks gets the weekly-count note ([query_sql](tools.md#last-resort-query_sql)).
 
 An empty NNDSS count flagged `-` is CDC's "no reported cases": the jurisdiction did not submit any cases (dataset
-notes). It is read as **not reported**, the maintainer's declaration of 25 Nov 2026, which reverses the earlier
+notes). It is read as **not reported**, which reverses the earlier
 reading as a reported zero. It comes back empty, with the flag and its meaning beside it, and is **never counted
 as 0**: no rate or trend point is worked out from it, and a sum that meets it adds the reported values only and
 says how many had no number. `check_signal` adds up the weeks that have a number and names the weeks that don't.
@@ -335,8 +335,8 @@ Follow these rules:
    yet known (for example, whether GBD's cause counts the same infections), you can run the call it gives, but show
    GBD's figure as unconfirmed and say what isn't known. Where it says "Background only", show GBD as background
    at most: the row's year is after GBD's last year, GBD's cause or pathogen is broader than the condition, GBD's
-   lookup lacks the measure or the row covers only part of a place. Until a maintainer declares that a GBD cause counts the same infections as a condition, no
-   row is a possible counterpart, so most notes say it isn't yet known.
+   lookup lacks the measure or the row covers only part of a place. Most notes say it isn't yet known, because no publisher says that GBD's cause counts the same
+   infections.
 5. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
    pair, not to a fraction of a total.
 6. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
@@ -384,15 +384,11 @@ Every fact that changes a number comes from the source's **contract**, never fro
   Each dataset on the hub is one of its "output ports", marked hosted or not, and points to that dataset's
   contract.
 - A fact in a contract comes only from the publisher's own documentation, an exact fact about the file's
-  structure, or a maintainer's reviewed note. Anything else is written down as an open question, and
-  `list_caveats` shows it to you.
+  structure, or a maintainer's reviewed note. Anything else is written down as an open question, never
+  guessed.
 - **Every note that qualifies a number names its source:** the contract rule, the publisher's file or the
   recorded finding it comes from ([#225](https://github.com/jtouley/health-data-registry/issues/225)).
 - **A copy of the data whose checks never ran is never used.** One that didn't run can't vouch for anything.
   What a check found is said as a fact about the data and holds nothing back
   ([What the data checks found](#what-the-data-checks-found-in-a-file)). See
   [Show everything](#show-everything-qualify-dont-decide).
-
-**How every source is read is still a draft:** the project's maintainer hasn't checked how its figures are read
-from the publisher's files (the figures themselves are the publisher's). Every answer says so in plain words, never
-as a "contract" or a version number.

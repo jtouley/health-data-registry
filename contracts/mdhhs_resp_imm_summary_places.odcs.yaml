@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_summary_places
 name: Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "COVID-19 and influenza immunization coverage for Michigan's counties and the city of Detroit, from the Summary maps of MDHHS's immunization dashboard."
 servers:
 - id: mdhhs_tableau
   server: mdhhstableau-public.michigan.gov
@@ -30,6 +32,24 @@ schema:
     influenza.'
   dataGranularityDescription: 'One row is one place on one Summary map: 83 Michigan counties and Detroit,
     for COVID-19 or influenza.'
+  context:
+    instructions: "Read one place on one vaccine's map. The worksheet says which vaccine; residents_vaccinated counts people."
+    constraints:
+      - id: places-not-combined
+        constraint: "Do not add or average places into a Michigan figure without saying that it is not MDHHS's statewide figure. Those are in mdhhs_resp_imm_summary."
+      - id: detroit-beside-wayne
+        constraint: "Do not add Detroit to Wayne County without saying that the map does not say whether Wayne leaves Detroit out."
+      - id: residents-are-not-doses
+        constraint: "Do not call residents_vaccinated a number of doses. The map words it as residents vaccinated."
+      - id: vaccines-apart
+        constraint: "Do not mix the COVID-19 and influenza maps. Only the worksheet tells them apart."
+      - id: no-week
+        constraint: "Do not give these figures a week or a trend. The maps carry a season label and no week."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+    verifiedStatements:
+      - question: "What is influenza immunization coverage in a given Michigan county?"
+      - question: "How does COVID-19 immunization coverage in Detroit compare with Wayne County on the map?"
   customProperties:
   - property: conformedDimensions
     value:

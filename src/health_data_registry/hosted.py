@@ -4,7 +4,7 @@
 The same tools as the stdio server (server.build_server), with these rules on top:
 
 - Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
-  17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
+  17) is answered all the same (ADR 0024), and so is a restricted source, read live or
   from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
@@ -70,7 +70,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, private, tools
+from health_data_registry import __version__, built_files, private, tools
 from health_data_registry.adapters.pdf_table import reports
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import (
@@ -776,6 +776,35 @@ class CallGuard:
             self._owner = None
         self._lock.release()
 
+    def in_background(self, work: Callable[[], object]) -> None:
+        """Run the server's own engine work under the engine lock and one call's deadline, with a tool call's
+        watch on it: work that ignores the deadline is interrupted and poisons the engine until it ends. Not run at
+        all when the lock isn't free within that time or the engine is poisoned. Raises what the work raised."""
+        owner = object()
+        if self.poisoned() or not self._acquire(owner, self.cfg.tool_timeout_s):
+            return
+        failed: list[BaseException] = []
+
+        def run() -> None:
+            try:
+                with call_deadline(self.cfg.tool_timeout_s):
+                    work()
+            except built_files.LOAD_FAILURES as e:  # handed back to the caller
+                failed.append(e)
+
+        try:
+            worker = threading.Thread(target=copy_context().run, args=(run,), daemon=True, name="store-load")
+            worker.start()
+            worker.join(self.cfg.tool_timeout_s + GRACE_S)
+            if worker.is_alive():
+                self._interrupt()
+                with self._state:
+                    self._stuck.append(worker)
+        finally:
+            self._release(owner)
+        if failed:
+            raise failed[0]
+
     def _acquire_free(self, owner: object) -> bool:
         """One of cfg.engine_free_calls slots for an engine-free call, without waiting; False when all are taken."""
         with self._state:
@@ -1167,6 +1196,12 @@ class Hosted:
                     isolation.measure()
             self.warm["done"] = True
         self.check_private_stores()  # after "done": a slow hub delays only this line, never the warm start
+        self.load_search_stores()
+
+    def load_search_stores(self) -> None:
+        """Build each private store find_prior_work searches before anyone asks, one at a time under the engine
+        lock like any call (built_files.load_search_stores)."""
+        built_files.load_search_stores(self.engine, lambda work: self.guard.in_background(work))
 
     def check_private_stores(self) -> None:
         """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).

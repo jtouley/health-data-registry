@@ -264,7 +264,7 @@ models:
   - name: percent_visits_covid_status
     data_type: varchar
     description: 'Whether percent_visits_covid was published: ''published'', or ''not published: the publisher''s
-      cell is empty''. What CDC means by an empty value is an open question in the source contract. It qualifies
+      cell is empty''. What CDC means by an empty value isn''t established in the source contract. It qualifies
       the row and removes nothing.'
     meta:
       logical_type: string
@@ -304,7 +304,7 @@ models:
   - name: percent_visits_influenza_status
     data_type: varchar
     description: 'Whether percent_visits_influenza was published: ''published'', or ''not published: the publisher''s
-      cell is empty''. What CDC means by an empty value is an open question in the source contract. It qualifies
+      cell is empty''. What CDC means by an empty value isn''t established in the source contract. It qualifies
       the row and removes nothing.'
     meta:
       logical_type: string
@@ -344,7 +344,7 @@ models:
   - name: percent_visits_rsv_status
     data_type: varchar
     description: 'Whether percent_visits_rsv was published: ''published'', or ''not published: the publisher''s
-      cell is empty''. What CDC means by an empty value is an open question in the source contract. It qualifies
+      cell is empty''. What CDC means by an empty value isn''t established in the source contract. It qualifies
       the row and removes nothing.'
     meta:
       logical_type: string
@@ -386,7 +386,7 @@ models:
   - name: percent_visits_combined_status
     data_type: varchar
     description: 'Whether percent_visits_combined was published: ''published'', or ''not published: the publisher''s
-      cell is empty''. What CDC means by an empty value is an open question in the source contract. It qualifies
+      cell is empty''. What CDC means by an empty value isn''t established in the source contract. It qualifies
       the row and removes nothing.'
     meta:
       logical_type: string

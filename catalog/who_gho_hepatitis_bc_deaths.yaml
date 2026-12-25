@@ -49,6 +49,9 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- WHO doesn't say what level the Low-High range is.
+- WHO describes this indicator with decompensated cirrhosis, but its companion rate indicator with all cirrhosis and chronic
+  liver disease, and doesn't say clearly which these rows follow.
 gbd:
   location_column: spatial_dim
   causes: []
