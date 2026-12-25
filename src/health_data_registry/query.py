@@ -200,6 +200,7 @@ SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
     "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
+    "no_table": "Use search_datasets to find the source_id, add FROM and that source_id, and ask again.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 

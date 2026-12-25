@@ -376,6 +376,7 @@ def guard_sql(
         _check_columns(scope, tables)
         _check_joins(scope, tables, joins)
         _check_sums(scope, tables, loose, across)
+    _check_star_has_a_table(tree)
     # Every catalogued table named anywhere, a CTE no scope reads included, is checked as one more scope.
     _check_pairs({t.name.casefold() for t in tree.find_all(exp.Table)} & set(tables), joins)
     # Every other aggregate of each scope, found before any rewrite: the columns the guard adds beside a figure hold
@@ -1279,6 +1280,20 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
                 "unknown_column",
                 f"There is no column named {column.name} in the tables this query reads."
                 + _closest(column.name, known),
+            )
+
+
+def _check_star_has_a_table(tree: exp.Expr) -> None:
+    """A * in a SELECT with no FROM has nothing to show (issue #1076): "SELECT * FRO" reads FRO as a name for the *."""
+    for star in tree.find_all(exp.Star):
+        if isinstance(star.parent, exp.Count | exp.Column):
+            continue  # count(*) names no column; t.* is checked with the columns
+        select = star.find_ancestor(exp.Select)
+        if select is not None and not select.args.get("from_"):
+            raise SqlRefused(
+                "no_table",
+                "This query names no table, so * has no columns to show. Add FROM and the source_id of the table "
+                "to read after the *.",
             )
 
 
