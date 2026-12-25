@@ -10,9 +10,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 
 ## [0.1.8] - 2026-12-25
 
-Answers no longer doubt themselves: they state facts about the data, not about how far this project has checked it.
-This version also gives a group's own rate, finds everyday disease names, says when a year you asked about is
-missing, and says more about what a comparison or trend can support.
+Answers now keep to facts about the data. This version also gives a group's own rate, finds everyday disease names,
+says when a year you asked about is missing, and says more about what a comparison or trend can support.
 
 **If you used 0.1.7 for any of these, check the figures again:**
 
@@ -23,14 +22,15 @@ missing, and says more about what a comparison or trend can support.
 - A crude or age-adjusted rate from a very large count: the lower end of its 95% interval was too high (by 0.3 cases
   at 250,000, by 990 at 10 million).
 - A provisional or part-year figure set beside GBD's: it was offered as a possible counterpart.
+- Case reports of infections of heart-assist devices, septal occluders, vascular stents, dialysis shunts or vena cava
+  filters: they were largely missing, so search again.
 
 ### Changed
 
 What an answer says:
 
-- **No more self-doubt notes.** Answers, tool descriptions and helpers no longer say that a source is unreviewed or
-  hasn't passed test questions, or that a fact is unconfirmed. What the data says stays: suppressed, provisional and
-  flagged values, coverage gaps, case-definition changes and publishers' warnings.
+- **Notes are about the data:** suppressed, provisional and flagged values, coverage gaps, case-definition changes and
+  publishers' warnings.
 - **What the data checks found** is said as a plain fact about the publisher's data, only where it bears on the figure
   you asked for. `describe_dataset` lists everything found.
 - **Everyday names** ("C. diff", "CLABSI", "West Nile", "ILI") come with a note on what the figure counts. For CMS
@@ -47,8 +47,9 @@ What an answer says:
 Finding prior work:
 
 - `find_prior_work` also searches other names for organisms and procedures (transplants, LVAD and RVAD, mycotic
-  aneurysm, nontuberculous mycobacteria, TAVR and TAVI), says which names it searched, and answers much faster.
-- CROI abstracts are searchable while a year is still being read; the answer says how much of the year it covers.
+  aneurysm, nontuberculous mycobacteria, TAVR and TAVI), says which names it searched, links the same search on PubMed, and answers much faster.
+- CROI abstracts are searchable while a year is still being read; the answer says how much of the year it covers. A
+  year no longer waits for abstract pages the conference's site has removed; the answer says how many are missing.
 - For meetings that cover more than infection, it says only the abstracts read as about infection were searched.
 
 Speed:
@@ -88,8 +89,13 @@ Speed:
   descriptions no longer point to the registry's internal field names.
 - **Everyday names find the same figures** as the publisher's own name for the condition.
 - **Michigan's weekly COVID-19 and influenza immunization coverage** is answered again.
-- **Conference abstracts** keep superscripts (10^5, not "10 5" or 105) and symbols such as "<", and abstracts already
-  held are no longer lost when a publisher's records list fewer.
+- **Conference abstracts** from IDWeek, SHEA, APIC, ICID and five other meetings keep superscripts (10^5, not "10 5")
+  and symbols such as "<" once each year is next read from the publisher's records; until then, check such numbers at
+  the abstract's link. Where a copy loses raised and lowered characters, the answer says so and names the abstracts.
+  Stored CROI abstracts are read again from their saved pages (10^5, not 105).
+- **Abstracts already held** are no longer lost when a publisher's records list fewer of a meeting's abstracts.
+- **PubMed case reports** now take in infections of heart-assist devices, septal occluders, vascular stents, dialysis
+  shunts and vena cava filters.
 - A source read page by page from a slow publisher now declines at the start, with a plain reason, instead of running
   out of time part way.
 - A source read live that this server's copy doesn't match says so plainly and gives the publisher's page.
