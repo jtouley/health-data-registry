@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,19 @@ def test_epi_annual_cases_are_never_added_across_places_or_conditions(
     with pytest.raises(QueryRefused) as e:
         compile_metric(catalogue.get("detroit_dhd_epi_annual"), "annual_cases", **kw)
     assert e.value.code == "needs_single_value" and "never added up across" in str(e.value)
+
+
+def test_needs_single_value_refusal_names_no_metric_or_dimension(catalogue: Registry) -> None:
+    """The refusal says in clinical words what can't be added (hard rule 12, #70): the dimension's description
+    and its reason, never the metric's or the dimension's internal name."""
+    ds = catalogue.get("detroit_dhd_epi_annual")
+    with pytest.raises(QueryRefused) as e:
+        compile_metric(ds, "annual_cases", filters={"condition": "TByear", "year": 2024})
+    msg = str(e.value)
+    assert "Michigan's figures include Detroit's" in msg and "Ask for one of them" in msg
+    internal = {m.name for m in ds.semantic.metrics} | {d.name for d in ds.semantic.dimensions}
+    internal |= {d.column for d in ds.semantic.dimensions}
+    assert not [n for n in internal if re.search(rf"\b{re.escape(n)}\b", msg) and n not in ("place", "year")]
 
 
 def test_epi_annual_cases_one_row_per_place_and_condition(catalogue: Registry, tmp_path: Path) -> None:

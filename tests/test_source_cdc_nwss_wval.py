@@ -7,9 +7,7 @@ Socrata leaves an empty field out of a row are the publisher's.
 
 from __future__ import annotations
 
-import csv
 import functools
-import io
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +18,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_nwss_wval"
@@ -87,11 +86,6 @@ def _build(tmp_path: Path, records: list[dict[str, str]]) -> tuple[Registry, Eng
 @pytest.fixture
 def real(tmp_path: Path) -> tuple[Registry, Engine, Path, Any]:
     return _build(tmp_path, RECORDS)
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def _mine(question: str) -> dict[str, str] | None:

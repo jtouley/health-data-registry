@@ -183,7 +183,7 @@ def test_the_same_request_gets_the_same_answer_through_mcp_and_the_cli(
     capsys.readouterr()
     assert cli.main(["get-series", "legionellosis", "--location", "Michigan"]) == 0
     cli_text = capsys.readouterr().out
-    assert mcp_text.startswith("location,year,value"), mcp_text[:200]
+    assert mcp_text.startswith("Place,Year,Reported value,"), mcp_text[:200]
     assert cli_text.strip() == mcp_text.strip()
 
 
@@ -217,5 +217,5 @@ def test_the_hosted_server_over_http_answers_as_the_core_does(tmp_path: Path) ->
     with Running(app) as srv:
         over_http = asyncio.run(_http_get_series(srv.url, request))
     core = tools.get_series(reg, engine, condition="legionellosis", locations=["Michigan"])
-    assert over_http.startswith("location,year,value"), over_http[:200]
+    assert over_http.startswith("Place,Year,Reported value,"), over_http[:200]
     assert over_http.strip() == str(core).strip()
