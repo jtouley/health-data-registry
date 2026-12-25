@@ -4,3 +4,4 @@
   an earlier week's meaning.
 - A release is now held when a source's own "one row per ..." check finds a repeated key, as it is for a repeated
   primary key, so a figure counted twice is not served.
+- A data check whose query returns nothing is now reported as not run in the release build, not as passed.
