@@ -166,6 +166,7 @@ class FakeHub:
         return SimpleNamespace(private=self.private)
 
     def snapshot_download(self, repo_id: str, **kw: Any) -> None:
+        assert kw["repo_type"] == "dataset"
         self.calls.append(("get", repo_id, tuple(kw["allow_patterns"])))
         for name, content in self.repos.get(repo_id, {}).items():
             if any(fnmatch(name, p) for p in kw["allow_patterns"]):
@@ -646,3 +647,125 @@ def test_the_hub_client_carries_the_token(monkeypatch: pytest.MonkeyPatch) -> No
     sent = "made-up-value"
     monkeypatch.setenv("HF_TOKEN", f" {sent}\n")
     assert ingest.client().token == sent
+
+
+def test_a_harvest_given_no_getter_reads_with_its_own_sources_polite_one(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[Any, ...]] = []
+    asked = Recording()
+    monkeypatch.setattr(doi_harvest, "getter", lambda *args: made.append(args) or asked)
+
+    def harvest(registry: Any, lake: Path, conference: str, *, year: Any, get: Any, enrich: bool) -> Any:
+        assert (registry, lake) == (catalogue, tmp_path)
+        get("u")
+        return SimpleNamespace(lines=lambda: [f"{conference} looked at"])
+
+    monkeypatch.setattr(doi_harvest, "harvest", harvest)
+    ds = ingest.dataset(catalogue, "idweek")
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", None)) == 0
+    assert made == [(catalogue, tmp_path, ds)] and asked.urls == ["u"]
+
+
+def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    ds = ingest.dataset(catalogue, "idweek")
+    get = doi_harvest.getter(catalogue, tmp_path, ds)
+    assert get.policy is not None
+    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
+    assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
+
+
+def test_every_year_asked_for_is_reported_and_one_that_stops_fails_the_run(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def harvest(_r: Any, _lake: Path, _c: str, *, year: Any, get: Any, enrich: bool) -> Any:
+        if year == 2025:
+            raise doi_harvest.HarvestRefused("the last year is refused")
+        return SimpleNamespace(lines=lambda: [f"year {year} stored"])
+
+    monkeypatch.setattr(doi_harvest, "harvest", harvest)
+    ds = ingest.dataset(catalogue, "idweek")
+    one = ds.entry.source.supplements[0]
+    listed = [one.model_copy(update={"year": y, "verified": True}) for y in (2023, 2024, 2025)]
+    entry = ds.entry.model_copy(update={"source": ds.entry.source.model_copy(update={"supplements": listed})})
+    made = dataclasses.replace(ds, entry=entry)
+    assert ingest.ingest(ingest.Job(catalogue, tmp_path, made, cfg(), years="all", get=response)) == 1
+    said = capsys.readouterr()
+    assert "the last year is refused" in said.err
+    assert "year 2023 stored" in said.out and "year 2024 stored" in said.out
+
+
+@pytest.mark.parametrize(
+    ("asked", "given"),
+    [
+        ({"years": "2024", "scheduled": True, "max_requests": 3}, ("2024", True, 3)),
+        ({"years": "", "scheduled": False}, (None, False, None)),
+    ],
+)
+def test_the_command_runs_the_source_named_with_what_was_asked_and_gives_its_exit_code(
+    catalogue: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    asked: dict[str, Any],
+    given: tuple[Any, ...],
+) -> None:
+    ran: list[tuple[ingest.Job, Any]] = []
+    hub = object()
+    monkeypatch.setattr(ingest, "client", lambda: hub)
+    monkeypatch.setattr(ingest, "ingest", lambda job, *, api: ran.append((job, api)) or 3)
+    for store, api in ((True, hub), (False, None)):
+        assert ingest.command(catalogue, tmp_path, "idweek", store=store, **asked) == 3
+        held, sent_to = ran[-1]
+        assert sent_to is api
+        assert (held.registry, held.lake, held.ds.id) == (catalogue, tmp_path, "idweek_abstracts")
+        assert (held.years, held.scheduled, held.max_requests) == given
+        config = ingestion(catalogue.root)
+        assert config is not None and held.cfg == config.crawl
+
+
+def test_a_failed_run_says_the_publishers_last_error_on_the_job_summary_too(
+    catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    get = Recording(Apis(), error=FetchRefused("blocked", "Made-up refusal."))
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", get)) == 1
+    for said in (capsys.readouterr().err, summary.read_text(encoding="utf-8")):
+        assert "Made-up refusal." in said
+
+
+def test_a_stores_owner_is_the_one_configured(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
+    hub = FakeHub()
+    ds = catalogue.get("idweek_abstracts")
+    ingest.storage(hub, tmp_path, ds, [ds], cfg()).restore()
+    assert [repo.split("/")[0] for _, repo, _ in hub.calls] == ["someone", "someone"]
+
+
+def test_a_fill_of_a_store_that_keeps_no_raw_pages_reads_them_again(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filled(monkeypatch, failed="p2", reason="the layout changed")
+    monkeypatch.setattr(private, "keeps_raw", lambda _ds: False)
+    get = Recording()
+    for _ in range(2):
+        assert ingest.ingest(job(catalogue, tmp_path, FILLED, get)) == 1
+    assert len(get.urls) == 2
+
+
+def test_a_fill_and_its_marts_read_the_runs_own_lake(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        private_fill,
+        "fill",
+        lambda lake, ds, _get, **_kw: seen.append((lake, ds.id)) or private_fill.FillSummary(ds.id),
+    )
+    monkeypatch.setattr(derived_marts, "materialize", lambda *args: seen.append(args) or [])
+    assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response)) == 0
+    assert seen == [(tmp_path, DASHBOARD), (tmp_path, catalogue, DASHBOARD)]
