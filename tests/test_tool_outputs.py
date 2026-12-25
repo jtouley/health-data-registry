@@ -223,8 +223,9 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
-            "locations=['Michigan'], year=2021, fmt='csv', language='en') (GBD has no incidence by pathogen, so this returns another measure, not incidence). "
-            "The registry's match to this GBD cause hasn't been reviewed yet."
+            "locations=['Michigan'], year=2021, fmt='csv', language='en') (GBD has no incidence by pathogen, so this returns another measure, not incidence) "
+            "(Note: The registry's match to GBD's Legionella spp (within Lower respiratory infections) hasn't been "
+            "reviewed yet, so treat any comparison with GBD as unconfirmed.)"
         ],
         "feasibility": [
             {"part": "condition", "status": "listed",

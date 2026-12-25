@@ -67,6 +67,7 @@ from health_data_registry.tools import (
     series_for,
     split_unconfirmed,
     synonym_notes,
+    synonym_notes_in,
     unconfirmed_clause,
     with_breakdowns,
 )
@@ -516,18 +517,26 @@ class _Run:
         *,
         together: bool = False,
     ) -> list[str]:
-        """How the words asked were read, what the publisher advises and the contract's constraints, about the
-        figures read. These answers carry every general caveat (_source_notes), so a constraint those say is left
+        """How the words asked were read, by every source read (one shown with no fit or signal worked out too), then
+        what the publisher advises and the contract's constraints, about the figures used together. These answers carry every general caveat (_source_notes), so a constraint those say is left
         out."""
         return named_advice_notes(
-            registry, engine, condition, self.reads, uses, together=together, caveats_told=True
+            registry,
+            engine,
+            condition,
+            self.reads,
+            uses,
+            shown=self.used,
+            together=together,
+            caveats_told=True,
         )
 
     def all_notes(
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
     ) -> list[str]:
         """An answer's notes in order: the publisher's advice first, then the method, then the sources."""
-        return [*advice, *notes, *prior, *self.notes, *_source_notes(engine, self.used, self.conditions)]
+        said = [*advice, *notes, *prior, *self.notes, *_source_notes(engine, self.used, self.conditions)]
+        return list(dict.fromkeys(said))  # prior may hold a note this answer gives too
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
@@ -645,7 +654,8 @@ def either(
         "names to analyse them."
     )
     if isinstance(out, Result) and not answered(out):
-        own = published([_count_rows_note(condition, out)])
+        # The count rows go along as a note, and so does how their source read the words asked.
+        own = published([_count_rows_note(condition, out), *synonym_notes_in(out.notes, condition)])
         if isinstance(own, Result) and own.rows:
             return own  # with nothing of the publisher's own to give, the count rows below stand
     if isinstance(out, Result):

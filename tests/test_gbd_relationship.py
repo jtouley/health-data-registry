@@ -548,8 +548,14 @@ def test_a_gbdscope_change_is_classed_metadata_and_needs_only_a_patch_bump() -> 
 
 # ------------------------------------------------------------------------ matches nobody has reviewed yet (#441)
 
-UNREVIEWED = "The registry's match to this GBD cause hasn't been reviewed yet."
-UNREVIEWED_SEVERAL = "The registry's matches to these GBD causes haven't been reviewed yet."
+TREAT = "been reviewed yet, so treat any comparison with GBD as unconfirmed."
+LEGIONELLA = "Legionella spp (within Lower respiratory infections)"
+
+
+def _unreviewed(name: str) -> str:
+    return f"The registry's match to GBD's {name} hasn't {TREAT}"
+
+
 # Made-up review dates on the toy catalog: only the maintainer's review sets this field on a real one.
 ALL_REVIEWED = CATALOG.replace("pathogen: Legionella spp}", "pathogen: Legionella spp, reviewed: 2026-12-01}")
 ALL_REVIEWED = ALL_REVIEWED.replace("cause: Syphilis}", "cause: Syphilis, reviewed: 2026-12-01}")
@@ -568,9 +574,10 @@ def test_an_unreviewed_match_is_said_once_and_changes_nothing_else(condition: st
     )
     out = _json(tools.get_aligned_with_gbd(reg, eng, fmt="json", **ask))
     reviewed = _json(tools.get_aligned_with_gbd(done, done_eng, fmt="json", **ask))
-    assert out["notes"].count(UNREVIEWED) == 1 and _said(out) == 1
+    note = _unreviewed("Syphilis" if condition == "syphilis" else LEGIONELLA)
+    assert out["notes"].count(note) == 1 and _said(out) == 1
     assert _said(reviewed) == 0
-    assert [n for n in out["notes"] if n != UNREVIEWED] == reviewed["notes"]
+    assert [n for n in out["notes"] if n != note] == reviewed["notes"]
     assert {k: v for k, v in out.items() if k != "notes"} == {
         k: v for k, v in reviewed.items() if k != "notes"
     }
@@ -578,7 +585,7 @@ def test_an_unreviewed_match_is_said_once_and_changes_nothing_else(condition: st
 
 def test_a_background_lookup_from_an_unreviewed_match_says_so_once(tmp_path: Path) -> None:
     out = _syphilis_after_gbd(tmp_path)
-    assert out["gbd_context"] and out["notes"].count(UNREVIEWED) == 1
+    assert out["gbd_context"] and out["notes"].count(_unreviewed("Syphilis")) == 1
 
 
 def test_a_hand_off_built_from_a_catalog_match_says_so_and_the_words_alone_do_not(tmp_path: Path) -> None:
@@ -598,19 +605,45 @@ def test_a_hand_off_built_from_a_catalog_match_says_so_and_the_words_alone_do_no
     ]
     for ask in asks:
         out, reviewed = ask(reg), ask(done)
-        assert _said(out) == 1 and UNREVIEWED in str(out)
+        assert _said(out) == 1 and any(
+            f"(Note: {_unreviewed(x)})" in str(out).replace("\\'", "'")
+            for x in ("Syphilis", "Lower respiratory infections")
+        )
         assert _said(reviewed) == 0 and "cause_name=" in str(reviewed)
     # No catalog match: the call passes the clinician's own words.
     words = tools.gbd_burden_calls(reg, "scrub typhus", [], 2023, "dalys")
     assert "cause_name='scrub typhus'" in words[0] and _said(words) == 0
 
 
-def test_several_unreviewed_causes_are_one_sentence_and_a_mixed_answer_names_them() -> None:
+def test_several_unreviewed_matches_are_one_sentence_that_names_each() -> None:
     hep_a, hep_b = (GbdCause(condition=c, cause=c) for c in ("Acute hepatitis A", "Acute hepatitis B"))
-    assert tools.gbd_review_notes([hep_a, hep_b, hep_a]) == [UNREVIEWED_SEVERAL]
+    assert tools.gbd_review_notes([hep_b, hep_a, hep_b]) == [
+        f"The registry's matches to GBD's Acute hepatitis A and Acute hepatitis B haven't {TREAT}"
+    ]
     checked = hep_a.model_copy(update={"reviewed": date(2026, 12, 1)})
-    assert tools.gbd_review_notes([checked, hep_b]) == [f"{UNREVIEWED[:-1]}: Acute hepatitis B."]
+    assert tools.gbd_review_notes([checked, hep_b]) == [_unreviewed("Acute hepatitis B")]
     assert tools.gbd_review_notes([checked]) == [] == tools.gbd_review_notes([])
+
+
+def test_a_reviewed_match_is_not_doubted_for_another_condition_under_its_cause(tmp_path: Path) -> None:
+    """Congenital syphilis, reviewed, shares GBD's Syphilis with conditions nobody has reviewed."""
+    shared = ALL_REVIEWED.replace(
+        "cause: Lower respiratory infections, pathogen: Legionella spp, reviewed: 2026-12-01}",
+        "cause: Syphilis}",
+    )
+    reg, _ = _toy(tmp_path, catalog=shared)
+    assert _said(tools.gbd_burden_calls(reg, "syphilis", [], 2023, "dalys")) == 0
+    assert _said(tools.gbd_burden_calls(reg, "legionellosis", [], 2023, "dalys")) == 1
+
+
+def test_the_sentence_goes_on_the_unreviewed_pathogens_own_call(tmp_path: Path) -> None:
+    reg, _ = _toy(tmp_path, catalog=ALL_REVIEWED)
+    causes = reg.get("toy_cases").entry.gbd.causes
+    lri = "Lower respiratory infections"
+    causes[:] = [causes[0], GbdCause(condition="syphilis", cause=lri, pathogen="Influenza")]  # made up
+    legionella, influenza = tools.gbd_burden_calls(reg, "legionellosis and syphilis", [], 2023, "deaths")
+    assert "Legionella spp" in legionella and _said(legionella) == 0
+    assert _unreviewed("Influenza (within Lower respiratory infections)") in influenza
 
 
 @pytest.mark.parametrize("reviewed_first", [True, False])

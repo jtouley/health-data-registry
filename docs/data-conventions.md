@@ -247,6 +247,9 @@ nine planning regions, not its former counties. No case source publishes county 
 A case is whatever the publisher's case definition says it is, and a change in definition can make a trend look
 like it rose or fell.
 
+- **Everyday names.** If you ask by a common name ("Legionnaires' disease", "C. diff", "HIV infection"), the answer
+  says which of the publisher's conditions the figures are for, and what that condition includes or leaves out.
+  Legionnaires' disease, for example, comes back as Legionellosis, which also counts Pontiac fever.
 - **NNDSS** counts follow the national surveillance case definitions (CSTE position statements, listed at
   [ndc.services.cdc.gov](https://ndc.services.cdc.gov/)). Case status is not a column, but some condition names
   carry it: 14 end in "Confirmed" and 11 in "Probable", each its own series. Five end in "Total". Three sit
@@ -306,9 +309,13 @@ note. A name that doesn't exist fails the load. `query_sql` runs a query as writ
 ## Using it with GBD
 
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
-GBD's place and cause names so you can set them beside what the IHME GBD connector returns. An answer that uses a
-match of a condition to a GBD cause that the maintainer hasn't reviewed says so once; the rows and calls are the
-same either way. Follow these rules:
+GBD's place and cause names so you can set them beside what the IHME GBD connector returns.
+
+The registry matches each condition to the GBD cause that looks closest (the table below). The project's maintainer
+hasn't reviewed any of these matches yet, so an answer that uses one names it and says so. Treat a comparison that
+rests on it as unconfirmed. Rule 4 is a separate check: whether GBD's cause counts the same infections.
+
+Follow these rules:
 
 1. **Never compare age-standardised rates across standards.** GBD uses its world standard; CDC uses US 2000.
    Rates from `get_rate` are crude.

@@ -102,8 +102,10 @@ def _signal(place: str, year: int, week: int) -> Ask:
         ("own", FLU, _compare("Overall", 2025, other_year=2024)),
         ("own", FLU, _trend("Overall")),
         ("own", FLU, _signal("Overall", 2026, 46)),
+        ("own", FLU, _signal("Georgia", 2025, 46)),  # no history, so no signal is worked out
+        ("own", FLU, _trend("Georgia", year_start=2025, year_end=2025, weeks=60)),
     ],
-    ids=["rate", "compare", "compare-no-ratio", "trend", "signal", "age", "age-none", "own-rate", "own-compare", "own-trend", "own-signal"],
+    ids=["rate", "compare", "compare-no-ratio", "trend", "signal", "age", "age-none", "own-rate", "own-compare", "own-trend", "own-signal", "own-no-signal", "own-one-year"],
 )  # fmt: skip
 def test_an_analysis_says_how_the_name_was_read_once_and_only_when_it_was_asked(
     engine: str, label: str, ask: Ask, request: pytest.FixtureRequest
@@ -183,3 +185,20 @@ def test_a_trend_says_how_the_name_was_read_for_a_series_shown_only_by_its_count
     shown = {r[out["columns"].index("source_id")] for r in out["rows"]}
     assert shown == {"cdc_nndss_weekly", "cdc_nndss_annual_tables"}, out
     assert len([n for n in out["notes"] if n.startswith("cdc_nndss_weekly: 'toyname' is read as")]) == 1
+
+
+def test_a_count_answer_carried_as_a_note_keeps_how_its_source_read_the_name() -> None:
+    """compare_rates with no ratio from counts answers from the publisher's own rates, the count rows as a note."""
+    read = f"toy_counts: '{SHORT}' is read as CDC's label 'X'. {NOTE}"
+    held = tools.Result(["location", "cases"], [["Michigan", 5]], [read, "another note"])
+    source = load_registry(ROOT).get(RESP)
+    carried: list[str] = []
+
+    def own(prior: list[str]) -> Any:
+        carried.extend(prior)
+        return tools.Result(["location"], [["Michigan"]])
+
+    published.either(
+        "json", SHORT, [(source, source.semantic.series[0])], lambda f: held, own, lambda r: False
+    )
+    assert read in carried and "another note" not in carried and "cases=5" in carried[0]
