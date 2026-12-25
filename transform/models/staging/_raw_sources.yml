@@ -676,17 +676,19 @@ sources:
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
-        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other)
-        for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to
-        2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on)
-        for syndromes, written both ways by CDC and kept as sent.)'
+        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other;
+        Other is serogroup W and non-groupable isolates in 2020, 2022 and 2024, as CDC''s annual reports footnote
+        it) for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals;
+        to 2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019
+        on) for syndromes, written both ways by CDC and kept as sent.)'
     - name: viewby2
       data_type: varchar
       description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
         group or sex (or Overall) for case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total
-        cases (NNDSS Total cases† before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia,
-        Bacteremia without focus) for Syndromes. Empty where there is no second breakdown (the overall rate rows
-        and Serogroups).)'
+        cases (NNDSS Total cases† before 2019) for counts (NNDSS Total cases is, in 2020, 2022 and 2024, the confirmed
+        and probable cases reported nationally to NNDSS, as CDC''s annual reports say); or the syndrome (Meningitis,
+        Bacteremia with pneumonia, Bacteremia without focus) for Syndromes. Empty where there is no second breakdown
+        (the overall rate rows and Serogroups).)'
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11,
