@@ -4,7 +4,7 @@
 select
   stg.*,
   coalesce((state IN ('Overall', 'COVID-NET', 'FluSurv-NET', 'RSV-NET')), false) AS "is_total_row",
-  regexp_replace(upper(trim(CAST("state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "state_key",
+  regexp_replace(upper(trim(regexp_replace(CAST("state" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "state_key",
   CASE WHEN "state" IS NULL THEN NULL ELSE 'a RESP-NET site''s catchment counties, not necessarily the whole state; the dataset doesn''t list the counties' END AS "state_partial_note",
   'provisional: the publisher says of the whole dataset "Data are preliminary and subject to change as more data become available."' AS "period_status"
 from {{ ref('stg_cdc_respnet') }} as stg

@@ -5,15 +5,15 @@
 -- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "sheet_row",
+  CASE WHEN regexp_full_match(trim("sheet_row"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("sheet_row") AS BIGINT) WHEN regexp_full_match(trim("sheet_row"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("sheet_row") AS DOUBLE) = trunc(TRY_CAST(trim("sheet_row") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("sheet_row") AS DOUBLE) AS BIGINT) END END AS "sheet_row",
   CASE WHEN trim("year_label") <> '' THEN "year_label" END AS "year_label",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS BIGINT) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("area") <> '' THEN "area" END AS "area",
   CASE WHEN trim("characteristic") <> '' THEN "characteristic" END AS "characteristic",
   CASE WHEN trim("characteristic_group") <> '' THEN "characteristic_group" END AS "characteristic_group",
   "transmission_group" AS "transmission_group",
-  CASE WHEN TRY_CAST(NULLIF(trim("diagnoses"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("diagnoses"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("diagnoses"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "diagnoses",
-  TRY_CAST(NULLIF(trim(CASE WHEN trim("diagnosis_rate") IN ('—') THEN NULL ELSE "diagnosis_rate" END), '') AS DOUBLE) AS "diagnosis_rate",
+  CASE WHEN regexp_full_match(trim("diagnoses"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("diagnoses") AS BIGINT) WHEN regexp_full_match(trim("diagnoses"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("diagnoses") AS DOUBLE) = trunc(TRY_CAST(trim("diagnoses") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("diagnoses") AS DOUBLE) AS BIGINT) END END AS "diagnoses",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim(CASE WHEN trim("diagnosis_rate") IN ('—') THEN NULL ELSE "diagnosis_rate" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim(CASE WHEN trim("diagnosis_rate") IN ('—') THEN NULL ELSE "diagnosis_rate" END) END AS DOUBLE), 'inf'), '-inf') AS "diagnosis_rate",
   CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
   CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",

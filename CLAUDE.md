@@ -556,9 +556,11 @@ Left out: DuckDB's duckdb-skills (rated 1; DuckDB's own docs are more useful), w
 (rated 2; the changes made with it were reverted), and HashiCorp terraform-style-guide (rated 1.5).
 
 The transform layer is a real dbt project on DuckDB (`transform/`, owner decision of 25 Nov): raw → staging →
-intermediate → marts. Staging is generated from each ODCS contract (`make contracts`); it only types the load
-the build's pin names (the dataset's LATEST pointer, resolved once by `pin-build` before dbt runs), keeps every
-row, and fails a test on a repeated key. Business rules live in intermediate models, and every contract quality
+intermediate → marts. Staging is generated from each ODCS contract (`make contracts`); it types the load the
+build's pin names (the dataset's LATEST pointer, resolved once by `pin-build` before dbt runs) and runs only the
+source's declared staging extensions (ADR 0016), which may reshape, and so change the grain, or read a published
+period into a declared date field, but never change a published value or drop a data row (a codebook's own rows
+stay in the raw layer). A repeated key fails a test. Business rules live in intermediate models, and every contract quality
 rule becomes a named dbt test. The MCP server stays the read layer on top. The dbt skills apply
 to `transform/`, to `semantic/` (dbt-style metric YAML), to `registry.py`, which loads and cross-checks the
 models, and to `query.py`, which compiles their metrics to SQL.
