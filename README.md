@@ -122,9 +122,6 @@ question to ask next, so you can set the two side by side. It never says which n
 
 If Claude gives a number with no source beside it, ask: "Where did that number come from?"
 
-One thing isn't done yet: no second person has checked the rules this tool uses to read each source. Every
-answer says so. Until that check is done, compare important figures with the publisher's page.
-
 ## Who made it, and getting help
 
 Jason Touleyrou ([jtouley](https://github.com/jtouley)) made it and looks after it on his own. It's open source.
