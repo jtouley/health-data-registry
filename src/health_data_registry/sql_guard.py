@@ -276,6 +276,8 @@ _SLOW_MESSAGE: Final = (
 # concatenation, replace, lists and structs (see _check_output_size).
 MAX_PAD_LENGTH: Final = 1_000
 MAX_GROWTH: Final = 256
+# The longest strftime format: each code can stand for a word, and a real format is a few dozen characters.
+MAX_FORMAT_LENGTH: Final = 100
 TOO_LARGE: Final = (
     "This query could build text or lists too large to answer safely. Join fewer values together (||, concat, "
     "replace, lists), or return the parts as separate columns."
@@ -1005,22 +1007,26 @@ def _is_splitter(node: exp.Expr) -> bool:
     )
 
 
-def _node_size(node: exp.Expr, children: list[int], column_size: int) -> int:
+def _node_size(node: exp.Expr, children: list[float], column_size: float) -> float:
     """How large one node's value can be, in units of the largest value a table cell holds, from its children's.
 
-    A cell is 1, a padded string is at least 1, and a constant 0 (the query's own text is short). Joining values
-    (||, concat, concat_ws, lists, structs) adds their sizes; replace, regexp_replace (on at least 1 unit so
-    constant or padded inputs cannot multiply by 0) and the splitters multiply; every other node is no larger than
-    its largest input.
+    A cell is 1, a padded string is at least 1, text written in the query is its length in units of
+    MAX_PAD_LENGTH characters, and any other constant 0. Joining values (||, concat, concat_ws, lists, structs)
+    adds their sizes; replace, regexp_replace (on at least 1 unit so constant or padded inputs cannot multiply by
+    0) and the splitters multiply; every other node is no larger than its largest input.
     """
     if isinstance(node, exp.Column | exp.Star):
         return column_size
+    if isinstance(node, exp.Literal):  # other ways to write text ($$...$$, E'...') are refused
+        return len(node.name) / MAX_PAD_LENGTH if node.is_string else 0
     if isinstance(node, exp.Pad):
         return max(1, max(children, default=0))
     if isinstance(node, exp.ConcatWs):
         separator, *values = children or [0]
         return sum(values) + separator * max(0, len(values) - 1)
-    if isinstance(node, exp.DPipe | exp.Concat | exp.Array | exp.Struct):  # after ConcatWs, a Concat
+    if isinstance(
+        node, exp.DPipe | exp.Concat | exp.Array | exp.Struct | exp.Tuple
+    ):  # after ConcatWs, a Concat
         return sum(children)
     if isinstance(node, exp.Replace | exp.RegexpReplace):
         return max(1, children[0]) * _factor(node) if children else 0
@@ -1052,8 +1058,18 @@ def _check_shape(node: exp.Expr) -> None:
             raise SqlRefused("too_large", _UNBOUNDED_MESSAGE)
     if isinstance(node, exp.Min | exp.Max | exp.ArgMax | exp.ArgMin) and node.args.get("count") is not None:
         raise SqlRefused("too_large", _UNBOUNDED_MESSAGE)  # max(x, n) returns a list of the n largest values
-    if isinstance(node, exp.TimeToStr) and _string_literal_length(node.args.get("format")) is None:
-        raise SqlRefused("too_large", "In strftime(), write the format as quoted text, such as '%Y-%m-%d'.")
+    if isinstance(node, exp.TimeToStr):
+        _check_format(node.args.get("format"))
+
+
+def _check_format(fmt: exp.Expr | None) -> None:
+    length = _string_literal_length(fmt)
+    if length is None or length > MAX_FORMAT_LENGTH:
+        raise SqlRefused(
+            "too_large",
+            "In strftime(), write the format as quoted text of at most "
+            f"{MAX_FORMAT_LENGTH} characters, such as '%Y-%m-%d'.",
+        )
 
 
 def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
@@ -1063,31 +1079,32 @@ def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
     call, so the guard refuses what could grow without limit: a recursive WITH, which can repeat any step;
     lpad/rpad with a length that isn't a whole number up to MAX_PAD_LENGTH; a list built from a subquery
     (ARRAY(SELECT ...)) or by max/min/arg_max with a count, which gather a whole column as array_agg does; and
-    strftime with a format that isn't quoted text.
+    strftime with a format that isn't quoted text of at most MAX_FORMAT_LENGTH characters.
 
     Every other value is sized per expression, bottom-up (:func:`_node_size`): a cell is 1, joining values adds
     their sizes, replace and splitting multiply. A column read from a CTE or a derived table carries the size of
     that query's largest output, so growth through a chain of CTEs is counted. Any value larger than MAX_GROWTH is
     refused. Separate output columns and conditions don't multiply each other: the largest one counts.
 
-    The real ceiling for one value is MAX_PAD_LENGTH x MAX_GROWTH characters (256,000), because lpad/rpad can turn
+    The real ceiling for one value is MAX_PAD_LENGTH x MAX_GROWTH characters (256,000, and under one unit of the
+    query's own short text more), because lpad/rpad can turn
     a one-character cell into MAX_PAD_LENGTH characters before it is joined. The OS-level memory limit and hard
     kill of a child process are the second layer (#64).
     """
     for node in tree.walk():
         _check_shape(node)
-    size: dict[int, int] = {}
+    size: dict[int, float] = {}
     by_expression = {id(scope.expression): scope for scope in scopes}
 
-    def _output(scope: Scope) -> int:
+    def _output(scope: Scope) -> float:
         key = id(scope.expression)
         if key not in size:
             _measure(scope.expression, scope)
         return size[key]
 
-    def _derived(scope: Scope | None, qualifier: str = "") -> int:
+    def _derived(scope: Scope | None, qualifier: str = "") -> float:
         """The size of a column read from the CTEs and derived tables in reach (1 for a catalogued table)."""
-        found = 1
+        found: float = 1
         while scope is not None:
             for name, (_node, source) in scope.selected_sources.items():
                 if isinstance(source, Scope) and (not qualifier or name.casefold() == qualifier):
@@ -1115,14 +1132,14 @@ def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
             if inner is not None and inner is not scope:
                 _output(inner)
                 continue
-            column_size = 1
+            column_size: float = 1
             if isinstance(node, exp.Column | exp.Star):
                 column_size = _derived(scope, node.table.casefold() if isinstance(node, exp.Column) else "")
             if inner is not None and isinstance(node, exp.Select):
                 value = max((size[id(e)] for e in node.expressions), default=0)
             else:
                 value = _node_size(node, [size[id(c)] for c in node.iter_expressions()], column_size)
-            if value > MAX_GROWTH:
+            if value >= MAX_GROWTH + 1:  # a fraction over is a separator or two, not growth
                 raise SqlRefused("too_large", TOO_LARGE)
             size[id(node)] = value
 

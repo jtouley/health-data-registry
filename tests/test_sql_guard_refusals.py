@@ -195,3 +195,29 @@ def test_long_operator_chain_never_raises_raw_recursion_error() -> None:
         assert out.sql
     except sql_guard.SqlRefused:
         pass
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT replace('{'x' * 4000}', 'x', '{'y' * 200}') AS s FROM deaths",
+        f"WITH w AS (SELECT '{'x' * 4000}' AS v FROM deaths) SELECT replace(v, 'x', '{'y' * 200}') AS s FROM w",
+        f"SELECT ({', '.join(['state'] * 300)}) AS s FROM deaths",
+        f"SELECT strftime(current_date, '{'%B' * 60}') AS s FROM deaths",
+    ],
+)
+def test_text_written_in_the_query_counts_toward_its_size(sql: str) -> None:
+    assert refused(sql).code == "too_large"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT replace(state || ', ', ',', '{'y' * 200}') AS s FROM deaths",
+        f"SELECT {' || '.join(['state'] * 200)} || ' of ' || state AS s FROM deaths",
+        f"SELECT '{'x' * 4000}' AS note, state FROM deaths",
+        "SELECT strftime(current_date, '%A %d %B %Y') AS s FROM deaths",
+    ],
+)
+def test_short_text_and_ordinary_formats_still_run(sql: str) -> None:
+    assert guard_sql(sql, allowed_tables=TABLES).sql
