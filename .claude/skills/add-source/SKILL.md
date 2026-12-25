@@ -95,14 +95,18 @@ Pick the adapter type ([ADR 0016](../../../docs/adr/0016-crawler-factory.md); co
 | `dashboard_export` | a Tableau dashboard, or CDC AtlasPlus | `detroit_dhd_measles_cases`, `cdc_atlasplus_sti` |
 | `odata` | an OData API | `who_gho_country` |
 
-Extensions (`adapters/extensions/`) reshape a layout by name, such as wide columns to rows. **None fits?** Stop. A
+Extensions (`adapters/extensions/`) reshape a layout by name, such as wide columns to rows. A table with no year
+column, or a county name that repeats across states, can gain a column beside what was sent with `label_columns`
+(a staging extension; raw is untouched). **None fits?** Stop. A
 new type needs an ADR and a new extension needs code: neither is a config-only PR.
 
 ## 3. Catalog entry: `catalog/<id>.yaml`
 
 `id` is `<agency>_<what>`, and is also the contract, semantic model and model name. Fields and rules:
 [adding a dataset](../../../docs/dev/README.md#adding-a-dataset) step 1. `status: draft` (never `reviewed`). Every
-claim in a caveat or comment names where and when you read it. `conditions.labels` is every distinct value the
+claim in a caveat or comment names where and when you read it. What you know from your own knowledge is not a fact:
+find a page that says it, or make it an open question. Write `source.type` (`portal:` in older entries is
+deprecated). `conditions.labels` is every distinct value the
 publisher uses. The `gbd` block is a proposal and says so.
 
 ## 4. Contract and context: `contracts/<id>.odcs.yaml`
@@ -126,7 +130,9 @@ people: here the publisher's documentation answers first, and what only a person
 - Synonyms, measures and dimensions already have one home here, the semantic model and catalog (step 6). Don't
   repeat them in the contract.
 - `verifiedStatements`: the questions a clinician would ask of this table. Give an `answer` (SQL) only after running
-  it on the real data and comparing the figure with the publisher's own; otherwise record the question alone. Each
+  it on the real data and comparing the figure with one the publisher **prints somewhere else**, such as a report or
+  a page. The API or file you loaded from doesn't count: it only shows you read it correctly. With no such figure,
+  record the question alone. Each
   `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
 
 `uv run health-data-registry validate` replaces the skills' validator script.
@@ -144,9 +150,10 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 | Interval ends in order, estimate inside | `sql` |
 | Totals reconcile, only where the publisher says they should | `sql` |
 | A renamed or emptied figure column | `sql`: at least one value, severity error (the generated fill-rate check only warns) |
-| Rows survive the models | `custom` `row_count_matches`, `total_matches` |
+| Rows survive the models | `custom` `row_count_matches`, staging against raw and intermediate against staging (copy `cdc_covid_variants`); `total_matches` where there is a figure to total |
 | Freshness | `custom` `load_within_sla` with `slaProperties` frequency. It times our copy, not the publisher |
 
+- "Say why none" means a line in the PR body for **every** row of this table you wrote no rule for.
 - Severity `error` only for what the codebook or the table's structure guarantees. Something odd in the data is
   `warn` or an open question.
 - What a rule becomes: a named dbt test; `sql` and `library` rules also run on every snapshot and live read
@@ -210,27 +217,30 @@ uv run health-data-registry validate
 uv run health-data-registry check-contracts --source <id>        # live
 HDR_LAKE=<scratchpad>/lake uv run health-data-registry refresh <id>   # live; --max-rows 500 if large
 uv run pytest tests/integration/test_live_<id>.py               # live
-make transform                                                  # dbt on the fixtures
-make check
+make transform                                                  # dbt on the fixtures; about 10 minutes
+make check                                                      # about 25 minutes: run it in the background
 git add -A && git commit                                        # hooks; never --no-verify
 ```
 
 **Results on the real data.** The refresh writes the `sql` and `library` results, and `partial` if sampled, to
 `datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, after `make transform` has installed
-the packages, build your source alone over the scratch lake (live and private sources: the fixtures are all dbt
-reads):
+the packages, build your source and what it reads over the scratch lake. A mart keyed to a place joins `dim_place`,
+so load the Census lists it is built from too (live and private sources: the fixtures are all dbt reads):
 
 ```bash
 L=<scratchpad>/lake; id=<id>
+HDR_LAKE=$L uv run health-data-registry refresh census_ansi_state census_ansi_county census_ansi_place census_county_pop
 bid=$(HDR_LAKE=$L uv run health-data-registry pin-build --id-only --out transform/target/dq-pin.json | tail -1)
 (cd transform && HDR_LAKE=$L HDR_BUILD_PIN=target/dq-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid \
   HDR_TRANSFORM_DB=target/dq.duckdb uv run dbt build --profiles-dir . --project-dir . \
-  --select stg_$id int_$id fct_$id)
+  --select +fct_$id --indirect-selection cautious)
 ```
 
 **Ask it questions** (`HDR_LAKE=$L uv run health-data-registry get-series ...`; `--help` lists the commands):
 
-- Compare a few loaded figures, a total among them, with the publisher's own page.
+- Compare a few loaded figures, a total among them, with the publisher's own page or report. Say in the PR what you
+  compared with; if it was only the API you loaded from, say that.
+- Don't report that something is missing (a population, a place) before loading the source that would hold it.
 - **Places:** ask for a county, a city and the United States, where the source holds them, and check each answer is
   for that place.
 - **Before and after:** take the three most common questions on the topic and run the line below, plus `get-series`
