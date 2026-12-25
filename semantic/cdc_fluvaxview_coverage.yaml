@@ -2,7 +2,8 @@ dataset: cdc_fluvaxview_coverage
 # 0.2.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.3.0: covers_ages says whose figure each series is, for a question naming an age group in words (#204).
-version: 0.3.0
+# 0.4.0: CDC's race and ethnicity rows (ages not stated), declared as a breakdown.
+version: 0.4.0
 vaccination_coverage: [flu_vaccination_coverage]
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Coverage is cumulative
 # through the month shown, so months are never added either; each other dimension says why it can't be added.
@@ -113,3 +114,8 @@ breakdowns:
     dimension: group
     own_groups: true
     source: "the contract's dimension column, for the Age rows"
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_type: "Race and Ethnicity"}
+    label: "{condition}: coverage by the end of the season (through May), {value}, ages not stated by CDC"
+    source: "the contract's dimension_type column (value Race and Ethnicity) and dimension column (CDC's race and ethnicity groups, e.g. 'Hispanic', 'Black, Non-Hispanic'); these rows name no age group"
