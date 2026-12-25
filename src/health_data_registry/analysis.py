@@ -252,7 +252,9 @@ def read_series(
     rows: list[Obs] = []
     # A running total by its metric's aggregation: as-published and summed rows carry period_status too.
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
-    told = breakdown_notes(out["rows"], out["columns"], n)
+    told = breakdown_notes(
+        out["rows"], out["columns"], n, [d.name for d in ds.semantic.dimensions if d.per_figure]
+    )
     # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so.
     # A running total says so itself; a population is one day's estimate; a week or month is not the year.
     by_year = s.measure != "population" and s.week_dimension not in extra

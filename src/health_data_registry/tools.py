@@ -4317,7 +4317,9 @@ def series_rows(
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    told = breakdown_notes(out["rows"], out["columns"], n_keys)
+    told = breakdown_notes(
+        out["rows"], out["columns"], n_keys, [d.name for d in ds.semantic.dimensions if d.per_figure]
+    )
     for r, apart in zip(out["rows"], told, strict=True):
         label, partial = s.place_coverage or "as published", None
         if loc_col is not None:

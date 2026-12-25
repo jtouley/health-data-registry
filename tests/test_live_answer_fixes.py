@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from health_data_registry import tools
+from health_data_registry.query import breakdown_notes
 from health_data_registry.registry import load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,3 +26,13 @@ def test_detroit_coverage_is_never_called_a_fraction() -> None:
         ds = REGISTRY.get(ds_id)
         said = [*ds.entry.caveats, *(c.meaning[0] for c in ds.contract.columns if c.meaning)]
         assert not [t for t in said if "fraction" in t], ds_id
+
+
+def test_a_day_with_one_sample_still_says_its_site_and_units() -> None:
+    columns = ["place", "sample_date", "value", "breakdown_sewershed", "breakdown_units", "breakdown_sample"]
+    rows = [["ut", "2026-01-02", 0.0, 1935, "copies/g dry sludge", "a"]]
+    [told] = breakdown_notes(rows, columns, 2, ["detected", "sample"])
+    assert "sewershed: 1935" in told and "units: copies/g dry sludge" in told
+    assert breakdown_notes(rows, columns, 2) == [
+        ""
+    ]  # no fact of one figure: a lone row needs no telling apart
