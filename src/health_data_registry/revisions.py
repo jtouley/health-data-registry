@@ -511,6 +511,43 @@ def _finalized_source(registry: Registry, ds: Dataset, label: str) -> FinalSourc
     return None
 
 
+def _header_words(label: str) -> str:
+    """A condition label with footnote marks, invisible characters, case, spacing and a trailing comma set aside."""
+    return " ".join(label_key(label.translate(dict.fromkeys(map(ord, "†‡§¶*")))).split()).rstrip(", ")
+
+
+def _unlinked_final(registry: Registry, ds: Dataset, label: str, year: int) -> tuple[str, list[str]]:
+    """What to say where a source finalizes this one but no link is declared for this condition: the cell's words and
+    the notes. A header is named where its words are the condition's; that alone never shows its figure."""
+    for fds in registry:
+        if not any(m.finalizes and m.finalizes.dataset == ds.id for m in fds.semantic.metrics):
+            continue
+        agency, held = fds.entry.agency, fds.entry.years
+        if year < held.start or (held.end is not None and year > held.end):
+            through = str(held.start) if held.end == held.start else f"{held.start} to {held.end or 'now'}"
+            return f"no finalized table for {year} is in the registry", [
+                f"{fds.id}: the registry lists {agency}'s finalized annual table for {through}, not for {year}."
+            ]
+        header = next(
+            (h for h in fds.entry.conditions.labels if _header_words(h) == _header_words(label)), None
+        )
+        if header is None:
+            return (
+                f"not shown: no column of the finalized table is linked to this condition; look in {fds.id}",
+                [
+                    f"{fds.id}: no column of {agency}'s finalized annual table is linked to '{label}' here. The table may "
+                    "print the condition under other words, or not at all: "
+                    f"describe_dataset(source_id='{fds.id}') lists its columns."
+                ],
+            )
+        return f"not shown: the finalized table is not linked to this condition yet; look in {fds.id}", [
+            f"{fds.id}: {agency}'s finalized annual table prints a column '{header}', but the registry has not declared "
+            f"that it counts the same condition as '{label}' here, so its figures are not shown beside these. Look "
+            f"there: get_series(condition='{header}', source_id='{fds.id}', year_start={year}, year_end={year})."
+        ]
+    return "no finalized table for this condition in the registry", []
+
+
 class FinalRows(NamedTuple):
     by_key: dict[tuple[str, str], Final]
     unmatched: list[tuple[str, Any, str | None]]  # (printed area, value, flag) for rows no key names
@@ -719,9 +756,10 @@ def _with_final(
     """Attach the finalized table's figures where a source declares it finalizes this label; the notes it adds."""
     src = _finalized_source(registry, ds, label)
     if src is None:
+        state, notes = _unlinked_final(registry, ds, label, year)
         for p in pairs:
-            _set(p.row, final_state="no finalized table for this condition in the registry")
-        return []
+            _set(p.row, final_state=state)
+        return notes
     fds, weeks = src.dataset, weeks_in_mmwr_year(year)
     agency = fds.entry.agency
     if week < weeks:

@@ -379,12 +379,41 @@ def test_a_year_the_finalized_table_does_not_hold_is_said(tmp_path: Path) -> Non
     assert any("it holds CDC's finalized table for 2023. Ask for year=2023" in n for n in out["notes"])
 
 
-def test_a_condition_no_finalized_table_declares_says_so(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("label", "state", "note"),
+    [
+        # The annual table prints it and no link is declared: the answer says so and names where to look.
+        (LEGIO, "not shown: the finalized table is not linked", "prints a column 'Legionellosis'"),
+        # The same words but for a footnote mark.
+        ("Gonorrhea", "not shown: the finalized table is not linked", "prints a column 'Gonorrhea\u2021'"),
+        # No column has these words.
+        ("Cronobacter invasive infection, infants, Confirmed", "not shown: no column", "or not at all"),
+        # The annual table splits it into two columns: neither is offered as this condition.
+        ("Arboviral diseases, West Nile virus disease", "not shown: no column", "under other words"),
+    ],
+)
+def test_an_unlinked_condition_never_reads_as_having_no_finalized_table(
+    tmp_path: Path, label: str, state: str, note: str
+) -> None:
+    served = _serve_with_annual(tmp_path, [
+        *_table(2023, 52, {"MICHIGAN": ("376", None)}, label=label),
+        *_table(2024, 52, {"MICHIGAN": (None, "420")}, label=label),
+    ], [_annual("Michigan", "420", header="Legionellosis")])  # fmt: skip
+    out = _ask(served, condition=label, year=2023)
+    michigan = _by_area(out)["MICHIGAN"]
+    assert michigan["final_value"] is None and michigan["final_state"].startswith(state)
+    assert michigan["final_state"].endswith(f"look in {ANNUAL}")
+    assert any(n.startswith(f"{ANNUAL}: ") and note in n for n in out["notes"])
+    assert "no finalized table" not in f"{michigan['final_state']} {' '.join(out['notes'])}"
+
+
+def test_an_unlinked_condition_in_a_year_the_finalized_table_lacks_says_the_year(tmp_path: Path) -> None:
     served = _serve(
-        tmp_path, [*_table(2023, 52, {"OHIO": ("10", None)}), *_table(2024, 52, {"OHIO": (None, "11")})]
+        tmp_path, [*_table(2024, 52, {"OHIO": ("10", None)}), *_table(2025, 52, {"OHIO": (None, "11")})]
     )
-    ohio = _by_area(_ask(served, condition=LEGIO, year=2023))["OHIO"]
-    assert ohio["final_state"] == "no finalized table for this condition in the registry"
+    out = _ask(served, condition=LEGIO, year=2024)
+    assert _by_area(out)["OHIO"]["final_state"] == "no finalized table for 2024 is in the registry"
+    assert any("annual table for 2023, not for 2024" in n for n in out["notes"])
 
 
 def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
