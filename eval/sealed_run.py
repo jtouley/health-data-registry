@@ -10,10 +10,10 @@ The steps, in the order the workflow runs them:
 - `source`: read the ciphertext source, `release:<tag>/<asset>` (an asset of this repository's release) or a
   path in the private ops dataset `<owner>/health-data-registry-ops-eval` (`naming.ops_dataset("eval")`).
 - `fetch-hf`: download that path with the eval environment's `EVAL_HF_TOKEN`.
-- `expect`: the plaintext sha256 the labels must have. With `reaudited_labels` blank, the frozen TEST v1
-  (`scorer.TEST_SHA256`). Otherwise the input must be the sha256 of the ciphertext just fetched and be listed in
-  `scorer.REAUDITED_TEST`, which only a reviewed pull request changes: a dispatch input alone can't point the run
-  at labels nobody reviewed.
+- `expect`: the plaintext sha256 the labels must have. eval/sealed_test.toml registers the ciphertext, its
+  sha256 and the labels' sha256 (`read_registration`), and only a reviewed pull request changes it. The labels are
+  the frozen TEST v1 (`scorer.TEST_SHA256`) or a re-audited set `scorer.REAUDITED_TEST` lists for that
+  ciphertext, and the file just fetched must have the registered sha256.
 - `decrypt`: `age --decrypt` with the identity on standard input (never on disk or a command line). The secret
   may be the one `AGE-SECRET-KEY-1...` line or the whole file `age-keygen` writes (its `#` comment lines and that
   line); only the key line reaches age, and anything else is refused without quoting it. The
@@ -34,6 +34,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,28 +96,54 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def expected_plaintext_sha(ciphertext_sha: str, reaudited: str) -> str:
+@dataclass(frozen=True)
+class Registration:
+    """What eval/sealed_test.toml registers about the sealed TEST set."""
+
+    ciphertext: str  # where it is (parse_source)
+    ciphertext_sha256: str
+    labels_sha256: str  # of the plaintext
+
+
+def read_registration(path: Path) -> Registration | None:
+    """The registration, or None while any of the three is missing (TEST is not set up yet). One that is there but
+    wrong, or names labels nobody reviewed, is refused."""
+    try:
+        doc = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise SealedRunError(f"eval/sealed_test.toml can't be read ({type(exc).__name__}).") from exc
+    values = [doc.get(k) for k in ("ciphertext", "ciphertext_sha256", "labels_sha256")]
+    if any(v is None or v == "" for v in values):
+        return None
+    if not all(isinstance(v, str) for v in values):
+        raise SealedRunError("eval/sealed_test.toml's three entries must be text.")
+    ciphertext, cipher_sha, labels_sha = (str(v) for v in values)
+    parse_source(ciphertext)
+    if not (SHA256_RE.fullmatch(cipher_sha) and SHA256_RE.fullmatch(labels_sha)):
+        raise SealedRunError("eval/sealed_test.toml's sha256s must be 64-character lower-case hex digests.")
+    if labels_sha not in (TEST_SHA256, scorer.REAUDITED_TEST.get(cipher_sha)):
+        raise SealedRunError(
+            "eval/sealed_test.toml names labels that are neither TEST v1 nor the set REAUDITED_TEST in "
+            "eval/scorer.py lists for that ciphertext."
+        )
+    return Registration(ciphertext, cipher_sha, labels_sha)
+
+
+def label_set(registration: Registration) -> str:
+    """The use log's name for the registered labels: v1, or a re-audited set's ciphertext sha256."""
+    return "v1" if registration.labels_sha256 == TEST_SHA256 else registration.ciphertext_sha256
+
+
+def expected_plaintext_sha(ciphertext_sha: str, registration: Registration | None) -> str:
     """The plaintext sha256 the decrypted labels must have (see the module docstring, `expect`)."""
-    if not SHA256_RE.fullmatch(ciphertext_sha):
-        raise SealedRunError("The ciphertext's sha256 is not a 64-character hex digest.")
-    reaudited = reaudited.strip().lower()
-    if not reaudited:
-        return TEST_SHA256
-    if not SHA256_RE.fullmatch(reaudited):
+    if registration is None:
+        raise SealedRunError("The sealed TEST set is not registered in eval/sealed_test.toml.")
+    if ciphertext_sha != registration.ciphertext_sha256:
         raise SealedRunError(
-            "reaudited_labels must be blank (TEST v1) or the 64-character sha256 of the re-audited ciphertext."
+            "The ciphertext fetched is not the one eval/sealed_test.toml registers (its sha256 differs). Nothing "
+            "was decrypted. Check the file in the ops dataset, or register the new one in a reviewed pull request."
         )
-    if reaudited != ciphertext_sha:
-        raise SealedRunError(
-            f"The ciphertext fetched has sha256 {ciphertext_sha}, not the reaudited_labels hash {reaudited}. "
-            "Check the source and the hash."
-        )
-    if reaudited not in scorer.REAUDITED_TEST:
-        raise SealedRunError(
-            f"The re-audited ciphertext {reaudited} is not listed in REAUDITED_TEST in eval/scorer.py. "
-            "Add it there in a reviewed pull request, then run again from main."
-        )
-    return scorer.REAUDITED_TEST[reaudited]
+    return registration.labels_sha256
 
 
 def _write_private(path: Path, data: bytes) -> None:
@@ -282,7 +309,8 @@ def _run(a: argparse.Namespace) -> int:
             got = fetch_hf(a.path, a.out_dir, os.environ.get("EVAL_HF_TOKEN", ""), owner=owner)
             _out(f"path={got}")
         case "expect":
-            _out(f"plaintext_sha256={expected_plaintext_sha(a.ciphertext_sha, a.reaudited)}")
+            registration = read_registration(a.registration)
+            _out(f"plaintext_sha256={expected_plaintext_sha(a.ciphertext_sha, registration)}")
         case "decrypt":
             identity = identity_line(os.environ.get("EVAL_TEST_KEY", ""))
             decrypt(a.ciphertext, a.out, identity, expect_sha=a.expect_sha, age=a.age)
@@ -306,7 +334,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     fh.add_argument("--out-dir", required=True, type=Path)
     ex = sub.add_parser("expect", help="the plaintext sha256 the labels must have")
     ex.add_argument("--ciphertext-sha", required=True)
-    ex.add_argument("--reaudited", default="")
+    ex.add_argument("--registration", type=Path, default=Path("eval/sealed_test.toml"))
     de = sub.add_parser("decrypt", help="decrypt with EVAL_TEST_KEY and check the plaintext sha256")
     de.add_argument("--ciphertext", required=True, type=Path)
     de.add_argument("--out", required=True, type=Path)

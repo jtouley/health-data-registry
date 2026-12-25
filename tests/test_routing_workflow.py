@@ -311,15 +311,12 @@ def _key_loop(run: str) -> str:
 
 
 def test_every_copy_of_the_key_check_counts_the_same_way() -> None:
-    # Three jobs check EVAL_TEST_KEY before checkout, so each holds its own copy of the loop; they must not drift.
+    # Two jobs check EVAL_TEST_KEY before checkout, so each holds its own copy of the loop; they must not drift.
     # Making it one script is a follow-up (the review of #385).
     sealed_test = yaml.safe_load((WORKFLOW.parent / "sealed-test.yml").read_text(encoding="utf-8"))["jobs"]
     name = "Check the eval environment's secrets are set"
     runs = [next(s for s in steps("sealed") if s.get("name") == name)["run"]]
-    runs += [
-        next(s for s in sealed_test[job]["steps"] if s.get("name") == name)["run"]
-        for job in ("evaluate", "label-check")
-    ]
+    runs.append(next(s for s in sealed_test["evaluate"]["steps"] if s.get("name") == name)["run"])
     loops = {_key_loop(r) for r in runs}
     assert len(loops) == 1, loops
 

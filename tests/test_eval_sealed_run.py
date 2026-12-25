@@ -24,8 +24,10 @@ from eval.sealed_run import (
     decrypt,
     expected_plaintext_sha,
     fetch_hf,
+    label_set,
     parse_source,
     prior_uses,
+    read_registration,
     score_run,
 )
 
@@ -110,26 +112,62 @@ def test_parse_source_refuses_anything_but_plain_names(spec: str) -> None:
 CIPHER = "ab" * 32
 
 
-def test_blank_reaudited_means_the_frozen_test_v1() -> None:
-    assert expected_plaintext_sha(CIPHER, "") == TEST_SHA256
-    assert expected_plaintext_sha(CIPHER, "  ") == TEST_SHA256
+def registration(tmp_path: Path, **entries: str) -> Path:
+    path = tmp_path / "sealed_test.toml"
+    path.write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in entries.items()), encoding="utf-8")
+    return path
 
 
-def test_a_reaudited_hash_must_be_the_ciphertext_and_listed(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(SealedRunError, match="not the reaudited_labels hash"):
-        expected_plaintext_sha(CIPHER, "cd" * 32)
-    with pytest.raises(SealedRunError, match="not listed in REAUDITED_TEST"):
-        expected_plaintext_sha(CIPHER, CIPHER)
+FULL = {"ciphertext": "test/t.age", "ciphertext_sha256": CIPHER, "labels_sha256": TEST_SHA256}
+
+
+@pytest.mark.parametrize("missing", list(FULL))
+def test_a_set_missing_any_of_the_three_is_not_registered(tmp_path: Path, missing: str) -> None:
+    rest = {k: v for k, v in FULL.items() if k != missing}
+    assert read_registration(registration(tmp_path, **rest)) is None
+    assert read_registration(registration(tmp_path, **rest, **{missing: ""})) is None
+
+
+def test_a_full_registration_names_test_v1_or_a_listed_reaudit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    got = read_registration(registration(tmp_path, **FULL))
+    assert got is not None and label_set(got) == "v1"
+    assert expected_plaintext_sha(CIPHER, got) == TEST_SHA256
     monkeypatch.setattr(scorer, "REAUDITED_TEST", {CIPHER: "ef" * 32})
-    assert expected_plaintext_sha(CIPHER, CIPHER.upper()) == "ef" * 32
+    again = read_registration(registration(tmp_path, **{**FULL, "labels_sha256": "ef" * 32}))
+    assert again is not None and label_set(again) == CIPHER
+    assert expected_plaintext_sha(CIPHER, again) == "ef" * 32
 
 
-@pytest.mark.parametrize("bad", ["abc", "g" * 64, "ab" * 33])
-def test_hashes_must_be_hex_digests(bad: str) -> None:
-    with pytest.raises(SealedRunError, match="reaudited_labels must be blank"):
-        expected_plaintext_sha(CIPHER, bad)
-    with pytest.raises(SealedRunError, match="not a 64-character hex digest"):
-        expected_plaintext_sha(bad, "")
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"labels_sha256": "ef" * 32},  # not reviewed
+        {"labels_sha256": "abc"},
+        {"ciphertext_sha256": "g" * 64},
+        {"ciphertext": "../x"},
+    ],
+)
+def test_a_wrong_registration_is_refused_not_taken_as_missing(tmp_path: Path, bad: dict[str, str]) -> None:
+    with pytest.raises(SealedRunError):
+        read_registration(registration(tmp_path, **{**FULL, **bad}))
+
+
+def test_an_unreadable_or_mistyped_registration_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "sealed_test.toml"
+    for text in ('ciphertext = "x', 'ciphertext = 3\nciphertext_sha256 = "a"\nlabels_sha256 = "b"\n'):
+        path.write_text(text, encoding="utf-8")
+        with pytest.raises(SealedRunError):
+            read_registration(path)
+
+
+def test_only_the_registered_ciphertext_is_decrypted(tmp_path: Path) -> None:
+    got = read_registration(registration(tmp_path, **FULL))
+    with pytest.raises(SealedRunError):
+        expected_plaintext_sha("cd" * 32, got)
+    with pytest.raises(SealedRunError):
+        expected_plaintext_sha(CIPHER, None)
 
 
 def test_test_v1_was_run_once_before_the_log() -> None:
@@ -392,10 +430,11 @@ def test_questions_refuses_a_record_with_no_question(tmp_path: Path, monkeypatch
 # ------------------------------------------------------------------------------------------ the command line
 
 
-def test_main_prints_key_value_lines(capsys: pytest.CaptureFixture[str]) -> None:
+def test_main_prints_key_value_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert sealed_run.main(["source", "release:t1/a.age"]) == 0
     assert capsys.readouterr().out == "kind=release\ntag=t1\nname=a.age\n"
-    assert sealed_run.main(["expect", "--ciphertext-sha", CIPHER]) == 0
+    registered = str(registration(tmp_path, **FULL))
+    assert sealed_run.main(["expect", "--ciphertext-sha", CIPHER, "--registration", registered]) == 0
     assert capsys.readouterr().out == f"plaintext_sha256={TEST_SHA256}\n"
     assert sealed_run.main(["prior-uses", TEST_SHA256]) == 0
     assert capsys.readouterr().out == "prior_uses=1\n"
@@ -486,7 +525,10 @@ def test_round_trip_with_a_throwaway_key_prints_aggregates_only(
     labels, transcript, answers, _ = scored_inputs(tmp_path)
     labels.unlink()  # only the decrypted copy is scored
 
-    assert sealed_run.main(["expect", "--ciphertext-sha", cipher_sha, "--reaudited", cipher_sha]) == 0
+    registered = registration(
+        tmp_path, ciphertext="test/t.age", ciphertext_sha256=cipher_sha, labels_sha256=digest
+    )
+    assert sealed_run.main(["expect", "--ciphertext-sha", cipher_sha, "--registration", str(registered)]) == 0
     assert (
         sealed_run.main(["decrypt", "--ciphertext", str(cipher), "--out", str(plain), "--expect-sha", digest])
         == 0

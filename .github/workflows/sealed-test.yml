@@ -1,89 +1,58 @@
-# The sealed TEST set: run it on a commit of main, or list the TEST items a catalog change may have made stale.
-# Manual dispatch only, from main, at release milestones; never per pull request (hard rule 14, issue #47).
+# The sealed TEST set: a regression test on main, run after a refresh publishes a release and only when something
+# that can move an answer changed since the last scored run (#491, the maintainer's decision of 9 Dec 2026). It
+# spends money by itself. No manual start, no push trigger and no timer (hard rule 14).
 #
-#   inputs       fills in every input left blank but base_commit (label-check needs it typed), then refuses, and fails the run, unless it was started on main
-#                with well-formed inputs and the eval environment still allows main only (it reads the environment's
-#                settings; no secrets). Defaults: ciphertext, the current TEST ciphertext named in
-#                eval/sealed_test.toml at this workflow's commit; commit, the commit the run started on (main's
-#                head, github.sha); wave, the date and that short sha (2026-12-02-766642a). A typed value
-#                overrides each, and later jobs read the values from this job's outputs, never from inputs.*.
-#   evaluate     (mode evaluate) in the GitHub environment `eval`: checks the commit is on main and the driver
-#                is here, builds the server at that commit (`uv sync --locked`), fetches the ciphertext and
-#                checks its hash, builds a fresh lake of the public sources from their publishers, checks that
-#                the driver can ask one DEV question through the server, and only then decrypts with
-#                EVAL_TEST_KEY. It hands the driver the questions alone (eval/drive.py, ANTHROPIC_API_KEY and the
-#                answering model control_plane/golive.yaml names, ci.answerer_model, as go-live uses), scores
-#                the run with eval/scorer.py and writes the aggregate tables of eval/report.py to the job summary.
-#   label-check  (mode label-check) in `eval`: checks both commits are on main, base before commit, then
-#                decrypts the labels and lists the TEST item ids whose labels depend on catalog entries changed
-#                between base_commit and commit (eval/label_check.py), with a fixed reason per id. Nothing from
-#                either commit is run: their catalog files are read with git.
-#   intent       before either job that decrypts, from a job of its own (#145): one "sealed-test-intent" comment
-#                on the use-log issue (kind, label set, date, commits, actor, the run attempt), so a run whose
-#                runner is lost after decrypting is still counted. A decrypting job refuses an attempt with no
-#                intent of its own ("Re-run failed jobs"): use "Re-run all jobs", or dispatch a new run.
-#   use-log      whenever a run reached the decrypt step, even if decrypting then failed: one comment on the issue
-#                "Sealed TEST use log" (date, kind, wave, server and harness commits, actor, the ciphertext and
-#                label sha256s, the run attempt), and the label set's use counts, every intent of the set whose
-#                attempt logged nothing included. A job that stopped before the decrypt step, and lived to say so,
-#                gets one "sealed-test-unused" comment instead, which answers its intent. The issue is pinned by
-#                number in eval/sealed_run.py (USE_LOG_ISSUE, #145).
+#   gate      reads the refresh run, its jobs and the use log, and decides (eval/sealed_gate.py): nothing for a
+#             re-run, for a refresh that published no release, while eval/sealed_test.toml doesn't register the
+#             ciphertext, its sha256 and the labels' ("not set up yet", green), for a refresh that already had a
+#             run, or when the fingerprint of what can move an answer equals the last scored run's or an invalid
+#             run's. No secret reaches it. When it will run, it refuses unless the eval environment allows main only.
+#   intent    before the job that decrypts, from a job of its own (#145): one "sealed-test-intent" comment on the
+#             use-log issue (label set, date, commit, fingerprint, refresh run, run attempt), so a run whose
+#             runner is lost after decrypting is still counted.
+#   evaluate  in the GitHub environment `eval`: builds the server at this workflow's commit on main
+#             (`uv sync --locked`), fetches the ciphertext and checks its registered hash, builds a fresh lake of
+#             the public sources from their publishers, checks that the driver can ask one DEV question through
+#             the server, and only then decrypts with EVAL_TEST_KEY. It hands the driver the questions alone
+#             (eval/drive.py, ANTHROPIC_API_KEY and the answering model control_plane/golive.yaml names,
+#             ci.answerer_model, as go-live uses), scores the run with eval/scorer.py and writes the aggregate
+#             tables of eval/report.py to the job summary.
+#   use-log   whenever a run reached the decrypt step, even if decrypting then failed: one comment on the issue
+#             "Sealed TEST use log" (date, commit, label and ciphertext sha256s, the outcome and fingerprint, the
+#             run attempt), and the labels' use count, every intent whose attempt logged nothing included. A job
+#             that stopped before the decrypt step, and lived to say so, gets one "sealed-test-unused" comment
+#             instead, which answers its intent. The issue is pinned by number in eval/sealed_run.py
+#             (USE_LOG_ISSUE, #145). Only `outcome=scored` sets the fingerprint later runs are compared with;
+#             `outcome=invalid` (the driver's exit 3) is not retried for the same fingerprint.
 #
 # What it never does: print, upload, cache or commit the plaintext, a question, a label, an answer or a
 # per-question row. The plaintext is checked against its sha256 in memory and written (mode 0600) only to the
 # runner's temporary directory, which the last step removes; the driver's and the scorer's output goes to files
 # there too, never to the log. No artifacts and no caches (setup-uv's cache is off). The key reaches age on
-# standard input, never a file or a command line, and is set only on the decrypt step. The harness (eval/) is the
-# workflow's own commit on main; only the server is built at the commit under test, and that commit must be on
-# main, so every line of code that runs beside the plaintext was reviewed.
+# standard input, never a file or a command line, and is set only on the decrypt step. Every line of code that
+# runs is main's own (this workflow's commit); nothing from the triggering event is run or checked out, and only
+# the refresh run's id is taken from it.
 #
 # Owner steps (docs/dev/automation.md): create the environment `eval` with deployment branches "main" only (the
-# inputs job refuses to run without it), with no required reviewer (the maintainer's decision of 9 Dec 2026), and
-# add EVAL_TEST_KEY (the age identity: its AGE-SECRET-KEY-1... line, or the whole file age-keygen writes, whose "#"
+# gate job refuses to run without it), with no required reviewer (the maintainer's decision of 9 Dec 2026), add
+# EVAL_TEST_KEY (the age identity: its AGE-SECRET-KEY-1... line, or the whole file age-keygen writes, whose "#"
 # comment lines are skipped; anything else is refused, and only the key line reaches age), ANTHROPIC_API_KEY and,
-# for a source in the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). The model
-# that answers is control_plane/golive.yaml's ci.answerer_model (#720); the EVAL_MODEL variable is no longer read.
+# for a source in the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval), and
+# register TEST in eval/sealed_test.toml in a reviewed pull request.
 # Docs: eval/README.md.
 name: Sealed TEST eval
 
 on:
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: "Every run of either mode decrypts TEST and is logged as one use of it, inputs typed or blank. evaluate: run and score the sealed TEST set on the commit. label-check: list the TEST items whose labels depend on catalog entries changed between base_commit and commit (no server run)."
-        type: choice
-        options: [evaluate, label-check]
-        default: evaluate
-      ciphertext:
-        description: "Blank: the current TEST ciphertext named in eval/sealed_test.toml. Or where the encrypted TEST labels are: a path in the private ops dataset <owner>/health-data-registry-ops-eval, or release:<tag>/<asset> for an asset of one of this repository's releases."
-        required: false
-        default: ""
-        type: string
-      commit:
-        description: "Blank: the commit this run starts on (main's head). Or the full 40-character sha of a commit on main to evaluate (label-check: the newer catalog)."
-        required: false
-        default: ""
-        type: string
-      base_commit:
-        description: "label-check only: the full sha of the older catalog on main, such as the commit the labels were audited against."
-        required: false
-        default: ""
-        type: string
-      wave:
-        description: "Blank: the date and main's short sha, such as 2026-12-02-766642a. Or a short name for this run, such as v1-release-0.3 (letters, digits, '.', '_', '-' and spaces, up to 40)."
-        required: false
-        default: ""
-        type: string
-      reaudited_labels:
-        description: "Blank for the frozen TEST v1. For a re-audited set: the sha256 of its ciphertext, which must already be listed in REAUDITED_TEST in eval/scorer.py."
-        required: false
-        default: ""
-        type: string
+  workflow_run:
+    workflows: ["Weekly refresh"]
+    types: [completed]
+    branches: [main]
 
 permissions: {}
 
-# One sealed run at a time. A run in progress is never cancelled; GitHub keeps one waiting run per group, so a newer
-# dispatch replaces a waiting one, which has fetched and decrypted nothing.
+# One sealed run at a time, so the next one reads what this one logged. A run in progress is never cancelled;
+# GitHub keeps one waiting run per group, so a newer refresh replaces a waiting one, which has fetched and
+# decrypted nothing.
 concurrency:
   group: sealed-test
   cancel-in-progress: false
@@ -93,101 +62,73 @@ defaults:
     shell: bash
 
 jobs:
-  inputs:
-    name: Check the run and its inputs
+  gate:
+    name: Did the refresh publish, and did anything change?
+    # An early refusal of another repository's or branch's run; eval/sealed_gate.py checks the run itself too.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 15
     permissions:
-      actions: read # the eval environment's deployment-branch settings
-      contents: read # eval/sealed_test.toml at this workflow's commit
-    # The inputs as the run uses them: each one typed, or its default. Every later job reads these, never inputs.*.
+      actions: read # the refresh run, its jobs and the eval environment's deployment branches
+      contents: read
+      issues: read # the use log
     outputs:
-      ciphertext: ${{ steps.check.outputs.ciphertext }}
-      commit: ${{ steps.check.outputs.commit }}
-      wave: ${{ steps.check.outputs.wave }}
+      run: ${{ steps.decide.outputs.run }}
+      fingerprint: ${{ steps.decide.outputs.fingerprint }}
+      label_set: ${{ steps.decide.outputs.label_set }}
+      ciphertext: ${{ steps.decide.outputs.ciphertext }}
+      refresh_run: ${{ steps.decide.outputs.refresh_run }}
     steps:
-      - name: Check out the TEST defaults (this workflow's commit)
+      - name: Check out main (this workflow's commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: eval/sealed_test.toml
-          sparse-checkout-cone-mode: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install the locked dependencies
+        run: uv sync --locked --no-dev
 
-      - name: Fill in the defaults and check the run is on main and every input is well formed
-        id: check
+      - name: Read the refresh run, its jobs and the use log
         env:
-          REF: ${{ github.ref }}
-          SHA: ${{ github.sha }}
-          MODE: ${{ inputs.mode }}
-          CIPHERTEXT: ${{ inputs.ciphertext }}
-          COMMIT: ${{ inputs.commit }}
-          BASE: ${{ inputs.base_commit }}
-          WAVE: ${{ inputs.wave }}
-          REAUDITED: ${{ inputs.reaudited_labels }}
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_RUN: ${{ github.event.workflow_run.id }}
         run: |
           set +x
-          bad=0
-          # A blank input takes its default; a typed one overrides it and is checked the same way below.
-          if [ -z "${CIPHERTEXT// /}" ]; then
-            # Exit 1, and print nothing, when the file can't be read or parsed, or names no ciphertext or a blank one.
-            read_default='import sys, tomllib
-          try:
-              v = tomllib.load(open(sys.argv[1], "rb")).get("ciphertext")
-          except (OSError, tomllib.TOMLDecodeError):
-              sys.exit(1)
-          if not isinstance(v, str) or not v.strip():
-              sys.exit(1)
-          print(v.strip())'
-            if ! CIPHERTEXT=$(python3 -c "$read_default" eval/sealed_test.toml); then
-              echo "::error::eval/sealed_test.toml names no ciphertext, or cannot be read, so there is no default. Type the ciphertext, or fix that file in a reviewed pull request."
-              exit 1
-            fi
-            echo "ciphertext: $CIPHERTEXT (the default, from eval/sealed_test.toml)"
-          fi
-          if [ -z "${COMMIT// /}" ]; then
-            COMMIT="$SHA"
-            echo "commit: $COMMIT (the default, the commit this run started on)"
-          fi
-          if [ -z "${WAVE// /}" ]; then
-            WAVE="$(date -u +%Y-%m-%d)-${SHA:0:7}"
-            echo "wave: $WAVE (the default, the date and the short sha)"
-          fi
-          if [ "$REF" != "refs/heads/main" ]; then
-            echo "::error::The sealed TEST set runs only from main, so EVAL_TEST_KEY is never read on another branch. Start it from the Actions tab with the branch set to main."
-            bad=1
-          fi
-          if ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::commit must be a full 40-character commit sha (lower case), not a branch or tag name."
-            bad=1
-          fi
-          if [ "$MODE" = "label-check" ] && ! [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::label-check needs base_commit: the full 40-character sha of the older catalog."
-            bad=1
-          fi
-          if ! [[ "$WAVE" =~ ^[A-Za-z0-9][A-Za-z0-9._\ -]{0,39}$ ]]; then
-            echo "::error::wave must be 1 to 40 letters, digits, '.', '_', '-' or spaces, starting with a letter or digit."
-            bad=1
-          fi
-          if [ -n "$REAUDITED" ] && ! [[ "$REAUDITED" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::reaudited_labels must be blank, or the 64-character sha256 of the re-audited ciphertext."
-            bad=1
-          fi
-          name='[A-Za-z0-9][A-Za-z0-9._-]{0,199}'
-          if ! [[ "$CIPHERTEXT" =~ ^release:${name}/${name}$ || "$CIPHERTEXT" =~ ^${name}(/${name})*$ ]]; then
-            echo "::error::ciphertext must be a path in the ops dataset made of plain names (letters, digits, '.', '_', '-'), or release:<tag>/<asset>."
-            bad=1
-          fi
-          if [ "$bad" -ne 0 ]; then
+          if ! [[ "$REFRESH_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::The refresh run's id is not a number; nothing was run."
             exit 1
           fi
-          # Each value is checked above: no newline or other text can reach the outputs.
-          {
-            echo "ciphertext=$CIPHERTEXT"
-            echo "commit=$COMMIT"
-            echo "wave=$WAVE"
-          } >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/gate"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REFRESH_RUN" > "$RUNNER_TEMP/gate/run.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$REFRESH_RUN/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | {name, steps: [.steps[]? | {name, conclusion}]}' > "$RUNNER_TEMP/gate/jobs.jsonl"
+          # shellcheck source=/dev/null
+          . eval/use_log_issue.sh
+          issue=$(USE_LOG_CREATE=no use_log_issue)
+          : > "$RUNNER_TEMP/gate/comments.jsonl"
+          if [ -n "$issue" ]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100" \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | .body | @json' \
+              > "$RUNNER_TEMP/gate/comments.jsonl"
+          fi
+
+      - name: Decide whether TEST runs
+        id: decide
+        env:
+          HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          uv run --no-sync python -m eval.sealed_gate --run "$RUNNER_TEMP/gate/run.json" \
+            --jobs "$RUNNER_TEMP/gate/jobs.jsonl" --comments "$RUNNER_TEMP/gate/comments.jsonl" \
+            --repository "$GITHUB_REPOSITORY" --attempt "$ATTEMPT"
 
       - name: Check the eval environment allows main only
+        if: steps.decide.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -216,10 +157,10 @@ jobs:
 
   intent:
     name: Record the intent to decrypt the sealed labels
-    needs: inputs
-    # Before either job that decrypts, from a job of its own (#145): if the decrypting job's runner is lost, this
-    # entry still counts the use. No secret reaches it.
-    if: github.ref == 'refs/heads/main' && (inputs.mode == 'evaluate' || inputs.mode == 'label-check')
+    needs: gate
+    # From a job of its own, before the one that decrypts (#145): if that job's runner is lost, this entry still
+    # counts the use. No secret reaches it.
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -236,11 +177,10 @@ jobs:
         id: log
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ inputs.mode }}
-          COMMIT: ${{ needs.inputs.outputs.commit }}
-          HARNESS: ${{ github.sha }}
-          ACTOR: ${{ github.triggering_actor }}
-          REAUDITED: ${{ inputs.reaudited_labels }}
+          LABEL_SET: ${{ needs.gate.outputs.label_set }}
+          FINGERPRINT: ${{ needs.gate.outputs.fingerprint }}
+          REFRESH_RUN: ${{ needs.gate.outputs.refresh_run }}
+          COMMIT: ${{ github.sha }}
           ATTEMPT: ${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
@@ -249,16 +189,16 @@ jobs:
           . eval/use_log_issue.sh
           issue=$(use_log_issue)
           echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
-          entry="sealed-test-intent kind=$MODE set=${REAUDITED:-v1} date=$(date -u +%Y-%m-%d) commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
+          entry="sealed-test-intent kind=evaluate set=$LABEL_SET date=$(date -u +%Y-%m-%d) commit=$COMMIT fingerprint=$FINGERPRINT refresh=$REFRESH_RUN run=$RUN_URL"
           gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$entry" > /dev/null
           echo "Intent logged on issue #$issue."
 
   evaluate:
     name: Run and score the sealed TEST set
-    needs: [inputs, intent]
+    needs: [gate, intent]
     # An early refusal, not a protection: only the eval environment's deployment-branch rule (main only) keeps
     # its secrets off other branches.
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'evaluate'
+    if: github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     environment: eval
@@ -270,6 +210,7 @@ jobs:
       plaintext_sha256: ${{ steps.expect.outputs.plaintext_sha256 }}
       prior_uses: ${{ steps.expect.outputs.prior_uses }}
       not_decrypted: ${{ steps.unused.outputs.not_decrypted }}
+      outcome: ${{ steps.ask.outputs.outcome || steps.score.outputs.outcome }}
       attempt: ${{ github.run_attempt }}
     steps:
       - name: Check this attempt logged its own intent
@@ -280,7 +221,7 @@ jobs:
           set +x
           # "Re-run failed jobs" keeps the successful intent job, so this attempt's decryption would have no intent.
           if [ "$INTENT_ATTEMPT" != "$ATTEMPT" ]; then
-            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. Use \"Re-run all jobs\", or start a new run."
+            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. A sealed run is not repeated by hand; the next published refresh decides again."
             exit 1
           fi
 
@@ -289,7 +230,7 @@ jobs:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
-          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
+          CIPHERTEXT: ${{ needs.gate.outputs.ciphertext }}
         run: |
           set +x
           bad=0
@@ -327,61 +268,28 @@ jobs:
           fi
           exit "$bad"
 
-      - name: Check out the harness (this workflow's commit on main)
+      - name: Check out main (this workflow's commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: harness
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check the commit is on main and the driver is here
-        working-directory: harness
-        env:
-          COMMIT: ${{ needs.inputs.outputs.commit }}
-        run: |
-          set +x
-          if ! git cat-file -e "${COMMIT}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$COMMIT" HEAD; then
-            echo "::error::Commit $COMMIT is not on main. The sealed set is run only on reviewed code: pick a commit from main's history."
-            exit 1
-          fi
-          # The driver asks each question through the server with the model EVAL_MODEL names and writes the
-          # transcript and answers (eval/README.md, "Driving a run"). If it is missing from this commit, stop
-          # here, before anything is fetched or decrypted, so no use of TEST is spent.
-          if [ ! -f eval/drive.py ]; then
-            echo "::error::The question driver eval/drive.py is not on main yet, so the sealed set can't be asked. Nothing was fetched or decrypted. Add the driver in a reviewed pull request, then run again."
-            exit 1
-          fi
-          echo "Commit $COMMIT is on main; the driver is present."
-
-      - name: Check out the server at the commit under test
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.inputs.outputs.commit }}
-          path: server
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.32"
-          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
-          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
       - name: Install age and the locked dependencies
         run: |
-          harness/scripts/install_age.sh | tee "$RUNNER_TEMP/age-version.txt"
-          # The harness runs the driver, so it installs the eval group (the Claude API client), which is not a
-          # default group; the server never needs it.
-          (cd harness && uv sync --locked --no-dev --group eval)
-          (cd server && uv sync --locked --no-dev)
+          scripts/install_age.sh | tee "$RUNNER_TEMP/age-version.txt"
+          # The driver needs the eval group (the Claude API client), which is not a default group.
+          uv sync --locked --no-dev --group eval
 
       - name: Read the answering model from the config
         id: model
-        working-directory: harness
         run: |
           # One setting names the answerer for both evals (#720): control_plane/golive.yaml's ci.answerer_model, at
-          # the harness's commit on main, reviewed in a config pull request (hard rule 16). golive.Ci checks it is
+          # this commit of main, reviewed in a config pull request (hard rule 16). golive.Ci checks it is
           # one token, so it can't add a line to the output.
           model=$(uv run --no-sync python -c 'from pathlib import Path; from health_data_registry import golive; c = golive.load_config(Path(".")).ci; print(c.answerer_model if c else "")')
           if [ -z "$model" ]; then
@@ -393,9 +301,8 @@ jobs:
 
       - name: Fetch the ciphertext
         id: fetch
-        working-directory: harness
         env:
-          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
+          CIPHERTEXT: ${{ needs.gate.outputs.ciphertext }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -421,12 +328,9 @@ jobs:
 
       - name: Check which labels the ciphertext must hold
         id: expect
-        working-directory: harness
-        env:
-          REAUDITED: ${{ inputs.reaudited_labels }}
         run: |
           sha=$(sha256sum "$RUNNER_TEMP/sealed/test.age" | cut -d' ' -f1)
-          out=$(uv run --no-sync python -m eval.sealed_run expect --ciphertext-sha "$sha" --reaudited "$REAUDITED") || { echo "$out"; exit 1; }
+          out=$(uv run --no-sync python -m eval.sealed_run expect --ciphertext-sha "$sha") || { echo "$out"; exit 1; }
           plain=$(sed -n 's/^plaintext_sha256=//p' <<<"$out")
           prior=$(uv run --no-sync python -m eval.sealed_run prior-uses "$plain" | sed -n 's/^prior_uses=//p')
           {
@@ -437,12 +341,10 @@ jobs:
           echo "Ciphertext sha256 $sha; the labels must have sha256 $plain."
 
       - name: Build a fresh lake of the public sources at the commit
-        working-directory: server
         run: |
           mkdir -p "$RUNNER_TEMP/lake"
           export HDR_LAKE="$RUNNER_TEMP/lake"
-          # getattr: a commit from before catalog entries had `hosting` serves every source as public.
-          ids=$(uv run --no-sync python -c 'from health_data_registry.registry import load_registry; print(" ".join(sorted(d.id for d in load_registry() if getattr(d.entry, "hosting", "public") == "public")))')
+          ids=$(uv run --no-sync python -c 'from health_data_registry.registry import load_registry; print(" ".join(sorted(d.id for d in load_registry() if d.entry.hosting == "public")))')
           if [ -z "$ids" ]; then
             echo "::error::The catalog at this commit lists no public source, so there is nothing to serve."
             exit 1
@@ -450,12 +352,11 @@ jobs:
           read -r -a sources <<<"$ids"
           # Public data only: the snapshot lines go to the job summary so the run can be compared later.
           if ! uv run --no-sync health-data-registry refresh "${sources[@]}" 2>&1 | tee "$RUNNER_TEMP/refresh.log"; then
-            echo "::error::A publisher could not be fetched (an outage or a slow source; the log above names it). Nothing was decrypted, so no use of TEST was spent: run again later."
+            echo "::error::A publisher could not be fetched (an outage or a slow source; the log above names it). Nothing was decrypted, so no use of TEST was spent: the next published refresh decides again."
             exit 1
           fi
 
       - name: Check the driver can ask one DEV question through the server
-        working-directory: harness
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_MODEL: ${{ steps.model.outputs.model }}
@@ -464,7 +365,7 @@ jobs:
           export HDR_LAKE="$RUNNER_TEMP/lake"
           # A readiness check that touches no sealed data: a revoked API key, a model the account can't use or a
           # server that doesn't start fails here, before a use of TEST is spent. DEV is public, so its log is shown.
-          if ! uv run --no-sync python -m eval.drive --check --server-dir "$GITHUB_WORKSPACE/server" \
+          if ! uv run --no-sync python -m eval.drive --check --server-dir "$GITHUB_WORKSPACE" \
             --out "$RUNNER_TEMP/preflight" > "$RUNNER_TEMP/preflight.log" 2>&1; then
             tail -n 50 "$RUNNER_TEMP/preflight.log"
             echo "::error::The driver could not ask a DEV question through the server (log above). Nothing was decrypted, so no use of TEST was spent."
@@ -478,7 +379,6 @@ jobs:
 
       - name: Decrypt the labels into the runner's temporary directory
         id: decrypt
-        working-directory: harness
         env:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
           PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
@@ -489,7 +389,6 @@ jobs:
           echo "Decrypted; the labels match sha256 $PLAIN_SHA."
 
       - name: Write the questions alone for the driver
-        working-directory: harness
         env:
           PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
         run: |
@@ -499,7 +398,7 @@ jobs:
             --out "$RUNNER_TEMP/sealed/questions.jsonl" --expect-sha "$PLAIN_SHA") || { echo "$out"; exit 1; }
 
       - name: Ask every question through the server
-        working-directory: harness
+        id: ask
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_MODEL: ${{ steps.model.outputs.model }}
@@ -511,12 +410,13 @@ jobs:
           # The driver's output can quote the questions, so it goes to a file that is never printed or uploaded.
           rc=0
           uv run --no-sync python -m eval.drive --questions "$RUNNER_TEMP/sealed/questions.jsonl" \
-            --server-dir "$GITHUB_WORKSPACE/server" --out "$RUNNER_TEMP/sealed/run" \
+            --server-dir "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/sealed/run" \
             > "$RUNNER_TEMP/sealed/drive.log" 2>&1 || rc=$?
           if [ "$rc" -eq 3 ]; then
             # eval/drive.py INVALID_RUN: the run finished, but no question ended answered or no tool call succeeded
             # (an empty lake or hub). The use is already logged as spent; no score is published (#167).
-            echo "::error::The run is not valid to score (no question answered, or no tool call succeeded), so no score is published. The TEST use is still counted. Run the same command on DEV to see why."
+            echo "outcome=invalid" >> "$GITHUB_OUTPUT"
+            echo "::error::The run is not valid to score (no question answered, or no tool call succeeded), so no score is published. The TEST use is still counted, and this fingerprint is not tried again. Run the same command on DEV to see why."
             exit 1
           fi
           if [ "$rc" -ne 0 ]; then
@@ -525,11 +425,10 @@ jobs:
           fi
 
       - name: Score the run and write the aggregate tables
-        working-directory: harness
+        id: score
         env:
-          COMMIT: ${{ needs.inputs.outputs.commit }}
-          HARNESS: ${{ github.sha }}
-          WAVE: ${{ needs.inputs.outputs.wave }}
+          COMMIT: ${{ github.sha }}
+          FINGERPRINT: ${{ needs.gate.outputs.fingerprint }}
           EVAL_MODEL: ${{ steps.model.outputs.model }}
           PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
           CIPHER_SHA: ${{ steps.expect.outputs.ciphertext_sha256 }}
@@ -545,10 +444,10 @@ jobs:
             exit 1
           fi
           {
-            echo "### Sealed TEST: $WAVE"
+            echo "### Sealed TEST: $(date -u +%Y-%m-%d)-${COMMIT:0:7}"
             echo
-            echo "- Commit evaluated (server): \`$COMMIT\`"
-            echo "- Harness and scorer commit (this workflow's main): \`$HARNESS\`"
+            echo "- Commit of main (server, harness and scorer): \`$COMMIT\`"
+            echo "- Fingerprint: \`$FINGERPRINT\`"
             echo "- Model that answered (ci.answerer_model): \`$EVAL_MODEL\`"
             echo "- Ciphertext sha256: \`$CIPHER_SHA\`"
             echo "- Labels sha256: \`$PLAIN_SHA\`"
@@ -563,202 +462,8 @@ jobs:
             echo
             cat "$RUNNER_TEMP/sealed/report.md"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "outcome=scored" >> "$GITHUB_OUTPUT"
           echo "Scored; the aggregate tables are in the job summary."
-
-      # Only a runner that lived to here can say the labels were never decrypted; a lost one says nothing, and its
-      # intent is counted.
-      - name: Say the labels were never decrypted
-        id: unused
-        if: always() && steps.mark.outcome == 'skipped'
-        run: echo "not_decrypted=true" >> "$GITHUB_OUTPUT"
-
-      - name: Remove the plaintext and every file made from it
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/sealed"
-
-  label-check:
-    name: List the TEST items a catalog change touches
-    needs: [inputs, intent]
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'label-check'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: eval
-    permissions:
-      contents: read
-    outputs:
-      decrypt_started: ${{ steps.mark.outputs.decrypt_started }}
-      ciphertext_sha256: ${{ steps.expect.outputs.ciphertext_sha256 }}
-      plaintext_sha256: ${{ steps.expect.outputs.plaintext_sha256 }}
-      prior_uses: ${{ steps.expect.outputs.prior_uses }}
-      not_decrypted: ${{ steps.unused.outputs.not_decrypted }}
-      attempt: ${{ github.run_attempt }}
-    steps:
-      - name: Check this attempt logged its own intent
-        env:
-          INTENT_ATTEMPT: ${{ needs.intent.outputs.attempt }}
-          ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          set +x
-          # "Re-run failed jobs" keeps the successful intent job, so this attempt's decryption would have no intent.
-          if [ "$INTENT_ATTEMPT" != "$ATTEMPT" ]; then
-            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. Use \"Re-run all jobs\", or start a new run."
-            exit 1
-          fi
-
-      - name: Check the eval environment's secrets are set
-        env:
-          EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
-          EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
-          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
-        run: |
-          set +x
-          bad=0
-          # EVAL_TEST_KEY may be the one AGE-SECRET-KEY-1... line or the whole file age-keygen writes (its "#"
-          # comment lines and that line). Count the key lines and any other text; never print the value.
-          keys=0
-          other=0
-          while IFS= read -r line || [ -n "$line" ]; do
-            line="${line%$'\r'}"
-            line="${line#"${line%%[![:space:]]*}"}"
-            line="${line%"${line##*[![:space:]]}"}"
-            if [ -z "$line" ] || [[ "$line" == "#"* ]]; then
-              continue
-            fi
-            if [[ "$line" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
-              keys=$((keys + 1))
-            else
-              other=$((other + 1))
-            fi
-          done < <(printf '%s\n' "$EVAL_TEST_KEY")
-          if [ "$keys" -eq 0 ] && [ "$other" -eq 0 ]; then
-            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it is empty. Add the age identity (the AGE-SECRET-KEY-1... line, or the whole file age-keygen writes) under Settings > Environments > eval."
-            bad=1
-          elif [ "$keys" -ne 1 ] || [ "$other" -ne 0 ]; then
-            echo "::error::EVAL_TEST_KEY must hold exactly one age identity line (AGE-SECRET-KEY-1...), alone or in the file age-keygen writes; it holds ${keys} key lines and ${other} other lines. Replace the secret with the key file or its key line."
-            bad=1
-          fi
-          if [[ "$CIPHERTEXT" != release:* ]] && [ -z "$EVAL_HF_TOKEN" ]; then
-            echo "::error::The eval environment has no EVAL_HF_TOKEN secret, which a ciphertext path in the ops dataset needs. Add a read token under Settings > Environments > eval, or use release:<tag>/<asset>."
-            bad=1
-          fi
-          exit "$bad"
-
-      - name: Check out the harness and the history of both commits
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: harness
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check both commits are on main, base before commit
-        working-directory: harness
-        env:
-          BASE: ${{ inputs.base_commit }}
-          HEAD_COMMIT: ${{ needs.inputs.outputs.commit }}
-        run: |
-          set +x
-          # Before anything is fetched or decrypted: a mistyped sha or a commit from an unreviewed branch would
-          # otherwise spend a decryption, and a diff nobody reviewed could probe the labels.
-          for c in "$BASE" "$HEAD_COMMIT"; do
-            if ! git cat-file -e "${c}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$c" HEAD; then
-              echo "::error::Commit $c is not on main. label-check compares two commits from main's history; nothing was fetched or decrypted."
-              exit 1
-            fi
-          done
-          if ! git merge-base --is-ancestor "$BASE" "$HEAD_COMMIT"; then
-            echo "::error::base_commit $BASE is not an ancestor of commit $HEAD_COMMIT. Give the older catalog as base_commit; nothing was fetched or decrypted."
-            exit 1
-          fi
-          echo "Both commits are on main, base before commit."
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.32"
-          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
-          working-directory: harness
-          python-version: "3.13"
-          enable-cache: false
-
-      - name: Install age and the locked dependencies
-        working-directory: harness
-        run: |
-          scripts/install_age.sh
-          uv sync --locked --no-dev
-
-      - name: Fetch the ciphertext
-        working-directory: harness
-        env:
-          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
-          EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +x
-          umask 077
-          mkdir -p "$RUNNER_TEMP/sealed/download"
-          src=$(uv run --no-sync python -m eval.sealed_run source "$CIPHERTEXT") || { echo "$src"; exit 1; }
-          kind=$(sed -n 's/^kind=//p' <<<"$src")
-          tag=$(sed -n 's/^tag=//p' <<<"$src")
-          name=$(sed -n 's/^name=//p' <<<"$src")
-          if [ "$kind" = "release" ]; then
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$RUNNER_TEMP/sealed/download"
-            got="$RUNNER_TEMP/sealed/download/$name"
-          else
-            out=$(uv run --no-sync python -m eval.sealed_run fetch-hf --path "$name" --out-dir "$RUNNER_TEMP/sealed/download") || { echo "$out"; exit 1; }
-            got=$(sed -n 's/^path=//p' <<<"$out")
-          fi
-          if [ ! -f "$got" ]; then
-            echo "::error::The ciphertext was not found at $CIPHERTEXT."
-            exit 1
-          fi
-          mv "$got" "$RUNNER_TEMP/sealed/test.age"
-
-      - name: Check which labels the ciphertext must hold
-        id: expect
-        working-directory: harness
-        env:
-          REAUDITED: ${{ inputs.reaudited_labels }}
-        run: |
-          sha=$(sha256sum "$RUNNER_TEMP/sealed/test.age" | cut -d' ' -f1)
-          out=$(uv run --no-sync python -m eval.sealed_run expect --ciphertext-sha "$sha" --reaudited "$REAUDITED") || { echo "$out"; exit 1; }
-          plain=$(sed -n 's/^plaintext_sha256=//p' <<<"$out")
-          prior=$(uv run --no-sync python -m eval.sealed_run prior-uses "$plain" | sed -n 's/^prior_uses=//p')
-          {
-            echo "ciphertext_sha256=$sha"
-            echo "plaintext_sha256=$plain"
-            echo "prior_uses=$prior"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Record that the labels are about to be decrypted
-        id: mark
-        run: echo "decrypt_started=true" >> "$GITHUB_OUTPUT"
-
-      - name: Decrypt the labels into the runner's temporary directory
-        id: decrypt
-        working-directory: harness
-        env:
-          EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
-          PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
-        run: |
-          set +x
-          out=$(uv run --no-sync python -m eval.sealed_run decrypt --ciphertext "$RUNNER_TEMP/sealed/test.age" \
-            --out "$RUNNER_TEMP/sealed/test.jsonl" --expect-sha "$PLAIN_SHA") || { echo "$out"; exit 1; }
-
-      - name: List the items whose labels depend on a changed catalog entry
-        working-directory: harness
-        env:
-          BASE: ${{ inputs.base_commit }}
-          HEAD_COMMIT: ${{ needs.inputs.outputs.commit }}
-          PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
-        run: |
-          set +x
-          if ! uv run --no-sync python -m eval.label_check --labels "$RUNNER_TEMP/sealed/test.jsonl" --split test \
-            --expect-sha "$PLAIN_SHA" --base "$BASE" --head "$HEAD_COMMIT" --repo . > "$RUNNER_TEMP/sealed/labels.md"; then
-            # Only lines this module wrote; it never quotes a label.
-            grep '^::error::' "$RUNNER_TEMP/sealed/labels.md" || echo "::error::The label check failed."
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/sealed/labels.md" >> "$GITHUB_STEP_SUMMARY"
-          echo "Done; the list is in the job summary."
 
       # Only a runner that lived to here can say the labels were never decrypted; a lost one says nothing, and its
       # intent is counted.
@@ -773,10 +478,10 @@ jobs:
 
   use-log:
     name: Record the use of the sealed labels
-    needs: [inputs, intent, evaluate, label-check]
+    needs: [gate, intent, evaluate]
     # Every run that reached the decrypt step is logged, even if decrypting or a later step failed: the count can
     # run high, never low.
-    if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.label-check.outputs.decrypt_started == 'true' || needs.evaluate.outputs.not_decrypted == 'true' || needs.label-check.outputs.not_decrypted == 'true')
+    if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.evaluate.outputs.not_decrypted == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -790,18 +495,16 @@ jobs:
       - name: Add the entry and report the use count
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ inputs.mode }}
-          WAVE: ${{ needs.inputs.outputs.wave }}
-          COMMIT: ${{ needs.inputs.outputs.commit }}
-          HARNESS: ${{ github.sha }}
-          ACTOR: ${{ github.triggering_actor }}
-          CIPHER_SHA: ${{ needs.evaluate.outputs.ciphertext_sha256 || needs.label-check.outputs.ciphertext_sha256 }}
-          PLAIN_SHA: ${{ needs.evaluate.outputs.plaintext_sha256 || needs.label-check.outputs.plaintext_sha256 }}
-          PRIOR: ${{ needs.evaluate.outputs.prior_uses || needs.label-check.outputs.prior_uses || '0' }}
-          REAUDITED: ${{ inputs.reaudited_labels }}
-          STARTED: ${{ needs.evaluate.outputs.decrypt_started || needs.label-check.outputs.decrypt_started }}
+          COMMIT: ${{ github.sha }}
+          FINGERPRINT: ${{ needs.gate.outputs.fingerprint }}
+          LABEL_SET: ${{ needs.gate.outputs.label_set }}
+          OUTCOME: ${{ needs.evaluate.outputs.outcome || 'none' }}
+          CIPHER_SHA: ${{ needs.evaluate.outputs.ciphertext_sha256 }}
+          PLAIN_SHA: ${{ needs.evaluate.outputs.plaintext_sha256 }}
+          PRIOR: ${{ needs.evaluate.outputs.prior_uses || '0' }}
+          STARTED: ${{ needs.evaluate.outputs.decrypt_started }}
           # The decrypting job's attempt, not this job's: a re-run of this job alone logs the same attempt.
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ needs.evaluate.outputs.attempt || needs.label-check.outputs.attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ needs.evaluate.outputs.attempt }}
         run: |
           set +x
           bot="github-actions[bot]"
@@ -811,11 +514,11 @@ jobs:
           date=$(date -u +%Y-%m-%d)
           if [ "$STARTED" != "true" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" \
-              -f body="sealed-test-unused kind=$MODE date=$date run=$RUN_URL" > /dev/null
+              -f body="sealed-test-unused kind=evaluate date=$date run=$RUN_URL" > /dev/null
             echo "Nothing was decrypted; logged on issue #$issue, so this attempt's intent is not counted."
             exit 0
           fi
-          entry="sealed-test-use kind=$MODE labels=$PLAIN_SHA ciphertext=$CIPHER_SHA date=$date wave=\"$WAVE\" commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
+          entry="sealed-test-use kind=evaluate labels=$PLAIN_SHA ciphertext=$CIPHER_SHA date=$date commit=$COMMIT outcome=$OUTCOME fingerprint=$FINGERPRINT run=$RUN_URL"
           # The entry first, so a failed lock can't lose a use.
           gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$entry" > /dev/null
           # Locked, so only collaborators can comment; locked again whenever it is found unlocked.
@@ -825,25 +528,18 @@ jobs:
           bodies=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100" \
             --jq ".[] | select(.user.login == \"$bot\") | .body")
           evaluated=$(grep -c "^sealed-test-use kind=evaluate labels=$PLAIN_SHA " <<<"$bodies" || true)
-          checked=$(grep -c "^sealed-test-use kind=label-check labels=$PLAIN_SHA " <<<"$bodies" || true)
           # Every intent of this label set whose attempt logged neither a use nor "unused" (its runner was lost)
           # counts too, so the count runs high, never low (#145). Matched by the run attempt's URL.
-          unmatched() {
-            awk -v kind="kind=$1" -v set="set=${REAUDITED:-v1}" '
-              $1 == "sealed-test-use" || $1 == "sealed-test-unused" { url = $0; sub(/.* run=/, "", url); logged[url] = 1 }
-              $1 == "sealed-test-intent" && $2 == kind && $3 == set { url = $0; sub(/.* run=/, "", url); intent[url] = 1 }
-              END { n = 0; for (u in intent) if (!(u in logged)) n++; print n }
-            ' <<<"$bodies"
-          }
-          lost=$(unmatched evaluate)
-          lost_checks=$(unmatched label-check)
-          checked=$((checked + lost_checks))
+          lost=$(awk -v set="set=$LABEL_SET" '
+            $1 == "sealed-test-use" || $1 == "sealed-test-unused" { url = $0; sub(/.* run=/, "", url); logged[url] = 1 }
+            $1 == "sealed-test-intent" && $2 == "kind=evaluate" && $3 == set { url = $0; sub(/.* run=/, "", url); intent[url] = 1 }
+            END { n = 0; for (u in intent) if (!(u in logged)) n++; print n }
+          ' <<<"$bodies")
           uses=$((PRIOR + evaluated + lost))
           {
             echo "### Sealed TEST use log"
             echo
             echo "- Logged on issue #$issue: \`$entry\`"
-            echo "- Evaluation runs of these labels (sha256 \`$PLAIN_SHA\`) that reached the decrypt step, this one included if it was an evaluation: **$uses** ($PRIOR before the log; $lost of them intents whose attempt logged nothing, counted as uses)."
-            echo "- label-check decryptions of these labels: **$checked** ($lost_checks of them lost attempts)."
+            echo "- Evaluation runs of these labels (sha256 \`$PLAIN_SHA\`) that reached the decrypt step, this one included: **$uses** ($PRIOR before the log; $lost of them intents whose attempt logged nothing, counted as uses)."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Use logged on issue #$issue; evaluation uses of these labels: $uses; label-check decryptions: $checked."
+          echo "Use logged on issue #$issue; evaluation uses of these labels: $uses."

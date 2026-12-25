@@ -25,7 +25,7 @@ def test_the_version_and_its_sha256_are_pinned_together() -> None:
 
 
 def test_every_decrypting_workflow_installs_age_with_the_script_only() -> None:
-    calls = {"routing.yml": 1, "sealed-test.yml": 2}
+    calls = {"routing.yml": 1, "sealed-test.yml": 1}
     for name, want in calls.items():
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         assert not re.search(r"apt-get install[^\n]*\bage\b", text), name

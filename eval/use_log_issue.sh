@@ -5,7 +5,8 @@
 # Pinned: eval/sealed_run.py's USE_LOG_ISSUE, changed only by a reviewed pull request. The issue must exist with
 # its exact title, so renaming or deleting it stops the run instead of starting the count again. Not pinned yet
 # (before the first run): the issue the workflow created, found by title, or a new one; the step asks for it to
-# be pinned. Needs GH_TOKEN (issues: write) and GITHUB_REPOSITORY.
+# be pinned. With USE_LOG_CREATE=no (a reader), nothing is created: it prints nothing when there is no log yet.
+# Needs GH_TOKEN (issues: write to create it) and GITHUB_REPOSITORY.
 
 USE_LOG_TITLE="Sealed TEST use log"
 
@@ -38,6 +39,9 @@ use_log_issue() {
   }
   issue=${found%%$'\n'*}
   if [ -z "$issue" ]; then
+    if [ "${USE_LOG_CREATE:-yes}" = "no" ]; then
+      return 0
+    fi
     issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$USE_LOG_TITLE" \
       -f body="One comment per run of the sealed TEST workflow (sealed-test.yml) that reached the decrypt step, and one intent comment before each. Written by the workflow; aggregate facts only, never a question or a label (hard rule 14)." \
       --jq .number) || {
