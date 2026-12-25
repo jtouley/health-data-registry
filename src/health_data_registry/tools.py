@@ -54,6 +54,7 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
+    AdviceUse,
     Breakdown,
     Column,
     ConditionMatching,
@@ -1169,6 +1170,25 @@ def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset
             f"(Source: '{syn.quote}', {syn.source}.)"
         )
     return notes
+
+
+def named_advice_notes(
+    registry: Registry,
+    engine: Engine,
+    condition: str,
+    reads: Sequence[Read],
+    uses: Collection[AdviceUse],
+    **kw: Any,
+) -> list[str]:
+    """What an answer built on these reads says about them: how each of their sources read the words asked, where
+    that was through a declared synonym (synonym_notes), then advice_notes, which leaves out a constraint such a
+    note already says."""
+    shown = sources(r.ds for r in reads)
+    told = {(ds.id, syn.name_key) for ds, _, syn in _synonyms_read(registry, condition, shown)}
+    return [
+        *synonym_notes(registry, condition, shown),
+        *advice_notes(engine, reads, uses, synonyms_told=told, **kw),
+    ]
 
 
 def linked_labels(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
@@ -6298,7 +6318,7 @@ def get_aligned_with_gbd(
                     "measures, to read beside these rows, not against them."
                 )
     # The contract constraints declared to travel with these series, as in get_series.
-    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
+    notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     if context:
         extra["gbd_context"] = [
             f"Background only, not a counterpart to {_listed(list(dict.fromkeys(beside)))}. "

@@ -30,7 +30,6 @@ from health_data_registry.publisher_advice import (
     TREND,
     YEARS,
     Read,
-    advice_notes,
     compared_uses,
     shown_uses,
     without_years,
@@ -55,10 +54,12 @@ from health_data_registry.tools import (
     in_percent,
     is_share,
     message,
+    named_advice_notes,
     not_listed_words,
     provenance_note,
     series_for,
     split_unconfirmed,
+    synonym_notes,
     unconfirmed_clause,
 )
 
@@ -483,10 +484,21 @@ class _Run:
         if got:
             self.reads.append(Read(ds, s, frozenset(years)))
 
-    def advice(self, engine: Engine, uses: Collection[AdviceUse], *, together: bool = False) -> list[str]:
-        """What the publisher advises, and the contract's constraints, about the figures read. These answers carry
-        every general caveat (_source_notes), so a constraint those say is left out."""
-        return advice_notes(engine, self.reads, uses, together=together, caveats_told=True)
+    def advice(
+        self,
+        registry: Registry,
+        engine: Engine,
+        condition: str,
+        uses: Collection[AdviceUse],
+        *,
+        together: bool = False,
+    ) -> list[str]:
+        """How the words asked were read, what the publisher advises and the contract's constraints, about the
+        figures read. These answers carry every general caveat (_source_notes), so a constraint those say is left
+        out."""
+        return named_advice_notes(
+            registry, engine, condition, self.reads, uses, together=together, caveats_told=True
+        )
 
     def all_notes(
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
@@ -660,7 +672,7 @@ def get_rate(
         )
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
-    advice = run.advice(engine, shown_uses({y for r in run.reads for y in r.years}))
+    advice = run.advice(registry, engine, condition, shown_uses({y for r in run.reads for y in r.years}))
     return _answer(
         cols,
         rows,
@@ -700,14 +712,18 @@ def add_own_rates(
     if len(worked_out) == len(out.rows) and len({r[place] for r in out.rows}) >= max(1, len(set(locations))):
         return
     run = _Run()
-    told = [
-        f"{p.place}, {_when_text(p)}: {p.value:g} {unit(ds, s)} ('{s.label}', {ds.id}"
-        + (f"; {flags}" if (flags := _flags(p, ds)) else "")
-        + ")"
+    shown = [
+        (ds, s, p)
         for ds, s in matches(registry, condition, source_id)
         if scale_kind(ds, s) == "rate"
         for p in run.read(engine, ds, s, locations, year, year if year_end is None else max(year, year_end))
         if p.value is not None and p.when.day is None and (p.place, _when_text(p)) not in worked_out
+    ]
+    told = [
+        f"{p.place}, {_when_text(p)}: {p.value:g} {unit(ds, s)} ('{s.label}', {ds.id}"
+        + (f"; {flags}" if (flags := _flags(p, ds)) else "")
+        + ")"
+        for ds, s, p in shown
     ]
     if not told:
         return
@@ -718,7 +734,13 @@ def add_own_rates(
         + more
         + ". These are the publisher's figures, not worked out here."
     )
-    out.notes[:] = dict.fromkeys([*out.notes, *_source_notes(engine, run.used, run.conditions)])
+    out.notes[:] = dict.fromkeys(
+        [
+            *out.notes,
+            *synonym_notes(registry, condition, [ds for ds, _, _ in shown[:MAX_OWN_RATES]]),
+            *_source_notes(engine, run.used, run.conditions),
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------------- compare_rates
@@ -1061,7 +1083,7 @@ def compare_rates(
         ),
     ]
     uses = compared_uses([_place_key(location), _place_key(loc_b)], [year, year_b])
-    advice = run.advice(engine, uses, together=True)
+    advice = run.advice(registry, engine, condition, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1170,7 +1192,7 @@ def get_trend(
     )
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
-    advice = run.advice(engine, uses, together=True)
+    advice = run.advice(registry, engine, condition, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1449,7 +1471,7 @@ def age_adjust(
         )
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
-    advice = run.advice(engine, shown_uses([year]))
+    advice = run.advice(registry, engine, condition, shown_uses([year]))
     return _answer(
         cols,
         rows,
@@ -1563,7 +1585,7 @@ def check_signal(
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")
         )
-    advice = run.advice(engine, [YEARS, TREND], together=True)
+    advice = run.advice(registry, engine, condition, [YEARS, TREND], together=True)
     return _answer(
         cols,
         rows,

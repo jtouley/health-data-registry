@@ -27,7 +27,6 @@ from health_data_registry.publisher_advice import (
     TREND,
     YEARS,
     Read,
-    advice_notes,
     beside_series,
     compared_uses,
     shown_uses,
@@ -61,6 +60,7 @@ from health_data_registry.tools import (
     link_notes,
     linked_labels,
     message,
+    named_advice_notes,
     plain,
     provenance_notes,
     refusal,
@@ -68,6 +68,7 @@ from health_data_registry.tools import (
     sources,
     spelling_notes,
     split_unconfirmed,
+    synonym_notes,
     unconfirmed_clause,
     unknown_condition,
 )
@@ -1407,8 +1408,10 @@ def _get_rate_counts(
         for r in rows
     ]  # fmt: skip
     out_notes = [
-        *advice_notes(
+        *named_advice_notes(
+            registry,
             engine,
+            condition,
             _rate_reads(rows, _with_comparison_series(_with_counterparts(matches))),
             shown_uses({r.year for r in rows}),
         ),
@@ -1542,7 +1545,7 @@ def _compare_rates_counts(
                 held.append([f"rate per 100,000: {r.place} {r.year}{kind}", *_rate_side_cells(r)])
         first = (a_rows + b_rows)[:1]
         notes = [
-            *advice_notes(engine, _rate_reads(a_rows + b_rows, matches), asked_uses),
+            *named_advice_notes(registry, engine, condition, _rate_reads(a_rows + b_rows, matches), asked_uses),
             f"No rate ratio or difference is worked out: {reason}. The rows above are what the loaded sources hold "
             "for each side.",
             "Next question: ask get_rate or get_series for the years and places that have both a count and a "
@@ -1583,8 +1586,14 @@ def _compare_rates_counts(
             beside_shown += [other.label] if rows else []
             side_notes += failed
     out_notes = [
-        *advice_notes(
-            engine, _rate_reads([a, b], qualified[:1]), asked_uses, together=True, beside=beside_shown
+        *named_advice_notes(
+            registry,
+            engine,
+            condition,
+            _rate_reads([a, b], qualified[:1]),
+            asked_uses,
+            together=True,
+            beside=beside_shown,
         ),
         "Method: the rate ratio's 95% interval uses the log method on the two Poisson case counts (standard error "
         "sqrt(1/a + 1/b)), or the exact conditional (Clopper-Pearson) interval when either group has fewer than 5 "
@@ -2030,10 +2039,13 @@ def _get_trend_counts(
                 else ""
             )
         )
-    out_notes[0:0] = advice_notes(engine, fitted, [YEARS, TREND], together=True) + [
-        n for ds, years in undeclared.values() for n in _undeclared_definition_notes(ds, sorted(years))
-    ]
+    out_notes[0:0] = named_advice_notes(
+        registry, engine, condition, fitted, [YEARS, TREND], together=True
+    ) + [n for ds, years in undeclared.values() for n in _undeclared_definition_notes(ds, sorted(years))]
     out_notes += _restatement_notes([str(r[-1]) for r in table])
+    # A series shown only by its count so far is in no fit, and its figure still says how the words were read.
+    counted = synonym_notes(registry, condition, [registry.get(str(r[-2])) for r in so_far])
+    out_notes += [n for n in counted if n not in out_notes]
     out_notes += unread.notes()
     if too_few:
         out_notes.append("Not fitted (fewer than 3 usable years): " + "; ".join(too_few) + ".")
@@ -2248,7 +2260,9 @@ def _age_adjust_counts(
         if o.value is not None and o.suppressed
     ]
     out_notes = [
-        *advice_notes(engine, [Read(cds, cs, frozenset({year}))], shown_uses([year])),
+        *named_advice_notes(
+            registry, engine, condition, [Read(cds, cs, frozenset({year}))], shown_uses([year])
+        ),
         *(
             [
                 f"{place} {year} covers only part of the year ({part}): this rate sets the cases, deaths or "
@@ -2373,7 +2387,7 @@ def _counts_by_age(
             refused="no_rows",
         )
     notes = [
-        *advice_notes(engine, shown, shown_uses([year])),
+        *named_advice_notes(registry, engine, condition, shown, shown_uses([year])),
         f"No age-adjusted rate: '{condition}' has counts by age group, but {why.reason}, so it can't be computed "
         f"here. {why.detail + ' ' if why.detail else ''}Shown instead: each age group's count as published (the groups are never added up here), and the "
         + (
@@ -2647,7 +2661,14 @@ def _check_signal_counts(
             + ".",
         )
     out_notes = [
-        *advice_notes(engine, [Read(ds, s, frozenset(y for y, _ in weekly))], [YEARS, TREND], together=True),
+        *named_advice_notes(
+            registry,
+            engine,
+            condition,
+            [Read(ds, s, frozenset(y for y, _ in weekly))],
+            [YEARS, TREND],
+            together=True,
+        ),
         "Method: CDC's historical limits for notifiable diseases (Stroup et al., Stat Med 1989; MMWR notifiable "
         f"disease tables): the current 4-week total over the mean of {len(hist)} historical 4-week totals (the "
         f"same, preceding and following 4 weeks in each past year the data holds, up to CDC's {HISTORY_YEARS}), "

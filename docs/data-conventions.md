@@ -303,7 +303,7 @@ also counts Pontiac fever and extrapulmonary legionellosis. It never changes or 
 Each `constraint_notes` item names the constraint's id and, like `publisher_advice`, the series or conditions it
 covers (neither: every series). `beside_source` says it only when the answer also shows that source's figures.
 `said_in_caveats` leaves it out of answers that already carry the source's caveats.
-`said_with_synonyms` names condition synonyms whose own note says it: `get_series` leaves it out when it carries that
+`said_with_synonyms` names condition synonyms whose own note says it: an answer leaves it out when it carries that
 note. A name that doesn't exist fails the load. `query_sql` runs a query as written and carries no constraint.
 
 ## Using it with GBD

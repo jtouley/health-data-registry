@@ -375,10 +375,18 @@ def test_a_synonym_note_that_does_not_say_it_keeps_the_constraint(nndss: Engine)
 
 
 @pytest.mark.parametrize("ask", [ask for ask in ASKS if ask is not _series])
-def test_every_other_answer_has_no_synonym_note_so_keeps_the_constraint(ask: Ask, nndss: Engine) -> None:
+def test_every_other_answer_has_the_synonym_note_once_and_does_not_repeat_it(ask: Ask, nndss: Engine) -> None:
     out = ask(nndss, LEGIONNAIRES)
+    assert out["rows"] and BROADER not in out["notes"]
+    said = [n for n in out["notes"] if f"'{LEGIONNAIRES}' is read as" in n]
+    assert len(said) == 1 and said[0].startswith("cdc_nndss_weekly: ")
+
+
+@pytest.mark.parametrize("ask", [ask for ask in ASKS if ask is not _series])
+def test_every_other_answer_keeps_a_constraint_its_synonym_note_does_not_say(ask: Ask, nndss: Engine) -> None:
+    out = ask(nndss, "Legionella")
     assert out["rows"] and out["notes"].count(BROADER) == 1
-    assert not any(f"'{LEGIONNAIRES}' is read as" in n for n in out["notes"])
+    assert len([n for n in out["notes"] if n.startswith("cdc_nndss_weekly: 'Legionella' is read as")]) == 1
 
 
 @pytest.mark.parametrize("condition", [LEGIONELLOSIS, "Tuberculosis"])
