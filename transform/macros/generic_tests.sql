@@ -45,10 +45,15 @@ having count(distinct {{ lvl }}) > 1
 {% endtest %}
 
 {#
-  keys_exist_in: every key of a mart (its columns) exists in another mart (to, its to_columns, in the same order).
-  Generated from the semantic models' shared entities (a foreign entity naming another source's primary entity,
-  transform_gen.entity_tests), as a warning: two private stores may hold different years, so a key with no partner
-  is a finding for a maintainer, never a row removed. Returns each such key.
+  keys_exist_in: every key of a model (its columns) exists in another model (to, its to_columns, in the same order).
+  Returns each key that doesn't. transform_gen generates it for four things:
+  - entity_tests, a warning: a semantic model's foreign entity against the source it names. Two private stores may
+    hold different years, so a key with no partner is a finding for a maintainer, never a row removed.
+  - calendar_tests, a warning: the weeks of a mart that joins the calendar.
+  - week_ending_tests, an error: staging's computed week-ending dates against the calendar.
+  - gbd_scope_tests, an error: dim_gbd_scope's conditions against dim_condition.
+  A `where` config makes dbt pass the model as a filtered subquery, which "from <model> as m" would alias twice;
+  the inner select keeps m the one name the columns are read by.
 #}
 {% test keys_exist_in(model, to, columns, to_columns) %}
 select {% for c in columns %}m.{{ adapter.quote(c) }}{% if not loop.last %}, {% endif %}{% endfor %}
@@ -58,18 +63,6 @@ where not exists (
   from {{ to }} as t
   where {% for c in columns %}t.{{ adapter.quote(to_columns[loop.index0]) }} = m.{{ adapter.quote(c) }}{% if not loop.last %} and {% endif %}{% endfor %}
 )
-{% endtest %}
-
-{#
-  flags_have_meanings: no row has a filled flag with an empty <flag>_meaning, for the flags whose contract lists
-  codes (the intermediate model writes the meaning from that list). One scan per model; a warning that returns the
-  rows, each with its codes, since a publisher may write a mark its codebook doesn't list (hard rule 2).
-#}
-{% test flags_have_meanings(model, flags) %}
-select {% for f in flags %}{{ adapter.quote(f) }}{% if not loop.last %}, {% endif %}{% endfor %}
-from {{ model }}
-where {% for f in flags %}(nullif(trim({{ adapter.quote(f) }}), '') is not null and {{ adapter.quote(f ~ '_meaning') }} is null){% if not loop.last %}
-  or {% endif %}{% endfor %}
 {% endtest %}
 
 {#

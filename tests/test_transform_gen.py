@@ -1374,6 +1374,38 @@ def test_a_condition_column_written_from_a_declaration_names_a_catalogued_label(
         tg.generate(load_registry(root))
 
 
+def test_fixed_conditions_with_no_catalog_list_are_checked_against_the_sources_series() -> None:
+    # #1194's review: Michigan's catalog lists no labels (its pages name infections only inside section headings).
+    reg = load_registry(REPO)
+    ds = reg.get("mdhhs_sti_county")
+    assert not ds.condition_labels
+    path = REPO / tg.MODEL_CONTRACTS / "fct_mdhhs_sti_county.odcs.yaml"
+    (mart,) = [c for p, c in tg.model_contracts(REPO) if p.name == path.name]
+    tg.check_condition_literals(
+        mart, ds
+    )  # its four infections pass, and so do its two texts for no infection
+    raw = copy.deepcopy(dict(mart.raw))
+    (column,) = [c for c in raw["schema"][0]["properties"] if c["name"] == "infection"]
+    (derived,) = [p["value"] for p in column["customProperties"] if p["property"] == "derivedBy"]
+    (gonorrhea,) = [c for c in derived["cases"] if c["then"] == "Gonorrhea"]
+    gonorrhea["then"] = "Gonorrhoea"
+    with pytest.raises(
+        ValueError, match="'Gonorrhoea', which is not a condition semantic/mdhhs_sti_county names"
+    ):
+        tg.check_condition_literals(dataclasses.replace(mart, raw=raw), ds)
+
+
+def test_a_unique_column_outside_the_reference_layer_is_refused(tmp_path: Path) -> None:
+    name = "      - {name: place, physicalType: VARCHAR,"
+    assert name in FLAG_MART
+    root = write_registry(tmp_path / "reg", contract=FLAGGED)
+    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
+    text = FLAG_MART.replace(name, name + " unique: true,")
+    (root / tg.MODEL_CONTRACTS / "fct_flagged.odcs.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="place is declared unique, which is tested only on a reference"):
+        tg.generate(load_registry(root))
+
+
 def test_dim_gbd_scope_conditions_are_checked_against_dim_condition() -> None:
     files = tg.generate(load_registry(REPO))
     (model,) = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "dim_gbd_scope.yml"])["models"]
@@ -1932,19 +1964,23 @@ def test_every_fill_rate_test_left_to_intermediate_is_covered_by_an_int_rule() -
         _int_rule_covering(reg, contracts, files, model, column)
 
 
-def test_a_flag_with_codes_is_checked_once_per_intermediate_model_for_a_missing_meaning(
-    tmp_path: Path,
-) -> None:
-    # #731: the accepted-values test can't see a code the meaning's CASE no longer matches.
-    ds = load_registry(write_registry(tmp_path / "reg", contract=FLAGGED)).get("toy_cases")
-    (model,) = yaml.safe_load(tg.intermediate_yml(ds))["models"]
-    (test,) = [t["flags_have_meanings"] for t in model["data_tests"] if "flags_have_meanings" in t]
-    assert test == {
-        "name": "int_toy_cases_flags_have_meanings",
-        "arguments": {"flags": ["cases_flag"]},
-        "config": {"severity": "warn"},
-    }
-    assert not rg.structural(test["name"], "flags_have_meanings")
+def test_every_flag_code_staging_accepts_has_a_meaning() -> None:
+    # #731: staging warns on a code the contract doesn't list, and every listed code reads as its meaning, so a
+    # flag with no meaning is always one that warning names.
+    con = duckdb.connect()
+    checked = 0
+    for ds in load_registry(REPO):
+        columns = {c["name"]: c for c in tg._columns(ds.contract, f"stg_{ds.id}")}
+        derived = {name: sql for name, _t, sql, _d in tg.derived_columns(ds.contract)}
+        for flag in (c for c in ds.contract.columns if c.flag_codes):
+            tests = columns[flag.name]["data_tests"]
+            (accepted,) = [t["accepted_values"] for t in tests if "accepted_values" in t]
+            codes = accepted["arguments"]["values"]
+            assert codes and accepted["config"]["severity"] == "warn"
+            read = f'SELECT {derived[f"{flag.name}_meaning"]} FROM (SELECT unnest(?) AS "{flag.name}") AS stg'
+            assert all(m for (m,) in con.execute(read, [codes]).fetchall()), (ds.id, flag.name)
+            checked += 1
+    assert checked
 
 
 @pytest.mark.parametrize(

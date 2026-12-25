@@ -312,16 +312,6 @@ models:
           rule: fill_rate_death_rate_race
           contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
           checks: No row has a value for the dashboard's cumulative death rate for the race group, as published.
-  - flags_have_meanings:
-      name: int_detroit_dhd_covid_demographics_flags_have_meanings
-      arguments:
-        flags:
-        - total_records_flag
-        - deaths_flag
-        - probable_records_flag
-        - probable_deaths_flag
-      config:
-        severity: warn
   columns:
   - name: view
     data_type: varchar

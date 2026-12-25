@@ -1317,27 +1317,6 @@ models:
           checks: 'No row has a value for the sum of the hospital''s daily reports over the week, total for the
             week: emergency department visits on the previous calendar day for any reason, including patients who
             left before being seen.'
-  - flags_have_meanings:
-      name: int_hhs_hospital_capacity_facility_flags_have_meanings
-      arguments:
-        flags:
-        - inpatient_beds_avg_flag
-        - inpatient_beds_used_avg_flag
-        - icu_beds_avg_flag
-        - icu_beds_used_avg_flag
-        - adult_covid_patients_avg_flag
-        - adult_covid_or_suspected_patients_avg_flag
-        - pediatric_covid_patients_avg_flag
-        - adult_icu_covid_patients_avg_flag
-        - influenza_patients_avg_flag
-        - icu_influenza_patients_avg_flag
-        - adult_covid_admissions_flag
-        - pediatric_covid_admissions_flag
-        - influenza_admissions_flag
-        - covid_ed_visits_flag
-        - ed_visits_flag
-      config:
-        severity: warn
   columns:
   - name: hospital_id
     data_type: varchar

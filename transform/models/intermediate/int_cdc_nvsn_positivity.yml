@@ -98,13 +98,6 @@ models:
           contract: contracts/cdc_nvsn_positivity.odcs.yaml
           checks: 'No row has a value for percent of patients who tested positive for the pathogen that week in
             the age group: those eligible, enrolled in NVSN and tested (column description).'
-  - flags_have_meanings:
-      name: int_cdc_nvsn_positivity_flags_have_meanings
-      arguments:
-        flags:
-        - footnote
-      config:
-        severity: warn
   columns:
   - name: mmwr_week_end
     data_type: date

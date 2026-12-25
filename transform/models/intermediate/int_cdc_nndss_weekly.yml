@@ -250,16 +250,6 @@ models:
             answer (it adds any total rows to their parts). It guards the generated intermediate model, which today
             is a view with no join, filter or aggregation, so it checks our code, not the publisher''s data. The
             marts keep every row too, and each mart has its own row-count test against the intermediate model.'
-  - flags_have_meanings:
-      name: int_cdc_nndss_weekly_flags_have_meanings
-      arguments:
-        flags:
-        - m1_flag
-        - m2_flag
-        - m3_flag
-        - m4_flag
-      config:
-        severity: warn
   columns:
   - name: states
     data_type: varchar

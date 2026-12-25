@@ -145,14 +145,6 @@ models:
             code, not the publisher''s data. Staging is not compared row for row with the raw load because the column
             groups make ten rows of each printed row; the load itself refuses a staged table that is not exactly
             ten times the raw rows (staging.stage_entry).'
-  - flags_have_meanings:
-      name: int_cdc_tb_race_ethnicity_flags_have_meanings
-      arguments:
-        flags:
-        - cases_flag
-        - rate_flag
-      config:
-        severity: warn
   columns:
   - name: year
     data_type: bigint

@@ -471,6 +471,13 @@ def _referred(ref: str) -> str:
     return ref.removeprefix("ref('").removesuffix("')")
 
 
+def _rendered(sql: str) -> str:
+    """SQL with the dbt project's own vars filled in."""
+    project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text(encoding="utf-8"))
+    env = jinja2.Environment(autoescape=jinja2.select_autoescape(default_for_string=False))
+    return env.from_string(sql).render(var=project["vars"].__getitem__)
+
+
 def _broken_rows(test: dict[str, Any], con: duckdb.DuckDBPyConnection, model: str) -> list[tuple[Any, ...]]:
     """A generated reconciliation test's rows on a synthetic table set: its macro, rendered and run in DuckDB."""
     ((name, spec),) = test.items()
@@ -481,6 +488,10 @@ def _broken_rows(test: dict[str, Any], con: duckdb.DuckDBPyConnection, model: st
     env.globals["adapter"] = SimpleNamespace(quote=lambda c: f'"{c}"')
     module = env.from_string(macros).module
     args = dict(spec["arguments"])
+    if where := spec.get("config", {}).get("where"):  # dbt passes the model as a filtered, aliased subquery
+        model = f"(select * from {model} where {_rendered(where)}) dbt_subquery"
+    if "to" in args:
+        args["to"] = _referred(args["to"])
     if "parts" in args:
         args["parts"] = [_referred(x) for x in args["parts"]]
     if "from_model" in args:
@@ -518,6 +529,39 @@ def test_a_stacked_or_unnested_mart_that_loses_a_row_fails_its_test() -> None:
     first = next(iter(args["lists"]))
     con.execute(f"DELETE FROM tags WHERE rowid = (SELECT min(rowid) FROM tags WHERE {key} = '{first}')")
     assert _broken_rows(tags, con, "tags") == [(first, 2, 1)]
+
+
+def test_the_calendar_checks_find_a_wrong_week_end_and_a_week_the_calendar_lacks() -> None:
+    # #467, #639: one is an error the release gate holds on and one a warning, so each is shown failing.
+    con = duckdb.connect()
+    calendar = REPO / "transform" / "models" / "reference" / "mmwr_calendar.sql"
+    con.execute(f"CREATE TABLE mmwr_calendar AS {_rendered(calendar.read_text(encoding='utf-8'))}")
+    (staged,) = tg.week_ending_tests(REGISTRY.get("cdc_fluview_ilinet"))
+    year, week, date = staged["keys_exist_in"]["arguments"]["columns"]
+    con.execute(
+        f'CREATE TABLE stg AS SELECT mmwr_year AS "{year}", mmwr_week AS "{week}", week_end AS "{date}" '
+        "FROM mmwr_calendar WHERE mmwr_year = 2024"
+    )
+    con.execute("INSERT INTO stg VALUES (1990, 1, DATE '1990-01-06'), (2024, 1, NULL)")  # neither is checked
+    assert _broken_rows(staged, con, "stg") == []
+    con.execute(f'UPDATE stg SET "{date}" = "{date}" + 1 WHERE "{year}" = 2024 AND "{week}" = 7')
+    assert [r[:2] for r in _broken_rows(staged, con, "stg")] == [(2024, 7)]
+
+    (mart,) = yaml.safe_load(tg.generate(REGISTRY)[tg.MODELS_DIR / "marts" / "fct_cdc_nndss_weekly.yml"])[
+        "models"
+    ]
+    (joined,) = [
+        t
+        for t in mart["data_tests"]
+        if "weeks_in_mmwr_calendar" in t.get("keys_exist_in", {}).get("name", "")
+    ]
+    columns = joined["keys_exist_in"]["arguments"]["columns"]
+    to = joined["keys_exist_in"]["arguments"]["to_columns"]
+    picked = ", ".join(f'{t} AS "{c}"' for t, c in zip(to, columns, strict=True))
+    con.execute(f"CREATE TABLE mart AS SELECT {picked} FROM mmwr_calendar")
+    assert _broken_rows(joined, con, "mart") == []
+    con.execute("INSERT INTO mart VALUES (2024, 60)")
+    assert _broken_rows(joined, con, "mart") == [(2024, 60)]
 
 
 def test_the_croi_facts_are_keyed_by_page_and_never_carry_the_text() -> None:

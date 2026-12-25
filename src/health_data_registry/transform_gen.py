@@ -14,9 +14,10 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
     transform/models/staging/stg_<id>.yml       an enforced dbt model contract: each column's data type, its
                                                 description in clinical words, its meta (logical type, source
                                                 field, unit, codes, missing codes), not_null for required
-                                                columns, a fill-rate test for every other column the contract
-                                                doesn't mark mayBeEmpty and that isn't a flag (flagFor: empty
-                                                where nothing is flagged), the flag code list as an accepted_values
+                                                columns, a fill-rate test for every other column that isn't a
+                                                flag (flagFor: empty where nothing is flagged), isn't marked
+                                                mayBeEmpty and isn't already checked by int_<id>'s fill-rate
+                                                rules, the flag code list as an accepted_values
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
@@ -26,7 +27,7 @@ renamed or derived as its contract declares; see MART_SOURCE) and its tests. A d
 names the mart it reads as its `view`, is generated whole too: the mart's rows its declared labels keep, every column
 passed through (see VIEW), with its product tests. A generated mart or view gives no fill-rate test to a column
 that carries its source's flag or that flag's meaning (mart_flag_columns, view_flag_columns), as staging gives none
-to a flag. Four models' rows come from the registry itself, and their SQL is generated too:
+to a flag, nor to a plain copy of a column int_<source>'s fill-rate rules already check. Four models' rows come from the registry itself, and their SQL is generated too:
 
     marts/dim_place.sql                     one row per place: existing keys from dim_place's contract (geo.py
                                             still reads that list), names and codes from Census ANSI and WHO
@@ -1529,36 +1530,50 @@ def _kept_where_dim_place_has_it(body: str) -> str:
 
 def unique_tests(contract: Contract) -> list[dict[str, Any]]:
     """A reference model's columns its contract declares unique, each tested: our own SQL computes them, so a
-    repeat is an error (the one_row_per_key name the release gate holds on)."""
-    if model_layer(contract) != "reference":
-        return []
+    repeat is an error (the one_row_per_key name the release gate holds on). generate refuses one on any
+    other model, where nothing would test it."""
+    unique = [str(p["name"]) for p in _mart_properties(contract) if p.get("unique")]
+    if unique and model_layer(contract) != "reference":
+        raise ValueError(
+            f"{contract.id}: {unique[0]} is declared unique, which is tested only on a reference model; declare "
+            "a candidateKey instead"
+        )
     return [
         {
             "one_row_per_key": {
-                "name": f"{contract.id}_one_row_per_{prop['name']}",
-                "arguments": {"columns": [str(prop["name"])]},
+                "name": f"{contract.id}_one_row_per_{name}",
+                "arguments": {"columns": [name]},
             }
         }
-        for prop in _mart_properties(contract)
-        if prop.get("unique")
+        for name in unique
     ]
+
+
+# How a mart's condition column starts the text of a row that names no condition ("none: a blank footer row").
+NO_CONDITION = "none: "
 
 
 def check_condition_literals(contract: Contract, ds: Dataset) -> None:
     """Refuse a mart keyed to its condition by label whose column is written from the contract or catalog with a
-    text the source's catalog doesn't list as a condition label: it would name no condition in dim_condition. A
-    column that passes the publisher's label through is queued by flag_unmapped_labels instead."""
+    text that names no condition of its source: one the catalog's condition labels don't list or, where the catalog
+    lists none, that no series of the semantic model reads. A text starting NO_CONDITION, and a cases column's
+    otherwise, are for rows that name no condition, so they aren't checked. A column that passes the publisher's
+    label through is queued by flag_unmapped_labels instead."""
     binding = (conformed_dimensions(contract) or {}).get("condition") or {}
-    if binding.get("keyedBy") != "label" or not ds.condition_labels:
+    if binding.get("keyedBy") != "label":
         return
     spec = _custom_props(_mart_prop(contract, str(binding["column"])) or {}).get(DERIVED_BY) or {}
-    given = [_resolve(spec["value"], ds)] if "value" in spec else _labels(spec) or []
-    unlisted = [v for v in given if v not in ds.condition_labels]
-    if unlisted:
-        raise ValueError(
-            f"{contract.id}: its condition column {binding['column']} gives {unlisted[0]!r}, which is not a "
-            f"condition label catalog/{ds.id} lists"
-        )
+    given = [_resolve(spec["value"], ds)] if "value" in spec else [c["then"] for c in spec.get("cases", [])]
+    listed = ds.condition_labels
+    known = listed or [s.condition for s in ds.semantic.series]
+    for text in given:
+        if isinstance(text, str) and not text.startswith(NO_CONDITION) and text not in known:
+            where = (
+                f"condition label catalog/{ds.id} lists" if listed else f"condition semantic/{ds.id} names"
+            )
+            raise ValueError(
+                f"{contract.id}: its condition column {binding['column']} gives {text!r}, which is not a {where}"
+            )
 
 
 def gbd_scope_tests(contract: Contract) -> list[dict[str, Any]]:
@@ -3556,23 +3571,6 @@ def dim_gbd_scope_sql(registry: Registry, contract: Contract | None = None) -> s
     return f"-- {HEADER.format(src='contracts/ (gbdScope)')}\n{_values_model(contract, rows, {})}\n"
 
 
-def flag_meaning_tests(ds: Dataset) -> list[dict[str, Any]]:
-    """One warning per intermediate model whose contract lists a flag's codes: no row has a filled flag with an
-    empty <flag>_meaning. A code the publisher now writes differently, or a new one, would show no meaning."""
-    flags = [c.name for c in ds.contract.columns if c.flag_codes]
-    if not flags:
-        return []
-    return [
-        {
-            "flags_have_meanings": {
-                "name": f"int_{ds.id}_flags_have_meanings",
-                "arguments": {"flags": flags},
-                "config": {"severity": "warn"},
-            }
-        }
-    ]
-
-
 def intermediate_yml(ds: Dataset) -> str:
     schema = (ds.contract.raw.get("schema") or [{}])[0]
     columns = [
@@ -3600,7 +3598,7 @@ def intermediate_yml(ds: Dataset) -> str:
             "contract_id": ds.contract.id,
             "contract_version": ds.contract.version,
         },
-        "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate") + flag_meaning_tests(ds),
+        "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate"),
         "columns": _with_column_tests(columns, dq_column_tests(ds, "intermediate")),
     }
     return _dump(HEADER.format(src=ds.entry.contract), {"version": 2, "models": [entry]})
@@ -4902,7 +4900,7 @@ def generate(registry: Registry) -> dict[Path, str]:
     live_names = live_model_names(registry, read)
     out.update(product_files(registry, ports_of(models)))
     for path, contract in models:
-        layer = model_layer(contract)
+        layer, unique = model_layer(contract), unique_tests(contract)
         if mart_view(contract) is not None:
             mart, ds = view_mart(contract, by_id, registry)
             tests, column_tests = view_tests(contract, mart, ds)
@@ -4955,7 +4953,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 str(path),
                 _hand_written_tags(layer, contract.id, live_names),
                 column_tests=derived_by_tests(contract),
-                extra_tests=unique_tests(contract) + gbd_scope_tests(contract),
+                extra_tests=unique + gbd_scope_tests(contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             if contract.id == "dim_place":

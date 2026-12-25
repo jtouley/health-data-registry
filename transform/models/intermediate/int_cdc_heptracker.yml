@@ -282,14 +282,6 @@ models:
           contract: contracts/cdc_heptracker.odcs.yaml
           checks: 'No row has a value for cases or deaths per 100,000 population as CDC published it (Rate: ''Rates
             calculated per 100,000 population'').'
-  - flags_have_meanings:
-      name: int_cdc_heptracker_flags_have_meanings
-      arguments:
-        flags:
-        - count_flag
-        - rate_flag
-      config:
-        severity: warn
   columns:
   - name: condition
     data_type: varchar

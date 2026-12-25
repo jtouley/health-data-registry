@@ -131,7 +131,8 @@ models:
       missing_codes: []
   - name: previous_total_cases_flag
     data_type: varchar
-    description: The dashboard's suppression mark on previous_total_cases, on previous_read_date.
+    description: The dashboard's suppression mark on previous_total_cases, on previous_read_date; empty when it
+      showed none, and on a county's first stored read.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -182,7 +183,8 @@ models:
       missing_codes: []
   - name: previous_outbreak_cases_flag
     data_type: varchar
-    description: The dashboard's suppression mark on the outbreak-associated count on previous_read_date.
+    description: The dashboard's suppression mark on the outbreak-associated count on previous_read_date; empty
+      when it showed none, and on a county's first stored read.
     meta:
       logical_type: string
       physical_type: VARCHAR
