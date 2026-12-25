@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_demographics
 name: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -19,6 +19,8 @@ description:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/7xva-uux8.json
     description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+context:
+  instructions: "The weekly percent of US emergency department visits with a COVID-19, influenza, RSV or any-of-the-three diagnosis, within each age, sex and race and ethnicity group, from CDC's National Syndromic Surveillance Program."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -32,6 +34,25 @@ schema:
   logicalType: object
   description: 'Long table: one row per week, virus and demographic group, United States.'
   dataGranularityDescription: week, virus and demographic group (United States)
+  context:
+    instructions: "Read one virus, group and week as the percent of that group's own emergency department visits with that diagnosis."
+    constraints:
+      - id: percent-of-group-visits
+        constraint: "Do not call the percent a case count, a rate per 100,000 or the group's share of all visits for the virus. It is a percent of that group's own visits."
+      - id: diagnosis-codes-not-tests
+        constraint: "Do not call these laboratory-confirmed cases. They come from coded discharge diagnoses."
+      - id: groups-not-added
+        constraint: "Do not add percents across groups or weeks without saying that each has its own denominator, and do not add the three viruses to make Combined: Combined is CDC's own column."
+      - id: national-only
+        constraint: "Do not give these as state or county figures. The table is for the United States only."
+      - id: no-interval
+        constraint: "Do not say a difference between groups is statistically significant. CDC publishes no visit counts or intervals here."
+      - id: labels-not-expanded
+        constraint: "Do not say what NH, AI/AN or NHOPI include, or what the sex values Other and Invalid hold. The data dictionary does not say."
+    verifiedStatements:
+      - question: "Which age group has the highest percent of emergency visits for influenza this week?"
+      - question: "How has the percent of emergency visits for RSV among young children changed over the past season?"
+      - question: "Do emergency visit percents for COVID-19 differ by race and ethnicity?"
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/7xva-uux8.json

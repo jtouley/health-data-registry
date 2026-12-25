@@ -65,7 +65,7 @@ source:
       AND "Case Reports"[pt]
 codebook_url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
 caveats:
-  - "Courtesy of the U.S. National Library of Medicine. NLM does not endorse this registry. This is a stored copy and may not hold the most current records: check PubMed for the latest."
+  - "Courtesy of the U.S. National Library of Medicine. NLM does not endorse this service. This is a stored copy and may not hold the most current records: check PubMed for the latest."
   - "Holds only case reports about infections of the heart, heart valves and large vessels, and of heart and vessel devices (assist devices, pacemakers, grafts, occluders, stents, dialysis shunts, filters), as PubMed's subject headings file them. A report with a heart-assist device is included when it is filed under any infection, so the device itself may not be the infected part. Infections of joint implants and nerve stimulators are not collected. A report not yet given headings, or filed under other headings, is missing; no match here does not mean none was published."
   - "Abstracts may be protected by copyright (NLM's terms). They are kept in this source's private store and never in a public release."
   - "Many records, older ones especially, have no abstract. A case report describes one or a few patients and says nothing about how common anything is."

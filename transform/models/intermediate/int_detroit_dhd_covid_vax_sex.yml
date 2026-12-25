@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
     contract_id: detroit_dhd_covid_vax_sex
-    contract_version: 0.1.1
+    contract_version: 0.1.2
   data_tests:
   - odcs_check:
       name: detroit_dhd_covid_vax_sex_has_rows

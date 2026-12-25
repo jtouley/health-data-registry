@@ -15,9 +15,10 @@ from urllib.parse import parse_qs, urlsplit
 import duckdb
 import pytest
 
-from health_data_registry import eutils_harvest, ingest, private, tools
+from health_data_registry import built_files, eutils_harvest, ingest, private, tools
 from health_data_registry.adapters import eutils
 from health_data_registry.fetch import FetchRefused
+from health_data_registry.isolation import Isolation
 from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
@@ -608,6 +609,15 @@ def test_a_year_before_the_source_starts_says_so(
         ("Propionibacterium endocarditis", "Endocarditis from Cutibacterium"),
         ("TAVR endocarditis", "Endocarditis after TAVI"),
         ("Streptococcus gallolyticus endocarditis", "Streptococcus bovis endocarditis"),
+        ("toxoplasmosis after heart transplant", "Toxoplasmosis: a case following cardiac transplantation"),
+        ("kidney transplant aortitis", "Aortitis in a man with a renal transplant"),
+        ("LVAD candidemia", "Candidemia with a ventricular assist device"),
+        ("melioidosis mycotic aneurysm", "Infected aneurysm due to melioidosis"),
+        ("pacemaker infection nontuberculous mycobacteria", "Pacemaker infection: atypical mycobacteria"),
+        ("toxoplasmosis heart transplant", "Toxoplasmosis in a heart and kidney transplant recipient"),
+        ("toxoplasmosis heart transplant", "Toxoplasmosis in a heart-transplant recipient"),
+        ("mycotic aneurysm", "Mycotic abdominal aortic aneurysm due to Salmonella"),
+        ("aortitis in kidney transplants", "Aortitis in a renal transplant"),
     ],
 )
 def test_a_renamed_organism_is_found_under_either_name(
@@ -618,6 +628,26 @@ def test_a_renamed_organism_is_found_under_either_name(
     assert len(_named(out)) == 1
     said = " ".join(out["notes"])  # type: ignore[index]
     assert "was also searched as" in said and "https://pubmed.ncbi.nlm.nih.gov/?term=" in said
+
+
+def test_a_transplant_of_another_organ_is_not_a_heart_transplant(catalogue: Registry, tmp_path: Path) -> None:
+    other = article("1", title="Chagas disease and heart failure in a renal transplant recipient")
+    _harvest(catalogue, tmp_path, {"1": (2024, other)})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="Chagas after heart transplant", fmt="json"
+    )
+    assert _named(out) == []
+
+
+def test_a_right_heart_pump_is_not_searched_as_a_left_one() -> None:
+    others = tools._renamed("right ventricular assist device infection")[0]
+    assert others == ["RVAD infection"]
+
+
+def test_a_third_renamed_name_is_said_to_be_searched_as_written() -> None:
+    term = "LVAD Mycobacterium abscessus infection after heart transplant"
+    notes = tools._match_notes([("condition", term)], {term: False}, [], counting=False)
+    assert any("'heart transplant' was searched only as written" in n for n in notes)
 
 
 def test_an_unrelated_condition_has_no_other_names(catalogue: Registry, tmp_path: Path) -> None:
@@ -669,3 +699,73 @@ def test_two_renamed_names_are_both_searched_and_a_name_is_never_split(
     for asked in ("TAVR endocarditis due to Cutibacterium acnes", "TAVI"):
         out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
         assert len(_named(out)) == 1, asked
+
+
+def test_a_hosted_search_reads_the_store_from_its_file_and_answers_the_same(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1")), "2": (2024, article("2", title="Q fever"))})
+    plain = _engine(catalogue, tmp_path)
+    hosted_engine = _engine(catalogue, tmp_path)
+    hosted_engine.isolation = Isolation()
+    assert SOURCE in hosted_engine.search_stores()
+    hosted_engine.load_store(SOURCE)  # as the server does when it starts
+    asked = [{"condition": "Bartonella"}, {"condition": "Q fever"}, {"count_by": ["year"]}]
+    for question in asked:
+        wanted = tools.find_prior_work(catalogue, plain, conference="PubMed", fmt="json", **question)
+        got = tools.find_prior_work(catalogue, hosted_engine, conference="PubMed", fmt="json", **question)
+        assert got == wanted
+    (file,) = (tmp_path / "private" / ".built" / SOURCE).glob("*.parquet")
+    assert file.stat().st_mode & 0o777 == 0o600
+    assert [s.kind for s in hosted_engine._sources if s.dataset_id == SOURCE] == ["parquet"]
+    file.unlink()  # gone from under the server: the store is read again, never answered from nothing
+    again = tools.find_prior_work(
+        catalogue, hosted_engine, conference="PubMed", fmt="json", condition="Q fever"
+    )
+    assert again == tools.find_prior_work(
+        catalogue, plain, conference="PubMed", fmt="json", condition="Q fever"
+    )
+
+
+def test_a_store_whose_file_cannot_hold_its_types_stays_in_memory(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    reads = built_files.columns
+    seen: list[str] = []
+
+    def other_on_read_back(relation: Any) -> list[tuple[str, str]]:
+        seen.append("read")
+        return reads(relation) if len(seen) == 1 else []
+
+    monkeypatch.setattr(built_files, "columns", other_on_read_back)
+    engine = _engine(catalogue, tmp_path)
+    engine.isolation = Isolation()
+    engine.load_store(SOURCE)
+    assert [s.kind for s in engine._sources if s.dataset_id == SOURCE] == ["table"]
+    assert not list(private.built_folder(tmp_path, SOURCE).iterdir())
+
+
+def test_the_search_stores_include_each_index_and_purge_removes_the_built_copy(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    assert {"croi_abstracts_index", "croi_abstracts_text", SOURCE} <= set(
+        _engine(catalogue, tmp_path).search_stores()
+    )
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    engine = _engine(catalogue, tmp_path)
+    engine.isolation = Isolation()
+    engine.load_store(SOURCE)
+    assert list(private.built_folder(tmp_path, SOURCE).iterdir())
+    private.purge(tmp_path, SOURCE, owner=None)
+    assert not private.built_folder(tmp_path, SOURCE).exists()
+
+
+def test_a_file_written_under_a_relative_folder_is_kept(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    con = duckdb.connect(":memory:")
+    con.execute(f'CREATE TABLE "{SOURCE}" (pmid VARCHAR)')
+    path = built_files.write(con, Path("lake"), SOURCE)
+    assert path.is_file()

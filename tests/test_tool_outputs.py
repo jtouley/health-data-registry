@@ -13,7 +13,7 @@ import pytest
 
 from health_data_registry import tools
 from health_data_registry.query import Engine
-from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
+from health_data_registry.registry import Registry, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
@@ -133,19 +133,15 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     eng = Engine(registry=registry, lake=lake)
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
-        "columns": ["source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review",
-                    "automated_checks", "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
+        "columns": ["source_id", "title", "agency", "years", "geography", "updated", "retrieved_at",
+                    "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
                     "audit_contract_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
-                  "nation state", "weekly", "2026-11-24T12:00:00", "draft", "passed",
+                  "nation state", "weekly", "2026-11-24T12:00:00",
                   "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   _snapshot_id(lake), "0.1.0"]],
-        "notes": ["Reviewed (review in JSON) = draft means the project's maintainer hasn't yet checked how this source's figures are "
-                  "read from the publisher's files.",
-                  "Automated test questions (automated_checks in JSON) says whether the source has passed the registry's automated test questions for "
-                  "how its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy "
-                  "published on <date>)'. Whether it passed never decides whether its figures are given.",
+        "notes": [
                   "Licence of every source listed: public-domain-us-federal.",
                   "One row per source. get_provenance gives each of a source's files with its sha256, and how to "
                   "cite it; describe_dataset its conditions, columns and caveats."],
@@ -170,7 +166,7 @@ def test_search_datasets_exact(registry: Registry) -> None:
                   "nation state", "mentions legionella, legionellosis; One row per reporting area, condition and year.",
                   "CDC, Toy notifiable condition cases by state and year", "https://data.cdc.gov/d/toy0-toy0",
                   "not fetched yet", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
-                  "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
+                  "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
                   "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": ["Next: describe_dataset with a source_id to see what it can and can't answer."],
     }  # fmt: skip
@@ -206,7 +202,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
                   "year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
-                  "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
+                  "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
                   "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
@@ -262,12 +258,11 @@ def test_describe_dataset_text(registry: Registry, lake: Path) -> None:
         "Total rows: reporting_area = 'US RESIDENTS'",
         "Counts and rates: cases: count (added up); rate: rate (never added up)",
         "- Counts for the latest year are provisional.",
-        "- Is 'N' a true zero or not notifiable?",
         "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year (toy_cases)",
         "Licence: public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
-        "Review status: draft",
     ]:
         assert line in text.splitlines(), line
+    assert "true zero" not in text and "Review status" not in text
     info = _json(tools.describe_dataset(registry, "toy_cases", fmt="json"))
     assert info["columns"][3] == {"name": "cases", "means": "Confirmed and probable cases reported that year.",
                                   "unit": None, "missing_codes": ["-", "N"], "flag_codes": {},
@@ -310,21 +305,11 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
     assert len(_json(tools.get_provenance(registry, eng, source_id="toy_cases", fmt="json"))["notes"]) == 8
     cav = _json(tools.list_caveats(registry, source_id="toy_cases", fmt="json"))
     assert cav["columns"] == ["source_id", "kind", "caveat"]
-    assert cav["rows"][:5] == [
+    assert cav["rows"] == [
         ["toy_cases", "caveat", "Counts for the latest year are provisional."],
-        ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"],
         ["toy_cases", "unreliable values", "None stated (toy)."],
-        [
-            "toy_cases",
-            "data checks",
-            "No checks written for this source run on these numbers. Only the general checks run: "
-            "that the table has rows, and a warning when an optional column is empty in every row. Compare with "
-            "the publisher's page before relying on them.",
-        ],
-        ["toy_cases", "review", DRAFT_NOTE],
     ]
     # Only the source asked about: another source's caveats live in its own catalog entry, never added here.
-    assert len(cav["rows"]) == 5
     assert _json(tools.list_caveats(registry, source_id="nope", fmt="json"))["rows"] == []
     assert _json(tools.list_caveats(registry, condition="mumps", fmt="json"))["rows"] == []
 
@@ -348,7 +333,7 @@ def test_query_sql_tool_exact(registry: Registry, lake: Path) -> None:
     )
     assert out["notes"][4].startswith("Provenance for toy_cases: (audit record, never quote it in a reply) ")
     assert "retrieved_at 2026-11-24T12:00:00; raw file sha256 " in out["notes"][4]
-    assert "contract_status: draft" in out["notes"][4]
+    assert "contract_status" not in out["notes"][4]
     bad = _json(tools.query_sql(eng, "DELETE FROM toy_cases", fmt="json"))
     assert bad["message"].startswith("That query can't run: ") and bad["message"].endswith(
         " The other tools (get_series, describe_dataset) can usually answer the same question."

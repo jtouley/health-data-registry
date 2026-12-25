@@ -53,6 +53,9 @@ caveats:
   - "'Not Available' is CMS's text where a value isn't published; the footnote says why (5: 'Results are not available for this reporting period.'). It is never a zero."
   - "CLABSI and CAUTI cover ICUs and select wards (CMS's measure names). SSI covers colon surgery and abdominal hysterectomy only. MRSA and C. difficile are laboratory-identified events (CMS's data dictionary)."
   - "SIRs are never averaged, summed or pooled across states, infections or periods here: an SIR's denominator is its own predicted infections, which this file doesn't publish for states."
+  - The file doesn't say which NHSN baseline (2015 or 2022) the predicted infections use. SIRs on different baselines
+    are not comparable, so don't compare releases without checking it.
+  - The file doesn't state the level (for example 95%) or method of the confidence limits.
 gbd:
   # Not keyed to GBD locations: the contract's geographyBasis is unresolved (whose state a row is).
   location_column: null

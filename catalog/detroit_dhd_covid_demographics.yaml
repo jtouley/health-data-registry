@@ -17,7 +17,7 @@ licence:
   # 2026-11-24 on the dashboard). With no terms, nothing is published; the maintainer decided on 23 Dec 2026
   # to keep dated reads in this source's own private store (private_store below).
   id: no-terms-stated
-  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
+  name: "no reuse terms stated by the publisher; kept only in a private store, and never published"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard
 citation: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Demographic Cases. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard (accessed <retrieved_at>)."
@@ -64,8 +64,17 @@ caveats:
   - "The age groups add up to 188,296 confirmed cases, 61 fewer than the total; the dashboard doesn't say why."
   - "These are counts, not rates, and Detroit's age groups differ in size: a larger count doesn't mean a higher risk."
   - "Race and ethnicity are two separate splits of the same people, so they are never added together, and a race group can include Hispanic people."
-  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is kept and used
+    only to answer questions here.
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+  - The dashboard doesn't define a probable case or death, or what makes a death a COVID-19 death (death certificate,
+    positive test or both).
+  - The dashboard doesn't say which date places a case or death in the 'All Time' total, whether people are counted
+    by residence in Detroit, or what 'Other' race holds.
+  - 'The dashboard doesn''t say what suppression applies to these totals: it shows 11 deaths under age 20, while its
+    Timeline tab hides daily counts below 16.'
+  - The race and sex charts carry cumulative rates without saying per what population, from which source or for which
+    year, so don't quote them.
 gbd:
   location_column: null
   causes:

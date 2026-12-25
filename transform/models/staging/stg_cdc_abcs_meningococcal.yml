@@ -102,9 +102,9 @@ models:
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit: a rate per 100,000 population, a count, or a Syndromes
-      share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is a fraction or a percent is an
-      open question; never rescaled). Every one of the 756 rows had a value on 2026-12-11; an empty one would be
-      kept empty, never read as zero.'
+      share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is a fraction or a percent isn''t
+      established; never rescaled). Every one of the 756 rows had a value on 2026-12-11; an empty one would be kept
+      empty, never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

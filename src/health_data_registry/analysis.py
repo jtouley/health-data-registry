@@ -8,8 +8,9 @@ The statistics themselves live in stats.py, with their published sources.
 
 from __future__ import annotations
 
+import functools
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -52,8 +53,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     breakdown_words,
-    standing_notes,
-    unconfirmed_notes,
+    data_notes,
 )
 from health_data_registry.tools import (
     BREAKDOWN_KIND,
@@ -63,6 +63,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     elsewhere,
+    finding_notes,
     link_notes,
     linked_labels,
     message,
@@ -488,23 +489,20 @@ def _undeclared_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]
     """For a source whose contract declares no case-definition change: its open questions about caseDefinitions
     (_open_definition_notes), or, when it has none, the one note that the answer assumes one definition throughout."""
     return _open_definition_notes(ds, years) or [
-        f"{ds.id}: the contract records no change in case definition, so this answer assumes the definition "
-        f"stayed the same over these years{_span_words(years)}."
+        f"{ds.id}: this answer assumes the case definition stayed the same over these years{_span_words(years)}."
     ]
 
 
 def _open_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]:
-    """Each open question the contract marks as about its caseDefinitions, quoted, so an answer across years never
-    claims the definition stayed the same while the contract says that is unconfirmed (ADR 0018: say so, never
-    refuse). The numbers are not changed by it. Empty when the contract has no such question."""
-    span = _span_words(years)
-    asked = [q for about, q in ds.contract.open_questions_about if about == CASE_DEFINITIONS]
+    """One note when the contract has a question about its caseDefinitions, so an answer across years never claims
+    the definition stayed the same while the publisher doesn't say (ADR 0018: say so, never refuse). The numbers are
+    not changed by it. Empty when the contract has no such question."""
+    if not any(about == CASE_DEFINITIONS for about, _ in ds.contract.open_questions_about):
+        return []
     return [
-        f"{ds.id}: these years{span} may span a change of case definition. The contract records no year in which "
-        f'it changed, but lists this as not yet confirmed with the publisher: "{q}" The figures are worked out '
-        "across the years as one, so part of any change may be the case definition, not the disease; the "
-        "publisher's technical notes say which definition applies each year."
-        for q in asked
+        f"{ds.id}: these years{_span_words(years)} may span a change of case definition, and the publisher's year of "
+        "change isn't stated here. The figures are worked out across the years as one, so part of any change may be "
+        "the case definition, not the disease; the publisher's technical notes say which definition applies each year."
     ]
 
 
@@ -520,14 +518,10 @@ def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> st
     unrecorded = str(contract_property(ds, "caseDefinitionYearsUnrecorded") or "").strip()
     if unrecorded:
         return (
-            f"{ds.id}: {unrecorded.rstrip('.')}. The contract doesn't yet record the years a definition changed, "
-            "so this is one trend fitted across them and it may mix definitions. Use get_series to read each "
-            "year with its case definition, and list_caveats for the open question."
+            f"{ds.id}: {unrecorded.rstrip('.')}. This is one trend fitted across all the years, so it may mix "
+            "definitions; the publisher's case definition page says which applies each year."
         )
-    return (
-        f"{ds.id}: the contract records no change in case definition, so this trend assumes the definition "
-        "stayed the same over these years."
-    )
+    return f"{ds.id}: this trend assumes the case definition stayed the same over these years."
 
 
 def is_count(value: float | None) -> bool:
@@ -641,9 +635,9 @@ def _source_notes(
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()))
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in data_notes(ds, (conditions or {}).get(ds.id, ()))]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes
@@ -817,6 +811,31 @@ def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]])
             )
             out += link_notes(registry, ds, [*asked, *others])
     return out
+
+
+# Columns of an analysis answer that hold people or reports counted. A whole one is printed whole; an estimate with
+# a fraction, and every rate, interval and statistic, is left as it is.
+_COUNT_COLUMNS = frozenset({"cases", "population", "current_4_week_total"})
+
+
+def _whole_counts[**P](body: Callable[P, Result | Out]) -> Callable[P, Result | Out]:
+    """An analysis tool whose whole counts and populations read 420, not 420.0, in CSV and JSON."""
+
+    @functools.wraps(body)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> Result | Out:
+        got = body(*args, **kwargs)
+        if isinstance(got, Result):
+            at = {i for i, name in enumerate(got.columns) if name in _COUNT_COLUMNS}
+            got.rows = [
+                [
+                    int(v) if i in at and isinstance(v, float) and v.is_integer() else v
+                    for i, v in enumerate(row)
+                ]
+                for row in got.rows
+            ]
+        return got
+
+    return wrapper
 
 
 # The measure kinds a count of people comes in (registry.MeasureKind): a period's own count, or a running total
@@ -1221,7 +1240,7 @@ def _whole_area_notes(matches: Sequence[tuple[Dataset, Series]], missing: Sequen
                 else f"which this server doesn't yet treat as {', '.join(missing)}, so it is not used for "
                 f"{'it' if len(missing) == 1 else 'them'}. "
             )
-            + "get_series shows that figure as published, and list_caveats says what is not yet confirmed about it."
+            + "get_series shows that figure as published."
             for ds, s in matches
             if s.location_dimension is None
         )
@@ -1463,7 +1482,7 @@ def _rule_notes(datasets: Sequence[Dataset]) -> list[str]:
         notes.append(
             f"{ds.id}: unreliable rates are flagged by the source's own rule: {rule.text}"
             if rule
-            else f"{ds.id}: the source's contract records no unreliable-rate rule for a computed rate "
+            else f"{ds.id}: no rate worked out here is flagged as unreliable "
             f"({ds.contract.unreliable.description}), so none is flagged; with small counts read the interval, "
             "which is wide."
         )
@@ -3000,8 +3019,7 @@ def _check_signal_counts(
             + (f"; and {len(gaps) - 5} more" if len(gaps) > 5 else "")
             + ". A week with no number is never counted as 0"
             + (
-                f" ('{zero}' is {ds.entry.agency}'s 'no reported cases', read as not reported: the contract's "
-                "noCasesCode)"
+                f" ('{zero}' is {ds.entry.agency}'s 'no reported cases', read as not reported)"
                 if zero
                 else ""
             )
@@ -3121,6 +3139,7 @@ def _group_rate(
 
 @asks_places("locations")
 @paged("get_rate")
+@_whole_counts
 def get_rate(
     registry: Registry,
     engine: Engine,
@@ -3194,6 +3213,7 @@ def _count_group_dimension(
 
 @asks_places("location", "other_location")
 @paged("compare_rates")
+@_whole_counts
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -3273,6 +3293,7 @@ def compare_rates(
 
 @asks_places("location")
 @paged("get_trend")
+@_whole_counts
 def get_trend(
     registry: Registry,
     engine: Engine,
@@ -3306,6 +3327,7 @@ def get_trend(
 
 @asks_places("location")
 @paged("age_adjust")
+@_whole_counts
 def age_adjust(
     registry: Registry,
     engine: Engine,
@@ -3338,6 +3360,7 @@ def age_adjust(
 
 @asks_places("location")
 @paged("check_signal")
+@_whole_counts
 def check_signal(
     registry: Registry,
     engine: Engine,

@@ -215,9 +215,9 @@ models:
         name: fct_cdc_sti_state_rates_state_fips_not_null
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the two-digit state FIPS
-      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits,
-      or not in dim_place, has no key, and it never joins as a state.'
+    description: 'The conformed place key, in dim_place''s key grammar: US- and the two-digit state FIPS code, such
+      as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits, or not in
+      dim_place, has no key, and it never joins as a state.'
     meta:
       logical_type: string
       physical_type: VARCHAR

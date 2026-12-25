@@ -1,0 +1,322 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_covid_vax_michigan
+name: Michigan COVID-19 vaccination figures on the Detroit citywide stats tab
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Michigan initiation and completion as the Detroit dashboard shows them.
+  usage: Read Michigan's figure. Never add it to Detroit. Read live; never stored.
+  limitations: Shown without a year.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  description: Tableau Server guest view (CitywideStats), read in a browser; the data come from the view's
+    bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_covid_vax_michigan
+  physicalName: detroit_dhd_covid_vax_michigan
+  physicalType: table
+  logicalType: object
+  description: One row per Michigan chart.
+  dataGranularityDescription: worksheet
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: One row per chart.
+  - property: tableShape
+    value: rate_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: COVID-19 vaccination. Period open.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Michigan, as the chart labels it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Person's Residence in County (group) (alias)
+  - name: population
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Michigan population as published, which may carry a thousands separator.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AVG(Michigan Pop All Ages) (alias)
+    - property: unit
+      value: people
+    - property: thousandsSeparator
+      value: ','
+  - name: initiation_doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Michigan initiation doses.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Initiation Doses Michigan) (alias)
+    - property: unit
+      value: doses
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: initiation_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Michigan initiation percent.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Initiation Doses % of Population Michigan) (alias)
+    - property: unit
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: completion_doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Michigan completion doses.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(UpToDate Doses Michigan) (alias)
+    - property: unit
+      value: doses
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: completion_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Michigan completion percent.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(UpToDate % Population Michigan) (alias)
+    - property: unit
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: population_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on population.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AVG(Michigan Pop All Ages) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: population
+  - name: initiation_doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on initiation_doses.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Initiation Doses Michigan) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: initiation_doses
+  - name: initiation_percent_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on initiation_percent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Initiation Doses % of Population Michigan) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: initiation_percent
+  - name: completion_doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on completion_doses.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(UpToDate Doses Michigan) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: completion_doses
+  - name: completion_percent_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on completion_percent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(UpToDate % Population Michigan) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: completion_percent
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: One row per Michigan chart.
+    query: SELECT COUNT(*) FROM (SELECT worksheet FROM {object} GROUP BY worksheet HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_population_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty population column would pass every value check, so at least one
+      row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE TRUE AND population IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (population IS NOT NULL AND population_flag IS NOT NULL) OR
+      (initiation_doses IS NOT NULL AND initiation_doses_flag IS NOT NULL) OR (initiation_percent IS NOT NULL
+      AND initiation_percent_flag IS NOT NULL) OR (completion_doses IS NOT NULL AND completion_doses_flag
+      IS NOT NULL) OR (completion_percent IS NOT NULL AND completion_percent_flag IS NOT NULL)
+    mustBe: 0
+  - id: some_completion_doses_on_michigan_completion
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Completion'' carries at least one completion_doses.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Completion' AND completion_doses IS NOT
+      NULL
+    mustBeGreaterThan: 0
+  - id: some_completion_percent_on_michigan_completion
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Completion'' carries at least one completion_percent.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Completion' AND completion_percent IS
+      NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_initiation_doses_on_michigan_initiation_citywide
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Initiation Citywide'' carries at least one initiation_doses.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Initiation Citywide' AND initiation_doses
+      IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_initiation_percent_on_michigan_initiation_citywide
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Michigan Initiation Citywide'' carries at least one initiation_percent.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Michigan Initiation Citywide' AND initiation_percent
+      IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. Michigan COVID-19 vaccination figures on the Detroit citywide
+    stats tab. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T01:29:26Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+    raw_sha256: 16b7d1d553438b6bc0d0f924280812f31d9c3d0bd1605c09086b44131064a900
+    read: Michigan Initiation Citywide and Michigan Completion label the place Michigan and use Michigan-specific
+      field names.
+- property: openQuestions
+  value:
+  - The as-of date has no year.
+  - 'Licence: no terms of use are stated.'

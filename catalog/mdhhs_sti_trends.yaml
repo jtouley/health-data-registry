@@ -22,8 +22,7 @@ grain: 'One row is one printed figure of the report''s tables: one condition, on
 refresh: annual
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,
-    by the maintainer's decision, and never published
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, and never published
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. Annual Review of STI Trends
@@ -254,9 +253,11 @@ caveats:
 - These figures are from the 2016-2025 edition, data as of July 22, 2026. MDHHS revises earlier years and updates populations
   between editions, so figures of the other edition (source mdhhs_sti_trends_2015_2024) are never merged or averaged with
   these.
-- 'michigan.gov''s terms forbid copying its content without the State''s written permission. The maintainer decided on 11
-  Dec 2026, knowing this, to keep MDHHS''s tables in a private copy used only to answer questions here: never published,
-  never in a public release, and the terms are shown with every answer.'
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are kept
+  in a private copy used only to answer questions here: never published, never in a public release, and the terms
+  are shown with every answer.'
+- The report doesn't say whether men who have sex with men and inject drugs are counted with men who have sex with
+  men or with people who inject drugs.
 gbd:
   location_column: place
   causes:
