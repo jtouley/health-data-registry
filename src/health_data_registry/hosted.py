@@ -27,8 +27,9 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page; a row too long for any page comes whole on a page of its own. Every answer is
-  served whole, whatever its length, never refused for it (the maintainer's decision on #780), and there is no rate
+  exact call for the next page; a row too long for any page comes whole on a page of its own. No answer is cut or
+  refused for its length (the maintainer's decision on #780); only a query whose reply is more than the server can
+  hold (HDR_QUERY_REPLY_MB, isolation.py) is declined, with how to narrow it. There is no rate
   limit (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give an
   answer versus all these hard limits"). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per
   result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.

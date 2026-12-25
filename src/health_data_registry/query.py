@@ -176,6 +176,7 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "reply_too_large": "Ask again for fewer columns, fewer places or a shorter span of years.",
     "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
     "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
     "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",

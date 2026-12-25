@@ -91,8 +91,8 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
   rate or interval worked out here can't be mistaken for a published one.
 - **Structured output.** Every tool also takes `fmt="json"`, which returns the same columns, rows and notes as
   structured data. Claude uses this when it needs to; you don't need to ask.
-- **Long answers come in pages.** An answer too long for one reply is never cut off or refused: it comes back
-  in pages of real rows. See [Long answers: pages](#long-answers-pages).
+- **Long answers come in pages.** An answer too long for one reply is never cut off: it comes back in pages of
+  real rows (only one too large for the hosted server to put together at all is declined, with how to narrow it). See [Long answers: pages](#long-answers-pages).
 
 ## Long answers: pages
 
