@@ -1882,7 +1882,7 @@ def describe_dataset(
         lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
     lines += [
         "",
-        f"{NAME_LABEL} {info['source_name']}",
+        f"{NAME_LABEL} {info['source_name']} ({ds.id})",
         f"{CITE_LABEL} {info['citation']}",
         f"Licence: {info['licence']}",
         f"Review status: {e.status}",

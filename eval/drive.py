@@ -10,9 +10,11 @@ format `eval/scorer.py` reads (`transcript_by_question` and `answers_by_question
 - `answers.jsonl`: one object per question: `id`, `answer`, and how the question ended (`status`, `turns`,
   `tool_calls`, `refused_calls`, `stop_reason`, `usage`).
 
-Each file starts with one header record, `{"drive_header": {...}}`: the model (EVAL_MODEL), the prompt's version
-and sha256, the server instructions' sha256, the server commit, the lake's snapshot ids, the protocol, the tools
-offered and the limits. The scorer skips it.
+Each file starts with one header record, `{"drive_header": {...}}`, on its first line: a random `run_id` (the same
+in both files, so the scorer never pairs two runs), the model (EVAL_MODEL), the prompt's version and sha256, the
+server instructions' sha256, the server commit, the data the server read (the lake's snapshot ids, the hub release
+it reads, whether it fetches live sources, and every setting passed to it), the API's base URL, the protocol, the
+tools offered and the limits. The scorer requires it there, once, and reads no question from it.
 
 Usage (EVAL_MODEL, ANTHROPIC_API_KEY and HDR_LAKE come from the environment; eval/README.md):
 
@@ -21,6 +23,11 @@ Usage (EVAL_MODEL, ANTHROPIC_API_KEY and HDR_LAKE come from the environment; eva
 
 `--check` asks the first DEV question alone and exits 0 only if it was answered: the sealed workflow's readiness
 check before it decrypts anything.
+
+Exit codes: 0 the run is complete; 1 the run stopped; 2 the inputs were refused before it started; 3 (INVALID_RUN)
+the run finished but is not a valid run to score: no question ended answered, or no tool call reached the server
+and succeeded (an empty lake or an unreachable hub, say). Its files are kept for diagnosis; the sealed workflow
+publishes no score for it.
 
 Protocol B takes `query_sql` out of the tools offered, and refuses it if the model calls it anyway; a refused
 call never reaches the server, so it is listed in the answer's `refused_calls`, not in the transcript.
@@ -43,8 +50,10 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 import time
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import asdict, dataclass, field
@@ -73,9 +82,38 @@ BACKOFF_BASE_S = 2.0
 BACKOFF_MAX_S = 60.0
 # Statuses the API returns for overload and rate limits, and the server errors worth another try.
 RETRY_STATUSES = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
-# Passed to the server process besides mcp's safe defaults (HOME, PATH, ...): the lake and the server's own
-# settings, and the proxy and CA settings it needs for live sources. Never an API key.
+# Passed to the server process besides mcp's safe defaults (HOME, PATH, ...): the server's own settings, by name
+# (an allowlist: a new HDR_ name reaches the server only once it is listed here), and the proxy and CA settings it
+# needs for live sources. Never an API key or token. tests/test_eval_drive.py fails when src/ reads an HDR_ name
+# that is in neither list below.
 SERVER_ENV_PREFIX = "HDR_"
+SERVER_SETTINGS = frozenset(
+    {
+        "HDR_LAKE",
+        "HDR_HUB",
+        "HDR_REGISTRY",
+        "HDR_CONTROL_PLANE",
+        "HDR_FETCH_AT_RUN_TIME",
+        "HDR_PACE_SCALE",
+        "HDR_SOURCES_OFF",
+        "HDR_CACHE",
+        "HDR_CACHE_DIR",
+        "HDR_CACHE_MAX_GB",
+        "HDR_QUERY_MEMORY_MB",
+        "HDR_QUERY_RESULT_MB",
+        "HDR_PAGE_CHARS",
+        "HDR_MAX_RESULT_CHARS",
+        "HDR_TOOL_TIMEOUT_S",
+        "HDR_POISONED_EXIT_S",
+        "HDR_HTTPS_PROXY",
+        "HDR_EXTRA_CA_FILE",
+        "HDR_PROXY_ENFORCES_ALLOWLIST",
+        "HDR_CRAWL_LOCKS",
+        "HDR_PRIVATE_HF_OWNER",
+        "HDR_HF_OWNER",
+        "HDR_BUILD_ID",
+    }
+)
 SERVER_ENV_PASS = (
     "HTTPS_PROXY",
     "HTTP_PROXY",
@@ -87,7 +125,40 @@ SERVER_ENV_PASS = (
     "SSL_CERT_DIR",
     "REQUESTS_CA_BUNDLE",
 )
-SERVER_ENV_BLOCK = frozenset({"HDR_PRIVATE_HF_TOKEN", "HDR_SIGNING_KEY"})
+# Never passed: secrets, the hosted server's own settings (the stdio server reads none of them), and the build,
+# discovery, private-settings and scheduled-job retry settings (the server reads none of them either).
+SERVER_ENV_BLOCK = frozenset(
+    {
+        "HDR_PRIVATE_HF_TOKEN",
+        "HDR_SIGNING_KEY",
+        "HDR_RATE_KEYS",
+        "HDR_RATE_GLOBAL",
+        "HDR_RATE_PER_SESSION",
+        "HDR_RATE_SESSIONLESS",
+        "HDR_PUBLIC_URL",
+        "HDR_ENGINE_FREE_CALLS",
+        "HDR_CHECKS_QUALIFY",
+        "HDR_TRANSFORM_DB",
+        "HDR_SETTINGS_DIR",
+        "HDR_RETRY_UNTIL",
+    }
+)
+# The Claude API the driver calls, pinned: an ambient ANTHROPIC_BASE_URL would send every question elsewhere,
+# unrecorded. The URL is recorded in each header.
+API_BASE_URL = "https://api.anthropic.com"
+# Read by the SDK from the environment, and refused: ANTHROPIC_LOG can write request messages to a log, and an
+# auth token or base URL other than the pinned one would change where, and as whom, questions are sent.
+REFUSED_API_ENV = (
+    "ANTHROPIC_LOG",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",  # merged into every request: it can replace who the questions are sent as
+)
+# main's exit code for a run that finished but is not a valid run to score (see the module docstring).
+INVALID_RUN = 3
+# A retrieval time to the second, which only loaded data carries: an empty lake or hub still answers without an
+# error ("none of the sources could be read", "not fetched yet").
+RETRIEVED_AT = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 
 Protocol_ = Literal["A", "B"]
 Status = Literal["answered", "turn_cap", "deadline", "refusal", "max_tokens", "stopped"]
@@ -139,6 +210,7 @@ class Outcome:
     status: Status = "answered"
     turns: int = 0
     tool_calls: int = 0
+    ok_calls: int = 0  # tool calls that reached the server, ended in no error and returned loaded data
     refused_calls: list[dict[str, Any]] = field(default_factory=list)
     stop_reason: str | None = None
     usage: dict[str, int] = field(default_factory=dict)
@@ -253,12 +325,59 @@ def server_commit(server_dir: Path) -> tuple[str, bool]:
 
 
 def server_env(env: Mapping[str, str]) -> dict[str, str]:
-    """The variables passed to the server process beyond mcp's defaults (see SERVER_ENV_PASS)."""
+    """The variables passed to the server process beyond mcp's defaults (SERVER_SETTINGS and SERVER_ENV_PASS)."""
+    return {k: v for k, v in env.items() if k in SERVER_SETTINGS or k in SERVER_ENV_PASS}
+
+
+def data_sources(passed: Mapping[str, str]) -> dict[str, Any]:
+    """What the server reads besides the lake, from the settings it is given (#168): the hub release (its default
+    when HDR_HUB is unset), whether it fetches live sources at run time (on unless HDR_FETCH_AT_RUN_TIME is 0), and
+    every HDR_ setting passed, by name and value (none is a secret: SERVER_SETTINGS holds no key or token, and a
+    proxy URL with a user name is withheld)."""
+    from health_data_registry.hub import DEFAULT_HUB
+
+    hub = passed.get("HDR_HUB", "").strip() or None  # blank is unset, as hub.py reads it
+    fetch = passed.get("HDR_FETCH_AT_RUN_TIME")
     return {
-        k: v
-        for k, v in env.items()
-        if (k.startswith(SERVER_ENV_PREFIX) and k not in SERVER_ENV_BLOCK) or k in SERVER_ENV_PASS
+        "hub": hub if hub is not None else f"{DEFAULT_HUB} (default)",
+        "fetch_at_run_time": fetch if fetch is not None else "1 (default)",
+        "server_settings": {
+            k: "set (withheld)" if k == "HDR_HTTPS_PROXY" and "@" in v else v
+            for k, v in sorted(passed.items())
+            if k.startswith(SERVER_ENV_PREFIX)
+        },
     }
+
+
+def refuse_api_env(env: Mapping[str, str]) -> None:
+    """Refuse the SDK settings that would change where questions go or log them (REFUSED_API_ENV, #169)."""
+    if found := [k for k in REFUSED_API_ENV if env.get(k)]:
+        raise DriveError(
+            f"{', '.join(found)} is set. The driver sends questions only to {API_BASE_URL} with ANTHROPIC_API_KEY, "
+            "and never lets the SDK log requests; unset it and run again."
+        )
+
+
+def api_client_options(env: Mapping[str, str]) -> dict[str, Any]:
+    """The options every eval Claude API client is built with (writer, answerer, judge): the pinned URL, the key
+    passed explicitly (never the SDK's own credential chain) and no tracing, which can carry request content."""
+    refuse_api_env(env)
+    key = env.get("ANTHROPIC_API_KEY", "").strip()
+    if not key:
+        raise DriveError("ANTHROPIC_API_KEY is not set; the Claude API is called with that key only.")
+    return {"api_key": key, "base_url": API_BASE_URL, "open_telemetry": False}
+
+
+def invalid_run(outcomes: Sequence[Outcome]) -> str | None:
+    """Why a finished run is not valid to score, or None (#167): no question ended answered, or no tool call
+    reached the server and succeeded. Counts only, so it is safe to print for TEST."""
+    if not outcomes:
+        return "it asked no question"
+    if not any(o.status == "answered" for o in outcomes):
+        return f"none of its {len(outcomes)} questions ended answered"
+    if not any(o.ok_calls for o in outcomes):
+        return "no tool call reached the server and succeeded (is the lake or the hub empty?)"
+    return None
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -464,36 +583,51 @@ async def ask(
                 out.answer = _text(response.content)
                 out.status = STOP_STATUS.get(response.stop_reason, "stopped")
                 return out
-            results = []
-            for block in (b for b in response.content if b.type == "tool_use"):
-                args = dict(block.input)  # the SDK parses tool input as a JSON object
-                why = refusal(block.name, setup.protocol, setup.offered, out.tool_calls, limits)
-                if why:
-                    out.refused_calls.append({"tool": block.name, "args": args, "turn": out.turns})
-                    text, is_error = why, True
-                else:
-                    out.tool_calls += 1
-                    text, is_error, seconds = await run_tool(
-                        session, block.name, args, deadline, limits, clock
-                    )
-                    record(
-                        {
-                            "id": q.id,
-                            "tool": block.name,
-                            "args": args,
-                            "result": text,
-                            "turn": out.turns,
-                            "is_error": is_error,
-                            "seconds": seconds,
-                        }
-                    )
-                results.append(
-                    {"type": "tool_result", "tool_use_id": block.id, "content": text, "is_error": is_error}
-                )
+            results = await _tool_results(q, setup, session, response.content, out, record, deadline, clock)
             messages.append({"role": "user", "content": results})
     except DeadlineReached:
         out.status = "deadline"
         return out
+
+
+async def _tool_results(
+    q: Question,
+    setup: Setup,
+    session: ToolSession,
+    content: Any,
+    out: Outcome,
+    record: Record,
+    deadline: float,
+    clock: Clock,
+) -> list[dict[str, Any]]:
+    """One turn's tool calls, each refused or run, as the tool_result blocks for the next message."""
+    limits = setup.limits
+    results = []
+    for block in (b for b in content if b.type == "tool_use"):
+        args = dict(block.input)  # the SDK parses tool input as a JSON object
+        why = refusal(block.name, setup.protocol, setup.offered, out.tool_calls, limits)
+        if why:
+            out.refused_calls.append({"tool": block.name, "args": args, "turn": out.turns})
+            text, is_error = why, True
+        else:
+            out.tool_calls += 1
+            text, is_error, seconds = await run_tool(session, block.name, args, deadline, limits, clock)
+            out.ok_calls += 1 if not is_error and RETRIEVED_AT.search(text) else 0
+            record(
+                {
+                    "id": q.id,
+                    "tool": block.name,
+                    "args": args,
+                    "result": text,
+                    "turn": out.turns,
+                    "is_error": is_error,
+                    "seconds": seconds,
+                }
+            )
+        results.append(
+            {"type": "tool_result", "tool_use_id": block.id, "content": text, "is_error": is_error}
+        )
+    return results
 
 
 async def run_tool(
@@ -637,8 +771,9 @@ async def run(
     lake = require_lake(env)
     commit, dirty = server_commit(server_dir)
     prompt, prompt_sha = read_prompt()
+    passed = server_env(env) | {"HDR_LAKE": str(lake)}
     with (out_dir / "server.log").open("w", encoding="utf-8") as errlog:
-        async with connect(server_dir, server_env(env) | {"HDR_LAKE": str(lake)}, errlog) as (
+        async with connect(server_dir, passed, errlog) as (
             session,
             server_name,
             instructions,
@@ -658,7 +793,10 @@ async def run(
                 run_info={
                     "server_commit": commit,
                     "server_dirty": dirty,
+                    "run_id": uuid.uuid4().hex,
                     "lake_snapshots": lake_snapshots(lake),
+                    **data_sources(passed),
+                    "api_base_url": API_BASE_URL,
                     "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 },
                 progress=progress,
@@ -756,6 +894,8 @@ def main(
     try:
         require_model(env)
         require_lake(env)
+        refuse_api_env(env)
+        options = api_client_options(env) if create is None else {}
         limits = Limits(a.max_turns, a.max_calls, a.tool_timeout, a.api_timeout, a.question_timeout)
         questions = read_questions(DEV_QUESTIONS)[:1] if a.check else read_questions(a.questions)
         prepare_out(a.out)
@@ -774,7 +914,11 @@ def main(
             import anthropic
 
             # Retries are the driver's own (create_with_retry), so the SDK's are off.
-            create = anthropic.AsyncAnthropic(max_retries=0, timeout=limits.api_timeout_s).messages.create
+            create = anthropic.AsyncAnthropic(
+                **options,
+                max_retries=0,
+                timeout=limits.api_timeout_s,
+            ).messages.create
         outcomes = anyio.run(
             lambda: run(
                 questions,
@@ -806,6 +950,10 @@ def main(
             "Read answers.jsonl, server.log and drive.log in --out.\n"
         )
         return 1
+    if not a.check and (why := invalid_run(outcomes)):
+        # Counts only (invalid_run), so safe for TEST: the files stay in --out for diagnosis on DEV.
+        sys.stderr.write(f"drive: the run is not valid to score: {why}.\n")
+        return INVALID_RUN
     return 0
 
 
