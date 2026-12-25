@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.8.0
+version: 0.10.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -19,6 +19,19 @@ measures:
   rate: [rate, rates]
   percent: [percent, percentage, coverage, positivity, proportion, share, seroprevalence, prevalence]
   population: [population, denominator]
+
+# Phrasings that ask for a rate without the word "rate" (#925): suggest_datasets names a Census population as the
+# denominator of the rate for them, as it does for "rate". Kept apart from measures.rate, which also ranks the sources
+# that declare a rate series first, so these phrasings never change which source ranks where. "incidence" alone is
+# not here: it asks for cases (measures.cases); "incidence rate" needs no entry, as "rate" is in measures.rate. Their
+# words ("common", "100k") are read as asking for a rate, never as a condition's words. "\u202F" is the narrow
+# no-break space some writers put between thousands.
+rate_phrases: ["per 100,000", "per 100 000", "per 100\u202F000", "per 100000", "per 100k", "per 10,000", "per 10000",
+               "per 1,000", "per 1000", "per million", "per capita", "how common", "how frequent"]
+
+# Words for people as the base of a rate. A unit a semantic model declares per anything else ("per 100,000 live
+# births") is a rate that a Census population, which counts people, is never the denominator of (#1067).
+people_words: [people, persons, person, population, residents, inhabitants]
 
 # Measures only a model estimates (GBD), never observed by a surveillance source. A question that uses these words
 # is handed to the IHME GBD connector with the connector's own measure name (get_cause_burden's `measure`), and no
@@ -95,7 +108,9 @@ positive_words: [positive]
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.
 question_words: [
-  about, across, adult, adults, baby, babies, child, elderly, infant, infants, newborn, newborns, older, toddler, age, aged, ages, all, among, annual, average, between, by, change, children, cdc,
+  about, across, adult, adults, adolescent, adolescents, baby, babies, child, childhood, elderly, infant, infants,
+  kindergarten, kindergartner, kindergartners, newborn, newborns, older, toddler, toddlers, age, aged, ages, all, among,
+  annual, average, between, by, change, children, cdc,
   current, daily, data, dataset, datasets, department, different, during, each, emergency, ethnicity, give, gives,
   group, groups, high, higher, hospital, hospitalisation, hospitalisations, hospitalization, hospitalizations,
   hospitals, how, kids, last, latest, level, levels, low, lower, many, men, month, monthly, most, much, nationwide,
@@ -115,6 +130,13 @@ geography_words:
   country: [country, countries, global, worldwide]
   region: [region, regions, regional]
   who_region: ["who region", "who regions"]
+  hospital: ["by hospital", "each hospital", "per hospital", "which hospital", "which hospitals", "single hospital", "individual hospital", "individual hospitals", "hospital-level"]
+
+# Words that name a single site a source reports by (catalog `geography`). A question that uses one beside a wider
+# place ("Sinai-Grace Hospital in Detroit") may mean a site there, so a source that reports by that site is offered
+# as unknown, never ruled out for having no figure for the wider place.
+site_words:
+  hospital: [hospital, hospitals]
 
 # Words a subgroup value carries beside the group itself ("65+ yr", "ages 65+", CDC's "≥65 years old"), left out
 # when an asked subgroup is matched to the publisher's value.
@@ -161,3 +183,21 @@ no_subgroup_words:
 cause_ranking_phrases: ["top causes", "leading causes", "leading cause", "main causes", "biggest causes",
                         "rank causes", "ranking of causes", "causes of death", "biggest killers"]
 cause_ranking_measure: deaths  # get_top_causes' measure when a ranking question names no modelled measure
+
+# Age-group words a question uses, mapped to the group names series declare in covers_ages (#204). They say who
+# the figure is of, never which condition. "pediatric" is not here: NNDSS's pediatric mortality is a condition.
+age_groups:
+  childhood: [childhood, child, children, kids, kid, infant, infants, baby, babies, newborn, newborns, toddler,
+              toddlers]
+  teen: [teen, teens, adolescent, adolescents, teenage, teenager, teenagers]
+  adult: [adult, adults, elderly]
+  kindergarten: [kindergarten, kindergartner, kindergartners]
+
+# Vaccines whose names are never a disease's, so one beside an age group asks for coverage: "childhood MMR" is read as
+# "childhood MMR vaccination". A name a disease shares (Hib, hepatitis B, influenza) still needs a word for vaccination.
+vaccine_names: [mmr, mmrv, dtap, tdap, pcv]
+# Words that ask for vaccination by themselves: a question with one of these and no vaccine gets every coverage series of
+# the ages it names. "Coverage" or "uptake" alone could be of anything, so it gets none. The first is the word added above.
+# Beside a vaccine's name, coverage_words already ask for its coverage, so no word is added.
+coverage_words: [coverage, uptake, dose, doses, shot, shots]
+vaccination_words: [vaccination, vaccinations, vaccinated, vaccine, vaccines, immunization, immunizations, immunisation]

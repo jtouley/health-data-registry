@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nrevss_positivity
 name: Fact - NREVSS percent of tests positive
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,7 +32,8 @@ schema:
       none. dim_place (#223) and dim_condition join on these columns once they land.'
     value:
       place:
-        none: 'National only: CDC publishes one figure for the United States as a whole, with no place column.'
+        column: place_key
+        keyedBy: key
       condition:
         column: pathogen
         keyedBy: label
@@ -162,6 +163,15 @@ schema:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final CDC says the row is: its statement for the whole dataset, "All data are provisional and subject
+      to change.", quoted on every row. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string
@@ -184,6 +194,19 @@ schema:
       value: attribute
     - property: sourceField
       value: _raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
 customProperties:
 - property: unreliableRule
   value:

@@ -1,15 +1,14 @@
 dataset: mdhhs_measles_county
-# 0.2.0 (#288, #541): both counts can be empty (the contract doesn't require them), so a sum over counties where one
-# has no number adds the counties that have one, and suppressed_rows says how many had none; it used to give no
-# total. An empty count is never counted as 0.
+# 0.2.0: the county totals are kept as dated reads, so each is a running total read on one date (read_date).
 version: 0.2.0
 # Counties and the map's key add up: one row per county and no total row (the contract's grain check and totalRows).
 dimensions:
+  - {name: read_date, column: read_date, type: time, non_additive: true, non_additive_reason: "each county's figure is the running total the dashboard showed on that date, so adding dates counts the same cases again", description: "The date the dashboard was read and showed this total; not a date of illness."}
   - {name: county, column: county, type: categorical, non_additive: false, description: "Michigan county the cases are assigned to."}
   - {name: case_indicator, column: case_indicator, type: categorical, non_additive: false, description: "The map's key: outbreak-associated, other reported, or no reported cases."}
 measures:
-  - {name: measles_cases, column: total_cases, kind: count, unit: "cases", description: "Measles cases reported in the county."}
-  - {name: outbreak_measles_cases, column: outbreak_cases, kind: count, unit: "cases", description: "Outbreak-associated measles cases in the county (a subset of the reported cases)."}
+  - {name: measles_cases, column: total_cases, kind: running_count, unit: "cases", description: "Measles cases MDHHS had reported in the county, as the dashboard showed it on the read date."}
+  - {name: outbreak_measles_cases, column: outbreak_cases, kind: running_count, unit: "cases", description: "Outbreak-associated measles cases in the county (a subset of the reported cases)."}
 metrics:
   - name: measles_cases_reported
     description: "Measles cases MDHHS reports, added up over the counties asked for."
@@ -17,11 +16,20 @@ metrics:
     aggregation: sum
     exclude_total_rows: false
     filters: []
+    single_value_of: [read_date]
   - name: outbreak_measles_cases_reported
     description: "Outbreak-associated measles cases MDHHS reports, added up over the counties asked for; never added to measles_cases_reported."
     measure: outbreak_measles_cases
     aggregation: sum
     exclude_total_rows: false
     filters: []
-# No series yet: the dashboard's data carry no period, so there is no time dimension (see openQuestions).
-series: []
+    single_value_of: [read_date]
+# The running total as read on each date: a difference between two dates is the change between two reads, never
+# cases by date of onset.
+series:
+  - condition: measles
+    label: "Measles cases reported to date in Michigan counties, as the MDHHS dashboard showed them on each read date"
+    metric: measles_cases_reported
+    measure: cases
+    location_dimension: county
+    time_dimension: read_date

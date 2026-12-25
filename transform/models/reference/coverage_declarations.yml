@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_dataset_id_not_null
   - name: place_key
     data_type: varchar
     description: The declared place's conformed key (dim_place); empty on a source's row that declares no place.
@@ -80,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_coverage_kind_not_null
   - name: denominator
     data_type: varchar
     description: 'What a rate for the place divides by: census_place (the Census population of the place, so get_rate
@@ -94,8 +96,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_denominator_not_null
   - name: time_unit
     data_type: varchar
     description: 'The unit of valid_from and valid_to: year (data year) or season (the season''s first year).'
@@ -106,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_time_unit_not_null
   - name: part
     data_type: varchar
     description: whole (the whole place) or counties (only some of its counties); empty on a source's row with no
@@ -161,8 +165,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_contract_version_not_null
   - name: declared_in_contract_version
     data_type: varchar
     description: 'The contract version that first declared this place: when we learned it, apart from when it was
@@ -194,8 +199,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_dataset_first_year_not_null
   - name: dataset_last_year
     data_type: bigint
     description: The source's last year (catalog years.end); empty while it is still published.
@@ -217,8 +223,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: coverage_declarations_reported_levels_not_null
   - name: national_scope
     data_type: varchar
     description: 'What the source''s own national (USA) row includes, from its codebook or an exact structural fact

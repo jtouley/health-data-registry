@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_gbd_scope
 name: Conditions - how the GBD cause a crosswalk names relates to the observed condition
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,8 @@ schema:
     description: "One row per source and condition whose GBD crosswalk's scope its contract declares."
     customProperties:
       - {property: layer, value: marts}
+      - property: noPlaceKey
+        value: "A condition's GBD scope has no place."
       - {property: totalRows, value: none}
       - {property: tableShape, value: registry}
     properties:

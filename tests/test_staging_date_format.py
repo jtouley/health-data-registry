@@ -52,9 +52,8 @@ def test_the_publishers_layout_reads_as_a_date_and_empty_stays_empty() -> None:
     ]
 
 
-def test_a_date_in_another_layout_stops_the_load() -> None:
-    with pytest.raises(Exception, match="(?i)strptime|could not parse|format"):
-        _stage(_contract(), ["2025-12-31"])
+def test_a_date_in_another_layout_is_left_empty() -> None:
+    assert _stage(_contract(), ["2025-12-31"]) == [None]
 
 
 def test_without_a_format_iso_dates_still_read() -> None:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_variants
 name: SARS-CoV-2 Variant Proportions
-version: 0.1.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,11 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jr58-6ysp.json", description: "Socrata metadata: dataset description, column descriptions, licence and suggested citation, read 2026-12-11"}
     - {type: businessDefinition, url: "https://www.cdc.gov/covid/php/variants/variants-and-genomic-surveillance.html", description: "CDC's Variants and Genomic Surveillance page (28 Aug 2025): 4-week periods, empiric and Nowcast estimates, the 1% rule for listing a lineage on its own, read 2026-12-11"}
     - {type: businessDefinition, url: "https://github.com/CDCgov/SARS-CoV-2_Genomic_Surveillance", description: "CDC's analytical methods reference named in the dataset metadata (custom_fields 'Analytical Methods Reference')"}
+context:
+  instructions: "Estimated shares of SARS-CoV-2 variants among sequenced specimens, by place and period. Each release publishes earlier periods again."
+  constraints:
+    - id: shares-are-not-cases
+      constraint: "Do not read a share as a share or number of cases or people. It is a share of sequenced specimens."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -27,6 +32,13 @@ schema:
     logicalType: object
     description: "Long table: one estimated variant share per place x period end x variant x kind of estimate x period length x release, with CDC's interval and reliability flag. Each release publishes earlier periods again, so the table holds a period once per release that covers it."
     dataGranularityDescription: "region x week_ending x variant x model_type x time_interval x release_date (the primary key: unique over the full table, 4,543,761 rows, on 2026-12-11)"
+    context:
+      instructions: "Read one place, period, kind of estimate (model_type and time_interval) and release, with the interval and flag."
+      constraints:
+        - id: kinds-not-mixed
+          constraint: "Do not put different kinds of estimate in one series without saying so. CDC changed its method in 2025."
+        - id: shares-not-added
+          constraint: "Do not add shares across releases, periods or places without saying that the sum is not a share."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jr58-6ysp.json"}
     customProperties:
@@ -34,6 +46,10 @@ schema:
         value: none
         description: "Nothing in this table is ever added up: every metric reads one published share (aggregation none), so no row is excluded as a total. The USA rows are CDC's own national estimates beside the regions, never their sum; 'Other' is CDC's own label for the variants it doesn't list."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: region}
+        description: "USA is the nation; an HHS region label is queued."
       - property: idDimensions
         value:
           condition: variant
@@ -127,7 +143,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
+        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as CDC writes it; CDC doesn't say what it means (open question 'NA variant'). A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
         examples: ["XFG", "JN.1", "PJ.2.1", "Other"]
         customProperties:
           - {property: role, value: dimension}
@@ -205,6 +221,13 @@ schema:
             description: "A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11 read -2.22e-16, float noise around 0 as CDC sent it, so the check allows 1e-9 either side and passes on them: a warning means a value really outside 0 to 1, for example a change of scale to percent. It warns rather than holding the build."
             query: "SELECT COUNT(*) FROM {object} WHERE share < -1e-9 OR share > 1 + 1e-9"
             mustBe: 0
+          - id: na_variant_rows_as_first_read
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every row with the variant label NA read on 2026-12-20 (34 Nowcast rows) had a share of 0 and an interval of 0 to 0. CDC doesn't say what NA means (open question 'NA variant'), so an NA row with any other share or interval, or one that isn't a Nowcast, is reported for review before anyone reads it as a variant's share. It warns and never holds the build; the rows stay as published."
+            query: "SELECT COUNT(*) FROM {object} WHERE variant = 'NA' AND (model_type <> 'smoothed' OR share IS DISTINCT FROM 0 OR share_lower IS DISTINCT FROM 0 OR share_upper IS DISTINCT FROM 0)"
+            mustBe: 0
       - name: share_lower
         physicalType: DOUBLE
         logicalType: number
@@ -262,6 +285,7 @@ schema:
               "0": "CDC does not flag the estimate (column count_lt10's description; 0 read as false, open question 'Flag codes')"
               "0.0": "CDC does not flag the estimate (column count_lt10's description; 0.0 read as false, open question 'Flag codes')"
               "NULL": "CDC wrote the text NULL: no reliability flag is given for this estimate (every Nowcast row, and 8,397 weighted rows, on 2026-12-11)"
+            description: "Known codes, list may not be complete."
 slaProperties:
   - {property: frequency, value: 5, unit: w, driver: analytics}
 customProperties:
@@ -288,7 +312,7 @@ customProperties:
       - "Missing intervals: 3,279,613 rows have no interval; 3,277,259 of them are weighted estimates CDC flags (count_lt10 1 or 1.0), the rest 2 unflagged weighted rows, 2,341 weighted rows flagged NULL and 11 Nowcast rows (read 2026-12-11). Whether CDC withholds the interval of a flagged estimate on purpose is not stated; until CDC says so, the series say 'the publisher gives no uncertainty interval for this row' and nothing is inferred."
       - "Releases: each release publishes earlier periods again (the latest, 20 November 2026, covers periods from May 2021). A series reads each period from the newest release that has that place and period, whichever variants it lists (the semantic model's newest_release and newest_release_across); is that the reading CDC intends for past periods, or should a period be read from the first release that published it (as a clinician saw it at the time)? Both are in the table."
       - "Kinds of estimate across CDC's 2025 change: weighted estimates (2-week periods; 1-week periods to the release of 5 May 2023) end with the release of 20 June 2025, unweighted empiric 4-week estimates begin with the release of 29 August 2025 (and are published back to May 2021), and Nowcasts end with the release of 10 April 2026. Whether the empiric and weighted shares may be read as one series across the change is for CDC to say; they are kept as separate series."
-      - "NA variant: 34 Nowcast rows (releases of 27 September 2024 to 13 February 2026; 2-week periods in 2024 and 4-week periods for the USA from November 2025) carry the variant label NA, each with a share of 0 and an interval of 0 to 0 (read 2026-12-11). CDC doesn't say whether NA is a lineage name or 'not available'. The rows are kept as published; the catalog doesn't offer NA as a variant, so the unmapped-labels queue holds them until a maintainer confirms with CDC."
+      - "NA variant: 34 Nowcast rows (releases of 27 September 2024 to 13 February 2026; 2-week periods in 2024 and 4-week periods for the USA from November 2025) carry the variant label NA, each with a share of 0 and an interval of 0 to 0 (read 2026-12-11). CDC doesn't say whether NA is a lineage name or 'not available': neither the variant column's description nor the dataset description (https://data.cdc.gov/api/views/jr58-6ysp.json, read 2026-12-20, still 34 rows) nor CDC's variants page defines it. The rows are kept as published and the catalog lists NA exactly as CDC writes it, a label seen in the data whose meaning is not yet confirmed (one of the catalog's caveats says so); it is never renamed, read as a named lineage or as Other. A maintainer confirms its meaning with CDC (respvirus@cdc.gov, the dataset's contact)."
       - "Place basis: the dataset doesn't say whether a specimen is placed by the patient's residence or by where it was collected or tested."
       - "Interval ends: three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0. Kept as published."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the cadence, not CDC's latest release. release_date in the data gives CDC's latest release."

@@ -1,0 +1,20 @@
+# Hand-written dbt unit test for the generated fact fct_cdc_nndss_annual (contracts/models/
+# fct_cdc_nndss_annual.odcs.yaml): counts_what marks the two weekly mortality labels as deaths and every other label
+# as cases (#1019).
+version: 2
+unit_tests:
+- name: fct_cdc_nndss_annual_counts_what_marks_mortality_rows_as_deaths
+  model: fct_cdc_nndss_annual
+  given:
+  - input: ref('int_cdc_nndss_weekly_place_keys')
+    rows: []
+  - input: ref('int_cdc_nndss_weekly_by_mmwr_year')
+    rows:
+    - {reporting_area_key: MICHIGAN, reporting_area: MICHIGAN, reporting_area_partial_note: null, reporting_area_printed_under: EAST NORTH CENTRAL, condition_key: 'COVID-19-associated pediatric mortality', condition: 'COVID-19-associated pediatric mortality', mmwr_year: 2024, period_grain: year, is_total_row: false}
+    - {reporting_area_key: MICHIGAN, reporting_area: MICHIGAN, reporting_area_partial_note: null, reporting_area_printed_under: EAST NORTH CENTRAL, condition_key: 'Influenza-associated pediatric mortality', condition: 'Influenza-associated pediatric mortality', mmwr_year: 2024, period_grain: year, is_total_row: false}
+    - {reporting_area_key: MICHIGAN, reporting_area: MICHIGAN, reporting_area_partial_note: null, reporting_area_printed_under: EAST NORTH CENTRAL, condition_key: Legionellosis, condition: Legionellosis, mmwr_year: 2024, period_grain: year, is_total_row: false}
+  expect:
+    rows:
+    - {condition: 'COVID-19-associated pediatric mortality', counts_what: deaths}
+    - {condition: 'Influenza-associated pediatric mortality', counts_what: deaths}
+    - {condition: Legionellosis, counts_what: cases}

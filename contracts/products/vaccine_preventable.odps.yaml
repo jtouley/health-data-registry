@@ -27,10 +27,12 @@ tags:
 - measles
 - pertussis
 - surveillance
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
-- name: fct_cdc_nndss_weekly
-  version: 0.2.1
-  contractId: fct_cdc_nndss_weekly
+  - name: fct_cdc_nndss_weekly
+    version: 0.5.0
+    contractId: fct_cdc_nndss_weekly
+# END generated ports
 outputPorts:
 - name: vpd_nndss_weekly
   description: Weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles,
@@ -39,7 +41,7 @@ outputPorts:
     US residents, US territories, the census divisions and non-US residents); is_total_row marks the rows that sum others,
     never added to the rows they sum.
   type: tables
-  version: 0.1.1
+  version: 0.4.0
   contractId: vpd_nndss_weekly
   customProperties:
   - property: firstPort

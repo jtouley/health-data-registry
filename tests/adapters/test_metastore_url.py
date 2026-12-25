@@ -371,7 +371,7 @@ def test_a_live_read_keeps_what_the_link_was_resolved_from() -> None:
 def test_a_resolver_beside_a_declared_request_is_refused_at_load() -> None:
     """Two ways of choosing the file (a link from metadata, or the answers to a declared POST, ADR 0021): a source
     takes one, so the catalog never loads one that names both."""
-    from tests.test_declared_request import request
+    from tests.declared_request_helpers import request
 
     with pytest.raises(ValidationError, match="one way"):
         entry(

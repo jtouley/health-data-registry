@@ -2,17 +2,17 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "vaccine" AS "vaccine",
+  CASE WHEN trim("vaccine") <> '' THEN "vaccine" END AS "vaccine",
   "dose" AS "dose",
-  "geography_type" AS "geography_type",
-  "geography" AS "geography",
-  "year_season" AS "year_season",
-  "dimension_type" AS "dimension_type",
-  "dimension" AS "dimension",
-  CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
-  "coverage_estimate" AS "estimate_as_published",
+  CASE WHEN trim("geography_type") <> '' THEN "geography_type" END AS "geography_type",
+  CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
+  CASE WHEN trim("year_season") <> '' THEN "year_season" END AS "year_season",
+  CASE WHEN trim("dimension_type") <> '' THEN "dimension_type" END AS "dimension_type",
+  CASE WHEN trim("dimension") <> '' THEN "dimension" END AS "dimension",
+  TRY_CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
+  CASE WHEN trim("coverage_estimate") <> '' THEN "coverage_estimate" END AS "estimate_as_published",
   "_95_ci" AS "ci_95",
-  CASE WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population_sample_size that has a fraction, so it isn''t a whole count') END AS "population_sample_size",
+  CASE WHEN TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_sample_size",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nis_teen_coverage') }}

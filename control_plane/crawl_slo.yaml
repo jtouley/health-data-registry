@@ -1,0 +1,30 @@
+# The crawl service level (scripts/crawl_slo.py; docs/dev/automation.md): the share of the scheduled sources whose
+# last scheduled pull was fetched and kept on time. It reports and never blocks a release.
+target: 0.99       # met when more than this share of the scheduled sources was pulled
+window_weeks: 4    # the error budget is counted over this many weekly reports
+grace_days: 1      # how late a pull may be before it counts as missed
+attempts: 3        # how many times one run is tried in all: only its failed jobs run again
+retry_after_hours: [1, 4]  # how long after a try ends the next one starts, one wait before each further attempt
+retry_days: 2      # only a run this recent is tried again
+workflows:
+  # When each is due comes from the workflow's own schedule. One that runs daily resumes by itself and isn't retried.
+  # `job` is the job that pulls one source ({source} is its catalog id, or its id without `trim`). `also` names a
+  # job that must pass too before what was fetched counts as kept.
+  # `counts` is printed in the report where a passing job means less than a finished pull.
+  refresh.yml:
+    job: "Fetch {source}"
+    also: "Check and publish the release"
+    sources: public   # every catalog entry with hosting: public
+  crawl-croi.yml:
+    job: "Index a CROI slice"
+    counts: "a slice of a crawl that takes several, not a finished year"
+    sources: [croi_abstracts_index, croi_abstracts_text]
+  crawl-doi.yml:
+    job: "Harvest {source}"
+    trim: _abstracts
+    sources: [apic_abstracts, icid_abstracts, idweek_abstracts, shea_abstracts]
+  fill-private.yml:
+    job: "Fill {source}"
+    sources: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024, mdhhs_sti_trends, mdhhs_sti_trends_2015_2024]
+# Scheduled jobs that pull no source of their own: reported beside the service level, never counted in it.
+checks: [discovery.yml, drift-check.yml, live-checks.yml, sitemaps.yml]

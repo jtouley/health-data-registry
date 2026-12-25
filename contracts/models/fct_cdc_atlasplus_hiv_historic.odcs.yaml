@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_atlasplus_hiv_historic
 name: Fact - CDC AtlasPlus historical extract, national HIV indicators by gender identity, age, race/ethnicity and transmission category
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -149,6 +149,19 @@ schema:
         required: true
         description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+      - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None declared (see the source contract): CDC's caution on numbers under 12 is a caveat on every answer."}}
   - property: openQuestions

@@ -13,14 +13,15 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nrevss_positivity.odcs.yaml
     contract_id: fct_cdc_nrevss_positivity
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - week_end
     - pathogen
     conformed_dimensions:
       place:
-        none: 'National only: CDC publishes one figure for the United States as a whole, with no place column.'
+        column: place_key
+        keyedBy: key
       condition:
         column: pathogen
         keyedBy: label
@@ -48,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_week_end_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is
@@ -98,9 +100,9 @@ models:
             filled: true
           then: week
         otherwise: week
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_period_grain_not_null
     - accepted_values:
         name: fct_cdc_nrevss_positivity_period_grain_declared
         arguments:
@@ -132,8 +134,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_period_end_not_null
   - name: pathogen
     data_type: varchar
     description: 'The virus tested for: COVID-19 (SARS-CoV-2), Influenza, or RSV (respiratory syncytial virus),
@@ -145,8 +148,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_pathogen_not_null
   - name: percent_positive
     data_type: double
     description: 'Percent of laboratory tests for the virus that were positive in the week, nationally, as published:
@@ -182,9 +186,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_value_status_not_null
     - accepted_values:
         name: fct_cdc_nrevss_positivity_value_status_declared
         arguments:
@@ -192,6 +196,20 @@ models:
           - '''published'''
           - '''not published: the publisher''''s cell is empty'''
           quote: false
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "All data are provisional
+      and subject to change.", quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_period_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
@@ -203,8 +221,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -216,5 +235,28 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_cdc_nrevss_positivity_place_key_not_null
+    - relationships:
+        name: fct_cdc_nrevss_positivity_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

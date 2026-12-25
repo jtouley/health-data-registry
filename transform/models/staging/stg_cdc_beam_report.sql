@@ -2,19 +2,19 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  CASE WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
-  CASE WHEN CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in month that has a fraction, so it isn''t a whole count') END AS "month",
-  "state" AS "state",
-  "source_type" AS "source_type",
-  "source_site" AS "source_site",
-  "pathogen" AS "pathogen",
-  "serotype_species" AS "serotype_species",
-  CASE WHEN CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in number_of_isolates that has a fraction, so it isn''t a whole count') END AS "number_of_isolates",
-  CASE WHEN CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in outbreak_associated_isolates that has a fraction, so it isn''t a whole count') END AS "outbreak_associated_isolates",
-  CASE WHEN CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in new_outbreaks that has a fraction, so it isn''t a whole count') END AS "new_outbreaks",
-  CASE WHEN CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in new_outbreaks_us that has a fraction, so it isn''t a whole count') END AS "new_outbreaks_us",
-  CAST(NULLIF(trim("percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance"), '') AS DOUBLE) AS "percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance",
-  CASE WHEN CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in number_of_sequenced_isolates_analyzed_by_narms that has a fraction, so it isn''t a whole count') END AS "number_of_sequenced_isolates_analyzed_by_narms",
+  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "month",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
+  CASE WHEN trim("source_type") <> '' THEN "source_type" END AS "source_type",
+  CASE WHEN trim("source_site") <> '' THEN "source_site" END AS "source_site",
+  CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
+  CASE WHEN trim("serotype_species") <> '' THEN "serotype_species" END AS "serotype_species",
+  CASE WHEN TRY_CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("number_of_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "number_of_isolates",
+  CASE WHEN TRY_CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("outbreak_associated_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "outbreak_associated_isolates",
+  CASE WHEN TRY_CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("new_outbreaks"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "new_outbreaks",
+  CASE WHEN TRY_CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("new_outbreaks_us"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "new_outbreaks_us",
+  TRY_CAST(NULLIF(trim("percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance"), '') AS DOUBLE) AS "percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance",
+  CASE WHEN TRY_CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("number_of_sequenced_isolates_analyzed_by_narms"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "number_of_sequenced_isolates_analyzed_by_narms",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_beam_report') }}

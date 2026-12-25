@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_who_gho_hiv_incidence.odcs.yaml
     contract_id: fct_who_gho_hiv_incidence
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -51,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_id_not_null
   - name: indicator_code
     data_type: varchar
     description: GHO indicator code; always SDGHIV (new HIV infections per 1000 uninfected population).
@@ -63,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_indicator_code_not_null
   - name: spatial_dim_type
     data_type: varchar
     description: 'Kind of place: COUNTRY, REGION (WHO region) or GLOBAL, the only kinds this indicator had on 2026-11-25
@@ -76,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_spatial_dim_type_not_null
   - name: spatial_dim
     data_type: varchar
     description: 'Place code: ISO 3166-1 alpha-3 for countries (for example ZAF), WHO region code (for example AFR
@@ -89,8 +92,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_spatial_dim_not_null
   - name: parent_location_code
     data_type: varchar
     description: WHO region code of the country (for example AFR); empty for aggregate rows.
@@ -131,8 +135,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_time_dim_not_null
   - name: dim1
     data_type: varchar
     description: 'Sex, as a code of WHO''s SEX dimension: SEX_BTSX both sexes, SEX_FMLE female, SEX_MLE male. Both
@@ -248,8 +253,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_is_total_row_not_null
   - name: numeric_value_status
     data_type: varchar
     description: 'Whether the publisher published numeric_value in this row as a number: ''published''; ''not published
@@ -278,8 +284,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_numeric_value_status_not_null
   - name: low_status
     data_type: varchar
     description: 'Whether the publisher published low in this row as a number: ''published''; ''not published as
@@ -308,8 +315,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_low_status_not_null
   - name: high_status
     data_type: varchar
     description: 'Whether the publisher published high in this row as a number: ''published''; ''not published as
@@ -338,8 +346,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_high_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -351,8 +360,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -364,5 +374,27 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s
+      alone, because a live read has no dim_place.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - relationships:
+        name: fct_who_gho_hiv_incidence_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

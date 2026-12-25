@@ -209,13 +209,19 @@ FIELDS = ["characteristic", "section", "2020 (COVID-19 pandemic)a | No.", "2020 
 FIELDS += ["2021 | No.", "2021 | Rate"]
 
 
-def test_key_first_reads_the_year_printed_above_each_pair_of_columns() -> None:
-    step = wtl.staging(wtl.Args.model_validate(ARGS), "raw", FIELDS)
-    assert step.fields == ("characteristic", "section", "year", "cases", "rate")
+def _pivoted_year_pairs(args: dict[str, Any], columns: str) -> list[tuple[Any, ...]]:
+    """One printed characteristic row through wide_to_long, as the two year-pair tests read it."""
+    step = wtl.staging(wtl.Args.model_validate(args), "raw", FIELDS)
     con = duckdb.connect()
     con.execute("CREATE TABLE raw (" + ", ".join(f'"{c}" VARCHAR' for c in FIELDS) + ")")
     con.execute("INSERT INTO raw VALUES ('Male ', 'Sex', '25', '15.3', '29', '—')")
-    got = sorted(con.execute(f"SELECT * FROM {step.sql}").fetchall())  # noqa: S608 - the step's own SQL
+    return sorted(con.execute(f"SELECT {columns} FROM {step.sql}").fetchall())  # noqa: S608 - the step's own SQL
+
+
+def test_key_first_reads_the_year_printed_above_each_pair_of_columns() -> None:
+    step = wtl.staging(wtl.Args.model_validate(ARGS), "raw", FIELDS)
+    assert step.fields == ("characteristic", "section", "year", "cases", "rate")
+    got = _pivoted_year_pairs(ARGS, "*")
     assert got == [
         (
             "Male ",
@@ -357,3 +363,38 @@ def test_heading_fields_need_a_contract_column_and_never_take_a_staging_fields_n
         RegistryError, match="section, a field the catalog adds to every row, is also a field"
     ):
         _check_load_metadata(CatalogEntry.model_validate(raw), typed)
+
+
+# ------------------------------------------------------------------------------------------- wide_to_long key_part
+
+PART = {**ARGS, "key_part": {"field": "year_no", "pattern": "([0-9]{4}).*"}}
+
+
+def test_key_part_gives_each_year_its_digits_and_keeps_the_key_as_printed() -> None:
+    step = wtl.staging(wtl.Args.model_validate(PART), "raw", FIELDS)
+    assert step.fields == ("characteristic", "section", "year", "cases", "rate", "year_no")
+    got = _pivoted_year_pairs(PART, "year, year_no")
+    assert got == [("2020 (COVID-19 pandemic)a", "2020"), ("2021", "2021")]
+
+
+@pytest.mark.parametrize(
+    ("part", "match"),
+    [
+        ({"field": "year_no", "pattern": "([0-9]{2})"}, "doesn't read a part from the key"),
+        ({"field": "year_no", "pattern": "[0-9]{4}.*"}, "exactly 1 group"),
+        ({"field": "cases", "pattern": "([0-9]{4}).*"}, "each need their own name"),
+    ],
+)
+def test_key_part_is_checked_when_the_catalog_loads(part: dict[str, str], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        wtl.Args.model_validate({**ARGS, "key_part": part})
+
+
+def test_key_part_never_takes_the_name_of_a_column_the_file_has() -> None:
+    with pytest.raises(ExtensionRefused, match="already has a column 'year_no'"):
+        wtl.staging(wtl.Args.model_validate(PART), "raw", [*FIELDS, "year_no"])
+
+
+def test_key_field_never_takes_the_name_of_a_column_the_file_has() -> None:
+    with pytest.raises(ExtensionRefused, match="already has a column 'year', the name key_field"):
+        wtl.staging(wtl.Args.model_validate(ARGS), "raw", [*FIELDS, "year"])

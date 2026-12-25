@@ -1,0 +1,63 @@
+id: detroit_dhd_covid_zip
+title: COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19 Dashboard)
+summary: "COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+years:
+  start: 2020
+  end: null
+geography:
+- city
+shape: rate_table
+grain: One row is one Detroit ZIP code, with the COVID-19 case count and the case rate the ZIP map shows.
+  Map shapes are not read.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard
+citation: City of Detroit Health Department. COVID-19 cases and rates by Detroit ZIP code (Detroit Health
+  Department COVID-19 Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: ZIPCodeCaseDashboard
+      worksheets:
+        Cases by Zip: cee520384d08094a70c70c9f3dcf402102658353312581ccaaa177580eacc5d9
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard
+caveats:
+- The map's as-of date is shown without a year (for example a weekday and a month and day). That year
+  is not guessed, and the date is not a column of this table.
+- Rates are the dashboard's own figures and are never added across ZIP codes. Counts may be added only
+  if a clinician asks for a Detroit total of these ZIP rows; whether every Detroit ZIP is on the map is
+  not confirmed.
+- Map outlines and coordinates are not kept.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: covid19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/detroit_dhd_covid_zip.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_zip.yaml
+status: draft

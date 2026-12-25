@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nhsn_percent_resistant
 name: Data product view - NHSN percent resistant in healthcare-associated infections
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -72,6 +72,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -99,9 +101,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The geographic level of the row, exactly as CDC labels it (source in the source): national, region (a census
-      division) or state. For 2021 and 2022 CDC also publishes rows with place_level ''state'' and place ''United States'',
-      much smaller than the national rows; what they are is an open question in the source contract.'
+    description: 'The geographic level of the row, exactly as CDC labels it (source in the source): national, region (a
+      census division) or state. For 2021 and 2022 CDC also publishes rows with place_level ''state'' and place ''United
+      States'', much smaller than the national rows; what they are is an open question in the source contract.'
     customProperties:
     - property: role
       value: dimension
@@ -111,9 +113,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: United States, one of the nine census divisions, or a state (50 states, DC and Puerto Rico), exactly as CDC
-      labels it (geography in the source). Small territories are in the national figures but not shown on their own; Puerto
-      Rico is left out of the regions.
+    description: United States, one of the nine census divisions, or a state (50 states, DC and Puerto Rico), exactly as
+      CDC labels it (geography in the source). Small territories are in the national figures but not shown on their own;
+      Puerto Rico is left out of the regions.
     customProperties:
     - property: role
       value: dimension
@@ -146,8 +148,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: Adults (18 and over) or pediatric patients (under 18), by age on the infection date (CLABSI, CAUTI) or procedure
-      date (SSI); or 'All Ages Data' (age_category in the source).
+    description: Adults (18 and over) or pediatric patients (under 18), by age on the infection date (CLABSI, CAUTI) or
+      procedure date (SSI); or 'All Ages Data' (age_category in the source).
     customProperties:
     - property: role
       value: dimension
@@ -178,7 +180,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: Large (200 or more beds) or small (under 200 beds), given only for general acute care hospitals; or all sizes.
+    description: Large (200 or more beds) or small (under 200 beds), given only for general acute care hospitals; or all
+      sizes.
     customProperties:
     - property: role
       value: dimension
@@ -199,8 +202,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The NHSN inpatient surgical procedure (surgical site infections only), or all procedures (procedure in the
-      source).
+    description: The NHSN inpatient surgical procedure (surgical site infections only), or all procedures (procedure in
+      the source).
     customProperties:
     - property: role
       value: dimension
@@ -317,10 +320,10 @@ schema:
       CDC''s suppression indicator is true (shown first, so CDC''s own flag is never hidden behind another reason; isolates_tested
       still shows any count); ''not calculated: fewer isolates tested than CDC''s minimum for a percent'', where CDC published
       a count of tested isolates under the source contract''s unreliableRule threshold (20: CDC calculates a percent only
-      from 20 tested isolates, column description); ''not published: CDC gives a count of tested isolates but no percent and
-      no reason'', where the count is 20 or more; ''not published: CDC gives no count, and its suppression indicator says
-      not suppressed'', where there is no count and the indicator is false; or ''not published: CDC gives no count and no
-      reason'', where there is no count and the indicator is empty. It qualifies the row and removes nothing.'
+      from 20 tested isolates, column description); ''not published: CDC gives a count of tested isolates but no percent
+      and no reason'', where the count is 20 or more; ''not published: CDC gives no count, and its suppression indicator
+      says not suppressed'', where there is no count and the indicator is false; or ''not published: CDC gives no count
+      and no reason'', where there is no count and the indicator is empty. It qualifies the row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
@@ -384,6 +387,25 @@ schema:
       value: attribute
     - property: sourceField
       value: raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s
+      conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place
+      or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract
+      says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row
+      has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+    - property: sourceField
+      value: place_key
 customProperties:
 - property: unreliableRule
   value:

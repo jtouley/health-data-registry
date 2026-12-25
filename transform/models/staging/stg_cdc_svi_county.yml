@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_svi_county.odcs.yaml
     contract_id: cdc_svi_county
-    contract_version: 0.1.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - county_fips
@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_county_fips_not_null
   - name: fips
     data_type: varchar
     description: The file's FIPS column. The data dictionary describes it as the tract-level identifier; in this
@@ -48,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_fips_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text (for example 26 for Michigan).
@@ -60,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_state_fips_not_null
   - name: state_name
     data_type: varchar
     description: State name as published (for example Michigan, District of Columbia).
@@ -72,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_state_name_not_null
   - name: state_abbr
     data_type: varchar
     description: Two-letter state postal abbreviation (for example MI).
@@ -84,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_state_abbr_not_null
   - name: county_name
     data_type: varchar
     description: 'County name with its type as published (for example Wayne County, Orleans Parish, Capitol Planning
@@ -97,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_county_name_not_null
   - name: location
     data_type: varchar
     description: The county and state in words, as published (for example 'Autauga County, Alabama').
@@ -109,8 +115,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_location_not_null
   - name: acs_population
     data_type: bigint
     description: 'Total population, American Community Survey 2018-2022 five-year estimate (E_TOTPOP). Shown so
@@ -264,8 +271,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -277,8 +285,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the file was fetched (UTC).'
@@ -289,8 +298,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_svi_county_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

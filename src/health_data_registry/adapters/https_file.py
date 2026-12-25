@@ -143,7 +143,7 @@ def _grid(
         except UnicodeDecodeError as e:
             raise LayoutError(f"{where}: the file is not {cfg.encoding} text") from e
         rows: list[list[str | None]] = []
-        for row in csv.reader(io.StringIO(text, newline="")):
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter=cfg.delimiter):
             rows.append(list(row))
             if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
                 raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")

@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
@@ -29,8 +29,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_pneumococcal_year_not_null
   - name: bacteria
     data_type: varchar
     description: 'The bacterium: Streptococcus pneumoniae (the only value).'
@@ -41,8 +42,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_pneumococcal_bacteria_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures: Case Rates, Death Rates or Serotypes (rates per 100,000), Number of
@@ -56,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_pneumococcal_topic_not_null
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age or Race for case and death rates;
@@ -71,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_pneumococcal_viewby_not_null
   - name: viewby2
     data_type: varchar
     description: 'The second breakdown: the age group or race (or Overall) for case and death rates, the vaccine
@@ -100,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_pneumococcal_units_not_null
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit: a rate per 100,000 population, a figure CDC labels Percent

@@ -13,7 +13,14 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from health_data_registry import sql_guard
-from health_data_registry.sql_guard import GuardedQuery, SqlRefused, guard_sql, harden, run_guarded
+from health_data_registry.sql_guard import (
+    GuardedQuery,
+    GuardedResult,
+    SqlRefused,
+    guard_sql,
+    harden,
+    run_guarded,
+)
 
 TABLES: dict[str, frozenset[str]] = {
     "deaths": frozenset({"state", "year", "cause", "deaths"}),
@@ -99,7 +106,8 @@ def test_guard_runs_onHardenedConnection(con: duckdb.DuckDBPyConnection) -> None
     q = guard(
         "SELECT d.state, sum(d.deaths) AS total, max(p.population) AS pop FROM deaths d JOIN pop p USING (state) GROUP BY 1 ORDER BY 1"
     )
-    columns, rows = run_guarded(con, q)
+    result = run_guarded(con, q)
+    columns, rows = result.columns, result.rows
     assert columns == ["state", "total", "pop"]
     assert rows[0] == ("S0", 0 + 5 + 10 + 15 + 20 + 25, 100)
     assert q.tables == frozenset({"deaths", "pop"})
@@ -110,15 +118,72 @@ def test_no_row_limit_returns_every_row_and_keeps_a_limit_as_written(con: duckdb
     row is fetched, and a LIMIT the query has is still checked and kept exactly."""
     every = guard("SELECT state FROM deaths", max_rows=None)
     assert every.sql == "SELECT state FROM deaths" and every.limit is None
-    assert len(run_guarded(con, every)[1]) == 30
+    assert len(run_guarded(con, every).rows) == 30
     kept = guard("SELECT state FROM deaths LIMIT 9000", max_rows=None)
     assert kept.sql.endswith("LIMIT 9000") and kept.limit == 9000
-    assert len(run_guarded(con, kept)[1]) == 30
+    assert len(run_guarded(con, kept).rows) == 30
     with pytest.raises(SqlRefused) as caught:
         guard("SELECT state FROM deaths LIMIT ALL", max_rows=None)
     assert caught.value.code in {"bad_limit", "parse_error", "forbidden_construct"}
     with pytest.raises(ValueError, match="positive"):
         guard("SELECT state FROM deaths", max_rows=0)
+
+
+def test_a_set_operation_over_a_star_gets_a_total_order(con: duckdb.DuckDBPyConnection) -> None:
+    """#46: a UNION, INTERSECT or EXCEPT whose select list is a star is wrapped and ordered from outside, by its own
+    keys and then every column, so ties come back in one order and the LIMIT and OFFSET keep the same rows. The set
+    operation inside is the one the guard checked; the wrapper names no table, column or function of its own."""
+    sql = "SELECT * FROM deaths UNION ALL SELECT * FROM deaths ORDER BY year DESC LIMIT 7 OFFSET 3"
+    q = guard_sql(sql, allowed_tables=TABLES, declared_joins=JOINS, max_rows=None, ordered=True)
+    assert q.sql == (
+        "SELECT * FROM (SELECT * FROM deaths UNION ALL SELECT * FROM deaths) ORDER BY year DESC, COLUMNS(*) "
+        "LIMIT 7 OFFSET 3"
+    )
+    assert q.tables == frozenset({"deaths"}) and q.limit == 7
+    result = run_guarded(con, q)
+    columns, rows = result.columns, result.rows
+    assert columns == ["state", "year", "cause", "deaths"]
+    every = run_guarded(con, guard("SELECT * FROM deaths", max_rows=None)).rows * 2
+    by_order = sorted(every, key=lambda r: (r[0], r[1], r[2], r[3]))
+    by_order.sort(key=lambda r: r[1], reverse=True)  # stable: year DESC first, then every column ascending
+    assert rows == by_order[3:10]
+    positional = guard_sql(
+        "SELECT * FROM deaths INTERSECT SELECT * FROM deaths ORDER BY 2", allowed_tables=TABLES, ordered=True
+    )
+    assert positional.sql == (
+        "SELECT * FROM (SELECT * FROM deaths INTERSECT SELECT * FROM deaths) ORDER BY 2, COLUMNS(*)"
+    )
+    assert len(run_guarded(con, positional).rows) == 30
+    with pytest.raises(SqlRefused):  # what the set operation may read is checked as before
+        guard_sql(
+            "SELECT * FROM deaths UNION SELECT * FROM secrets ORDER BY 1", allowed_tables=TABLES, ordered=True
+        )
+
+
+def test_set_operation_star_with_qualified_order_by_runs_in_duckdb(con: duckdb.DuckDBPyConnection) -> None:
+    """A key naming its table keeps the query as written: outside the UNION, `n` could be another table's column."""
+    for sql in (
+        "SELECT * FROM deaths UNION SELECT * FROM deaths ORDER BY deaths.year",
+        "SELECT * FROM deaths AS d UNION SELECT * FROM deaths AS d ORDER BY d.year DESC",
+        "SELECT * FROM deaths INTERSECT SELECT * FROM deaths ORDER BY deaths.year",
+        "SELECT * FROM deaths EXCEPT SELECT * FROM deaths ORDER BY deaths.year",
+    ):
+        q = guard_sql(sql, allowed_tables=TABLES, ordered=True)
+        run_guarded(con, q)
+        assert "COLUMNS" not in q.sql
+
+
+def test_a_qualified_key_sorts_by_the_table_it_names() -> None:
+    con = duckdb.connect()
+    con.execute("CREATE TABLE x AS SELECT * FROM (VALUES (1, 5), (2, 1)) t(k, n)")
+    con.execute("CREATE TABLE y AS SELECT * FROM (VALUES (1, 1), (2, 9)) t(k, n)")
+    harden(con, memory_limit="512MB", threads=1)
+    one = "SELECT * FROM x JOIN y ON x.k = y.k"
+    sql = f"{one} UNION ALL {one} ORDER BY y.n LIMIT 1"
+    tables = {"x": frozenset({"k", "n"}), "y": frozenset({"k", "n"})}
+    joins = frozenset({frozenset({"x", "y"})})
+    q = guard_sql(sql, allowed_tables=tables, declared_joins=joins, ordered=True)
+    assert run_guarded(con, q).rows == [(1, 5, 1, 1)]  # sorting by x.n would give (2, 1, 2, 9)
 
 
 def test_guard_regeneratesSqlWithoutComments() -> None:
@@ -458,13 +523,12 @@ def test_runGuarded_slowQuery_interruptedAtTimeout(con: duckdb.DuckDBPyConnectio
         run_guarded(con, q, timeout_s=0.2)
     assert caught.value.code == "timeout"
     # the connection is usable afterwards, and a pending interrupt does not leak into the next query
-    assert run_guarded(con, guard("SELECT count(*) AS n FROM deaths")) == (["n"], [(30,)])
+    assert run_guarded(con, guard("SELECT count(*) AS n FROM deaths")) == GuardedResult(["n"], [(30,)])
 
 
 def test_runGuarded_fetchesAtMostLimit(con: duckdb.DuckDBPyConnection) -> None:
     q = GuardedQuery(sql="SELECT state FROM deaths", tables=frozenset({"deaths"}), limit=3)
-    _, rows = run_guarded(con, q)
-    assert len(rows) == 3
+    assert len(run_guarded(con, q).rows) == 3
 
 
 @pytest.mark.parametrize(
@@ -621,7 +685,7 @@ def test_property_benignQuery_acceptedClampedAndRunnable(case: tuple[str, int | 
     with duckdb.connect(":memory:") as connection:
         connection.execute("CREATE TABLE deaths (state VARCHAR, year INT, cause VARCHAR, deaths INT)")
         harden(connection)
-        columns, _ = run_guarded(connection, q)
+        columns = run_guarded(connection, q).columns
     assert len(columns) == 2
 
 

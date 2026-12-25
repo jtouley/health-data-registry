@@ -19,6 +19,8 @@ unit_tests:
 - name: fct_nchs_covid_deaths_age_state_says_what_each_age_group_is_and_keeps_every_row
   model: fct_nchs_covid_deaths_age_state
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-39}]
   - input: ref('int_nchs_covid_deaths_age_state')
     rows:
     - {state: Michigan, sex: All Sexes, age_group: All Ages, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: 25, covid_19_deaths: 1100, pneumonia_and_covid_19_deaths: 500, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
@@ -36,5 +38,5 @@ unit_tests:
     - {place_key: US-26, age_group_kind: one of the eleven standard age groups, influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 400, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 200, pneumonia_and_covid_19_deaths_status: published}
     - {place_key: US-26, age_group_kind: a wider group that overlaps the standard groups, influenza_deaths: null, influenza_deaths_status: "suppressed by NCHS (a count from 1 to 9), never a zero", covid_19_deaths: 12, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 0, pneumonia_and_covid_19_deaths_status: published}
     - {place_key: US-39, age_group_kind: a wider group that overlaps the standard groups, influenza_deaths: null, influenza_deaths_status: "not published: empty with no suppression note", covid_19_deaths: 40, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 20, pneumonia_and_covid_19_deaths_status: published}
-    - {place_key: "not keyed: New York here is New York State without New York City, not the whole state", age_group_kind: all ages, influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 900, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 450, pneumonia_and_covid_19_deaths_status: published}
+    - {place_key: null, age_group_kind: all ages, influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 900, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 450, pneumonia_and_covid_19_deaths_status: published}
     - {place_key: US-39, age_group_kind: "not an age group this fact knows: review its label before reading it", influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 300, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 150, pneumonia_and_covid_19_deaths_status: published}

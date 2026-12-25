@@ -9,8 +9,9 @@ open an issue first to agree the change.
   when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
   for the type and area. An issue opened from the website or the API without all three gets `needs-triage`
   ([`issue-triage.yml`](.github/workflows/issue-triage.yml)) until the maintainer labels it. Issues that the
-  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it: GitHub
-  starts no workflow for them.
+  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it, because
+  GitHub starts no workflow for them, so each workflow gives its issues a type, an area and a priority (or
+  `needs-triage`) itself.
 - **Vulnerabilities:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Conduct:** see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
@@ -37,7 +38,7 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
 - **At commit:** whitespace, LF line endings, YAML, TOML and JSON checks, merge markers, large files, private keys,
   data files, file names that differ only in case, broken symlinks, and shebangs that match the executable bit; no
   commit on main; ruff and mypy; actionlint with shellcheck on workflows; `uv.lock` in step with `pyproject.toml`;
-  CI budgets only tighten; every changed contract carries its version bump and owner decision
+  every changed contract carries its version bump and owner decision
   (`make contract-versions`); the files `make contracts` and `make docs` generate are current (run the target and
   stage what it wrote, and leave no untracked file where they read); `health-data-registry validate`; and every
   catalogued source has its dbt models (`tests/test_model_completeness.py`).
@@ -76,8 +77,8 @@ Every change, including the maintainer's, lands through a pull request; nothing 
 request gets one review round, then one round of fixes, and then it is merged. Each review comes from a fresh agent
 that has seen only the pull request, so it reads the change without the author's reasoning, and that agent posts
 it on the pull request in full, unedited. A round is up to three reviews: a code review always, one area review
-chosen by the paths your change touches (security-sensitive code first, then data, then CI and merge gating, then
-docs), and a second area review only when the change spans two of those areas
+chosen by the paths your change touches (security-sensitive code first, then ODCS contracts, then data, then CI and
+merge gating, then docs), and a second area review only when the change spans two or more of those areas
 ([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
 the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
 run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): answer every posted finding by
@@ -90,15 +91,23 @@ squash-merged into `main`, and its branch is deleted afterwards.
 
 A dataset is added in one pull request with four parts:
 
-1. **Catalog entry** in `catalog/`: agency, years, geography, research area, licence and terms, citation, and the
-   publisher hosts it is fetched from (HTTPS only).
+1. **Catalog entry** in `catalog/`: agency, years, geography, research area (infectious disease, population
+   denominator, covariate, or a place-code list), licence and terms, citation, and the publisher hosts it is fetched
+   from (HTTPS only).
 2. **ODCS data contract** in `contracts/`: every column with its type, unit (UCUM), codes (ICD, GBD cause, FIPS),
-   missing and suppression codes, and quality rules that assert only what the publisher's codebook states.
+   missing and suppression codes (what each flag code means goes in the column's `enum` when the publisher documents
+   the whole list), quality rules that assert only what the publisher's codebook states, and how its
+   place labels reach `dim_place` ([adding a dataset](docs/dev/README.md#adding-a-dataset)).
 3. **Semantic model** in `semantic/`: the metrics a question can ask for, with how each aggregates (rates and
    totals are never summed).
 4. **Blind questions**: 8 to 10 clinician questions written by someone who has not seen the connector, each answer
    computed twice (Polars and independent SQL), sealed with a hash under `eval/sealed/`. The author of the contract
    does not write them.
+
+Each fact about a dataset is written in one of the first three files, once. `make contracts` writes everything that
+repeats it: the staging and intermediate models, the condition lists and the dataset's port in the hub's data product.
+A mart's columns need one more file, its model contract
+([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
 
 `make check-contracts` must pass against the live source. A dataset is merged only after the maintainer has reviewed
 the contract against the publisher's documentation, and the maintainer records that review with

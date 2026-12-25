@@ -12,6 +12,10 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
+from health_data_registry.adapters import pages
+from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.store import RawFetch
 
@@ -172,3 +176,11 @@ def config_of[C](e: CatalogEntry, cls: type[C]) -> C:
     cfg = e.source.config()
     assert isinstance(cfg, cls), f"{e.id} is configured by {type(cfg).__name__}, not {cls.__name__}"
     return cfg
+
+
+def flags_on_load_refuses_live(e: CatalogEntry, site: Any, **kwargs: Any) -> None:
+    """The row guard on a one-row-per-person source: ingestion hands its pages on with the flag, and a live read,
+    which serves the page itself, is refused (hard rule 4, ADR 0029)."""
+    assert any(page.person_level for page in pages(e, site, **kwargs))
+    with pytest.raises(RowLevelRefused):
+        list(pages(e, site, live=True, **kwargs))

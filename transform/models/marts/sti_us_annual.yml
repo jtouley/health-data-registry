@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/sti_us_annual.odcs.yaml
     contract_id: sti_us_annual
-    contract_version: 0.2.1
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -58,8 +58,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_sti_annual
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_source_id_not_null
   - name: data_file
     data_type: varchar
     description: 'The spreadsheet in CDC''s zip the row was read from (added by the adapter): cases by infection,
@@ -71,8 +72,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_data_file_not_null
   - name: sti
     data_type: varchar
     description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
@@ -100,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_year_not_null
   - name: year_status
     data_type: varchar
     description: 'Whether CDC calls the year''s count final or provisional: for ''2024*'', what its ''*'' means
@@ -114,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_year_status_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key of the United States (USA, dim_place''s key grammar): every row is a national
@@ -127,8 +131,14 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_place_key_not_null
+    - relationships:
+        name: sti_us_annual_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: sex
     data_type: varchar
     description: 'The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing
@@ -204,8 +214,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -217,8 +228,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
@@ -229,5 +241,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: sti_us_annual_raw_sha256_not_null

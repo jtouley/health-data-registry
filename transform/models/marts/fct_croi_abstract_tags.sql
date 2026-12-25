@@ -3,23 +3,23 @@
 -- counts under each of its values.
 {{ config(enabled=var('private_tier', false), schema='private') }}
 with unnested as (
-  select "abstract_number", "year", "conference", "store_version", 'condition' AS "tag_kind", trim(unnest(string_split("condition_tags", '; '))) AS "tag"
+  select "page_url", "abstract_number", "year", "conference", "store_version", 'condition' AS "tag_kind", trim(unnest(string_split("condition_tags", '; '))) AS "tag"
   from {{ ref('fct_croi_abstracts') }}
   where nullif(trim("condition_tags"), '') is not null
   union all
-  select "abstract_number", "year", "conference", "store_version", 'design' AS "tag_kind", trim(unnest(string_split("design_tags", '; '))) AS "tag"
+  select "page_url", "abstract_number", "year", "conference", "store_version", 'design' AS "tag_kind", trim(unnest(string_split("design_tags", '; '))) AS "tag"
   from {{ ref('fct_croi_abstracts') }}
   where nullif(trim("design_tags"), '') is not null
   union all
-  select "abstract_number", "year", "conference", "store_version", 'data_source' AS "tag_kind", trim(unnest(string_split("data_source_tags", '; '))) AS "tag"
+  select "page_url", "abstract_number", "year", "conference", "store_version", 'data_source' AS "tag_kind", trim(unnest(string_split("data_source_tags", '; '))) AS "tag"
   from {{ ref('fct_croi_abstracts') }}
   where nullif(trim("data_source_tags"), '') is not null
   union all
-  select "abstract_number", "year", "conference", "store_version", 'geography' AS "tag_kind", trim(unnest(string_split("geography_tags", '; '))) AS "tag"
+  select "page_url", "abstract_number", "year", "conference", "store_version", 'geography' AS "tag_kind", trim(unnest(string_split("geography_tags", '; '))) AS "tag"
   from {{ ref('fct_croi_abstracts') }}
   where nullif(trim("geography_tags"), '') is not null
 )
 
-select "abstract_number", "year", "tag_kind", "tag", "conference", "store_version"
+select "page_url", "abstract_number", "year", "tag_kind", "tag", "conference", "store_version"
 from unnested
 where "tag" <> ''

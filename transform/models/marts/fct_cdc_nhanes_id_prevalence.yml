@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: fct_cdc_nhanes_id_prevalence
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - infection
@@ -56,8 +56,14 @@ models:
       missing_codes: []
       derived_by:
         value: USA
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_place_key_not_null
+    - relationships:
+        name: fct_cdc_nhanes_id_prevalence_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: infection
     data_type: varchar
     description: Herpes simplex virus type 1 or type 2 (antibody in tested sera).
@@ -68,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_infection_not_null
   - name: time_period
     data_type: varchar
     description: The two-year NHANES survey cycle the estimate is for, from 1999-2000 to 2017-2018.
@@ -80,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_time_period_not_null
   - name: population_group
     data_type: varchar
     description: Total, Age group, Sex, Race and Hispanic origin, or Sex and age group.
@@ -92,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_population_group_not_null
   - name: subgroup
     data_type: varchar
     description: 'The subgroup within the grouping: 20-49 years for Total, an age band, Female or Male, a race and
@@ -105,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_subgroup_not_null
   - name: estimate_type
     data_type: varchar
     description: 'The kind of estimate as NCHS names it: Percent of population, crude (the only kind on 2026-11-25).
@@ -118,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_estimate_type_not_null
   - name: estimate
     data_type: double
     description: Percent of the group with antibody to the virus, of the kind estimate_type names, as NCHS published
@@ -254,8 +265,9 @@ models:
             - flag
             - text: ''', a flag its footnotes do not list'
         otherwise: published
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_estimate_status_not_null
   - name: footnote_id_list
     data_type: varchar
     description: 'The ids of NCHS''s footnotes for the row, comma-separated, each defined in https://data.cdc.gov/d/iqm3-hbev:
@@ -267,8 +279,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_footnote_id_list_not_null
   - name: is_total_row
     data_type: boolean
     description: True for NCHS's Total row (all adults 20-49), which sits beside the groups of the same people;
@@ -280,8 +293,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from (hard rule 8).
@@ -292,8 +306,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -305,5 +320,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhanes_id_prevalence_raw_sha256_not_null

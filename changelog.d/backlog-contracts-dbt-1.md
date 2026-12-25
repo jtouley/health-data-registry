@@ -9,4 +9,3 @@
 - NCHS's provisional column may hold only `(provisional)` or nothing; any other value fails the load (#535).
 - A generic series template can name the condition labels it serves, so STI state rates run only the matching
   rate for each infection (#537).
-- The measles county semantic model is bumped for #288's partial sums (#541).

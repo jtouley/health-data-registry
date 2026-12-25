@@ -22,24 +22,26 @@ description:
     are different counts, never added together or ranked. Within a port, never add infections together, and never
     add a total row to the rows it sums.
   limitations: >-
-    No Detroit rows yet: the Detroit Health Department's annual counts are read live and the live read does not run
+    No Detroit rows yet: the Detroit Health Department's annual counts are in a private store, whose read does not run
     product views yet. CDC's STI rates by state (cdc_sti_state_rates, #376) join when that source merges. Every
     contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, sti, syphilis, gonorrhea, chlamydia, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.5.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_sti_annual
-    version: 0.3.0
+    version: 0.4.0
     contractId: fct_cdc_sti_annual
+# END generated ports
 outputPorts:
   - name: sti_nndss_weekly
     description: >-
       Weekly provisional cases of chancroid, chlamydia, gonorrhea, mpox, primary and secondary syphilis and congenital
       syphilis by state, New York City and territory (CDC NNDSS), each with CDC's flag and what it means.
     type: tables
-    version: 0.1.3
+    version: 0.4.0
     contractId: sti_nndss_weekly
     customProperties:
       - {property: firstPort, value: true}
@@ -49,7 +51,7 @@ outputPorts:
       secondary syphilis for men, women and in total, and syphilis cases by stage among women and among men, in the
       United States by year, 2015 to 2024, 2024 provisional (CDC STI Surveillance).
     type: tables
-    version: 0.2.1
+    version: 0.3.1
     contractId: sti_us_annual
 customProperties:
   - property: question
@@ -57,5 +59,5 @@ customProperties:
   - property: laterSources
     description: Sources this product will read once each is on main and its view can be built.
     value:
-      - {source: detroit_dhd_epi_annual, why: "read live; a view over a live-only mart waits for the live read to run views"}
+      - {source: detroit_dhd_epi_annual, why: "a private store; a view over a live-only mart waits for that read to run views"}
       - {source: cdc_sti_state_rates, why: "in #376"}

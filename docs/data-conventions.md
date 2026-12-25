@@ -101,6 +101,26 @@ Recent surveillance counts change as late reports arrive. Every row from a runni
   are kept, as separate rows: this one never replaces or merges with the year-end figure, and neither is final
   until a domain reviewer approves them as the same count (`resolution_policy: require_domain_review`).
 
+Rows read as published (a weekly percent, a rate) carry the status the publisher gives them. The contract records
+where the publisher states it:
+
+- **`provisional: the publisher marks this row "(provisional)"`.** The publisher marks provisional rows in a column
+  of their own (NCHS's weekly percent of deaths, column "Is this data provisional"), and this row has the mark.
+- **`not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final`.**
+  The same publisher left this row unmarked. It doesn't say an unmarked row is final, so neither does the tool.
+- **`provisional: the publisher says of the whole dataset "All data are provisional and subject to change."`.**
+  NREVSS test positivity has no per-row mark, but CDC says this of the whole table. Where it says so is in the
+  source's provenance.
+- **`the publisher marks no provisional or final status for this row`.** The publisher says neither.
+
+- **`provisional: covers only through …`.** The publisher says this year's figure stops part way (AHEAD's 2026 HIV
+  diagnoses run through June).
+- **`provisional: the year had not ended when this figure was fetched`.** The publisher says nothing, but the year
+  was still running, so its figure can't be the whole year's.
+
+The analysis tools never fit a part year in a trend as a whole one. `get_trend` shows what was counted so far beside
+the trend.
+
 How NNDSS annual counts are read: the tool takes CDC's running year-to-date column at the last week published for
 that year. Adding up weekly counts undercounts the year, because late reports land in the running total, not in
 the week they happened: for Michigan in 2023, adding the weekly column gives 62 cases, the year-end running total
@@ -111,8 +131,10 @@ number), with the week it was read at and how many places had none; in `query_sq
 year-to-date column to read at the year's last week. `get_series` reads each year at its last week already. A sum of year-to-date counts across weeks
 says that it counts each case again in every later week. A `query_sql` sum across places that takes in CDC's
 summary rows (the US totals, US territories combined and the nine census divisions) says so and gives the sum
-without them beside it; Non-U.S. Residents is not a summary row and counts as its own bucket. These `query_sql`
-notes apply to sums only.
+without them beside it; Non-U.S. Residents is not a summary row and counts as its own bucket. A `query_sql` count,
+largest or smallest value, average, product or rank across places gets the same note (with the figure without the
+summary rows beside it, or the `WHERE` to leave them out for a rank). An average or product of weekly counts across
+weeks gets the weekly-count note ([query_sql](tools.md#last-resort-query_sql)).
 
 An empty NNDSS count flagged `-` is CDC's "no reported cases": the jurisdiction did not submit any cases (dataset
 notes). It is read as **not reported**, the maintainer's declaration of 25 Nov 2026, which reverses the earlier
@@ -254,6 +276,20 @@ like it rose or fell.
   contract records the year a definition took effect (`caseDefinitions`), `get_trend` splits the trend there and
   `compare_rates` says so; no real contract records one yet.
 
+## What the publisher advises against
+
+Some publishers say how their figures should not be used. CDC says non-neuroinvasive West Nile counts should not be
+used to compare places or years, and AHEAD discourages putting 2020 in an HIV trend. `get_rate`, `compare_rates`,
+`get_trend`, `age_adjust` and `check_signal` still give the figure, and say so in one sentence with the publisher's
+own words. The sentence comes only when it bears on the question. A comparison gets advice about what it compares:
+places, or years. A rate for one place and year gets both, because it is usually read beside other places and years.
+Advice about 2020 comes only when 2020 is in the answer. Where the publisher points to a better series, its figure
+is shown beside the first in `get_rate`, `compare_rates` and `get_trend`.
+
+Each source's semantic model declares this once (`publisher_advice`): the uses it limits (places, years, trend), the
+series, conditions or years it covers, the quote and where it is published. Years read from one file are tied to that
+file, and a rule such as "incomplete until 12 months after the year ended" follows from when the copy was fetched.
+
 ## Using it with GBD
 
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
@@ -310,8 +346,8 @@ Every fact that changes a number comes from the source's **contract**, never fro
 - **A data contract** is a reviewed file, one per source, that says what one row is, what each column means and
   its unit, which codes mean "missing", which rows are totals and what the publisher's own documentation says.
   Contracts follow the [Open Data Contract Standard (ODCS)](https://github.com/bitol-io/open-data-contract-standard),
-  version 3.2.0, an open standard from the Bitol project at the Linux Foundation. They live in
-  [`contracts/`](../contracts/).
+  version 3.2.0, an open standard from the Bitol project at the Linux Foundation. Each one is checked against the
+  standard's official schema before a change is accepted. They live in [`contracts/`](../contracts/).
 - **A data product file** describes the open health data hub as a whole: which datasets it offers, under which
   licences, and who maintains it. It follows the
   [Open Data Product Standard (ODPS)](https://github.com/bitol-io/open-data-product-standard), from the same

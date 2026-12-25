@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/census_state_pop_age.odcs.yaml
     contract_id: census_state_pop_age
-    contract_version: 0.1.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: []
   data_tests:
@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_sumlev_not_null
   - name: region
     data_type: varchar
     description: 'Census region code: 1 Northeast, 2 Midwest, 3 South, 4 West (publisher key).'
@@ -69,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_region_not_null
   - name: division
     data_type: varchar
     description: Census division code, 1 New England to 9 Pacific (publisher key).
@@ -81,8 +83,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_division_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text (for example 26 for Michigan).
@@ -93,8 +96,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_state_fips_not_null
   - name: state_name
     data_type: varchar
     description: State name as the Census Bureau writes it (for example Michigan, District of Columbia).
@@ -105,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_state_name_not_null
   - name: sex
     data_type: varchar
     description: 'Sex: 0 Total (both sexes), 1 Male, 2 Female (publisher key). 0 is the sum of 1 and 2.'
@@ -117,8 +122,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_sex_not_null
   - name: origin
     data_type: varchar
     description: 'Hispanic origin: 0 Total, 1 Not Hispanic, 2 Hispanic (publisher key). Hispanic origin is an ethnicity,
@@ -130,8 +136,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_origin_not_null
   - name: race
     data_type: varchar
     description: 'Race group (publisher key): 1 White alone, 2 Black or African American alone, 3 American Indian
@@ -145,8 +152,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_race_not_null
   - name: age
     data_type: bigint
     description: 'Age in completed years on July 1, single years 0 to 84; 85 means 85 years and over (file layout:
@@ -159,8 +167,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_age_not_null
   - name: year
     data_type: bigint
     description: Reference year of the estimate (population on July 1 of this year). Taken from the column name
@@ -172,8 +181,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_year_not_null
   - name: population
     data_type: bigint
     description: 'Estimated resident population on July 1 of the year (publisher column POPESTIMATE<year>), in persons,
@@ -186,8 +196,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_state_pop_age_population_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

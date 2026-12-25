@@ -1,0 +1,4 @@
+# The nightly live publisher checks (scripts/live_checks_nightly.py). Only the maintainer changes this file, in a pull
+# request that changes nothing else (hard rule 16).
+# Seconds to wait before the one retry of a failed check, so a publisher's rate limit can reset.
+retry_wait_s: 60

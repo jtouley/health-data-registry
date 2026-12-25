@@ -194,7 +194,10 @@ def _value(c: Any, shared: Sequence[str], sheet: str) -> str | None:
     text = str(v.text or "")
     if kind == "s":
         try:
-            return shared[int(text)]
+            idx = int(text)
+            if idx < 0:
+                raise IndexError(idx)
+            return shared[idx]
         except (ValueError, IndexError) as e:
             raise XlsxRefused(f"the sheet {sheet!r} points at a missing shared string in {c.get('r')}") from e
     return text  # n, b, e, str, d: the stored text as written

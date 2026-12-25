@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_sti_state_rates.odcs.yaml
     contract_id: cdc_sti_state_rates
-    contract_version: 0.1.1
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: &id001
     - condition
@@ -65,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_condition_not_null
   - name: year
     data_type: bigint
     description: The year (column 'Year'). For congenital syphilis it is the infant's year of birth (report page
@@ -78,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_year_not_null
   - name: state_name
     data_type: varchar
     description: The state, DC or US territory as CDC names it (column 'State Name'), such as 'Michigan', 'District
@@ -92,8 +94,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_state_name_not_null
   - name: state_usps
     data_type: varchar
     description: The place's two-letter postal code as CDC published it (column 'State USPS'), such as 'MI'.
@@ -104,8 +107,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_state_usps_not_null
   - name: state_fips
     data_type: varchar
     description: The place's two-digit FIPS code as CDC published it (column 'State FIPS'), kept as text with its
@@ -117,8 +121,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_state_fips_not_null
   - name: rate
     data_type: double
     description: 'Rate of reported cases as CDC published it in the file (column ''Rate''), its digit grouping removed
@@ -176,8 +181,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_rate_category_not_null
   - name: document_url
     data_type: varchar
     description: The address of the data package the row was read from (added by the adapter, never a publisher
@@ -189,8 +195,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 of the data package's bytes as CDC sent them (added by the adapter). Each file's own
@@ -202,8 +209,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the data package was fetched, in UTC (added by the adapter).
@@ -214,8 +222,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_sti_state_rates_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_sti_annual.odcs.yaml
     contract_id: fct_cdc_sti_annual
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -55,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_data_file_not_null
   - name: sti
     data_type: varchar
     description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
@@ -84,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_year_not_null
   - name: year_status
     data_type: varchar
     description: 'Whether CDC calls the year''s count final or provisional: for ''2024*'', what its ''*'' means
@@ -107,8 +109,9 @@ models:
             concat:
             - year_period_mark
         otherwise: as published
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_year_status_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key of the United States (USA, dim_place''s key grammar): every row is a national
@@ -122,8 +125,14 @@ models:
       missing_codes: []
       derived_by:
         value: USA
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_place_key_not_null
+    - relationships:
+        name: fct_cdc_sti_annual_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: sex
     data_type: varchar
     description: 'The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing
@@ -199,8 +208,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -212,8 +222,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
@@ -224,5 +235,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_annual_raw_sha256_not_null

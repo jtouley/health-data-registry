@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_id: who_gho_tb_incidence
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - spatial_dim_type
@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_tb_incidence_id_not_null
   - name: indicator_code
     data_type: varchar
     description: GHO indicator code; always MDG_0000000020 (incidence of tuberculosis per 100,000 population per
@@ -48,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_tb_incidence_indicator_code_not_null
   - name: spatial_dim_type
     data_type: varchar
     description: 'Kind of place: COUNTRY, REGION (WHO region), WORLDBANKINCOMEGROUP or GLOBAL.'
@@ -60,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_tb_incidence_spatial_dim_type_not_null
   - name: spatial_dim
     data_type: varchar
     description: 'Place code: ISO 3166-1 alpha-3 for countries (e.g. USA), WHO region code (e.g. AMR for the Americas),
@@ -73,8 +76,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_tb_incidence_spatial_dim_not_null
   - name: parent_location_code
     data_type: varchar
     description: WHO region code of the country (e.g. AMR); empty for aggregate rows.
@@ -115,8 +119,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_tb_incidence_time_dim_not_null
   - name: value_text
     data_type: varchar
     description: 'WHO''s display string: estimate followed by the bounds in brackets, e.g. ''2.9 [2.3-3.5]''. Kept

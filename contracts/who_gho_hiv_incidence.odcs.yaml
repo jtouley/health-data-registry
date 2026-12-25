@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hiv_incidence
 name: New HIV infections (per 1000 uninfected population)
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "WHO estimates of new HIV infections per 1000 uninfected population per year, with uncertainty bounds, by country, WHO region and globally, for both sexes, females and males (GHO indicator SDGHIV)."
   usage: "Read one estimate and its bounds for a place, year and sex; compare places or years only with the bounds shown; never add rates, and never add the female and male rows to make both sexes. Fetched from WHO at run time; never mirrored. On this live read no data check refuses the source: a failed check, at error or warn severity, comes with the answer as a plain-words caveat (error worded as a failure, warn as a warning) and the rows are shown as WHO published them. Only a declared field WHO stops sending refuses the source."
-  limitations: "Modelled estimates, revised in full each year; per 1000 uninfected people, not per 100,000 population; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization."
+  limitations: "Modelled estimates, revised in full each year; per 1000 uninfected people, not per 100,000 population; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization. WHO's table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and Iran (142 countries have rows; checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/SDGHIV", description: "GHO OData endpoint for the indicator (fetched 2026-11-25; 15,654 rows, one page)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/Indicator", description: "GHO indicator list giving the code and name"}
@@ -34,6 +34,21 @@ schema:
         value: "spatial_dim_type IN ('REGION', 'GLOBAL')"
         description: "Aggregate places: WHO regions and the globe (SpatialDimType values on 2026-11-25 and again on 2026-12-04: COUNTRY 14,898 rows, REGION 648, GLOBAL 108). Rates are never added, so this marks them only. Both sexes (SEX_BTSX) is not a total row: it is WHO's own estimate for everyone, not built from the female and male rows, and the sex dimension is non-additive in the semantic model."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: iso3
+            matchOnly: true
+            column: spatial_dim
+            places:
+              AFR: {key: WHO-AFR, level: who_region}
+              AMR: {key: WHO-AMR, level: who_region}
+              SEAR: {key: WHO-SEAR, level: who_region}
+              EUR: {key: WHO-EUR, level: who_region}
+              EMR: {key: WHO-EMR, level: who_region}
+              WPR: {key: WHO-WPR, level: who_region}
+          time: {year: time_dim}
+        description: "A country by ISO 3166-1 alpha-3. A WHO region code maps to WHO-<region>. GLOBAL reaches no place."
       - property: idDimensions
         value:
           condition: indicator_code
@@ -150,6 +165,9 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: Value}
+          - property: displayFor
+            value: numeric_value
+            description: "WHO prints '<0.01 [<0.01 - <0.1]' where NumericValue holds 0.01 (Afghanistan, women, 1990; read 2026-12-22), so a figure printed with < or > is a limit, and answers say so."
       - name: numeric_value
         physicalType: DOUBLE
         logicalType: number
@@ -233,6 +251,7 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: WHO publishes a modelled estimate with low and high bounds for every value; none is marked unreliable."}}
   - property: openQuestions
     value:
+      - "Countries left out: WHO's table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and Iran (142 countries have rows; checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero. Why does WHO publish no estimate for them here?"
       - "Licence: read from the terms URL on 2026-11-25, the same WHO Terms and Conditions for datasets as who_gho_tb_incidence: use for public health purposes, no commercial promotion, only minimal changes without WHO's written authorization. Maintainer to confirm, as for tuberculosis."
       - "Is the Low-High range a 95% uncertainty interval? Not stated in the GHO API response or the indicator metadata read."
       - "Age: the indicator metadata lists age groups (0-14, 15-49, 50+), but the API rows carry only sex. Are these rows for all ages? Not stated; until confirmed, answers say only 'per 1000 uninfected population'."

@@ -1,5 +1,6 @@
 id: cdc_fluvaxview_coverage
 title: Influenza Vaccination Coverage for All Ages (6+ Months)
+summary: "FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (FluVaxView: National Immunization Survey-Flu and Behavioral Risk Factor Surveillance System)"
 level: federal

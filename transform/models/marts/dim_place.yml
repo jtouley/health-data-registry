@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: dim_place
-  description: 'One row per place key: the nation, each state, each county the Census file lists, each city reported
-    apart from its state, each country and each WHO region.'
+  description: 'One row per place key: the nation, each state, each county the Census population file or the 2020
+    county list has, each city reported apart from its state, each country and each WHO region.'
   config:
     materialized: table
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/dim_place.odcs.yaml
     contract_id: dim_place
-    contract_version: 0.1.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - place_key
@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_place_place_key_not_null
   - name: place_name
     data_type: varchar
     description: The place's name in plain words; for the nation and the states, also the GBD location name.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_place_place_name_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place it is: nation, state (a state, DC or a territory), county, city, country or
@@ -59,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_place_place_level_not_null
   - name: parent_key
     data_type: varchar
     description: The key of the place this one is part of (a county's state, a state's or DC's nation, a city's
@@ -102,6 +105,40 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: postal
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: iso_alpha3
+    data_type: varchar
+    description: ISO 3166-1 alpha-3 of the nation (USA) or a country (its place key). Empty for a state, county,
+      city or WHO region. ISO's own files are not copied; country codes are the keys this list already used, matching
+      WHO's COUNTRY codes.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: iso_alpha3
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: iso_3166_2
+    data_type: varchar
+    description: For a state, DC or territory, the Census postal abbreviation written as ISO 3166-2 writes a US
+      subdivision (US-MI). ISO's own files are not copied (ANSI page, read 2026-12-23). Empty elsewhere.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: iso_3166_2
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: who_region
+    data_type: varchar
+    description: WHO region code (AFR, AMR, SEAR, EUR, EMR, WPR) of a country, or of a WHO region row. Empty when
+      WHO names no parent, and empty on a hub build that does not run the live COUNTRY list.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: who_region
       unit: null
       codes: []
       missing_codes: []
