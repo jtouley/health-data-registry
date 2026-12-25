@@ -160,7 +160,7 @@ def test_read_live_and_never_stored_until_a_maintainer_decides(tmp_path: Path) -
     assert ds.entry.id_areas == ["hiv"] and ds.entry.conditions.labels == ["HIV"]
     assert {m.aggregation for m in ds.semantic.metrics} == {"none"}
     lake = tmp_path / "lake"
-    with pytest.raises(LiveOnly, match="no copy is ever stored"):
+    with pytest.raises(LiveOnly, match="not refreshed into the public lake"):
         refresh_dataset(ds, lake, _get(_workbook(ROWS)), max_rows=200)
     assert not lake.exists() or not any(lake.rglob("*"))
 
