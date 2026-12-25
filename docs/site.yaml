@@ -171,9 +171,9 @@ questions:
   - question: Can I cite it?
     answer:
       - "**The data:** cite the publisher. Ask for the citation and you get one you can paste."
-      - "**This tool:** select and copy this."
+      - "**This tool:** to cite it, copy this."
       - "{citation}"
-      - "Check your journal's rules on AI tools."
+      - "Also check your journal's rules on AI tools."
   - question: Who do I tell about a wrong number?
     answer: >-
       [Report it here]({repository}/issues/new/choose) (a free GitHub account is needed).
