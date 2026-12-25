@@ -1564,13 +1564,18 @@ def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
 # declares an enum, one of the enum's values. So a misspelt value fails here, not as an empty port. A view
 # keeps every column of its mart, each carrying the mart column's declaration unchanged (type, unit, required,
 # codes, description; only the where column may describe itself), so no flag, status or provenance column can be
-# left behind and no description can drift from the mart's. A derivedBy value goes only on a column the mart
+# left behind and no description can drift from the mart's. Where the where makes part of a description untrue of
+# the port, the column declares a viewNote, one short text the generator writes after the mart's description, which
+# stays first and unchanged; never on the where column or a derivedBy one, which the view describes itself. A
+# derivedBy value goes only on a column the mart
 # lacks, and a source_id value must name the mart's own source. A view also declares its own conformedDimensions.
 # Views over live-only marts are refused until the live read runs them (live.py runs only fct_<id>).
 # "View" names the data product's port, not dbt's materialization: each is materialized as a table like every
 # mart, so its contract is enforced (dbt doesn't enforce one on a view) and a release can ship the
 # port as its own file.
 VIEW = "view"
+# The custom property of a view's column whose text follows its mart's description (see VIEW).
+COLUMN_NOTE = "viewNote"
 # The physical types a view's one literal value may be declared as, by the value's YAML type.
 _LITERAL_TYPES: dict[type, tuple[str, ...]] = {
     str: ("VARCHAR",),
@@ -1650,6 +1655,7 @@ def view_mart(
     where_column = (_view_where(contract, view) or ("", []))[0]
     if where_column and where_column not in columns:
         raise ValueError(f"{contract.id}: {VIEW} where reads {where_column}, which {mart.id} doesn't have")
+    _check_column_notes(contract, where_column)
     for prop in _mart_properties(contract):
         custom = _custom_props(prop)
         if DERIVED_BY in custom:
@@ -1725,6 +1731,29 @@ def view_mart(
             f"{contract.id}: a {VIEW}'s limitations carry {mart.id}'s word for word, open questions included"
         )
     return mart, ds
+
+
+def _check_column_notes(contract: Contract, where_column: str) -> None:
+    """Refuse a viewNote that isn't text, or sits on a column the view describes itself (see VIEW)."""
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if COLUMN_NOTE not in custom:
+            continue
+        note = custom[COLUMN_NOTE]
+        if not isinstance(note, str) or not note.strip() or note != note.strip():
+            raise ValueError(
+                f"{contract.id}: {prop['name']}'s {COLUMN_NOTE} is a short text, with no spaces around it"
+            )
+        if DERIVED_BY in custom or str(custom.get("sourceField") or prop["name"]) == where_column:
+            raise ValueError(
+                f"{contract.id}: {prop['name']} takes no {COLUMN_NOTE}: the view writes its description itself, "
+                "so say it there"
+            )
+
+
+def _noted(description: Any, note: Any) -> Any:
+    """A view column's description: its mart's, then the view's note where it declares one."""
+    return description if note is None else " ".join(filter(None, (description, note)))
 
 
 def _source_column(mart: Contract, ds: Dataset, column: str) -> str | None:
@@ -1821,10 +1850,12 @@ def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, de
     """The first part of a mart column's declaration a view's column doesn't carry unchanged, or None. The name,
     the sourceField and the mart's own derivedBy (how the mart made the column) are the view's to differ in."""
     skip = {"name", "customProperties"} | ({"description"} if describe else set())
+    note = _custom_props(view).get(COLUMN_NOTE)
     for key in sorted((set(view) | set(mart)) - skip):
-        if view.get(key) != mart.get(key):
+        carried = _noted(mart.get(key), note) if key == "description" else mart.get(key)
+        if view.get(key) != carried:
             return key
-    own = {"sourceField", DERIVED_BY}
+    own = {"sourceField", DERIVED_BY, COLUMN_NOTE}
     view_custom = {k: v for k, v in _custom_props(view).items() if k not in own}
     mart_custom = {k: v for k, v in _custom_props(mart).items() if k not in own}
     for key in sorted(set(view_custom) | set(mart_custom)):
@@ -1837,14 +1868,16 @@ def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, de
 _VIEW_COLUMNS = re.compile(r"(?ms)^( +)properties:\n.*?(?=^\S|\Z)")
 VIEW_NOTE = (
     "# `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: "
-    "those, and\n# the description of the column the view's where reads."
+    "those,\n# the description of the column the view's where reads, and any viewNote, written after the mart's "
+    "description."
 )
 
 
 def view_contract_text(path: str, text: str, contract: Contract, mart: Contract) -> str:
     """A view's contract with every column of its mart carried, as the mart declares it (see VIEW), so a change to a
     mart's column reaches each view of it. The view's own columns (derivedBy) come first; a column keeps the name
-    the view gives it, and the where column keeps the description the view gives it.
+    the view gives it, the where column keeps the description the view gives it, and a column with a viewNote gets
+    it after the mart's description.
 
     A view's column the mart doesn't have is refused, never dropped: its readers would lose it unannounced."""
     custom = _custom_props((contract.raw.get("schema") or [{}])[0])
@@ -1877,8 +1910,13 @@ def view_contract_text(path: str, text: str, contract: Contract, mart: Contract)
             "name": mine.get(field, prop)["name"],
             "customProperties": [*kept, {"property": "sourceField", "value": field}],
         }
+        note = _custom_props(mine.get(field, {})).get(COLUMN_NOTE)
+        if note is not None:
+            column["customProperties"].insert(-1, {"property": COLUMN_NOTE, "value": note})
         if where and field == where[0] and field in mine:
             column["description"] = mine[field].get("description")
+        elif note is not None:
+            column["description"] = _noted(prop.get("description"), note)
         columns.append(column)
     body = VIEW_NOTE + "\n" + yaml.safe_dump(columns, sort_keys=False, allow_unicode=True, width=116)
     out = _VIEW_COLUMNS.sub(lambda m: f"{m[1]}properties:\n" + textwrap.indent(body, m[1]), text, count=1)

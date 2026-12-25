@@ -407,6 +407,54 @@ def test_only_the_where_column_may_describe_itself() -> None:
     tg.view_mart(_contract(doc), MODELS, REGISTRY)
 
 
+def test_a_views_note_follows_the_marts_unchanged_description() -> None:
+    view = MODELS["us_hepatitis_cases"]
+    tg.view_mart(view, MODELS, REGISTRY)
+    mart = {p["name"]: p for p in MODELS["fct_cdc_heptracker"].raw["schema"][0]["properties"]}
+    doc = _doc("us_hepatitis_cases")
+    note = next(c["value"] for c in _prop(doc, "rate")["customProperties"] if c["property"] == "viewNote")
+    assert _prop(doc, "rate")["description"] == f"{mart['rate']['description']} {note}"
+
+    path = REPO / tg.MODEL_CONTRACTS / "us_hepatitis_cases.odcs.yaml"
+    text = path.read_text(encoding="utf-8")
+    once = tg.view_contract_text("x", text, view, MODELS["fct_cdc_heptracker"])
+    again = tg.view_contract_text("x", once, _contract(yaml.safe_load(once)), MODELS["fct_cdc_heptracker"])
+    assert once == text == again
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["mart only", "note only", "note first", "other words"],
+)
+def test_a_noted_column_carries_the_mart_description_then_the_note(description: str) -> None:
+    doc = _doc("us_hepatitis_cases")
+    rate = _prop(doc, "rate")
+    note = next(c["value"] for c in rate["customProperties"] if c["property"] == "viewNote")
+    mart_text = rate["description"].removesuffix(f" {note}")
+    rate["description"] = {
+        "mart only": mart_text,
+        "note only": note,
+        "note first": f"{note} {mart_text}",
+        "other words": f"{mart_text} {note} And more.",
+    }[description]
+    _refused(doc, "rate must carry fct_cdc_heptracker's rate description unchanged")
+
+
+@pytest.mark.parametrize(
+    ("column", "note", "message"),
+    [
+        ("source_id", "Cases.", "source_id takes no viewNote"),
+        ("case_or_death", "Cases.", "case_or_death takes no viewNote"),
+        ("year", "", "year's viewNote is a short text"),
+        ("year", 3, "year's viewNote is a short text"),
+    ],
+)
+def test_a_note_the_view_cannot_take_is_refused(column: str, note: Any, message: str) -> None:
+    doc = _doc("us_hepatitis_cases")
+    _prop(doc, column)["customProperties"].append({"property": "viewNote", "value": note})
+    _refused(doc, message)
+
+
 def test_a_view_must_select_the_column_its_where_reads() -> None:
     doc = _doc("sti_nndss_weekly")
     doc["schema"][0]["properties"] = [p for p in doc["schema"][0]["properties"] if p["name"] != "condition"]

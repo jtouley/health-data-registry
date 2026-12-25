@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: us_hepatitis_cases
 name: Data product view - reported viral hepatitis cases from CDC HepTracker
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -36,8 +36,8 @@ schema:
   description: 'One row per case cell CDC sent in cdc_heptracker, suppressed cells included (a code in place of the count,
     with its status): every row of fct_cdc_heptracker whose case_or_death is ''Case'', none removed among them, none changed
     or added. The nationwide Total row is marked by is_total_row and is never added to the states beside it. The other columns
-    carry fct_cdc_heptracker''s descriptions unchanged, so condition, grouping, reported_count and rate also speak of deaths;
-    this port holds no death rows.'
+    carry fct_cdc_heptracker''s descriptions unchanged; condition, grouping, reported_count and rate, which also speak of
+    deaths, add a note that this port holds no death rows.'
   customProperties:
   - property: layer
     value: marts
@@ -66,8 +66,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
-  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
-  # the description of the column the view's where reads.
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those,
+  # the description of the column the view's where reads, and any viewNote, written after the mart's description.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -87,10 +87,13 @@ schema:
     primaryKey: true
     primaryKeyPosition: 1
     description: 'The viral hepatitis condition as CDC names it: Hepatitis A, Acute, Chronic or Perinatal Hepatitis B or
-      C for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths.'
+      C for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths. This port holds cases only: none of its rows is a
+      death.'
     customProperties:
     - property: role
       value: dimension
+    - property: viewNote
+      value: 'This port holds cases only: none of its rows is a death.'
     - property: sourceField
       value: condition
   - name: place
@@ -139,10 +142,13 @@ schema:
     primaryKeyPosition: 3
     description: 'The grouping category: Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS
       region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping counts the same cases
-      or deaths again: never add across groupings.'
+      or deaths again: never add across groupings. This port holds cases only, so here each grouping counts the same cases
+      again.'
     customProperties:
     - property: role
       value: dimension
+    - property: viewNote
+      value: This port holds cases only, so here each grouping counts the same cases again.
     - property: sourceField
       value: grouping
   - name: stratum
@@ -177,12 +183,14 @@ schema:
     logicalType: integer
     required: false
     description: Number of cases or deaths as CDC published it, its digit grouping removed; empty where CDC wrote a code
-      instead, never a zero.
+      instead, never a zero. In this port it is always a number of cases, never of deaths.
     customProperties:
     - property: role
       value: measure
     - property: unit
       value: cases or deaths
+    - property: viewNote
+      value: In this port it is always a number of cases, never of deaths.
     - property: sourceField
       value: reported_count
   - name: count_flag
@@ -230,12 +238,14 @@ schema:
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave no rate
       (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted, and from
       which population estimates, is an open question in the source contract: never compare it with an age-standardised
-      rate until that is confirmed.'
+      rate until that is confirmed. In this port it is always cases per 100,000, never deaths.'
     customProperties:
     - property: role
       value: measure
     - property: unit
       value: /100000
+    - property: viewNote
+      value: In this port it is always cases per 100,000, never deaths.
     - property: sourceField
       value: rate
   - name: rate_flag
