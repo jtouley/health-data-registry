@@ -8,8 +8,22 @@ dataset: cdc_abcs_group_b_strep
 # surveillance areas' counts; the metrics read them as published.
 # 0.2.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
 # 0.4.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
-# 0.5.0: infant onset rates per 1,000 live births, as named series; the overall rate's label says per 100,000; which years' counts are national estimates.
+# 0.5.0: infant onset rates per 1,000 live births, as named series; the overall rate's label says per 100,000; which years' counts are national estimates. Other names clinicians use (condition_synonyms).
 version: 0.5.0
+# Other names clinicians use for the publisher's labels, each with CDC's words for it.
+condition_synonyms:
+  - synonym: "group B strep"
+    labels: ["group B Streptococcus", "Group B Streptococcus"]
+    kind: other_name
+    source: "https://www.cdc.gov/group-b-strep/about/index.html"
+    quote: "Group B Streptococcus (group B strep, GBS)"
+    note: "CDC calls group B Streptococcus 'group B strep'."
+  - synonym: "GBS"
+    labels: ["group B Streptococcus", "Group B Streptococcus"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/group-b-strep/about/index.html"
+    quote: "Group B Streptococcus (group B strep, GBS)"
+    note: "GBS is read here as group B Streptococcus, as CDC writes it, not as Guillain-Barr\u00e9 syndrome."
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; syndromes start in 1998 and ALPH in 2015, so earlier answers for them are empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium, as CDC writes it: group B Streptococcus or Group B Streptococcus (one bacterium, two spellings; both are the catalog's condition labels, so a question on either finds every year)."}
@@ -151,7 +165,7 @@ series:
     place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     time_dimension: year
     case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
-  - condition: "group B Streptococcus"
+  - condition: "group B Streptococcus early-onset"
     label: "Infant early-onset group B Streptococcus disease rate per 1,000 live births (ABCs surveillance areas)"
     metric: gbs_infant_onset_rate
     measure: rate
@@ -160,7 +174,7 @@ series:
     place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     time_dimension: year
     case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
-  - condition: "group B Streptococcus"
+  - condition: "group B Streptococcus late-onset"
     label: "Infant late-onset group B Streptococcus disease rate per 1,000 live births (ABCs surveillance areas)"
     metric: gbs_infant_onset_rate
     measure: rate
