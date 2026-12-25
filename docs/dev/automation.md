@@ -23,7 +23,7 @@ our own.
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
-| [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; one comment per run on the issue "Sealed TEST use log" |
+| [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; an intent comment before each decrypting job and one comment per run that reached the decrypt step, on the issue "Sealed TEST use log" (pinned as `USE_LOG_ISSUE` in `eval/sealed_run.py`) |
 | [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher; never prints a key ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
 | [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Manual mutation tests](README.md#manual-mutation-tests)) | By hand only, on main (no schedule; another branch fails the run) | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
 | [`live-checks.yml`](../../.github/workflows/live-checks.yml) | The live publisher checks (`make test-network`), each failed check retried once ([Nightly live checks](#nightly-live-checks-live-checksyml)) | Daily 04:13, and by hand | One tracking issue while any check fails (label `live-checks-failing`), closed on the next green run |
@@ -96,7 +96,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
    main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run
-   the failed jobs once CI is green.
+   the failed jobs once CI is green. If the hourly API allowance is used up, it waits and asks again for up to half an
+   hour, then fails; any other answer it can't use fails it at once.
 5. **publish** (main only, in the GitHub environment `hub-publish`) runs once **last-good**, **transform** and
    **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`,
    stages the release locally (all pre-publish checks, including that every
@@ -543,7 +544,12 @@ else. On a `release/*` pull request it only reports the plan.
 
 The writer, answerer and judge models, the caps and the focuses are in `control_plane/golive.yaml` (`ci`), which
 changes only in a pull request of its own; a run counts toward going live only when its models are the ones named
-there. Without a `ci` block the plan fails and nothing runs.
+there. Without a `ci` block the plan fails and nothing runs. Before any dataset job starts, a `models` job looks
+up each of the three model ids with the eval key and fails, naming the id, if the API doesn't know it (#721).
+
+The dataset jobs run `ci.max_parallel` at a time, each with its own lake, so they can't share a host's pace; each
+sets `HDR_PACE_SCALE` to the number of jobs running together (`ci.max_parallel`, or fewer when fewer datasets are planned) and waits that many times the usual pace (`access.pace_scale`, #832). A
+job that hits its time limit still uploads the records and registrations of the sets it finished (#831).
 
 **Age sealing is optional.** A set's plaintext (questions and answer key) and the judge's fix items (written after
 it read the key, so they can quote a question) exist only in the run job's temporary directory, which the job
@@ -657,6 +663,16 @@ Python 3.11 to match the image): `PYTHONPATH=src python fuzz/fuzz_sql_guard.py -
 fuzz/corpus/fuzz_sql_guard`. Point libFuzzer at an empty scratch directory first if you don't want it to add
 inputs to the seed corpus.
 
+**The inputs earlier runs saved.** The weekly run on main uploads each harness's grown corpus as the artifact
+`cifuzz-corpus-<harness>`. Before either workflow fuzzes, `scripts/fuzz_corpus.py` asks for the two newest by
+name and adds their inputs, without duplicates, to the harness's seeds: three API calls a harness. Two, because a
+weekly run whose lookup failed uploads a set grown from the seeds alone, which must not replace the full one. ClusterFuzzLite's own lookup is turned off
+(`github-token: none` on the fuzzing step, `keep-unaffected-fuzz-targets: true` on a pull request's build), because
+it lists every artifact in the repository, once per harness and once for a coverage report no workflow here makes. On
+25 Dec 2026 those listings used up the hourly API allowance that every workflow shares, so CodeQL's uploads and the
+refresh's CI check failed. If a lookup fails, the harness fuzzes from the repository's seeds and the run shows a
+warning naming it; ClusterFuzzLite's own "Failed to download corpus" line is expected in every run.
+
 Harnesses still to write when their code reaches main: the PDF table parser (`pdf_tables`, the Wayne County
 adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX parsers.
 
@@ -693,7 +709,7 @@ maintainer creates:
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
 | `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
 | `crawl` | `check-crawl-keys.yml` check | Selected branches only: `main` (required: the workflow's own main-only check is only an early refusal) | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY` |
-| `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
+| `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
 
 Required reviewers can be added to any of them; a run then waits for approval, so it may look stuck until
 someone approves it. Until the environments exist, GitHub creates them on the first run
