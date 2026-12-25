@@ -561,6 +561,7 @@ def summarise(out: Any, new: Sequence[str]) -> dict[str, Any]:
         "sources": list(dict.fromkeys(r[0] for r in rows)),
         "note": note[:300],
         "refused": refused[0] if isinstance(refused, list) else refused,
+        "cut": bool(out.get("cut")),
     }
 
 
@@ -599,6 +600,10 @@ def held_but_not_returned(
 
 def answer_changes(before: Mapping[str, Any], after: Mapping[str, Any], new: Sequence[str]) -> list[str]:
     """What the new sources changed beside their own rows."""
+    if before.get("cut") or after.get("cut"):
+        return [
+            f"NOT COMPARED: the answer is longer than {MAX_PAGES} pages; the questions by place are compared"
+        ]
     changes = []
     if (old := before["rows"]) != [r for r in after["rows"] if r[0] not in new]:
         changes.append(f"CHANGED: another source's rows differ (was {len(old)} row(s))")
@@ -691,14 +696,26 @@ def search(registry: Registry, engine: Engine, question: str) -> Any:
     return tools.search_datasets(registry, topic=question, engine=engine, fmt="json")
 
 
-def every_page(registry: Registry, engine: Engine, condition: str, places: Sequence[str]) -> Any:
-    """get_series' answer with the rows of every page, so the latest row and a change are never a page's."""
-    ask = partial(tools.get_series, registry, engine, condition=condition, locations=places, fmt="json")
+def every_page(
+    registry: Registry, engine: Engine, condition: str, places: Sequence[str], source: str | None = None
+) -> Any:
+    """get_series' answer with the rows of every page (up to MAX_PAGES; `cut` says when there were more), so the
+    latest row and a change are never a page's. `source` asks one source alone."""
+    ask = partial(
+        tools.get_series,
+        registry,
+        engine,
+        condition=condition,
+        locations=places,
+        source_id=source,
+        fmt="json",
+    )
     out: Any = ask()
     if isinstance(out, dict) and (pages := out.get("page")):
         for number in range(2, min(pages["pages"], MAX_PAGES) + 1):
             more: Any = ask(page=number, pin=pages["pin"])
             out["rows"] += more["rows"]
+        out["cut"] = pages["pages"] > MAX_PAGES
     return out
 
 
@@ -725,7 +742,9 @@ def _ask_series(
     named: set[str] = set()
     answered = False
     for condition in conditions:
-        answer = _ask(pair, ds, condition, [], ids)
+        _ask(pair, ds, condition, [], ids)
+        # Asked of this source alone: with others, its rows may be on a page past the last one read.
+        answer = summarise(every_page(*pair[-1], condition, [], ds.id), ids)
         named.update(str(r[1]) for r in answer["rows"] if r[0] == ds.id)
         answered = answered or ds.id in answer["sources"]
     held = held_places([(label, key) for label in named if (key := place_key(ds, label))])

@@ -153,6 +153,13 @@ def test_only_what_the_new_source_did_to_others_is_reported() -> None:
     assert check.show_answer(ahead) == ["  new: 1 row(s); latest Michigan, 2025: 4"]
 
 
+def test_an_answer_too_long_to_read_whole_is_never_reported_as_a_change() -> None:
+    columns = ["source_id", "location", "year", "value"]
+    before = check.summarise({"columns": columns, "rows": [["old", "Michigan", 2024, 3]]}, ["new"])
+    part = check.summarise({"columns": columns, "rows": [], "cut": True}, ["new"])
+    assert [c.split(":")[0] for c in check.answer_changes(before, part, ["new"])] == ["NOT COMPARED"]
+
+
 def test_a_refusal_is_shown_with_its_note() -> None:
     answer = check.summarise({"message": "Not by place.", "refused": "no_place_breakdown"}, ["new"])
     assert check.show_answer(answer) == ["  no rows (no_place_breakdown)", "  note: Not by place."]
