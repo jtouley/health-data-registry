@@ -83,7 +83,8 @@ it. They replace the parts of the note above that say nothing of a live-only sou
 
 - For every source read live, a scheduled job (`keep-live.yml`, running `ingest`) reads it as often as its catalog's
   `refresh` says and saves its intermediate and mart tables in one private Hugging Face dataset, a folder per source
-  (`kept_live.py`). The raw response, the raw records and the staging rows are never saved.
+  (`kept_live.py`). The raw response, the raw records and the staging rows are never saved. The job runs the code of
+  the release the hosted server serves, so the server can read the copy.
 - Each copy carries the pages it was read from, when, the sha256 of their bytes (not the bytes), the contract
   version and the data checks. A copy is never rewritten, and a read that found the same figures adds none.
 - The copies are never published or mirrored. WHO's, Michigan's and Stanford's terms still hold for them.
