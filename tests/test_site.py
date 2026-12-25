@@ -108,6 +108,18 @@ def test_each_card_draws_the_figures_it_states_with_a_source() -> None:
             assert float(bar["shown"]) == bar["value"], card["question"]
 
 
+def test_the_citation_on_the_start_page_is_built_from_citation_cff() -> None:
+    assert (
+        webpages.apa_citation(
+            "title: t\nversion: 1.2.3\ndate-released: 2027-01-02\nrepository-code: https://x.y/t\n"
+            "authors: [{family-names: Doe, given-names: Ann Bo}, {family-names: Roe, given-names: Cy}]\n"
+        )
+        == "Doe, A. B., & Roe, C. (2027). *t* (Version 1.2.3) [Computer software]. https://x.y/t"
+    )
+    version = distribution.settings(ROOT).version
+    assert f"(Version {version}) [Computer software]." in PAGES[webpages.START_PAGE]
+
+
 def test_every_starter_with_a_line_is_on_the_start_page() -> None:
     starters = [w for w in helpers.PROMPTS if w.gives]
     assert starters

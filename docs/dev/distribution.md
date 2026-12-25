@@ -16,7 +16,8 @@ PyPI is the only place the server's code is published. Every other channel is a 
 
 Versions move together: `pyproject.toml`, `npm/package.json`, `packaging/server.json` (top level and each
 package) and `packaging/mcpb/manifest.json`. `make docs` writes the same version into
-`plugin/.claude-plugin/plugin.json` from `pyproject.toml`. `npm test` and the `test` job of `npm-publish.yml` fail
+`plugin/.claude-plugin/plugin.json` from `pyproject.toml`, and into `CITATION.cff` with `date-released` taken from that
+version's CHANGELOG heading. `npm test` and the `test` job of `npm-publish.yml` fail
 when they drift. Bump all four, run `make docs`, and put it all in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
 The same release PR adds the version's card under `news` in [docs/site.yaml](../site.yaml) (a few lines a doctor would
