@@ -136,7 +136,7 @@ outputPorts:
   - name: ahead_ehe_indicators
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms).
     type: tables
-    version: 0.3.3
+    version: 0.4.0
     contractId: ahead_ehe_indicators
     customProperties:
     - property: hosted
@@ -146,7 +146,7 @@ outputPorts:
   - name: ahead_ehe_jurisdictions
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms).
     type: tables
-    version: 0.3.3
+    version: 0.3.4
     contractId: ahead_ehe_jurisdictions
     customProperties:
     - property: hosted
@@ -372,7 +372,7 @@ outputPorts:
   - name: cdc_hiv_diagnoses_characteristics
     description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_hiv_diagnoses_characteristics
     customProperties:
     - property: hosted
@@ -380,7 +380,7 @@ outputPorts:
   - name: cdc_hiv_prevalence_characteristics
     description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
@@ -388,7 +388,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.2.2
+    version: 0.3.0
     contractId: cdc_hiv_surveillance_report
     customProperties:
     - property: hosted
@@ -628,7 +628,7 @@ outputPorts:
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
-    version: 0.3.2
+    version: 0.4.0
     contractId: cdc_sti_annual
     customProperties:
     - property: hosted

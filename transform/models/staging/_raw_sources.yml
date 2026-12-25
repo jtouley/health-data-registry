@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.3
+      raw_contract_version: 0.4.0
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -102,14 +102,15 @@ sources:
         so some values carry float noise (e.g. 73.90000000000001 for 73.9).)'
     - name: percentage_lower_confidence_bound
       data_type: varchar
-      description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
+      description: 'Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
         bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
-        rows, where no percentage is published, it bounds the incidence rate per 100,000.)
+        rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the incidence rate
+        per 100,000''s, which isn''t confirmed.)'
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
-        bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows.)'
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -214,7 +215,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.3.3
+      raw_contract_version: 0.3.4
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -312,16 +313,18 @@ sources:
         so some values carry float noise (e.g. 73.90000000000001 for 73.9).)'
     - name: percentage_lower_confidence_bound
       data_type: varchar
-      description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
+      description: 'Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
         bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
-        rows, where no percentage is published, it bounds the incidence rate per 100,000.)
+        rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the incidence rate
+        per 100,000''s, which isn''t confirmed.)'
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
-        bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows. On incidence rows it can pass 100, as a rate per 100,000 can (DeKalb County
-        2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status
-        bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.)'
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed.
+        On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb County 2022: 114.1,
+        and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status bound
+        passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -2754,7 +2757,7 @@ sources:
       as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
       load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -2949,7 +2952,7 @@ sources:
       them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
       Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -3143,7 +3146,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -8198,7 +8201,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_sti_annual.odcs.yaml
       load: snapshot
       load_key: []
