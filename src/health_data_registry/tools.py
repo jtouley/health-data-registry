@@ -6723,6 +6723,7 @@ def find_prior_work(
                 "searched": set(),
                 "part": set(),
                 "gone": set(),
+                "so_far": set(),
                 "hit": set(),
             },
         )
@@ -6745,7 +6746,7 @@ def find_prior_work(
             )
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
-        _note_shortfall(seen, cover, engine.private_missing(ds.id))
+        _note_shortfall(seen, cover, engine.private_missing(ds.id), engine.private_so_far(ds.id))
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -6912,7 +6913,7 @@ def find_prior_work(
         plain = [k for k in keys if k != "tag"]
         groups: dict[tuple[Any, ...], set[str]] = {}
         if "tag" not in keys:  # a searched group with no match is a 0, never a missing row
-            for conf, y in searched:
+            for conf, y in searched - _unfinished(scope):  # part of a year never counts 0
                 groups.setdefault(tuple({"conference": conf, "year": y}[k] for k in plain), set())
         for conf, y, doi, kind, t in counted:
             key = tuple({"conference": conf, "year": y}[k] for k in plain)
@@ -6935,6 +6936,7 @@ def find_prior_work(
         )
         if not counted:
             notes.insert(0, none_matched)
+        notes[:0] = _counts_incomplete(scope)
         return Result(cols, out, [*unloaded, *notes], extra=record(bool(counted)))
     # Those found as written first; the order within each set stays as read.
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
@@ -6975,10 +6977,34 @@ def partial_noun(ds: Dataset) -> Callable[[int], str]:
     return lambda n: _noun(ds, n)
 
 
-def _note_shortfall(seen: dict[str, Any], cover: list[tuple[int, str]], gone: Mapping[int, int]) -> None:
-    """A conference's years held only in part: a sample, or (by year, how many) listed pages that are gone."""
+def _note_shortfall(
+    seen: dict[str, Any],
+    cover: list[tuple[int, str]],
+    gone: Mapping[int, int],
+    so_far: Mapping[int, tuple[int, int | None]],
+) -> None:
+    """A conference's years held only in part: a sample, a year still being read (how much of it), or (by year, how
+    many) listed pages that are gone."""
     seen["gone"] |= {(y, gone[y]) for y, _ in cover if y in gone}
-    seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE and y not in gone}
+    seen["so_far"] |= {(y, *so_far[y]) for y, _ in cover if y in so_far}
+    seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE and y not in gone and y not in so_far}
+
+
+def _unfinished(scope: dict[str, dict[str, Any]]) -> set[tuple[str, int]]:
+    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]}
+
+
+def _read_so_far(year: int, n: int, total: int | None) -> str:
+    return f"{n}{'' if total is None else f' of the {total}'} abstracts listed for {year} so far"
+
+
+def _counts_incomplete(scope: dict[str, dict[str, Any]]) -> list[str]:
+    said = [f"{name}: {_read_so_far(*year)}" for name, c in scope.items() for year in sorted(c["so_far"])]
+    if not said:
+        return []
+    return [
+        f"These counts are not complete. A year still being read counts only what is in: {'; '.join(said)}."
+    ]
 
 
 def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
@@ -6986,6 +7012,13 @@ def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
         f"; {n} listed abstract{f' of {y} is' if n == 1 else f's of {y} are'} not in the index (no longer on the "
         "conference's site)"
         for y, n in sorted(gone)
+    )
+
+
+def _so_far_words(years: Iterable[tuple[int, int, int | None]]) -> str:
+    return "".join(
+        f"; {_read_so_far(*year)}, so an abstract not listed here may still have been presented"
+        for year in sorted(years)
     )
 
 
@@ -7004,7 +7037,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             if part
             else ""
         ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
-        lacks += _gone_words(c.get("gone", ()))
+        lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -7015,9 +7048,8 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(
                 f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
-        partial = (
-            partial or not c["read"] or not c["searched"] or bool(gap) or bool(part) or bool(c.get("gone"))
-        )
+        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 
 

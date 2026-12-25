@@ -10,7 +10,7 @@ import contextlib
 import logging
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -1556,6 +1556,31 @@ class _Built:
     manifest: Manifest
 
 
+def _listing_store(ds: Dataset) -> bool:
+    """Whether a source is a listing crawled into its private store, year by year (private_listing.py)."""
+    return ds.entry.tier == "private" and getattr(ds.entry.source.config(), "shape", None) == "listing"
+
+
+def _years_so_far(
+    ds: Dataset, manifests: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]
+) -> dict[int, tuple[int, int | None]]:
+    """Per year of a listing's store that isn't complete: the abstracts held, and the listing's own total for it
+    (None when it isn't known, or is fewer than are held)."""
+    from health_data_registry import private
+
+    if not _listing_store(ds):
+        return {}
+    held = Counter(str(r.get("year")) for r in rows)
+    out = {}
+    for m in manifests:
+        year = private.partition_year(str(m.get("partition")))
+        if year is None or m.get("complete") is True:
+            continue
+        n, total = held[str(year)], m.get("listing_total")
+        out[year] = (n, total if isinstance(total, int) and total >= n else None)
+    return out
+
+
 def _missing_pages(manifests: Sequence[Mapping[str, Any]]) -> dict[int, int]:
     """Per year of a private store of rows, the listed pages its manifest records as missing."""
     from health_data_registry import private
@@ -1602,6 +1627,8 @@ class Engine:
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
+    _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     _private_at: dict[str, float] = field(
@@ -2178,12 +2205,9 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
-        missing = self._private_missing[ds.id] = _missing_pages(got.manifests)
-        notes += [
-            f"{n} of the pages listed for {y} are not in this copy: the publisher's site no longer had them."
-            for y, n in sorted(missing.items())
-        ]
-        if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
+        notes = self._shortfall_notes(ds, got.manifests, got.rows, notes)
+        # A listing store is never a sample: an incomplete year of one is a year so far, said above.
+        if got.manifests and not got.complete and not _listing_store(ds):
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
@@ -2213,6 +2237,29 @@ class Engine:
         )
         return records, m
 
+    def _shortfall_notes(
+        self,
+        ds: Dataset,
+        manifests: Sequence[Mapping[str, Any]],
+        rows: Sequence[Mapping[str, Any]],
+        notes: list[str],
+    ) -> list[str]:
+        """``notes`` with what a private store of rows lacks: first each year still being read, last the pages
+        gone from the publisher's site. Keeps both for find_prior_work (private_so_far, private_missing)."""
+        so_far = self._private_so_far[ds.id] = _years_so_far(ds, manifests, rows)
+        missing = self._private_missing[ds.id] = _missing_pages(manifests)
+        conference = str(ds.entry.source.conference_name or ds.entry.title).split(" (")[0]
+        reading = [
+            f"{n}{'' if total is None else f' of the {total}'} abstracts listed for {conference} {y} so far: that "
+            "year is still being read, so it is not complete."
+            for y, (n, total) in sorted(so_far.items())
+        ]
+        gone = [
+            f"{n} of the pages listed for {y} are not in this copy: the publisher's site no longer had them."
+            for y, n in sorted(missing.items())
+        ]
+        return [*reading, *notes, *gone]
+
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
         (its manifest says complete); empty until the store is read."""
@@ -2222,6 +2269,11 @@ class Engine:
         """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
         site no longer had them (the manifest's missing_pages); empty until the store is read."""
         return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
+        """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
+        total; empty until the store is read."""
+        return dict(self._private_so_far.get(dataset_id, {}))
 
     def held_manifest(self, dataset_id: str) -> Manifest | None:
         """The manifest of a copy already read this session, without reading anything; None when it hasn't been."""
@@ -3038,7 +3090,8 @@ def envelope(
             blocked := sample_blocked_message(ds.id, m.quality, expected=expected_ids(ds.contract))
         ):
             notes.insert(0, blocked)
-        notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
+        if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
+            notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,

@@ -10,14 +10,19 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   item page is read once, and each source stores its own contract's columns of it (a metadata index, and the text
   kept apart from it). The crawl's checkpoints, its pace and the raw pages it read live in the private area
   (``lake/private/_crawl/``), never in the public lake.
-- **One partition per year, complete or nothing.** Each year is crawled on its own, in order. A year is stored
-  only when the core says every listed page is saved, as many as the listing's own total, and the total is not
-  zero; otherwise nothing of it is stored and its checkpoint is kept. The one exception (#161): listed pages the
+- **One partition per year, readable as it comes in.** Each year is crawled on its own, in order. A year is
+  complete only when the core says every listed page is saved, as many as the listing's own total, and the total
+  is not zero. Until then, a run that ends normally (budget or time spent, a publisher error, a block) stores the
+  abstracts saved so far, built from the saved pages with no request, marked not complete and with the listing's
+  total in the manifest; its checkpoint is kept and the crawl goes on where it stopped. Such a copy never replaces
+  a complete year or a fuller copy, is never read by dbt, and answers say how much of the year it is. Nothing is
+  written when the saved pages can't be trusted (a changed layout or checkpoint) or one reads as one row per
+  person. The one way a year is complete with pages lacking (#161): listed pages the
   publisher says are gone (404, 410) don't hold the rest back. The year's manifest records the listing's total
   (``listing_total``) and their addresses (``missing_pages``), answers from that year say how many are missing,
-  and each later run asks for just those pages. A stored year's
-  manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't held as
-  "nothing presented": it isn't there at all, and the answer says which years were not searched.
+  and each later run asks for just those pages. A complete year's
+  manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't as "nothing
+  presented": it says how much of it was searched, or that it wasn't.
 - **Downstream of the crawl.** Rows are read from the saved pages (listing.saved_pages), and built again from
   them on every later run, so a parsing fix reaches stored years with no request, unless it would
   empty or drop what a stored row holds: then the stored rows stand and the year is reported as not complete. A page that didn't parse in full
@@ -66,6 +71,8 @@ RESUMABLE: Final = frozenset({"slice_spent", "crawl_incomplete", "host_locked"})
 # the run ends there. Any other stop belongs to its year alone, which is recorded, and the next year is crawled, so
 # one year that can't finish never holds the others back (listing.py's rule).
 RUN_STOPS: Final = frozenset({"slice_spent", "host_locked", "blocked", "challenge_page"})
+# The stops that leave the saved pages as trustworthy as before them, so what they hold is stored as the year so far.
+SO_FAR_STOPS: Final = frozenset({"slice_spent", "crawl_incomplete", "blocked", "challenge_page"})
 CARRY_ON: Final = "run the same command again to carry on"
 NAMED_PAGES: Final = 5  # unread pages the report names; the rows' parse_problems holds them all
 
@@ -309,7 +316,9 @@ def _check(yr: YearRun, records: list[dict[str, Any]], number_field: str | None)
         yr.shared = sorted(n for n, times in counts.items() if times > 1)
 
 
-def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, Any]], bool]:
+def _saved(
+    entry: CatalogEntry, root: Path, year: int, *, so_far: bool = False
+) -> tuple[list[dict[str, Any]], bool]:
     """The year's records read again from its saved pages, with no request, each page through the row guard (hard
     rule 4), and whether its crawl is complete."""
     from health_data_registry.adapters import guard_page
@@ -320,7 +329,9 @@ def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, A
     ck = state.checkpoint(str(year))
     if ck is None:
         return [], False
-    pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(ck.listed_done().values()))
+    # A walk under way (or started again, when the total moved) has not yet shown every saved item again.
+    items = ck.done if so_far and not ck.listing_done else ck.listed_done()
+    pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(items.values()))
     name = f"{entry.id} ({entry.source.host})"
     guarded = [guard_page(name, page) for page in pages]
     if flagged := [p for p in guarded if p.person_level]:
@@ -346,6 +357,12 @@ def _changed(lake: Path, members: list[Dataset], year: int, staged: dict[str, li
     )
 
 
+def _whole(lake: Path, ds: Dataset, year: int) -> bool:
+    """Whether the source's manifest says it holds the year complete."""
+    manifest = private.read_manifest(private.area(lake, ds.id), partition(year))
+    return manifest is not None and manifest.get("complete") is True
+
+
 def _blanked(
     lake: Path, members: list[Dataset], year: int, staged: dict[str, list[dict[str, Any]]]
 ) -> list[str]:
@@ -362,16 +379,21 @@ def _blanked(
             continue  # a damaged partition holds nothing to protect, and writing it again repairs it
         keys = private.primary_key(d)
         new = {tuple(str(r[k]) for k in keys): r for r in staged[d.id]}
+        whole = _whole(lake, d, year)
         for key, row in old.items():
+            if key not in new and not whole:
+                continue  # a year so far may hold a page the listing has since dropped
             now = new.get(key, {})
             if any(v not in (None, "") and now.get(c) in (None, "") for c, v in row.items() if c not in ours):
                 lost.add("/".join(key))
     return sorted(lost)
 
 
-def _store(lake: Path, members: list[Dataset], records: list[dict[str, Any]], year: int, yr: YearRun) -> None:
+def _store(lake: Path, members: list[Dataset], records: list[dict[str, Any]], year: int, yr: YearRun,
+           *, complete: bool = True) -> None:  # fmt: skip
     """Write the year's rows to every member, unless that would empty what a stored row holds: the stored rows then
-    stand and the year isn't complete. The pages are saved, so a fixed parser reads them again."""
+    stand and the year isn't complete. The pages are saved, so a fixed parser reads them again. A year so far
+    (``complete`` False) is written whole the same way, marked as not complete."""
     try:
         staged = _rows_of(members, records)
         lost = _blanked(lake, members, year, staged)
@@ -385,9 +407,9 @@ def _store(lake: Path, members: list[Dataset], records: list[dict[str, Any]], ye
             return
         for d in members:
             yr.stored = private.write_rows(
-                lake, d, partition(year), staged[d.id], complete=True, replace=True
+                lake, d, partition(year), staged[d.id], complete=complete, replace=True
             )
-        yr.complete = True
+        yr.complete = complete
     except private.PrivateRefused as e:
         yr.complete, yr.skipped = False, False
         yr.code = "duplicate_key" if e.code == "duplicate_key" else "row_refused"
@@ -409,6 +431,27 @@ def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path
     except (LayoutError, RowLevelRefused, private.PrivateRefused) as e:
         yr.skipped, yr.complete = False, False
         yr.stopped, yr.code = str(e), "row_refused"
+
+
+def _store_so_far(job: _Crawl, year: int, yr: YearRun) -> None:
+    """The abstracts saved so far of an unfinished year, from the saved pages with no request, stored as part of the
+    year. Never over a complete year or a fuller copy."""
+    from health_data_registry.adapters import LayoutError
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    try:
+        records, _ = _saved(one_year(job.owner.entry, year), job.root, year, so_far=True)
+        fuller = any(
+            _whole(job.lake, d, year) or len(private.stored_rows(job.lake, d, partition(year))) > len(records)
+            for d in job.members
+        )
+    except (LayoutError, RowLevelRefused):
+        return  # the saved pages can't be trusted: the run's report already says why
+    if not records or fuller:
+        return
+    _store(job.lake, job.members, records, year, yr, complete=False)
+    total = _progress(job.root, job.owner.id, year)[0]
+    _note(job.lake, job.members, year, {"listing_total": total})
 
 
 def _report(yr: YearRun, records: list[dict[str, Any]], entry: CatalogEntry, root: Path, year: int,
@@ -457,7 +500,11 @@ def _record_listing(lake: Path, members: list[Dataset], root: Path, year: int, y
     if total is None:
         return
     yr.missing = len(gone)
-    note = {"listing_total": total, "missing_pages": gone}
+    _note(lake, members, year, {"listing_total": total, "missing_pages": gone})
+
+
+def _note(lake: Path, members: list[Dataset], year: int, note: Mapping[str, Any]) -> None:
+    """Add what the crawl knows about the listing to each member's manifest of the year."""
     for d in members:
         folder = private.area(lake, d.id)
         manifest = private.read_manifest(folder, partition(year))
@@ -547,14 +594,24 @@ def _stored_year(job: _Crawl, year: int, yr: YearRun) -> bool:
 
 
 def _crawl_year(job: _Crawl, year: int, yr: YearRun) -> bool:
-    """A year not yet stored: crawl it, and store it when it is read. True when the run stops here."""
-    got = _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
+    """A year not yet stored: crawl it, and store it when it is read, or what is read so far. True when the run
+    stops here."""
+    from health_data_registry.checkpoint import TimeUp
+
+    try:
+        got = _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
+    except TimeUp:  # ingest's time limit ends the run; what is saved is stored first
+        _store_so_far(job, year, yr)
+        raise
     yr.total, yr.crawled, _ = _progress(job.root, job.owner.id, year)
     _flag_year(job.lake, job.owner.id, got, yr)
     records = records_of(got, year, job.conference) if yr.code is None else []
     _report(yr, records, one_year(job.owner.entry, year), job.root, year, job.number_field)
     if yr.code is not None:
-        return yr.code in RUN_STOPS
+        stop = yr.code in RUN_STOPS
+        if yr.code in SO_FAR_STOPS:
+            _store_so_far(job, year, yr)
+        return stop
     if not yr.total or not records:
         yr.stopped, yr.code = (
             "the listing says 0 results for this year, so nothing was stored",

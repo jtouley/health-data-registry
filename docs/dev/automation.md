@@ -234,8 +234,13 @@ Each run:
    saved pages, so a parsing fix reaches it. Each abstract page's bytes are saved as CROI sent them and
    checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
-   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract page CROI's
-   listing counts for it has been saved; part of a year is never stored. The one exception (#161): a listed page
+   checkpoints. A year is stored as complete (its manifest says so) only when every abstract page CROI's listing
+   counts for it has been saved. Until then, a slice that ends on its request budget, its time limit, a publisher
+   error or a block stores the abstracts saved so far, with no further request, marked not complete and with the
+   listing's total (`listing_total`); each later slice replaces that copy with a fuller one. It never replaces a
+   complete year or a fuller copy, dbt never reads it, and answers say how much of the year it is. Nothing is
+   stored this way when the layout changed or a page reads as one row per person. The one way a year is complete
+   with pages lacking (#161): a listed page
    CROI answers with 404 or 410 doesn't hold the rest back. The manifest names it (`missing_pages`), answers from
    that year say how many are missing, and each later run asks for just those pages. A page that didn't parse in full never
    holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,

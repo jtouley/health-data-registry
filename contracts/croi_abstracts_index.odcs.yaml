@@ -14,8 +14,9 @@ description:
     CROI's own crawl delay. find_prior_work reads it, and fct_croi_abstracts models it in the private tier. Each row gives the title, year, session and links; the abstract
     and its poster are read on CROI's site.
   limitations: Metadata only; the text is kept apart (croi_abstracts_text). Tags are from fixed word rules over the
-    title and text. A year is held only once every abstract CROI's listing counts for it has been read, except pages
-    CROI's site no longer has, which answers count.
+    title and text. A year is complete only once every abstract CROI's listing counts for it has been read, except
+    pages CROI's site no longer has, which answers count. Until then the abstracts read so far are held and answers
+    say how many of the listed ones they are.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/
