@@ -104,6 +104,9 @@ def test_a_53_week_total_and_a_week_45_pair_are_told_apart(tmp_path: Path) -> No
     assert whole["MICHIGAN"]["covers"] == "the whole MMWR year (weeks 1-53 of 53)"
     assert whole["MICHIGAN"]["pairing_status"] == "the later year has no such week"
     assert whole["MICHIGAN"]["later_value"] is None and whole["MICHIGAN"]["difference"] is None
+    # The week to ask for instead is one the 2026 tables hold, not the last week 2026 will have.
+    method = " ".join(_ask(served, condition=LEGIO, year=2025)["notes"])
+    assert "ask for week=45 for a same-week pair" in method and "week=52" not in method, method
     out = _ask(served, condition=LEGIO, year=2025, week=45, locations=["Michigan", "Ohio"])
     w45 = _by_area(out)
     assert set(w45) == {"Michigan", "Ohio"}  # asked places only

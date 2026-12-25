@@ -2204,6 +2204,17 @@ def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]
     return [(PERIOD_STATUS, "varchar", status, said)]
 
 
+def _key_description(c: Column) -> str:
+    """What a <column>_key column holds, in plain words; a rename is mentioned only where the contract has one."""
+    said = (
+        "The same label written the same way in every year, so one place or group matches across years: upper "
+        "case, with dots and edge spaces removed"
+    )
+    return said + (
+        ", and a label the publisher renamed read as the label it continues." if c.renamed_labels else "."
+    )
+
+
 def _period_mark_column(c: Column) -> list[tuple[str, str, str, str]]:
     """The intermediate column that says what a marked period's mark means, for a column with periodMarks."""
     if not c.period_marks:
@@ -2228,10 +2239,12 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
             TOTAL_ROW,
             "boolean",
             f"coalesce(({total}), false)" if total else "false",
-            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
-            "adding one to the rows it totals counts those cases twice."
+            "True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows "
+            "it totals would count those cases twice."
             if total
-            else "Always false: the contract declares that this table has no total rows.",
+            else "Always false: the contract declares no total rows for this table, so no row is set apart as "
+            "a total. Whether a row covers others, such as an all-groups row beside its groups, is read from its "
+            "labels, not from this column.",
         )
     ]
     for c in contract.columns:
@@ -2246,9 +2259,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"CASE {_key_sql(c.name)} {whens} ELSE {_key_sql(c.name)} END"
                     if whens
                     else _key_sql(c.name),
-                    f"{c.name} as a key for matching the same place across years: upper case, edge whitespace and "
-                    "dots removed, and a renamed label mapped to the label it continues (the read path's label "
-                    "key), so 'MINNESOTA' in one year and 'Minnesota' in the next match.",
+                    _key_description(c),
                 )
             )
         if c.renamed_labels:
@@ -2259,8 +2270,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_label",
                     "varchar",
                     f"CASE {_key_sql(c.name)} {whens} ELSE {_q(c.name)} END",
-                    f"{c.name} with a renamed label shown as the earlier label it continues (the contract's "
-                    "renamedLabels), so every year of it reads the same.",
+                    "The label as that row printed it, except a label the publisher renamed, which reads as the "
+                    "earlier label it continues, so a renamed place or group has one name in every year.",
                 )
             )
         if c.partial_places:
@@ -2273,8 +2284,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_partial_note",
                     "varchar",
                     f"CASE WHEN {_q(c.name)} IS NULL THEN NULL ELSE {body} END",
-                    f"Why the {c.name} label covers only part of the place it is named after (the contract's "
-                    "partialPlaces); empty for a whole place.",
+                    "Why this label covers only part of the place it is named after, as this registry's contract for the "
+                    "source explains it; empty for a whole place.",
                 )
             )
         if under := c.printed_under:
@@ -3610,8 +3621,8 @@ def _period_columns(
         (
             "is_total_row",
             "boolean",
-            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
-            "adding one to the rows it totals counts those cases twice.",
+            "True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows "
+            "it totals would count those cases twice.",
         ),
     ]
     if pdim.grain:

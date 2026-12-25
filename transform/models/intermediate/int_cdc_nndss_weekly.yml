@@ -502,27 +502,26 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
   - name: states_key
     data_type: varchar
-    description: 'states as a key for matching the same place across years: upper case, edge whitespace and dots
-      removed, and a renamed label mapped to the label it continues (the read path''s label key), so ''MINNESOTA''
-      in one year and ''Minnesota'' in the next match.'
+    description: 'The same label written the same way in every year, so one place or group matches across years:
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
     meta:
       derived_from_contract: true
   - name: states_label
     data_type: varchar
-    description: states with a renamed label shown as the earlier label it continues (the contract's renamedLabels),
-      so every year of it reads the same.
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
     meta:
       derived_from_contract: true
   - name: states_partial_note
     data_type: varchar
-    description: Why the states label covers only part of the place it is named after (the contract's partialPlaces);
-      empty for a whole place.
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
     meta:
       derived_from_contract: true
   - name: states_printed_under

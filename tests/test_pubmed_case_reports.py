@@ -4,8 +4,10 @@ and suggest_datasets use it. Synthetic records only."""
 from __future__ import annotations
 
 import json
+import re
 import time
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -15,10 +17,12 @@ import pytest
 
 from health_data_registry import eutils_harvest, ingest, private, tools
 from health_data_registry.adapters import eutils
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from health_data_registry.source_config import EutilsConfig
+from health_data_registry.store import RawFetch
 from tests.private_store_helpers import a_row
 from tests.pubmed_helpers import SOURCE, FakePubmed, article, article_set, fetched, search_answer
 
@@ -433,7 +437,7 @@ def test_a_run_that_could_not_read_an_answer_does_not_replay_it(
     ds = catalogue.get(SOURCE)
 
     def bad(url: str, *args: Any, **kwargs: Any) -> Any:
-        return fetched(url, b'{"esearchresult": {"ERROR": "Search Backend failed"}}')
+        return fetched(url, b'{"esearchresult": {"ERROR": "Invalid db name"}}')
 
     config = ingestion(catalogue.root)
     assert config is not None
@@ -442,3 +446,119 @@ def test_a_run_that_could_not_read_an_answer_does_not_replay_it(
     job.get = FakePubmed({"1": (2024, article("1"))})
     assert ingest.ingest(job, sleep=lambda s: None) == 0
     assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]
+
+
+# PubMed's answer of 25 Dec 2026, its ERROR text as the harvest's log gave it.
+_BUSY_ANSWER = json.dumps(
+    {
+        "esearchresult": {
+            "ERROR": "Search Backend failed: XML Exception at /pubmed_gen/rbuild/version/20260413/entrez/2.20/"
+            "src/internal/txxmldoc/XmlDocument.cpp(1449): code=6, XML: Parse failed"
+        }
+    }
+).encode()
+
+
+class _BusyFor(FakePubmed):
+    """Says it is busy ``times`` times for the second year's search, then answers."""
+
+    def __init__(self, times: int) -> None:
+        super().__init__({"1": (2023, article("1", year="2023")), "2": (2024, article("2"))})
+        self.times = times
+
+    def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+        if "2024%5Bdp%5D" in url and self.times:
+            self.times -= 1
+            self.asked.append(url)
+            return fetched(url, _BUSY_ANSWER)
+        return super().__call__(url, *args, **kwargs)
+
+
+@pytest.mark.parametrize(("times", "result"), [(2, 0), (99, 1)])
+def test_a_busy_answer_is_tried_again_after_growing_waits(
+    catalogue: Registry, tmp_path: Path, times: int, result: int
+) -> None:
+    config = ingestion(catalogue.root)
+    assert config is not None
+    fake, waits = _BusyFor(times), []
+    job = ingest.Job(catalogue, tmp_path, catalogue.get(SOURCE), config.crawl, years="all", get=fake)
+    assert ingest.ingest(job, sleep=waits.append) == result
+    assert waits == list(config.crawl.retry_waits_s) == sorted(waits)
+    # The years before the busy one are never asked for again, in this run or the next.
+    assert sum("2023%5Bdp%5D" in u for u in fake.asked) == 1
+    if result:  # the next run goes on from what was kept
+        fake.times = 0
+        assert ingest.ingest(job, sleep=waits.append) == 0
+        assert sum("2023%5Bdp%5D" in u for u in fake.asked) == 1
+
+
+def test_a_busy_fetch_is_busy_too_and_another_error_is_not() -> None:
+    with pytest.raises(eutils.EutilsBusy):
+        eutils.parse_records(b"<eEfetchResult><ERROR>Search Backend failed</ERROR></eEfetchResult>")
+    for body in (
+        b"Search Backend failed: x",
+        b'{"error": "Search Backend failed"}',
+        b"<eEfetchResult><ERROR>Search Backend failed",
+    ):
+        with pytest.raises(eutils.EutilsBusy, match="Search Backend failed"):
+            eutils.parse_records(body)
+    with pytest.raises(eutils.EutilsLayoutError) as other:
+        eutils.parse_search(b'{"esearchresult": {"ERROR": "Invalid db name"}}')
+    assert not isinstance(other.value, eutils.EutilsBusy)
+
+
+def test_the_crawl_workflow_takes_every_year_a_search_source_reads(catalogue: Registry) -> None:
+    text = (catalogue.root / ".github/workflows/crawl-doi.yml").read_text(encoding="utf-8")
+    pattern = re.search(r'"\$YEAR_IN" =~ (\S+) \]\]', text)
+    assert pattern is not None
+    first = catalogue.get(SOURCE).entry.source.config().first_year  # type: ignore[union-attr]
+    for year in ("", "all", str(first), "1999", "2025"):
+        assert re.fullmatch(pattern.group(1), year), year
+
+
+def test_a_failed_request_after_a_busy_one_keeps_what_was_saved(catalogue: Registry, tmp_path: Path) -> None:
+    class Down(_BusyFor):
+        def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+            if "2024%5Bdp%5D" in url and not self.times:
+                raise FetchRefused("unreachable", "PubMed did not answer")
+            return super().__call__(url, *args, **kwargs)
+
+    config = ingestion(catalogue.root)
+    assert config is not None
+    fake = Down(1)
+    job = ingest.Job(catalogue, tmp_path, catalogue.get(SOURCE), config.crawl, years="all", get=fake)
+    assert ingest.ingest(job, sleep=lambda s: None) == 1
+    assert sum("2023%5Bdp%5D" in u for u in fake.asked) == 1
+
+
+def test_older_saved_answers_never_replace_what_was_read_since(catalogue: Registry, tmp_path: Path) -> None:
+    ds = catalogue.get(SOURCE)
+
+    def read(records: dict[str, tuple[int, str]], hour: int) -> None:
+        fake = FakePubmed(records)
+
+        def at(url: str) -> RawFetch:
+            return replace(fake(url), retrieved_at=datetime(2026, 12, 25, hour, tzinfo=UTC))
+
+        eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=at)
+
+    newer = article("1", title="Corrected title", types=("Case Reports", "Retracted Publication"))
+    read({"1": (2024, newer), "2": (2024, article("2"))}, hour=14)
+    read({"1": (2024, article("1"))}, hour=9)  # saved before, replayed now
+    held = private.stored_rows(tmp_path, ds, "year=2024")
+    assert sorted(held) == [("1",), ("2",)]
+    assert held[("1",)]["article_title"] == "Corrected title"
+    read({"1": (2024, article("1"))}, hour=15)  # a later read still replaces the year
+    assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]
+
+
+def test_a_year_before_the_source_starts_says_so(
+    catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = ingestion(catalogue.root)
+    assert config is not None
+    job = ingest.Job(
+        catalogue, tmp_path, catalogue.get(SOURCE), config.crawl, years="1925", get=FakePubmed({})
+    )
+    assert ingest.ingest(job, sleep=lambda s: None) == 0
+    assert "nothing to read for 1925; this source starts in 1940" in capsys.readouterr().out
