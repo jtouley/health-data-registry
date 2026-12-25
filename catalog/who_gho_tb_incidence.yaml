@@ -32,7 +32,7 @@ source:
 codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/incidence-of-tuberculosis-(per-100-000-population-per-year)
 caveats:
   - "These are WHO model estimates with a 95% uncertainty interval (the 2.5th and 97.5th percentiles, per the technical appendix of the Global tuberculosis report 2026), not notified case counts; quote the bounds with the estimate."
-  - "Incidence is WHO's estimate of new and relapse tuberculosis of all forms per 100,000 population per year. Whether it includes people with HIV in every year back to 2000 is not yet confirmed from WHO's own text."
+  - "Incidence is WHO's estimate of new and relapse tuberculosis of all forms per 100,000 population per year. WHO's text doesn't say outright that it includes people with HIV, or that every year back to 2000 is estimated under one definition."
   - "WHO re-estimates the whole series each year, so earlier years can change between releases."
   - "WHO's table leaves some countries out: India and the Democratic People's Republic of Korea have no rows (checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero."
   - "WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions, read 2026-11-24) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization; the terms are shown with every result."

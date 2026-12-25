@@ -392,7 +392,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
     assert d["condition_synonyms"][0]["synonym"] == "rabbit fever"
-    assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
+    assert d["retrieved_at"] == "2026-11-24T12:00:00" and "contract_status" not in d
     assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["audit_snapshot_id"].startswith("2026")
     assert d["audit_contract_version"] == "0.1.0"  # the snapshot id is never called the version
     assert len(d["audit_raw_sha256"]) == 64 and d["citation"].startswith(
@@ -457,7 +457,7 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     reg, eng = vocab
     s = _json(tools.search_datasets(reg, topic="tularemia", engine=eng, fmt="json"))
     row = dict(zip(s["columns"], s["rows"][0], strict=True))
-    assert row["retrieved_at"] == "2026-11-24T12:00:00" and row["contract_status"] == "draft"
+    assert row["retrieved_at"] == "2026-11-24T12:00:00" and "contract_status" not in row
     sug = _json(tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng, fmt="json"))
     srow = dict(zip(sug["columns"], sug["rows"][0], strict=True))
     assert srow["can_answer"] == "unknown" and srow["what_it_supports"].startswith(

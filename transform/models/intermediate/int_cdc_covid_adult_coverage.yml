@@ -348,9 +348,8 @@ models:
   - name: suppression_flag
     data_type: varchar
     description: 'CDC''s suppression flag, exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise
-      (on 2026-11-25). The column has no description; the footnotes give the suppression rule (open question ''Suppression
-      flag''). Not required: a column with no documented meaning never fails the load when empty; the fill-rate
-      check warns instead.'
+      (on 2026-11-25). The column has no description; the footnotes give the suppression rule. Not required: a column
+      with no documented meaning never fails the load when empty; the fill-rate check warns instead.'
     meta:
       logical_type: string
       physical_type: VARCHAR

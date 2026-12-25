@@ -227,8 +227,8 @@ models:
   - name: number_of_exemptions
     data_type: bigint
     description: Number of vaccine exemptions among kindergartners, as CDC labels it; published only on exemption
-      rows. Whether it counts children or exemptions is an open question in the source contract (footnote § says
-      some states counted per vaccine).
+      rows. Whether it counts children or exemptions isn't established in the source contract (footnote § says some
+      states counted per vaccine).
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -284,7 +284,7 @@ models:
     description: 'Where the figures come from, on every row so no answer leaves it out: whether children are placed
       by school location or residence is not stated (the source contract''s geographyBasis and open question), so
       set them beside residence-based figures with care. Worded as ADR 0018 qualifies a figure, never blocks it;
-      the source contract''s geographyBasis still says comparisons ''wait for a maintainer'', which a change there
+      the source contract''s geographyBasis still says comparisons ''shouldn''t be made'', which a change there
       (with its version bump) will align.'
     meta:
       logical_type: string
