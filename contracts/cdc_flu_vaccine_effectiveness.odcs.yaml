@@ -1,0 +1,153 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_flu_vaccine_effectiveness
+name: "Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CDC's table of adjusted overall seasonal influenza vaccine effectiveness by season, with the study, sites, patients and 95% confidence interval."
+  usage: "Read one season as printed. Never average or add estimates across seasons."
+  limitations: "Observational studies whose sites, patients and design differ by season; the interval is one text field; 2024-25 and 2025-26 are preliminary."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html", description: "The page, its table and footnotes, read 2026-12-25 (last reviewed 16 March 2026)"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: custom
+    location: https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html
+    description: "A web page."
+schema:
+  - name: cdc_flu_vaccine_effectiveness
+    physicalName: cdc_flu_vaccine_effectiveness
+    physicalType: table
+    logicalType: object
+    description: "One row per influenza season."
+    dataGranularityDescription: "influenza season"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html"}
+    customProperties:
+      - {property: totalRows, value: none, description: "No row totals others."}
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Each season's study sites are a list of states, not one place."}
+        description: "How a row's place reaches dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: season
+          provisionalFlag: null
+        description: "One vaccine (seasonal influenza) throughout. Period is the season. Preliminary seasons are marked only by footnote marks in the season label."
+    properties:
+      - name: season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The influenza season as CDC prints it, footnote marks included (for example '2008\u201309*\u2020')."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Influenza Season†"}
+      - name: reference
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The study CDC cites for the season, or 'Unpublished'."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Reference"}
+      - name: study_sites
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The states of the study sites, as CDC lists them (postal codes)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Study Site(s)"}
+      - name: patients
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of patients used in the vaccine effectiveness calculation (footnote \u2021)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "No. of Patients‡"}
+          - {property: missingCodes, value: ["n/a"], description: "The 2020-21 row prints n/a: the season was not estimated because of low influenza virus circulation (the table's footnote). Never zero."}
+          - {property: thousandsSeparator, value: ","}
+          - {property: unit, value: "patients"}
+      - name: adjusted_ve
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Adjusted overall vaccine effectiveness, percent, as CDC prints it."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Adjusted Overall VE (%)"}
+          - {property: missingCodes, value: ["n/a"], description: "The 2020-21 row prints n/a: the season was not estimated because of low influenza virus circulation (the table's footnote). Never zero."}
+          - {property: unit, value: "percent"}
+          - property: measureMeaning
+            value:
+              is: "The study's adjusted estimate of how much seasonal influenza vaccination reduced the outcome it studied, in percent, all ages in the study."
+              isNot: "Not the share of people vaccinated, not the share protected for certain, and not a trial efficacy figure."
+            description: "From the table's heading and the page's footnotes."
+        quality:
+          - id: ve_at_most_100
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE adjusted_ve > 100"
+            mustBe: 0
+            description: "A percentage reduction cannot exceed 100; it can be negative (the 95% intervals include negative values)."
+      - name: ci_95
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The 95% confidence interval as one text, such as '-36, 40', or 'n/a'. Kept as printed: it is not split into lower and upper numbers."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "95% CI¶"}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The address of the page the row was read from (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "document_url"}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the page as CDC sent it (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "document_sha256"}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "When the page was fetched (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "document_retrieved_at"}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "A CDC work (17 USC 105); CDC's site content is public domain unless noted."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "CDC revises preliminary seasons, so each refresh stores the whole table as a dated load."
+  - {property: geographyBasis, value: "the study sites listed for each season"}
+  - property: unreliableRule
+    value:
+      kind: none
+      description: "CDC notes that intervals excluding 0 are considered statistically significant; no row is suppressed or flagged by a threshold."
+  - property: openQuestions
+    value:
+      - "The footnote marks (*, **, ***, †, ††) are part of the season text; their meanings are in the page's footnotes and the dataset's caveats."
+      - "Which outcome (outpatient illness, hospitalization) each season's estimate measures is not in the table; the page says inpatients were also enrolled 2004-05 to 2010-11."

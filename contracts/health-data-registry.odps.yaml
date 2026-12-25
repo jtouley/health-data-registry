@@ -305,6 +305,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_flu_vaccine_effectiveness
+    description: CDC's season-by-season adjusted overall influenza vaccine effectiveness, with the study, its sites, number of patients and 95% confidence interval as printed.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_flu_vaccine_effectiveness
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables

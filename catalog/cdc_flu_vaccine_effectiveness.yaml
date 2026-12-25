@@ -1,0 +1,56 @@
+id: cdc_flu_vaccine_effectiveness
+title: "Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (US Flu VE Network and VISION)"
+summary: "CDC's season-by-season adjusted overall influenza vaccine effectiveness, with the study, its sites, number of patients and 95% confidence interval as printed."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases, Influenza Division"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory, vaccine_preventable]
+years: {start: 2004, end: 2026}
+# Each season's study sites are some states, not the nation (the table's Study Site(s) column).
+geography: [surveillance_sites]
+shape: estimate_table
+grain: "One row is one influenza season as CDC's table prints it: the study it cites, its study sites, the number of patients, the adjusted overall vaccine effectiveness and its 95% confidence interval."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. CDC Seasonal Flu Vaccine Effectiveness Studies: adjusted vaccine effectiveness estimates for influenza seasons from 2004-2026. https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: html_table
+  host: www.cdc.gov
+  dataset: flu-vaccine-effectiveness-by-season
+  landing_url: https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html
+  api_url: https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html
+  html_table:
+    shape: table
+    table_selector: '[data-section="cdc_data_surveillance_section_6"] table'
+codebook_url: https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html
+caveats:
+  - "Vaccine effectiveness from observational studies of people seeking care, adjusted by each study. It is not the share of people vaccinated and not a trial efficacy figure."
+  - "Seasons differ in study sites, patients and study design, so a difference between seasons is not only a difference in the vaccine. CDC: estimates for 2024-2025 and 2025-2026 are preliminary."
+  - "CDC: from 2004-05 through 2010-11 the Flu VE Network also enrolled inpatients; 2020-21 was not estimated (low influenza circulation); 2008-09 is unpublished."
+  - "The overall figure covers all ages in the study. CDC: CIs that exclude 0 are considered statistically significant."
+gbd:
+  location_column: null
+  causes: []
+  no_cause: "vaccine effectiveness is not a GBD measure"
+conditions:
+  dimension: null
+  source: "The table covers one vaccine only, seasonal influenza vaccine, as CDC's page and table heading name it."
+  labels:
+    - "Influenza vaccine effectiveness"
+  aliases:
+    - alias: "flu vaccine effectiveness"
+      label: "Influenza vaccine effectiveness"
+      source: "https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html (page title: CDC Seasonal Flu Vaccine Effectiveness Studies; read 2026-12-25)"
+      review: publisher_codebook
+contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
+semantic_model: semantic/cdc_flu_vaccine_effectiveness.yaml
+status: draft
+hosting: public

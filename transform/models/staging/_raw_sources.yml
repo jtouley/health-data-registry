@@ -1917,6 +1917,75 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_flu_vaccine_effectiveness
+    description: 'Raw records of Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (US Flu
+      VE Network and VISION) as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 95% CI¶
+      - Adjusted Overall VE (%)
+      - Influenza Season†
+      - No. of Patients‡
+      - Reference
+      - Study Site(s)
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: 95% CI¶
+      data_type: varchar
+      description: 'Publisher field 95% CI¶, as text; read into ci_95 (The 95% confidence interval as one text,
+        such as ''-36, 40'', or ''n/a''. Kept as printed: it is not split into lower and upper numbers.)'
+    - name: Adjusted Overall VE (%)
+      data_type: varchar
+      description: Publisher field Adjusted Overall VE (%), as text; read into adjusted_ve (Adjusted overall vaccine
+        effectiveness, percent, as CDC prints it.)
+    - name: Influenza Season†
+      data_type: varchar
+      description: Publisher field Influenza Season†, as text; read into season (The influenza season as CDC prints
+        it, footnote marks included (for example '2008–09*†').)
+    - name: No. of Patients‡
+      data_type: varchar
+      description: Publisher field No. of Patients‡, as text; read into patients (Number of patients used in the
+        vaccine effectiveness calculation (footnote ‡).)
+    - name: Reference
+      data_type: varchar
+      description: Publisher field Reference, as text; read into reference (The study CDC cites for the season,
+        or 'Unpublished'.)
+    - name: Study Site(s)
+      data_type: varchar
+      description: Publisher field Study Site(s), as text; read into study_sites (The states of the study sites,
+        as CDC lists them (postal codes).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page as CDC sent it (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_fluvaxview_coverage
     description: 'Raw records of Influenza Vaccination Coverage for All Ages (6+ Months) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping

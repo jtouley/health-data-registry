@@ -1,0 +1,23 @@
+dataset: cdc_flu_vaccine_effectiveness
+# 0.1.0: first draft. Every figure is read from its one printed cell; nothing is averaged.
+version: 0.1.0
+dimensions:
+  - {name: season, column: season, type: time, grain: season, non_additive: true, non_additive_reason: "each season has its own study", description: "Influenza season as CDC prints it, footnote marks included."}
+measures:
+  - {name: ve_percent, column: adjusted_ve, kind: estimate, unit: "%", description: "Adjusted overall vaccine effectiveness."}
+metrics:
+  - name: flu_vaccine_effectiveness
+    description: "Adjusted overall seasonal influenza vaccine effectiveness for one season, as CDC printed it. The 95% interval is text in ci_95. Never averaged."
+    measure: ve_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC prints the 95% confidence interval as one text (for example '-36, 40') in the ci_95 column. It is not split into lower and upper numbers, so it isn't shown here: ask query_sql for ci_95 beside the estimate."
+series:
+  - condition: "Influenza vaccine effectiveness"
+    label: "Influenza vaccine effectiveness, adjusted overall, all study ages, by season (percent; CDC study sites)"
+    metric: flu_vaccine_effectiveness
+    measure: estimate
+    place_coverage: "the US study sites CDC lists for each season, not the whole United States or a state"
+    time_dimension: season
+    asked_with: ["effectiveness", "effective", "VE", "efficacy", "how well", "protect"]

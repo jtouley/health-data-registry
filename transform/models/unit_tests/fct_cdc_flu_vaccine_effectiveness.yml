@@ -1,0 +1,17 @@
+# Hand-written dbt unit test of fct_cdc_flu_vaccine_effectiveness: a season CDC did not estimate stays empty and says
+# so, and a negative interval bound stays as printed. Synthetic values.
+version: 2
+unit_tests:
+- name: fct_cdc_flu_vaccine_effectiveness_status
+  model: fct_cdc_flu_vaccine_effectiveness
+  given:
+  - input: ref('int_cdc_flu_vaccine_effectiveness')
+    format: csv
+    rows: |
+      season,reference,study_sites,patients,adjusted_ve,ci_95,_snapshot_id,_raw_sha256
+      2022–23,Synthetic,MI,2561,30,"-9, 54",s1,h1
+      2020–21**,n/a,n/a,,,n/a,s1,h1
+  expect:
+    rows:
+    - {season: 2022–23, adjusted_ve_percent: 30, ve_status: published, ci_95: "-9, 54"}
+    - {season: 2020–21**, adjusted_ve_percent: null, ve_status: "not estimated: CDC printed n/a", ci_95: n/a}
