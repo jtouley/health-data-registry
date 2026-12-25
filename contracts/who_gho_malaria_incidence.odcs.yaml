@@ -26,13 +26,19 @@ description:
   - type: businessDefinition
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/malaria-incidence-(per-1-000-population-at-risk)
     description: 'WHO''s indicator metadata: definition and method (IMRID 4670, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+    description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator MALARIA_EST_INCIDENCE: estimated new malaria cases per 1000 population at risk per
-    year. One row is one place in one year.'
+    year. One row is one place in one year. The figures are WHO''s, read live and never stored; give WHO''s terms
+    with them.'
   constraints:
   - id: who-terms
-    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy (WHO's Terms
-      and Conditions for datasets).
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 servers:
 - id: who_gho
   server: ghoapi.azureedge.net
@@ -55,8 +61,22 @@ schema:
     constraints:
     - id: a-missing-place-is-not-zero
       constraint: Do not read a country or year with no row, or no number, as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/MALARIA_EST_INCIDENCE
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/MALARIA_EST_INCIDENCE
+    - id: per-1000-at-risk
+      constraint: Do not present this rate as per 100,000 residents; it is per 1000 people at risk.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/malaria-incidence-(per-1-000-population-at-risk)
+    verifiedStatements:
+    - question: What is WHO's estimated malaria incidence in Kenya, year by year, with its uncertainty interval?
+    - question: How does the latest estimated malaria incidence in Nigeria compare with the WHO African Region's?
   customProperties:
   - property: totalRows
     value: spatial_dim_type IN ('REGION', 'GLOBAL')
@@ -148,6 +168,20 @@ schema:
     - value: COUNTRY
     - value: REGION
     - value: GLOBAL
+    quality:
+    - id: place_kind_is_one_whos_data_had
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COUNTRY
+        - REGION
+        - GLOBAL
+      mustBe: 0
+      description: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country
+        nor a marked aggregate.
   - name: spatial_dim
     physicalType: VARCHAR
     logicalType: string
@@ -163,6 +197,23 @@ schema:
     - KEN
     - AFR
     - GLOBAL
+    quality:
+    - id: country_code_is_three_letters
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+        '[A-Z]{3}')
+      mustBe: 0
+    - id: region_code_is_a_who_region
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: WHO's six region codes, the ones the contract maps to a place.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'REGION' AND spatial_dim NOT IN ('AFR', 'AMR',
+        'SEAR', 'EUR', 'EMR', 'WPR')
+      mustBe: 0
   - name: parent_location_code
     physicalType: VARCHAR
     logicalType: string
@@ -238,6 +289,14 @@ schema:
       description: WHO publishes Low and High as the range around the value, so Low is never above High and the
         value lies between them.
       query: SELECT COUNT(*) FROM {object} WHERE low > high OR low > numeric_value OR high < numeric_value
+      mustBe: 0
+    - id: bounds_given_together
+      dimension: consistency
+      severity: warn
+      type: sql
+      description: WHO gives a range as Low and High together.
+      query: SELECT COUNT(*) FROM {object} WHERE (low IS NULL AND high IS NOT NULL) OR (low IS NOT NULL AND high
+        IS NULL)
       mustBe: 0
   - name: low
     physicalType: DOUBLE

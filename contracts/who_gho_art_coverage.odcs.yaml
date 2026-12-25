@@ -25,13 +25,19 @@ description:
   - type: businessDefinition
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-antiretroviral-therapy-coverage-among-people-living-with-hiv-(-)
     description: 'WHO''s indicator metadata: definition and method (IMRID 4477, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+    description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator HIV_ARTCOVERAGE: the estimated percentage of adults and children with HIV who are
-    receiving antiretroviral therapy. One row is one place in one year.'
+    receiving antiretroviral therapy. One row is one place in one year. The figures are WHO''s, read live and never
+    stored; give WHO''s terms with them.'
   constraints:
   - id: who-terms
-    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy (WHO's Terms
-      and Conditions for datasets).
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 servers:
 - id: who_gho
   server: ghoapi.azureedge.net
@@ -54,8 +60,22 @@ schema:
     constraints:
     - id: a-missing-place-is-not-zero
       constraint: Do not read a country or year with no row, or no number, as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/HIV_ARTCOVERAGE
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/HIV_ARTCOVERAGE
+    - id: greater-than-limits
+      constraint: Do not quote an upper limit of 98 as exact; WHO prints some as greater than 98.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-antiretroviral-therapy-coverage-among-people-living-with-hiv-(-)
+    verifiedStatements:
+    - question: What share of people with HIV in South Africa is receiving antiretroviral therapy?
+    - question: How has antiretroviral therapy coverage changed in Nigeria since 2015?
   customProperties:
   - property: totalRows
     value: spatial_dim_type IN ('REGION', 'GLOBAL')
@@ -147,6 +167,20 @@ schema:
     - value: COUNTRY
     - value: REGION
     - value: GLOBAL
+    quality:
+    - id: place_kind_is_one_whos_data_had
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COUNTRY
+        - REGION
+        - GLOBAL
+      mustBe: 0
+      description: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country
+        nor a marked aggregate.
   - name: spatial_dim
     physicalType: VARCHAR
     logicalType: string
@@ -162,6 +196,23 @@ schema:
     - KEN
     - AFR
     - GLOBAL
+    quality:
+    - id: country_code_is_three_letters
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+        '[A-Z]{3}')
+      mustBe: 0
+    - id: region_code_is_a_who_region
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: WHO's six region codes, the ones the contract maps to a place.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'REGION' AND spatial_dim NOT IN ('AFR', 'AMR',
+        'SEAR', 'EUR', 'EMR', 'WPR')
+      mustBe: 0
   - name: parent_location_code
     physicalType: VARCHAR
     logicalType: string
@@ -237,7 +288,7 @@ schema:
       severity: error
       type: sql
       description: A percentage of a group is never above 100.
-      query: SELECT COUNT(*) FROM {object} WHERE numeric_value > 100
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value > 100 OR low > 100 OR high > 100
       mustBe: 0
     - id: some_values_present
       dimension: completeness
@@ -253,6 +304,14 @@ schema:
       description: WHO publishes Low and High as the range around the value, so Low is never above High and the
         value lies between them.
       query: SELECT COUNT(*) FROM {object} WHERE low > high OR low > numeric_value OR high < numeric_value
+      mustBe: 0
+    - id: bounds_given_together
+      dimension: consistency
+      severity: warn
+      type: sql
+      description: WHO gives a range as Low and High together.
+      query: SELECT COUNT(*) FROM {object} WHERE (low IS NULL AND high IS NOT NULL) OR (low IS NOT NULL AND high
+        IS NULL)
       mustBe: 0
   - name: low
     physicalType: DOUBLE

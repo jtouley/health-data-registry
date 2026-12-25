@@ -59,6 +59,35 @@ models:
           checks: The endpoint is the AMR_INFECT_MRSA indicator (GHO indicator list); a row for another indicator
             would be a different measure.
   - odcs_check:
+      name: who_gho_amr_mrsa_place_kind_is_one_whos_data_had
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("spatial_dim_type" IS NULL OR trim(CAST("spatial_dim_type"
+          AS VARCHAR)) = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("spatial_dim_type" IS NULL OR trim(CAST("spatial_dim_type"
+          AS VARCHAR)) = '') AND "spatial_dim_type" NOT IN ('COUNTRY')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: place_kind_is_one_whos_data_had
+          contract: contracts/who_gho_amr_mrsa.odcs.yaml
+          checks: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country nor
+            a marked aggregate.
+  - odcs_check:
+      name: who_gho_amr_mrsa_country_code_is_three_letters
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+          '[A-Z]{3}')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: country_code_is_three_letters
+          contract: contracts/who_gho_amr_mrsa.odcs.yaml
+          checks: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+  - odcs_check:
       name: who_gho_amr_mrsa_value_not_negative
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE numeric_value < 0

@@ -130,3 +130,29 @@ def test_a_plain_question_finds_the_source(who_registry: Registry, question: str
     text = tools.search_datasets(who_registry, topic=question)
     assert isinstance(text, str)
     assert ds in text
+
+
+# One made-up bad row per rule that can fail, as changes to a clean country row (or a region row, or two rows).
+BAD_ROWS = {
+    "place_kind_is_one_whos_data_had": {"SpatialDimType": "CITY", "TimeDim": "1901"},
+    "country_code_is_three_letters": {"SpatialDim": "Aaa1", "TimeDim": "1901"},
+    "region_code_is_a_who_region": {"SpatialDimType": "REGION", "SpatialDim": "XXX", "TimeDim": "1901"},
+    "percentage_not_above_100": {"NumericValue": "101", "TimeDim": "1901"},
+    "bounds_hold_the_value": {"Low": "9999", "TimeDim": "1901"},
+    "bounds_given_together": {"High": None, "TimeDim": "1901"},
+    "age_group_is_the_one_the_series_reads": {"Dim1": "AGEGROUP_OTHER", "TimeDim": "1901"},
+}
+
+
+@pytest.mark.parametrize("ds", SOURCES)
+def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds: str) -> None:
+    rows = _synthetic(ds)
+    clean = _rules(who_registry, ds, rows)
+    declared = sorted(set(BAD_ROWS) & set(clean))
+    assert "place_kind_is_one_whos_data_had" in declared and "country_code_is_three_letters" in declared
+    for rule in declared:
+        assert clean[rule] == "pass", rule
+        got = _rules(who_registry, ds, [*rows, {**rows[0], **BAD_ROWS[rule]}])
+        assert got[rule] in ("fail", "warn"), (rule, got[rule])
+    empty = _rules(who_registry, ds, [{**r, "NumericValue": None, "Low": None, "High": None} for r in rows])
+    assert empty["some_values_present"] == "fail"

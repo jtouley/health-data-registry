@@ -24,13 +24,19 @@ description:
   - type: businessDefinition
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/measles-containing-vaccine-second-dose-(mcv2)-immunization-coverage-by-the-nationally-recommended-age-(-)
     description: 'WHO''s indicator metadata: definition and method (IMRID 4756, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+    description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator MCV2: the percentage of children given two doses of a measles-containing vaccine
-    by the recommended age (WHO/UNICEF estimates). One row is one place in one year.'
+    by the recommended age (WHO/UNICEF estimates). One row is one place in one year. The figures are WHO''s, read
+    live and never stored; give WHO''s terms with them.'
   constraints:
   - id: who-terms
-    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy (WHO's Terms
-      and Conditions for datasets).
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 servers:
 - id: who_gho
   server: ghoapi.azureedge.net
@@ -53,8 +59,22 @@ schema:
     constraints:
     - id: a-missing-place-is-not-zero
       constraint: Do not read a country or year with no row, or no number, as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/MCV2
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/MCV2
+    - id: coverage-not-disease
+      constraint: Do not read coverage as a count or rate of measles.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/measles-containing-vaccine-second-dose-(mcv2)-immunization-coverage-by-the-nationally-recommended-age-(-)
+    verifiedStatements:
+    - question: What was second-dose measles vaccine coverage in Ethiopia in the latest year?
+    - question: How do first and second dose measles coverage differ in India?
   customProperties:
   - property: totalRows
     value: spatial_dim_type IN ('REGION', 'GLOBAL', 'WORLDBANKINCOMEGROUP')
@@ -148,6 +168,21 @@ schema:
     - value: REGION
     - value: GLOBAL
     - value: WORLDBANKINCOMEGROUP
+    quality:
+    - id: place_kind_is_one_whos_data_had
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COUNTRY
+        - REGION
+        - GLOBAL
+        - WORLDBANKINCOMEGROUP
+      mustBe: 0
+      description: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country
+        nor a marked aggregate.
   - name: spatial_dim
     physicalType: VARCHAR
     logicalType: string
@@ -163,6 +198,23 @@ schema:
     - KEN
     - AFR
     - GLOBAL
+    quality:
+    - id: country_code_is_three_letters
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+        '[A-Z]{3}')
+      mustBe: 0
+    - id: region_code_is_a_who_region
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: WHO's six region codes, the ones the contract maps to a place.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'REGION' AND spatial_dim NOT IN ('AFR', 'AMR',
+        'SEAR', 'EUR', 'EMR', 'WPR')
+      mustBe: 0
   - name: parent_location_code
     physicalType: VARCHAR
     logicalType: string

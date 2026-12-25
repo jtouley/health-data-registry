@@ -28,13 +28,19 @@ description:
   - type: businessDefinition
     url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
     description: 'WHO''s indicator metadata: definition and method (IMRID 5751, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+    description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator AMR_INFECT_MRSA: the percentage of patients with Staphylococcus aureus bloodstream
-    infection whose isolate is methicillin-resistant (WHO GLASS). One row is one place in one year.'
+    infection whose isolate is methicillin-resistant (WHO GLASS). One row is one place in one year. The figures
+    are WHO''s, read live and never stored; give WHO''s terms with them.'
   constraints:
   - id: who-terms
-    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy (WHO's Terms
-      and Conditions for datasets).
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 servers:
 - id: who_gho
   server: ghoapi.azureedge.net
@@ -57,8 +63,27 @@ schema:
     constraints:
     - id: a-missing-place-is-not-zero
       constraint: Do not read a country or year with no row, or no number, as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
+    - id: not-population-prevalence
+      constraint: Do not present this as a share of a country's population or as representative of the country.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+    - id: no-pooling
+      constraint: Do not pool or weight these percentages; the table gives no number of patients.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+    verifiedStatements:
+    - question: What share of S. aureus bloodstream infections in India is methicillin-resistant?
+    - question: How has the MRSA share of bloodstream infections changed in one country since 2016?
   customProperties:
   - property: totalRows
     value: none
@@ -128,6 +153,18 @@ schema:
       value: SpatialDimType
     enum:
     - value: COUNTRY
+    quality:
+    - id: place_kind_is_one_whos_data_had
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COUNTRY
+      mustBe: 0
+      description: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country
+        nor a marked aggregate.
   - name: spatial_dim
     physicalType: VARCHAR
     logicalType: string
@@ -141,6 +178,15 @@ schema:
     examples:
     - KEN
     - IND
+    quality:
+    - id: country_code_is_three_letters
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+        '[A-Z]{3}')
+      mustBe: 0
   - name: parent_location_code
     physicalType: VARCHAR
     logicalType: string
