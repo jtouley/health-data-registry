@@ -44,6 +44,7 @@ from health_data_registry.query import (
     _q,
     breakdown_notes,
     next_step_for,
+    no_number_columns,
 )
 from health_data_registry.registry import (
     ATTRIBUTION_LICENCES,
@@ -4351,6 +4352,32 @@ def _count_as_whole(ds: Dataset, s: Series) -> Callable[[Any], Any]:
     return lambda v: int(v) if isinstance(v, float) and v.is_integer() else v
 
 
+def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str | None) -> str:
+    """Why a published figure has no number, as far as the registry's copy shows (hard rules 1 and 2): the code the
+    publisher wrote, with its meaning only where the contract's flag codes give one; else that the cell is empty, or,
+    where the contract has codes for no number that the copy doesn't keep, that it can't tell which."""
+    column = ds.semantic.measure(ds.semantic.metric(metric).measure).column
+    flag = ds.contract.flag_column(column)
+    meanings = dict(flag.flag_codes) if flag else {}
+    meaning = meanings.get(printed or marked or "")
+    means = f"meaning: {meaning.rstrip('. ')}" if meaning else "what it means isn't given here"
+    if printed:
+        return f'not published as a number: the publisher printed "{printed}"; {means}'
+    if marked and meaning:
+        # A flag kept in another field: only a declared code is read as one (a free note stays in the flag column).
+        return (
+            f'suppressed or not published: no number for this row; the publisher marks it "{marked}"; {means}'
+        )
+    codes = [c for c in ds.contract.column(column).missing_codes if c.strip()]
+    if codes and not no_number_columns(ds, column)[0]:
+        listed = ", ".join(f'"{c}"' for c in codes)
+        return (
+            "suppressed or not published: no number for this row. The publisher's cell is empty or holds a code "
+            f"for no number ({listed}), and the registry's copy doesn't keep which"
+        )
+    return "suppressed or not published: the publisher's cell for this row is empty"
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -4443,7 +4470,7 @@ def series_rows(
             )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2, ADR 0018).
-            status = "suppressed or not published: the publisher's cell for this row is empty" + also
+            status = _no_number_words(ds, s.metric, get(r, "printed"), get(r, "marked")) + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
         if get(r, "release") is not None and not get(r, "not_listed"):

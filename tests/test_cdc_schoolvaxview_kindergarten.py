@@ -127,6 +127,30 @@ def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, E
     assert [r["value"] for r in var] == [90.2]  # two doses only, never added to one dose
 
 
+def test_get_series_shows_the_code_cdc_printed(tmp_path: Path) -> None:
+    """A printed code is shown as printed, never called an empty cell; its meaning isn't declared per code here, so
+    none is given. A cell that was empty still says so."""
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    rows = [*ROWS, row("Michigan", "2021-22", "MMR", "")]
+    f = tmp_path / "rows.ndjson"
+    write_ndjson(f, rows)
+    build_snapshot(lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/ijqb-a7ye.json", rows)], [f])
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    out = _rows(tools.get_series(reg, eng, condition="MMR", locations=["Michigan"], fmt="json"))
+    said = {r["year"]: (r["value"], r["period_status"]) for r in out}
+    assert said["2022-23"] == (
+        None,
+        'not published as a number: the publisher printed "NR"; what it means isn\'t given here',
+    )
+    assert said["2021-22"] == (
+        None,
+        "suppressed or not published: the publisher's cell for this row is empty",
+    )
+    assert said["2023-24"][0] == 92.1 and "printed" not in said["2023-24"][1]
+
+
 def test_states_and_the_median_are_never_added(built: tuple[Registry, Engine]) -> None:
     """Each state's and the median's percentage comes back on its own row as published, never added (ADR 0018:
     no longer refused)."""

@@ -321,6 +321,37 @@ def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, *tu
     return c.display_column(column), c.margin_column(column), *c.note_columns(column)
 
 
+def no_number_columns(ds: Dataset, column: str) -> tuple[list[Column], Column | None]:
+    """Where a publisher's code for "no number" is kept for a measure column: the text columns holding what was
+    written in the number's own place (read from the same publisher field, or declared as its printed text), the
+    flag first; and a text flag with declared codes kept in another field, if that is where the contract has it."""
+    c = ds.contract
+    field = c.column(column).source_field
+    flag, shown = c.flag_column(column), c.display_column(column)
+    texts = [
+        x
+        for x in c.columns
+        if x.name != column and x.physical_type == "VARCHAR" and (x.source_field == field or x == shown)
+    ]
+    texts.sort(key=lambda x: x != flag)
+    apart = (
+        flag is not None and flag not in texts and flag.physical_type == "VARCHAR" and bool(flag.flag_codes)
+    )
+    return texts, flag if apart else None
+
+
+def _select_no_number(sel: list[str], out_cols: list[str], ds: Dataset, column: str, m_col: str) -> None:
+    """Add what the publisher wrote where there is no number (printed, marked), so a printed code is never called an
+    empty cell."""
+    texts, mark = no_number_columns(ds, column)
+    for name, columns in (("printed", texts), ("marked", [mark] if mark else [])):
+        if columns:
+            text = ", ".join(f"nullif(trim({_q(c.name)}), '')" for c in columns)
+            text = f"coalesce({text})" if len(columns) > 1 else text
+            sel.append(f"CASE WHEN {m_col} IS NULL THEN {text} END AS {name}")
+            out_cols.append(name)
+
+
 def _cell_flag_sql(
     m_col: str,
     flag: Column | None,
@@ -747,6 +778,7 @@ def compile_metric(
         # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        _select_no_number(sel, out_cols, ds, measure.column, m_col)
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
@@ -785,7 +817,7 @@ def compile_metric(
             sql += " ORDER BY ALL"
         method = (
             (
-                f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
+                f"{measure.name} as published ({measure.kind}); not summed. A row with no published number says "
                 "so in not_published (suppressed or not published), never a blank read as a value."
             )
             + (
