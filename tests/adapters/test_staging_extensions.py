@@ -722,7 +722,7 @@ def test_the_generated_docs_say_what_staging_extensions_do(wide: Dataset) -> Non
     table = yaml.safe_load(raw_sources(cast(Registry, [wide])))["sources"][0]["tables"][0]
     docs = {c["name"]: c["description"] for c in table["columns"]}
     assert "the value of m1 for year = 2023" in docs["m12023"] and "into cases" in docs["m12023"]
-    assert "staging reshapes it (wide_to_long)" in table["description"]
+    assert "as the publisher laid them out; staging reshapes them (wide_to_long)" in table["description"]
     model = yaml.safe_load(staging_yml(wide))["models"][0]
     assert model["meta"]["staging_extensions"] == [
         {"name": "wide_to_long", "hook": "staging", "rows_per_row": 2, "adds_to_grain": ["year"]}
