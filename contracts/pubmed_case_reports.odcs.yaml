@@ -1,13 +1,13 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: pubmed_case_reports
-name: 'PubMed case reports: infections of the heart, heart valves and large vessels'
-version: 0.1.0
+name: 'PubMed case reports: infections of the heart, large vessels and their devices'
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
-  purpose: A stored copy of PubMed's records of published case reports about infections of the heart, heart valves and
-    large vessels, so a clinician can find published reports of a rare infection without their question being sent to
+  purpose: A stored copy of PubMed's records of published case reports about infections of the heart, heart valves,
+    large vessels and the devices in them, and about patients with a heart-assist device and any infection, so a clinician can find published reports of a rare infection without their question being sent to
     an outside service.
   usage: PubMed's own elements are stored as sent; the pubmed_record staging step makes the readable columns. Filled
     by `health-data-registry ingest pubmed_case_reports` (eutils_harvest.py), a publication year at a time. find_prior_work
@@ -560,7 +560,7 @@ customProperties:
     description: 'None: a list of published reports holds no rates or counts, so no value is marked unreliable.'
 - property: openQuestions
   value:
-  - Confirm that the catalog's search term selects what 'infections of the heart, heart valves and large vessels' should
+  - Confirm that the catalog's search term selects what infections of the heart, large vessels and their devices should
     mean.
   - 'Whether abstracts may be shown in full to a user: NLM says some may be protected by copyright and gives no licence;
     the registry shows them with their citation and copyright line, as it does conference abstracts.'
