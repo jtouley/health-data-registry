@@ -7452,7 +7452,11 @@ def _selection_note(ds: Dataset, name: str) -> list[str]:
 
 def _counted_over(ds: Dataset) -> str:
     """What a coverage line's count is over, where that is not every abstract of the meeting."""
-    return " about an infection (the only ones searched)" if ds.entry.served_by_infection_tag else ""
+    return (
+        " among those our word rules read as about an infection (the only ones searched)"
+        if ds.entry.served_by_infection_tag
+        else ""
+    )
 
 
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
@@ -8083,7 +8087,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
                 f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c.get('of', '')} in "
                 f"{_year_runs(sorted(c['searched']))}{lacks}."
             )
-        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        short = any(c.get(k) for k in ("part", "gone", "so_far", "of"))  # "of": only a selection was searched
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 
