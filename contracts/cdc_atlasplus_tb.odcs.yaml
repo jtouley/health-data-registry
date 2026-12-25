@@ -7,18 +7,23 @@ status: draft
 domain: infectious_disease
 description:
   purpose: CDC's verified tuberculosis cases and rates per 100,000 for the United States, states, DC and territories,
-    2000 to 2023, by race/ethnicity, sex, age group and U.S.-born status.
+    2000 to 2023, by race/ethnicity, sex and age group, and case counts without rates by U.S.-born status.
   usage: 'Read one year, place and group. Never add across groups: the all-groups rows sit beside their parts and the
     age groups overlap.'
   limitations: 'CDC: only data for 2010 to 2023 were updated in the 2023 vintage of AtlasPlus, so earlier years may not
-    match later revisions. State figures are one split at a time (age group, sex, race/ethnicity or U.S.-born status);
-    combinations are given for only some cells, and those without a figure are marked ''Data not available''. Some cases
-    lack sex or birth status, and AtlasPlus doesn''t show them, so parts may not add to the total. U.S.-born means born
-    in the United States, a U.S. territory, or elsewhere to at least one U.S. citizen parent; everyone else is non-U.S.-born.
-    Race/ethnicity: 2000 to 2002 used ''Asian or Pacific Islander''; from 2003 Asian, Native Hawaiian or Other Pacific
-    Islander and multiple races are separate. This repeats part of CDC''s TB report tables (cdc_tb_reporting_areas, cdc_tb_age_group,
-    cdc_tb_race_ethnicity) and adds states back to 2000 with their splits; where they differ, the report is the newer
-    edition. County figures are not loaded here; AtlasPlus''s own tables page has them.'
+    match later revisions. State figures are mostly one split at a time (age group, sex, race/ethnicity or U.S.-born
+    status). Rows CDC marks ''Data not available'' carry a count but no rate or population. By U.S.-born status CDC gives
+    case counts only, no rates; read them with query_sql (column transmission_category). Where a place''s cases aren''t
+    broken down by race (as in the territories, which list them under ''Unknown''), a race group can read 0 marked ''Data
+    not available''. That 0 does not mean no cases. Population denominators are Census estimates: evaluation estimates
+    for 2010 to 2019 and Vintage 2023 for 2020 to 2023 (CDC''s notes). Some cases lack sex or birth status, and AtlasPlus
+    doesn''t show them, so parts may not add to the total. U.S.-born means born in the United States, a U.S. territory,
+    or elsewhere to at least one U.S. citizen parent; everyone else is non-U.S.-born. CDC''s notes say 2000 to 2002 used
+    ''Asian or Pacific Islander'', but AtlasPlus shows separate Asian, Native Hawaiian or Other Pacific Islander and
+    Multiracial rows for those years too; how they were assigned isn''t stated. This repeats part of CDC''s TB report
+    tables (cdc_tb_reporting_areas, cdc_tb_age_group, cdc_tb_race_ethnicity) and adds states back to 2000 with their
+    splits; where they differ, the report is the newer edition. County figures are not loaded here; AtlasPlus''s own
+    tables page has them.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.cdc.gov/nchhstp/about/atlasplus.html
@@ -49,13 +54,13 @@ schema:
   physicalType: table
   logicalType: object
   description: One row is one year, place and group (one race/ethnicity, sex, age group and birth status, as AtlasPlus
-    serves it), with CDC's case count, rate per 100,000 and population.
+    serves it), with CDC's case count and, except by birth status and some other splits, its rate per 100,000 and population.
   dataGranularityDescription: indicator x year x geography x race/ethnicity x sex x age group x transmission category
   context:
     instructions: Read one indicator, year, place and group as published. The all-groups rows sit beside their parts.
     constraints:
     - id: blank-is-not-zero
-      constraint: Do not read a figure that is not available as 0.
+      constraint: Do not read a 0 marked 'Data not available' as no cases.
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
@@ -66,7 +71,7 @@ schema:
         url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
     verifiedStatements:
     - question: How did the tuberculosis rate in Michigan change from 2000 to 2023?
-    - question: What was the tuberculosis rate among non-U.S.-born people in Texas in 2023?
+    - question: How many tuberculosis cases were there among non-U.S.-born people in Texas in 2023?
   customProperties:
   - property: totalRows
     value: none
@@ -108,7 +113,8 @@ schema:
       organismResistance: null
       period: year
       provisionalFlag: null
-    description: The indicator names the disease; AtlasPlus holds no case definition text. Period is the year.
+    description: No column carries a case definition; section 5.4 of AtlasPlus's notes gives TB's laboratory criteria,
+      clinical case definition and the rule for counting a repeat episode after 12 months. Period is the year.
   quality:
   - id: rows_staging_to_intermediate
     type: custom
@@ -147,10 +153,17 @@ schema:
     dimension: completeness
     severity: warn
     type: sql
-    description: 'A row without a count carries a suppression code other than ''Not Suppressed'': on 2026-12-12 every
-      ''Not Suppressed'' row had a count. A ''Not Suppressed'' row with no count is reported for review; it is still
-      shown (ADR 0018).'
+    description: A row without a count carries a status other than 'Not Suppressed' (true of every row read on 2026-12-25).
+      A 'Not Suppressed' row with no count is reported for review and still shown.
     query: SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND suppression = 'Not Suppressed'
+    mustBe: 0
+  - id: zero_marked_not_available
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: 'Some groups read 0 marked ''Data not available'' although the place''s cases sit under another group
+      (in the territories, under ''Unknown'' race): that 0 does not mean no cases.'
+    query: SELECT COUNT(*) FROM {object} WHERE cases = 0 AND suppression = 'Data not available'
     mustBe: 0
   properties:
   - name: indicator
@@ -178,8 +191,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator holds
-      the label CDC's codebook gives it.
+    description: The integer code AtlasPlus sends for the indicator, as sent (position 0 of each row); indicator holds
+      CDC's label.
     customProperties:
     - property: role
       value: attribute
@@ -203,9 +216,8 @@ schema:
       dimension: completeness
       severity: warn
       type: sql
-      description: 'Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label in
-        CDC''s codebook. A row whose code the codebook doesn''t list, or labels other than as a year, keeps its label
-        in year_label and is reported here; the rest of the dataset is still served (ADR 0018).'
+      description: 'Every row has a year: the declared year ids (522 to 545) each had a four-digit label in CDC''s codebook
+        on 2026-12-25. A row without one keeps its label in year_label and is reported here.'
       query: SELECT COUNT(*) FROM {object} WHERE year IS NULL
       mustBe: 0
   - name: year_label
@@ -241,7 +253,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the years
+      checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves out the
+      territories.'
     examples:
     - United States
     - Michigan
@@ -267,7 +281,8 @@ schema:
     logicalType: string
     required: true
     description: AtlasPlus's status code for the row, as its codebook labels it. Kept on every row and never turned into
-      a number. Some 'Data not available' rows still carry a count, kept as sent.
+      a number. On 2026-12-25 every 'Data not available' row carried a count (27,387 above 0 and 8,109 of 0) and no rate
+      or population.
     examples:
     - Data not available
     - Not Suppressed
@@ -280,7 +295,7 @@ schema:
       value: cases
     - property: flagCodes
       value:
-        Data not available: CDC has no figure for this row.
+        Data not available: CDC gives no rate or population for this row; any count is shown as sent.
         Not Suppressed: CDC published the figures for this row.
       description: Known codes, list may not be complete.
     quality:
@@ -529,8 +544,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: 'The denominator CDC divided by, as sent (position 10): the population for the place, year and group.
-      Empty where CDC sent none.'
+    description: 'The denominator CDC divided by, as sent (position 10). Census population for the place, year and group:
+      evaluation estimates for 2010 to 2019, Vintage 2023 for 2020 to 2023 (section 5.6). Empty on ''Data not available''
+      rows.'
     customProperties:
     - property: role
       value: attribute
@@ -673,3 +689,5 @@ customProperties:
     open question 3).'
   - Which combinations of race, age and birth status CDC serves by state, and why, is not stated beyond the notes' 'one-way
     stratifications'.
+  - Why does CDC label rows that carry a count 'Data not available', and are the zeros among them true zeros?
+  - The notes say 2000 to 2002 used 'Asian or Pacific Islander'; the rows hold the newer groups. How were they assigned?

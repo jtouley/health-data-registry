@@ -4,5 +4,5 @@
 select
   stg.*,
   false AS "is_total_row",
-  CASE trim("suppression") WHEN 'Data not available' THEN 'CDC has no figure: for a place, the condition was not reportable or unavailable.' WHEN 'No reported cases' THEN 'No cases were reported to CDC for this cell.' WHEN 'Not Suppressed' THEN 'CDC published the figures for this row.' ELSE NULL END AS "suppression_meaning"
+  CASE trim("suppression") WHEN 'Data not available' THEN 'CDC gives no rate for this row, and usually no count. For a place''s total, CDC''s notes say the condition was not reportable or the data were unavailable.' WHEN 'No reported cases' THEN 'No cases were reported to CDC for this cell.' WHEN 'Not Suppressed' THEN 'CDC published the figures for this row.' ELSE NULL END AS "suppression_meaning"
 from {{ ref('stg_cdc_atlasplus_hepatitis') }} as stg

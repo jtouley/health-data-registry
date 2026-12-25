@@ -4,5 +4,5 @@
 select
   stg.*,
   false AS "is_total_row",
-  CASE trim("suppression") WHEN 'Data not available' THEN 'CDC has no figure for this row.' WHEN 'Not Suppressed' THEN 'CDC published the figures for this row.' ELSE NULL END AS "suppression_meaning"
+  CASE trim("suppression") WHEN 'Data not available' THEN 'CDC gives no rate or population for this row; any count is shown as sent.' WHEN 'Not Suppressed' THEN 'CDC published the figures for this row.' ELSE NULL END AS "suppression_meaning"
 from {{ ref('stg_cdc_atlasplus_tb') }} as stg

@@ -14,8 +14,12 @@ description:
     sex and age splits are for the United States. ''No reported cases'' and ''Data not available'' (not reportable or
     unavailable in that place) are different, and neither is read as a zero here. Some records lack sex, age or race/ethnicity,
     so the national splits may not add to the total. Rate denominators: bridged-race Census estimates to 2020, single-race
-    from 2021, so a change at 2021 can be partly the denominator. From 2011 this largely repeats cdc_heptracker''s state
-    case figures; what it adds is 2000 to 2010 and CDC''s finer age groups.'
+    from 2021, so a change at 2021 can be partly the denominator. United States rates leave out the populations of places
+    where the condition was not reportable or data were unavailable (CDC''s notes), so the national denominator differs
+    by virus and year (in 2023, 326.8 million for hepatitis C against 334.9 million for A and B). Acute infection only:
+    nothing here counts chronic or perinatal hepatitis. State and national figures from 2011 repeat cdc_heptracker''s
+    case figures (the 12 compared for 2022 matched exactly); what this adds is 2000 to 2010 and finer age groups. It
+    answers when asked for by name, for history, or for a split by race, sex or age.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.cdc.gov/nchhstp/about/atlasplus.html
@@ -57,6 +61,12 @@ schema:
         url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
     - id: reported-not-estimated
       constraint: Do not present reported cases as the number of infections.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+    - id: groups-overlap
+      constraint: 'Do not add across groups or viruses: the all-groups rows sit beside their parts, age groups overlap,
+        and A, B and C are separate diseases.'
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
@@ -104,7 +114,8 @@ schema:
       organismResistance: null
       period: year
       provisionalFlag: null
-    description: The indicator names the disease; AtlasPlus holds no case definition text. Period is the year.
+    description: No column carries a case definition; section 4.2 of AtlasPlus's notes says surveillance uses the CSTE/CDC
+      case definitions and points to them. Period is the year.
   quality:
   - id: rows_staging_to_intermediate
     type: custom
@@ -143,9 +154,8 @@ schema:
     dimension: completeness
     severity: warn
     type: sql
-    description: 'A row without a count carries a suppression code other than ''Not Suppressed'': on 2026-12-12 every
-      ''Not Suppressed'' row had a count. A ''Not Suppressed'' row with no count is reported for review; it is still
-      shown (ADR 0018).'
+    description: A row without a count carries a status other than 'Not Suppressed' (true of every row read on 2026-12-25).
+      A 'Not Suppressed' row with no count is reported for review and still shown.
     query: SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND suppression = 'Not Suppressed'
     mustBe: 0
   properties:
@@ -178,8 +188,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator holds
-      the label CDC's codebook gives it.
+    description: The integer code AtlasPlus sends for the indicator, as sent (position 0 of each row); indicator holds
+      CDC's label.
     customProperties:
     - property: role
       value: attribute
@@ -203,9 +213,8 @@ schema:
       dimension: completeness
       severity: warn
       type: sql
-      description: 'Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label in
-        CDC''s codebook. A row whose code the codebook doesn''t list, or labels other than as a year, keeps its label
-        in year_label and is reported here; the rest of the dataset is still served (ADR 0018).'
+      description: 'Every row has a year: the declared year ids (522 to 545) each had a four-digit label in CDC''s codebook
+        on 2026-12-25. A row without one keeps its label in year_label and is reported here.'
       query: SELECT COUNT(*) FROM {object} WHERE year IS NULL
       mustBe: 0
   - name: year_label
@@ -241,7 +250,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the years
+      checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves out the
+      territories.'
     examples:
     - United States
     - Michigan
@@ -267,7 +278,7 @@ schema:
     logicalType: string
     required: true
     description: AtlasPlus's status code for the row, as its codebook labels it. Kept on every row and never turned into
-      a number. Some 'Data not available' rows still carry a count, kept as sent.
+      a number. Most 'Data not available' rows carry no count; some national 'Unknown' and 'Other' race rows do.
     examples:
     - Data not available
     - No reported cases
@@ -281,7 +292,8 @@ schema:
       value: cases
     - property: flagCodes
       value:
-        Data not available: 'CDC has no figure: for a place, the condition was not reportable or unavailable.'
+        Data not available: CDC gives no rate for this row, and usually no count. For a place's total, CDC's notes say
+          the condition was not reportable or the data were unavailable.
         No reported cases: No cases were reported to CDC for this cell.
         Not Suppressed: CDC published the figures for this row.
       description: Known codes, list may not be complete.
@@ -528,8 +540,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: 'The denominator CDC divided by, as sent (position 10): the population for the place, year and group.
-      Empty where CDC sent none.'
+    description: The denominator CDC divided by, as sent (position 10). The population of the place, year and group;
+      a United States denominator leaves out places where the condition was not reportable or unavailable (section 4).
+      Empty where CDC sent none.
     customProperties:
     - property: role
       value: attribute
@@ -671,3 +684,7 @@ customProperties:
   - 'Column positions: the 16 positions are read from AtlasPlus''s page script, not from a CDC data dictionary (ADR 0023,
     open question 3).'
   - Why some 'Data not available' rows carry a count is not stated.
+  - Are the race groups other than Hispanic/Latino non-Hispanic? The viral hepatitis notes don't say, so no group is
+    read as non-Hispanic.
+  - The NNDSS contracts read 'No reported cases' as a declared no-cases code on the maintainer's word; does that extend
+    here?

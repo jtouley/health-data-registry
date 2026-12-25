@@ -282,7 +282,7 @@ outputPorts:
     - property: hosted
       value: true
   - name: cdc_atlasplus_tb
-    description: CDC's reported tuberculosis cases and rates for the United States, each state and the territories, 2000 to 2023, by race/ethnicity, sex, age group or U.S.-born status.
+    description: CDC's reported tuberculosis cases and rates for the United States, each state and the territories, 2000 to 2023, by race/ethnicity, sex or age group, and case counts (no rates) by U.S.-born status.
     type: tables
     version: 0.1.0
     contractId: cdc_atlasplus_tb

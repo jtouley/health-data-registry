@@ -446,8 +446,13 @@ caveats:
 - Some records lack sex, age or race/ethnicity, so the national splits may not add to the total.
 - 'Rate denominators: bridged-race Census estimates to 2020, single-race from 2021, so a change at 2021 can be partly
   the denominator.'
-- From 2011 this largely repeats cdc_heptracker's state case figures; what it adds is 2000 to 2010 and CDC's finer age
-  groups.
+- United States rates leave out the populations of places where the condition was not reportable or data were unavailable
+  (CDC's notes), so the national denominator differs by virus and year (in 2023, 326.8 million for hepatitis C against
+  334.9 million for A and B).
+- 'Acute infection only: nothing here counts chronic or perinatal hepatitis.'
+- State and national figures from 2011 repeat cdc_heptracker's case figures (the 12 compared for 2022 matched exactly);
+  what this adds is 2000 to 2010 and finer age groups. It answers when asked for by name, for history, or for a split
+  by race, sex or age.
 gbd:
   location_column: geography
   causes:
@@ -466,6 +471,11 @@ conditions:
   - Hepatitis  A
   aliases:
   - alias: acute hepatitis A
+    label: Hepatitis  A
+    source: 'https://gis.cdc.gov/api/AtlasPlus/getFootnotes (section 4: ''counts of confirmed acute cases of viral hepatitis
+      A, B, and C''; read 2026-12-25)'
+    review: publisher_codebook
+  - alias: acute viral hepatitis A
     label: Hepatitis  A
     source: 'https://gis.cdc.gov/api/AtlasPlus/getFootnotes (section 4: ''counts of confirmed acute cases of viral hepatitis
       A, B, and C''; read 2026-12-25)'

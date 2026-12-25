@@ -19,7 +19,9 @@ models:
   columns:
   - name: geography
     data_type: varchar
-    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the
+      years checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves
+      out the territories.'
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

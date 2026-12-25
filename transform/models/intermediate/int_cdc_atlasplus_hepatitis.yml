@@ -72,9 +72,8 @@ models:
           dimension: completeness
           rule: a_count_or_a_suppression_code
           contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
-          checks: 'A row without a count carries a suppression code other than ''Not Suppressed'': on 2026-12-12
-            every ''Not Suppressed'' row had a count. A ''Not Suppressed'' row with no count is reported for review;
-            it is still shown (ADR 0018).'
+          checks: A row without a count carries a status other than 'Not Suppressed' (true of every row read on
+            2026-12-25). A 'Not Suppressed' row with no count is reported for review and still shown.
   - odcs_check:
       name: cdc_atlasplus_hepatitis_indicator_is_acute_hepatitis
       arguments:
@@ -100,9 +99,8 @@ models:
           dimension: completeness
           rule: year_decoded
           contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
-          checks: 'Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label
-            in CDC''s codebook. A row whose code the codebook doesn''t list, or labels other than as a year, keeps
-            its label in year_label and is reported here; the rest of the dataset is still served (ADR 0018).'
+          checks: 'Every row has a year: the declared year ids (522 to 545) each had a four-digit label in CDC''s
+            codebook on 2026-12-25. A row without one keeps its label in year_label and is reported here.'
   - odcs_check:
       name: cdc_atlasplus_hepatitis_suppression_codes_known
       arguments:
@@ -199,8 +197,8 @@ models:
           dimension: completeness
           rule: fill_rate_indicator_code
           contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
-          checks: No row has a value for the integer code AtlasPlus sends for the STI, as CDC sent it (position
-            0 of each row); indicator holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the indicator, as sent (position 0
+            of each row); indicator holds CDC's label.
   - odcs_check:
       name: cdc_atlasplus_hepatitis_fill_rate_year
       arguments:
@@ -352,8 +350,7 @@ models:
           dimension: completeness
           rule: fill_rate_population
           contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
-          checks: 'No row has a value for the denominator CDC divided by, as sent (position 10): the population
-            for the place, year and group.'
+          checks: No row has a value for the denominator CDC divided by, as sent (position 10).
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_atlasplus_hepatitis_rows_staging_to_intermediate
       arguments:
@@ -382,8 +379,8 @@ models:
       missing_codes: []
   - name: indicator_code
     data_type: varchar
-    description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator
-      holds the label CDC's codebook gives it.
+    description: The integer code AtlasPlus sends for the indicator, as sent (position 0 of each row); indicator
+      holds CDC's label.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -425,7 +422,9 @@ models:
       missing_codes: []
   - name: geography
     data_type: varchar
-    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the
+      years checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves
+      out the territories.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -447,9 +446,10 @@ models:
   - name: suppression
     data_type: varchar
     description: 'AtlasPlus''s status code for the row, as its codebook labels it. Kept on every row and never turned
-      into a number. Some ''Data not available'' rows still carry a count, kept as sent. Codes (publisher''s codebook):
-      Data not available = CDC has no figure: for a place, the condition was not reportable or unavailable.; No
-      reported cases = No cases were reported to CDC for this cell.; Not Suppressed = CDC published the figures
+      into a number. Most ''Data not available'' rows carry no count; some national ''Unknown'' and ''Other'' race
+      rows do. Codes (publisher''s codebook): Data not available = CDC gives no rate for this row, and usually no
+      count. For a place''s total, CDC''s notes say the condition was not reportable or the data were unavailable.;
+      No reported cases = No cases were reported to CDC for this cell.; Not Suppressed = CDC published the figures
       for this row..'
     meta:
       logical_type: string
@@ -579,8 +579,9 @@ models:
       missing_codes: []
   - name: population
     data_type: bigint
-    description: 'The denominator CDC divided by, as sent (position 10): the population for the place, year and
-      group. Empty where CDC sent none.'
+    description: The denominator CDC divided by, as sent (position 10). The population of the place, year and group;
+      a United States denominator leaves out places where the condition was not reportable or unavailable (section
+      4). Empty where CDC sent none.
     meta:
       logical_type: integer
       physical_type: BIGINT

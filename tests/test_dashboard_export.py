@@ -289,7 +289,7 @@ def test_no_existing_catalog_entry_changes() -> None:
             atlasplus.add(ds.id)
             continue
         assert "dashboard_export" not in dumped and "read_timeout_s" not in dumped, ds.id
-    assert atlasplus == {"cdc_atlasplus_sti"}
+    assert atlasplus == {"cdc_atlasplus_sti", "cdc_atlasplus_tb", "cdc_atlasplus_hepatitis"}
     assert "dashboard_export" in Source.model_fields
 
 

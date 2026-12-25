@@ -61,57 +61,6 @@ measures:
   description: CDC's rate of reported acute viral hepatitis cases per 100,000 population for one virus, place, year and
     group.
 metrics:
-- name: hepatitis_a_cases
-  description: Acute hepatitis A cases in one place, year and group, as published; never added.
-  measure: cases
-  aggregation: none
-  exclude_total_rows: false
-  filters:
-  - indicator = 'Hepatitis  A'
-- name: hepatitis_a_rate
-  description: Acute hepatitis A rate per 100,000 population (CDC's own rate) in one place, year and group, as published;
-    never added.
-  measure: rate
-  aggregation: none
-  exclude_total_rows: false
-  filters:
-  - indicator = 'Hepatitis  A'
-  uncertainty: none
-  uncertainty_reason: CDC publishes no interval for these rates.
-- name: hepatitis_b_cases
-  description: Acute hepatitis B cases in one place, year and group, as published; never added.
-  measure: cases
-  aggregation: none
-  exclude_total_rows: false
-  filters:
-  - indicator = 'Acute Viral Hepatitis B'
-- name: hepatitis_b_rate
-  description: Acute hepatitis B rate per 100,000 population (CDC's own rate) in one place, year and group, as published;
-    never added.
-  measure: rate
-  aggregation: none
-  exclude_total_rows: false
-  filters:
-  - indicator = 'Acute Viral Hepatitis B'
-  uncertainty: none
-  uncertainty_reason: CDC publishes no interval for these rates.
-- name: hepatitis_c_cases
-  description: Acute hepatitis C cases in one place, year and group, as published; never added.
-  measure: cases
-  aggregation: none
-  exclude_total_rows: false
-  filters:
-  - indicator = 'Acute Viral Hepatitis C'
-- name: hepatitis_c_rate
-  description: Acute hepatitis C rate per 100,000 population (CDC's own rate) in one place, year and group, as published;
-    never added.
-  measure: rate
-  aggregation: none
-  exclude_total_rows: false
-  filters:
-  - indicator = 'Acute Viral Hepatitis C'
-  uncertainty: none
-  uncertainty_reason: CDC publishes no interval for these rates.
 - name: all_cases
   description: Any one indicator's cases in one place, year and group, as published; never added.
   measure: cases
@@ -124,73 +73,7 @@ metrics:
   exclude_total_rows: false
   uncertainty: none
   uncertainty_reason: CDC publishes no interval for these rates.
-series:
-- condition: Hepatitis  A
-  label: Acute hepatitis A cases, by state (CDC AtlasPlus, 2000-2023)
-  metric: hepatitis_a_cases
-  measure: cases
-  filters:
-    age: All age groups
-    race: All races/ethnicities
-    sex: Both sexes
-    transmission: All transmission categories
-  location_dimension: place
-  time_dimension: year
-- condition: Hepatitis  A
-  label: Acute hepatitis A rate per 100,000 population (CDC's own rate), by state (CDC AtlasPlus, 2000-2023)
-  metric: hepatitis_a_rate
-  measure: rate
-  filters:
-    age: All age groups
-    race: All races/ethnicities
-    sex: Both sexes
-    transmission: All transmission categories
-  location_dimension: place
-  time_dimension: year
-- condition: Acute Viral Hepatitis B
-  label: Acute hepatitis B cases, by state (CDC AtlasPlus, 2000-2023)
-  metric: hepatitis_b_cases
-  measure: cases
-  filters:
-    age: All age groups
-    race: All races/ethnicities
-    sex: Both sexes
-    transmission: All transmission categories
-  location_dimension: place
-  time_dimension: year
-- condition: Acute Viral Hepatitis B
-  label: Acute hepatitis B rate per 100,000 population (CDC's own rate), by state (CDC AtlasPlus, 2000-2023)
-  metric: hepatitis_b_rate
-  measure: rate
-  filters:
-    age: All age groups
-    race: All races/ethnicities
-    sex: Both sexes
-    transmission: All transmission categories
-  location_dimension: place
-  time_dimension: year
-- condition: Acute Viral Hepatitis C
-  label: Acute hepatitis C cases, by state (CDC AtlasPlus, 2000-2023)
-  metric: hepatitis_c_cases
-  measure: cases
-  filters:
-    age: All age groups
-    race: All races/ethnicities
-    sex: Both sexes
-    transmission: All transmission categories
-  location_dimension: place
-  time_dimension: year
-- condition: Acute Viral Hepatitis C
-  label: Acute hepatitis C rate per 100,000 population (CDC's own rate), by state (CDC AtlasPlus, 2000-2023)
-  metric: hepatitis_c_rate
-  measure: rate
-  filters:
-    age: All age groups
-    race: All races/ethnicities
-    sex: Both sexes
-    transmission: All transmission categories
-  location_dimension: place
-  time_dimension: year
+series: []
 breakdowns:
 - by: sex
   dimension: sex
@@ -204,11 +87,6 @@ breakdowns:
   dimension: race
   label: '{label}, race/ethnicity: {value} (CDC''s group)'
   source: the contract's race column, CDC's own groups
-  label_groups:
-    American Indian/Alaska Native: non-hispanic american indian or alaska native
-    Black/African American: non-hispanic black
-    Hispanic/Latino: hispanic
-    White: non-hispanic white
 generic_series:
 - metric: all_cases
   measure: cases
@@ -220,6 +98,14 @@ generic_series:
   location_dimension: place
   time_dimension: year
   label_template: '{label} cases (CDC AtlasPlus)'
+  asked_with:
+  - AtlasPlus
+  - historical
+  - history
+  - race
+  - ethnicity
+  - sex
+  - age
 - metric: all_rate
   measure: rate
   filters:
@@ -230,3 +116,21 @@ generic_series:
   location_dimension: place
   time_dimension: year
   label_template: '{label} rate per 100,000 population (CDC''s own rate) (CDC AtlasPlus)'
+  asked_with:
+  - AtlasPlus
+  - historical
+  - history
+  - race
+  - ethnicity
+  - sex
+  - age
+condition_synonyms:
+- synonym: viral hepatitis
+  labels:
+  - Hepatitis  A
+  - Acute Viral Hepatitis B
+  - Acute Viral Hepatitis C
+  kind: other_name
+  source: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+  quote: counts of confirmed acute cases of viral hepatitis A, B, and C
+  note: CDC's notes name the three together as viral hepatitis A, B and C.

@@ -1,7 +1,7 @@
 # The fact gives every cell's rate unit and keeps a cell CDC has no figure for (hard rule 2).
 version: 2
 unit_tests:
-- name: fct_cdc_atlasplus_tb_keeps_a_cell_without_figures
+- name: fct_cdc_atlasplus_tb_keeps_a_count_that_has_no_rate
   model: fct_cdc_atlasplus_tb
   given:
   - input: ref('int_cdc_atlasplus_tb_place_keys')
@@ -10,7 +10,7 @@ unit_tests:
       select 'Ohio' as "geography", 'US-39' as "place_key"
   - input: ref('int_cdc_atlasplus_tb')
     rows:
-    - {geography: Ohio, year: 2023, cases: null, rate: null, suppression: Data not available}
+    - {geography: Ohio, year: 2023, cases: 12, rate: null, suppression: Data not available}
   expect:
     rows:
-    - {place: Ohio, year: 2023, cases: null, rate: null, rate_unit: "per 100,000 population", place_key: US-39}
+    - {place: Ohio, year: 2023, cases: 12, rate: null, rate_unit: "per 100,000 population", place_key: US-39}

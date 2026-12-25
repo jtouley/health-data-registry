@@ -1431,8 +1431,8 @@ sources:
       description: Publisher field name, as text; read by staging (codebook_decode) and kept as it is
     - name: p00
       data_type: varchar
-      description: Publisher field p00, as text; read into indicator_code (the integer code AtlasPlus sends for
-        the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it.)
+      description: Publisher field p00, as text; read into indicator_code (The integer code AtlasPlus sends for
+        the indicator, as sent (position 0 of each row); indicator holds CDC's label.)
     - name: p01
       data_type: varchar
       description: Publisher field p01, as text; read into year_code (the integer code AtlasPlus sends for the year,
@@ -1476,8 +1476,9 @@ sources:
     - name: p10
       data_type: varchar
       description: 'Publisher field p10, as text: position p10, named population and kept as sent (codebook_decode),
-        into population (The denominator CDC divided by, as sent (position 10): the population for the place, year
-        and group. Empty where CDC sent none.)'
+        into population (The denominator CDC divided by, as sent (position 10). The population of the place, year
+        and group; a United States denominator leaves out places where the condition was not reportable or unavailable
+        (section 4). Empty where CDC sent none.)'
     - name: p11
       data_type: varchar
       description: Publisher field p11, as text; read into interval_field_11 (Position 11 of each row, as sent.
@@ -1870,8 +1871,8 @@ sources:
       description: Publisher field name, as text; read by staging (codebook_decode) and kept as it is
     - name: p00
       data_type: varchar
-      description: Publisher field p00, as text; read into indicator_code (the integer code AtlasPlus sends for
-        the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it.)
+      description: Publisher field p00, as text; read into indicator_code (The integer code AtlasPlus sends for
+        the indicator, as sent (position 0 of each row); indicator holds CDC's label.)
     - name: p01
       data_type: varchar
       description: Publisher field p01, as text; read into year_code (the integer code AtlasPlus sends for the year,
@@ -1914,8 +1915,9 @@ sources:
     - name: p10
       data_type: varchar
       description: 'Publisher field p10, as text: position p10, named population and kept as sent (codebook_decode),
-        into population (The denominator CDC divided by, as sent (position 10): the population for the place, year
-        and group. Empty where CDC sent none.)'
+        into population (The denominator CDC divided by, as sent (position 10). Census population for the place,
+        year and group: evaluation estimates for 2010 to 2019, Vintage 2023 for 2020 to 2023 (section 5.6). Empty
+        on ''Data not available'' rows.)'
     - name: p11
       data_type: varchar
       description: Publisher field p11, as text; read into interval_field_11 (Position 11 of each row, as sent.

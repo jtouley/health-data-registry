@@ -58,7 +58,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The disease, as CDC's codebook labels it.
+    description: 'The virus, as CDC''s codebook labels it: ''Hepatitis  A'' (with two spaces), ''Acute Viral Hepatitis
+      B'' or ''Acute Viral Hepatitis C''.'
     customProperties:
     - property: role
       value: dimension
@@ -68,8 +69,7 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: 'The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only. Empty only where CDC''s
-      codebook gives no year for the row''s year code: year_label then says why, and year_code keeps the code.'
+    description: The year, 2000 to 2023, as CDC's codebook labels the row's year code.
     customProperties:
     - property: role
       value: dimension
@@ -90,8 +90,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The place as AtlasPlus''s codebook names it: United States, a state, District of Columbia, or a territory.
-      The key to the place dimension, read by name.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the years
+      checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves out the
+      territories.'
     customProperties:
     - property: role
       value: dimension
@@ -101,8 +102,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: CDC's race/ethnicity group, as its codebook labels it ('All races/ethnicities', Hispanic/Latino of any
-      race, a race group, each non-Hispanic, or Unknown). Cases missing race are left out of rates by race.
+    description: The race/ethnicity group, as CDC's codebook labels it. 'Unknown' holds cases with no race reported.
     customProperties:
     - property: role
       value: dimension
@@ -112,7 +112,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'CDC''s sex, as its codebook labels it: Both sexes, Male or Female.'
+    description: 'The sex, as CDC''s codebook labels it: ''Both sexes'', ''Male'' or ''Female''.'
     customProperties:
     - property: role
       value: dimension
@@ -122,8 +122,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: CDC's age group, as its codebook labels it ('All age groups', 'Ages 13 years and older', or a group).
-      The groups overlap and are never added.
+    description: The age group, as CDC's codebook labels it. The groups overlap and are never added.
     customProperties:
     - property: role
       value: dimension
@@ -133,8 +132,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'CDC''s transmission category: ''All transmission categories'' on every STI row (AtlasPlus has no STI
-      transmission categories).'
+    description: '''All transmission categories'' on every hepatitis row.'
     customProperties:
     - property: role
       value: attribute
@@ -156,7 +154,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: CDC's own rate, as sent and never recomputed, in the unit rate_unit names; empty where CDC sent none.
+    description: CDC's rate of reported acute viral hepatitis cases per 100,000 population for one virus, place, year
+      and group.
     customProperties:
     - property: role
       value: measure
@@ -179,8 +178,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: The population CDC divided by, as sent; empty where CDC sent none, and for congenital syphilis, whose
-      live births CDC doesn't send.
+    description: The denominator CDC divided by, as sent (position 10). The population of the place, year and group;
+      a United States denominator leaves out places where the condition was not reportable or unavailable (section 4).
+      Empty where CDC sent none.
     customProperties:
     - property: role
       value: attribute
@@ -190,8 +190,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'AtlasPlus''s suppression code, as its codebook labels it: Not Suppressed, Data suppressed or Data not
-      available.'
+    description: AtlasPlus's status code for the row, as its codebook labels it. Kept on every row and never turned into
+      a number. Most 'Data not available' rows carry no count; some national 'Unknown' and 'Other' race rows do.
     customProperties:
     - property: role
       value: attribute
@@ -212,7 +212,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the STI, as sent.
+    description: The integer code AtlasPlus sends for the indicator, as sent (position 0 of each row); indicator holds
+      CDC's label.
     customProperties:
     - property: role
       value: attribute
@@ -222,7 +223,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the year, as sent.
+    description: the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds the
+      label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute
@@ -232,7 +234,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the place, as sent.
+    description: the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography holds
+      the label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute
@@ -242,7 +245,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the race/ethnicity group, as sent.
+    description: the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each row);
+      race_ethnicity holds the label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute
@@ -252,7 +256,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the sex, as sent.
+    description: the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds the
+      label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute
@@ -262,7 +267,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the age group, as sent.
+    description: the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group
+      holds the label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute
@@ -272,7 +278,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer code for the transmission category, as sent.
+    description: the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each row);
+      transmission_category holds the label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute
@@ -282,7 +289,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: AtlasPlus's integer suppression code, as sent (400 to 413).
+    description: the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each row);
+      suppression holds the label CDC's codebook gives it.
     customProperties:
     - property: role
       value: attribute

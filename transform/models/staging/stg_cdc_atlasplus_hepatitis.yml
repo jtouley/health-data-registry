@@ -38,8 +38,8 @@ models:
         name: stg_cdc_atlasplus_hepatitis_indicator_not_null
   - name: indicator_code
     data_type: varchar
-    description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator
-      holds the label CDC's codebook gives it.
+    description: The integer code AtlasPlus sends for the indicator, as sent (position 0 of each row); indicator
+      holds CDC's label.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -96,7 +96,9 @@ models:
           severity: warn
   - name: geography
     data_type: varchar
-    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the
+      years checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves
+      out the territories.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -126,9 +128,10 @@ models:
   - name: suppression
     data_type: varchar
     description: 'AtlasPlus''s status code for the row, as its codebook labels it. Kept on every row and never turned
-      into a number. Some ''Data not available'' rows still carry a count, kept as sent. Codes (publisher''s codebook):
-      Data not available = CDC has no figure: for a place, the condition was not reportable or unavailable.; No
-      reported cases = No cases were reported to CDC for this cell.; Not Suppressed = CDC published the figures
+      into a number. Most ''Data not available'' rows carry no count; some national ''Unknown'' and ''Other'' race
+      rows do. Codes (publisher''s codebook): Data not available = CDC gives no rate for this row, and usually no
+      count. For a place''s total, CDC''s notes say the condition was not reportable or the data were unavailable.;
+      No reported cases = No cases were reported to CDC for this cell.; Not Suppressed = CDC published the figures
       for this row..'
     meta:
       logical_type: string
@@ -344,8 +347,9 @@ models:
             checks: Never negative; a warning, since CDC states no rule.
   - name: population
     data_type: bigint
-    description: 'The denominator CDC divided by, as sent (position 10): the population for the place, year and
-      group. Empty where CDC sent none.'
+    description: The denominator CDC divided by, as sent (position 10). The population of the place, year and group;
+      a United States denominator leaves out places where the condition was not reportable or unavailable (section
+      4). Empty where CDC sent none.
     meta:
       logical_type: integer
       physical_type: BIGINT

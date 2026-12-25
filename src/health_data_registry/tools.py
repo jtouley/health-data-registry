@@ -1063,8 +1063,15 @@ def _names_match(want: str, names: set[str]) -> bool:
 
 
 def _only_negated(name_words: str, words: set[str]) -> bool:
-    """Whether a name holds one of the words asked only as what it leaves out: "HIV-negative" does not name HIV."""
+    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and an acute infection is
+    not the "chronic" or "perinatal" one asked for."""
     said = name_words.split()
+    if (
+        words & {"chronic", "perinatal"}
+        and "acute" in said
+        and not words & set(said) & {"chronic", "perinatal"}
+    ):
+        return True
     for word in words - {"negative"}:
         after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
         if after and "negative" not in words and all(x == "negative" for x in after):

@@ -47,7 +47,7 @@ models:
   columns:
   - name: condition
     data_type: varchar
-    description: The disease, as CDC's codebook labels it.
+    description: 'The indicator, as CDC''s codebook labels it: ''Tuberculosis'' (verified cases of TB disease).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -60,9 +60,7 @@ models:
         name: fct_cdc_atlasplus_tb_condition_not_null
   - name: year
     data_type: bigint
-    description: 'The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only. Empty only where
-      CDC''s codebook gives no year for the row''s year code: year_label then says why, and year_code keeps the
-      code.'
+    description: The year, 2000 to 2023, as CDC's codebook labels the row's year code.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -88,8 +86,9 @@ models:
       missing_codes: []
   - name: place
     data_type: varchar
-    description: 'The place as AtlasPlus''s codebook names it: United States, a state, District of Columbia, or
-      a territory. The key to the place dimension, read by name.'
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory. In the
+      years checked (2000, 2010 and 2020 to 2023) the United States count equalled the 50 states and DC, so it leaves
+      out the territories.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -102,8 +101,7 @@ models:
         name: fct_cdc_atlasplus_tb_place_not_null
   - name: race_ethnicity
     data_type: varchar
-    description: CDC's race/ethnicity group, as its codebook labels it ('All races/ethnicities', Hispanic/Latino
-      of any race, a race group, each non-Hispanic, or Unknown). Cases missing race are left out of rates by race.
+    description: The race/ethnicity group, as CDC's codebook labels it. 'Unknown' holds cases with no race reported.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -116,7 +114,7 @@ models:
         name: fct_cdc_atlasplus_tb_race_ethnicity_not_null
   - name: sex
     data_type: varchar
-    description: 'CDC''s sex, as its codebook labels it: Both sexes, Male or Female.'
+    description: 'The sex, as CDC''s codebook labels it: ''Both sexes'', ''Male'' or ''Female''.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -129,8 +127,7 @@ models:
         name: fct_cdc_atlasplus_tb_sex_not_null
   - name: age_group
     data_type: varchar
-    description: CDC's age group, as its codebook labels it ('All age groups', 'Ages 13 years and older', or a group).
-      The groups overlap and are never added.
+    description: The age group, as CDC's codebook labels it. The groups overlap and are never added.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -143,8 +140,8 @@ models:
         name: fct_cdc_atlasplus_tb_age_group_not_null
   - name: transmission_category
     data_type: varchar
-    description: 'CDC''s transmission category: ''All transmission categories'' on every STI row (AtlasPlus has
-      no STI transmission categories).'
+    description: 'CDC''s birth-status split for TB: ''All transmission categories'', ''U.S.-born'' or ''Non-U.S.–born''
+      (CDC files it under transmission category).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -172,8 +169,8 @@ models:
           severity: warn
   - name: rate
     data_type: double
-    description: CDC's own rate, as sent and never recomputed, in the unit rate_unit names; empty where CDC sent
-      none.
+    description: CDC's rate of tuberculosis cases per 100,000 population for one place, year and group, as AtlasPlus
+      serves it.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -203,8 +200,9 @@ models:
         name: fct_cdc_atlasplus_tb_rate_unit_not_null
   - name: denominator
     data_type: bigint
-    description: The population CDC divided by, as sent; empty where CDC sent none, and for congenital syphilis,
-      whose live births CDC doesn't send.
+    description: 'The denominator CDC divided by, as sent (position 10). Census population for the place, year and
+      group: evaluation estimates for 2010 to 2019, Vintage 2023 for 2020 to 2023 (section 5.6). Empty on ''Data
+      not available'' rows.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -219,8 +217,9 @@ models:
           severity: warn
   - name: suppression
     data_type: varchar
-    description: 'AtlasPlus''s suppression code, as its codebook labels it: Not Suppressed, Data suppressed or Data
-      not available.'
+    description: AtlasPlus's status code for the row, as its codebook labels it. Kept on every row and never turned
+      into a number. On 2026-12-25 every 'Data not available' row carried a count (27,387 above 0 and 8,109 of 0)
+      and no rate or population.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -244,7 +243,8 @@ models:
       missing_codes: []
   - name: indicator_code
     data_type: varchar
-    description: AtlasPlus's integer code for the STI, as sent.
+    description: The integer code AtlasPlus sends for the indicator, as sent (position 0 of each row); indicator
+      holds CDC's label.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -259,7 +259,8 @@ models:
           severity: warn
   - name: year_code
     data_type: varchar
-    description: AtlasPlus's integer code for the year, as sent.
+    description: the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds
+      the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -274,7 +275,8 @@ models:
           severity: warn
   - name: geography_code
     data_type: varchar
-    description: AtlasPlus's integer code for the place, as sent.
+    description: the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography
+      holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -289,7 +291,8 @@ models:
           severity: warn
   - name: race_code
     data_type: varchar
-    description: AtlasPlus's integer code for the race/ethnicity group, as sent.
+    description: the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each
+      row); race_ethnicity holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -304,7 +307,8 @@ models:
           severity: warn
   - name: sex_code
     data_type: varchar
-    description: AtlasPlus's integer code for the sex, as sent.
+    description: the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds
+      the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -319,7 +323,8 @@ models:
           severity: warn
   - name: age_code
     data_type: varchar
-    description: AtlasPlus's integer code for the age group, as sent.
+    description: the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group
+      holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -334,7 +339,8 @@ models:
           severity: warn
   - name: transmission_code
     data_type: varchar
-    description: AtlasPlus's integer code for the transmission category, as sent.
+    description: the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each
+      row); transmission_category holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -349,7 +355,8 @@ models:
           severity: warn
   - name: suppression_code
     data_type: varchar
-    description: AtlasPlus's integer suppression code, as sent (400 to 413).
+    description: the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each
+      row); suppression holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
