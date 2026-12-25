@@ -13817,6 +13817,85 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: who_gho_diphtheria_cases
+    description: 'Raw records of Diphtheria - number of reported cases as the adapter hands them on, every value
+      as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
+      the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each
+      question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
+      live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_diphtheria_cases.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        WHS3_41.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The number of confirmed diphtheria
+        cases that national authorities reported for the year.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL; World Bank income group codes
+        start WB_.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL, WORLDBANKINCOMEGROUP (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (1974 to 2025 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: who_gho_dtp3_coverage
     description: 'Raw records of Diphtheria tetanus toxoid and pertussis third-dose  (DTP3) immunization coverage
       among 1-year-olds (%) (WUENIC) as the adapter hands them on, every value as text: the publisher''s own fields,
