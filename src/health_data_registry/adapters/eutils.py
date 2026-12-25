@@ -13,28 +13,26 @@ NLM's E-utilities guidance (nlm.nih.gov/dataguide/eutilities/utilities.html, rea
 requests a second; large jobs at weekends or between 9 PM and 5 AM Eastern. ``tool`` and ``email`` are optional and
 never sent: a request carries only the catalog's search term, never a person's address or a question.
 
-Every value is as PubMed gives it. Markup inside a title or an abstract (``<i>``, ``<sup>``) is removed, keeping its
-text; a structured abstract keeps each part's label. The raw XML is kept, hash-addressed, beside the rows.
+Every value is as PubMed sends it, inline markup included; the ``pubmed_record`` staging step makes the plain text,
+names and dates. The raw XML is kept, hash-addressed, beside the rows.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 from urllib.parse import urlencode
+from xml.sax.saxutils import escape
 
 from defusedxml import ElementTree as SafeET
 
 from health_data_registry.adapters import LayoutError
 
-PAGE_URL = "https://pubmed.ncbi.nlm.nih.gov/{pmid}/"
 # A record's creation date is never before this, nor after that: the bounds a split search starts from.
 _CREATED_FROM, _CREATED_UNTIL = date(1900, 1, 1), date(3000, 1, 1)
-_SPACE = re.compile(r"\s+")
 
 
 class EutilsLayoutError(LayoutError):
@@ -108,120 +106,98 @@ def all_ids(search: Callable[[str, int], tuple[int, list[str]]], term: str, limi
 
 
 def _text(element: Any) -> str | None:
-    """An element's text with inline markup removed and runs of space collapsed; None for nothing."""
+    """An element's text as sent; None for an absent or empty one."""
+    return element.text or None if element is not None else None
+
+
+def _inner(element: Any) -> str | None:
+    """What an element holds as sent, inline markup (``<i>``, ``<sup>``) included; None for nothing."""
     if element is None:
         return None
-    return _SPACE.sub(" ", "".join(element.itertext())).strip() or None
+    inside = escape(element.text or "") + "".join(SafeET.tostring(c, encoding="unicode") for c in element)
+    return inside or None
 
 
-def _joined(values: Sequence[str | None], sep: str = "; ") -> str | None:
-    return sep.join(v for v in values if v) or None
+def _fields(element: Any, names: Sequence[str]) -> dict[str, str]:
+    """The named children an element has, each as sent."""
+    return {n: v for n in names if (v := _text(element.find(n))) is not None}
 
 
-def _author(element: Any) -> str | None:
-    group = _text(element.find("CollectiveName"))
-    if group:
-        return group
-    first = _text(element.find("ForeName")) or _text(element.find("Initials"))
-    return _joined([first, _text(element.find("LastName")), _text(element.find("Suffix"))], " ")
+def _listed(values: Sequence[Any]) -> str | None:
+    """A repeated element's values as one JSON array, in the order sent; None when there is none."""
+    return json.dumps(list(values), ensure_ascii=False) if values else None
 
 
-def _abstract(article: Any) -> str | None:
-    parts = []
-    for part in article.findall("Abstract/AbstractText"):
-        body = _text(part)
-        if body:
-            label = part.get("Label")
-            parts.append(f"{label}: {body}" if label else body)
-    return "\n".join(parts) or None
+def _abstract_part(part: Any) -> dict[str, str]:
+    held = {k: v for k in ("Label", "NlmCategory") if (v := part.get(k)) is not None}
+    return {**held, "text": _inner(part) or ""}
 
 
-def _heading(element: Any) -> str | None:
-    name = _text(element.find("DescriptorName"))
-    if not name:
-        return None
-    qualifiers = _joined([_text(q) for q in element.findall("QualifierName")], ", ")
-    return f"{name} / {qualifiers}" if qualifiers else name
+def _typed_ids(elements: Sequence[Any], attribute: str) -> list[dict[str, str | None]]:
+    return [{attribute: e.get(attribute), "value": _text(e)} for e in elements]
 
 
-def _published(date_element: Any) -> str | None:
-    """The journal issue's publication date as PubMed gives it: Year Month Day, or its free MedlineDate."""
-    if date_element is None:
-        return None
-    return _text(date_element.find("MedlineDate")) or _joined(
-        [_text(date_element.find(t)) for t in ("Year", "Season", "Month", "Day")], " "
-    )
+def _heading(element: Any) -> dict[str, Any]:
+    return {
+        "DescriptorName": _text(element.find("DescriptorName")),
+        "QualifierName": [_text(q) for q in element.findall("QualifierName")],
+    }
 
 
-@dataclass(frozen=True)
-class Record:
-    pmid: str
-    # The year of the journal issue's publication date; None when the date names none.
-    year: int | None
-    title: str | None
-    authors: str | None
-    journal: str | None
-    volume: str | None
-    issue: str | None
-    pages: str | None
-    published: str | None
-    doi: str | None
-    pmcid: str | None
-    language: str | None
-    publication_types: str | None
-    mesh_headings: str | None
-    keywords: str | None
-    corrections: str | None
-    record_status: str | None
-    abstract_text: str | None
-    copyright_notice: str | None
+def _correction(element: Any) -> dict[str, str]:
+    held = {"RefType": element.get("RefType") or ""}
+    return {**held, **_fields(element, ("RefSource", "PMID"))}
 
 
-def _record(node: Any) -> Record:
+_PUB_DATE = ("Year", "Season", "Month", "Day", "MedlineDate")
+_AUTHOR = ("LastName", "ForeName", "Initials", "Suffix", "CollectiveName")
+
+
+def _record(node: Any) -> dict[str, str | None]:
+    """One PubmedArticle as its own elements, keyed by the raw columns of the contract: every value as sent, a
+    repeated or nested element as JSON. Nothing is joined, trimmed or worked out here (hard rule 15): the
+    ``pubmed_record`` staging step does that."""
     citation = node.find("MedlineCitation")
     article = citation.find("Article") if citation is not None else None
     pmid = _text(citation.find("PMID")) if citation is not None else None
     if citation is None or article is None or not pmid or not pmid.isdigit():
         raise EutilsLayoutError("a record with no id or no article")
-    issue = article.find("Journal/JournalIssue")
-    published = _published(issue.find("PubDate") if issue is not None else None)
-    year = re.search(r"\b(1[7-9]\d\d|20\d\d)\b", published or "")
-    ids = {
-        i.get("IdType"): _text(i) for i in node.findall("PubmedData/ArticleIdList/ArticleId")
-    }  # the article's own ids, never a reference's
-    doi = ids.get("doi") or _joined(
-        [_text(e) for e in article.findall("ELocationID") if e.get("EIdType") == "doi"][:1]
-    )
-    return Record(
-        pmid=pmid,
-        year=int(year.group(1)) if year else None,
-        title=_text(article.find("ArticleTitle")),
-        authors=_joined([_author(a) for a in article.findall("AuthorList/Author")]),
-        journal=_text(article.find("Journal/Title")),
-        volume=_text(issue.find("Volume")) if issue is not None else None,
-        issue=_text(issue.find("Issue")) if issue is not None else None,
-        pages=_text(article.find("Pagination/MedlinePgn")),
-        published=published,
-        doi=doi,
-        pmcid=ids.get("pmc"),
-        language=_joined([_text(e) for e in article.findall("Language")]),
-        publication_types=_joined([_text(e) for e in article.findall("PublicationTypeList/PublicationType")]),
-        mesh_headings=_joined([_heading(e) for e in citation.findall("MeshHeadingList/MeshHeading")]),
-        keywords=_joined([_text(e) for e in citation.findall("KeywordList/Keyword")]),
-        corrections=_joined(
-            [
-                _joined([c.get("RefType"), _text(c.find("RefSource"))], ": ")
-                for c in citation.findall("CommentsCorrectionsList/CommentsCorrections")
-                if c.get("RefType") != "Cites"
-            ]
+    pub_date = article.find("Journal/JournalIssue/PubDate")
+    return {
+        "pmid": pmid,
+        "record_status": citation.get("Status"),
+        "article_title": _inner(article.find("ArticleTitle")),
+        "abstract_parts": _listed([_abstract_part(a) for a in article.findall("Abstract/AbstractText")]),
+        "copyright_information": _inner(article.find("Abstract/CopyrightInformation")),
+        "author_list": _listed([_fields(a, _AUTHOR) for a in article.findall("AuthorList/Author")]),
+        "journal_title": _text(article.find("Journal/Title")),
+        "volume": _text(article.find("Journal/JournalIssue/Volume")),
+        "issue": _text(article.find("Journal/JournalIssue/Issue")),
+        "medline_pgn": _text(article.find("Pagination/MedlinePgn")),
+        "pub_date": json.dumps(_fields(pub_date, _PUB_DATE)) if pub_date is not None else None,
+        # The article's own ids, never a reference's.
+        "article_ids": _listed(_typed_ids(node.findall("PubmedData/ArticleIdList/ArticleId"), "IdType")),
+        "elocation_ids": _listed(_typed_ids(article.findall("ELocationID"), "EIdType")),
+        "language_list": _listed([_text(e) for e in article.findall("Language")]),
+        "publication_type_list": _listed(
+            [_text(e) for e in article.findall("PublicationTypeList/PublicationType")]
         ),
-        record_status=citation.get("Status"),
-        abstract_text=_abstract(article),
-        copyright_notice=_text(article.find("Abstract/CopyrightInformation")),
-    )
+        "mesh_heading_list": _listed([_heading(e) for e in citation.findall("MeshHeadingList/MeshHeading")]),
+        "keyword_list": _listed([_inner(e) for e in citation.findall("KeywordList/Keyword")]),
+        "comments_corrections_list": _listed(
+            [_correction(c) for c in citation.findall("CommentsCorrectionsList/CommentsCorrections")]
+        ),
+    }
 
 
-def parse_records(content: bytes) -> list[Record]:
+def publication_year(record: Mapping[str, str | None]) -> int | None:
+    """The year of the journal issue, used only to file a record in one year's partition."""
+    held = json.loads(record["pub_date"] or "{}")
+    found = re.search(r"\b(1[7-9]\d\d|20\d\d)\b", held.get("MedlineDate") or held.get("Year") or "")
+    return int(found.group(1)) if found else None
+
+
+def parse_records(content: bytes) -> list[dict[str, str | None]]:
     """Every article of an EFetch answer. A book chapter (PubmedBookArticle) has another shape and isn't read."""
     try:
         root = SafeET.fromstring(content)

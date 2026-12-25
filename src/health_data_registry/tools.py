@@ -6490,8 +6490,13 @@ def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> li
     return sorted(held)
 
 
-def _record_label(ds: Dataset) -> str:
-    return "published case report" if _record_type(ds) == "published_paper" else "meeting abstract"
+RETRACTED = "RETRACTED"
+
+
+def _record_label(ds: Dataset, retracted: object) -> str:
+    """What a row is, a retraction said first."""
+    label = "published case report" if _record_type(ds) == "published_paper" else "meeting abstract"
+    return f"{RETRACTED} {label}" if retracted else label
 
 
 def _match_notes(
@@ -6537,10 +6542,10 @@ def _paper_notes(
             notes.append(f"For {_conference_name(ds)}, subject headings and keywords were searched too.")
         notes.append(f"{_conference_name(ds)} holds only: {ds.entry.summary or ds.entry.title}")
         notes += _attribution(ds)
-    if retracted := sum(any("Retracted Publication" in str(v) for v in row) for row in rows):
+    if retracted := sum(str(row[1]).startswith(RETRACTED) for row in rows):
         notes.append(
-            f"{retracted} listed here {'is' if retracted == 1 else 'are'} marked by PubMed as a retracted "
-            "publication (see publication_types): don't rely on it."
+            f"{retracted} listed here {'is' if retracted == 1 else 'are'} RETRACTED (see record_type and "
+            "corrections): say so wherever you mention one, and don't rely on it."
         )
     return notes
 
@@ -6716,6 +6721,8 @@ def find_prior_work(
             "retrieved_at, source_url, raw_sha256,", abstract + ",",
             _abstract_col(ds, "pmid", _abstract_col(ds, "pubmed_pmid")) + ",",
             _abstract_col(ds, "publication_types") + ",",
+            _abstract_col(ds, "corrections") + ",",
+            _abstract_col(ds, "retracted") + ",",
             ("CASE WHEN " + " AND ".join(exact) + " THEN 1 ELSE 0 END" if exact else "1") + ",", entity,
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
@@ -6726,7 +6733,7 @@ def find_prior_work(
         no_text = "none shown (read it at the link)" if unread_store else "none held (read it at the link)"
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
-             apis, when, src, sha, one, pmid, types, as_written, *key) = r  # fmt: skip
+             apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
@@ -6739,7 +6746,7 @@ def find_prior_work(
                 licence = linked[0].entry.licence.id
             row = [
                 ds.id,
-                _record_label(ds),
+                _record_label(ds, retracted),
                 conf,
                 y,
                 title,
@@ -6754,6 +6761,7 @@ def find_prior_work(
                 journal,
                 licence,
                 types,
+                fixes,
             ]
             if with_text:
                 row.append(text or no_text)
@@ -6864,7 +6872,7 @@ def find_prior_work(
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
     cols = ["source_id", "record_type", "conference", "year", "title", "doi", "pmid", "link", "condition_tags",
             "design_tags", "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
-            "publication_types", *(["abstract_text"] if with_text else []),
+            "publication_types", "corrections", *(["abstract_text"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
     notes.append(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
@@ -6993,6 +7001,25 @@ def _bounds_read(ds: Dataset, sql: str) -> list[str]:
     return [f"{ds.id}: {column} is: {'; or '.join(words)}." for column, words in said.items()]
 
 
+def _retracted_in(engine: Engine, ds: Dataset, rows: Sequence[Sequence[Any]]) -> list[str]:
+    """A note naming the retracted records a query's result shows: a query picks its own columns, so a row is known
+    by its id, DOI, link, title or abstract."""
+    if "retracted" not in ds.contract.column_names:
+        return []
+    known = ("pmid", "doi", "page_url", "title", "article_title", "abstract_text")
+    sql = _sql("SELECT", ", ".join(_q(c) for c in known), "FROM", _q(ds.id), "WHERE retracted")
+    _, held = engine.select(ds.id, sql)
+    shown = {str(v) for row in rows for v in row if v is not None}
+    named = [str(r[0]) for r in held if shown & {str(v) for v in r if v is not None}]
+    if not held:
+        return []
+    said = f"RETRACTED in this result: PMID {_listed(named)}. Say so wherever you show one." if named else ""
+    return [
+        said
+        or f"{ds.id} holds {len(held)} retracted records: select its retracted column, and say so of any you show."
+    ]
+
+
 def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     from health_data_registry.sql_guard import SqlRefused
 
@@ -7058,6 +7085,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     for src in sources:  # every table the query read, never only the first
         ds = engine.registry.get(src["dataset"])
         notes += provenance_notes(ds, engine.manifest(src["dataset"]))
+        notes += _retracted_in(engine, ds, out["rows"])
         # Why the source gives no interval, where its semantic model declares it, so a reply never implies one.
         notes += list(
             dict.fromkeys(

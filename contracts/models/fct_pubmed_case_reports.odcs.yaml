@@ -57,46 +57,46 @@ schema:
     - property: role
       value: dimension
     primaryKey: true
-  - name: collection
+  - name: record_status
     physicalType: VARCHAR
     logicalType: string
-    required: true
-    description: The collection the row belongs to, as the catalog entry names it (the same on every row).
+    required: false
+    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
     customProperties:
     - property: role
       value: dimension
-  - name: year
-    physicalType: INTEGER
-    logicalType: integer
-    required: true
-    description: Year of the journal issue's publication date as PubMed gives it (published). Not the year the patient
-      was seen, and not the date the article first appeared online. Where the date names no year, the year of the search
-      that found the record.
-    customProperties:
-    - property: role
-      value: dimension
-  - name: title
+  - name: article_title
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The article's title as PubMed gives it, inline markup removed. A title PubMed translated from another
-      language is shown in square brackets.
+    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Kept exactly as PubMed sends it;
+      not for display.'
     customProperties:
     - property: role
       value: attribute
-  - name: authors
+  - name: copyright_information
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with '; '.
+    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Kept exactly
+      as PubMed sends it; not for display.'
     customProperties:
     - property: role
       value: attribute
-  - name: journal
+  - name: author_list
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The journal's title.
+    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Kept exactly
+      as PubMed sends it; not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: journal_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s Journal/Title element: the journal''s title. Kept exactly as PubMed sends it; not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -116,108 +116,102 @@ schema:
     customProperties:
     - property: role
       value: attribute
-  - name: pages
+  - name: medline_pgn
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: Page range as PubMed prints it (MedlinePgn).
+    description: 'PubMed''s MedlinePgn element: the page range. Kept exactly as PubMed sends it; not for display.'
     customProperties:
     - property: role
       value: attribute
-  - name: published
+  - name: pub_date
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'The journal issue''s publication date as PubMed gives it: year, month and day where given, or its free-text
-      MedlineDate (e.g. 1998 Dec-1999 Jan).'
+    description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts. Kept
+      exactly as PubMed sends it; not for display.'
     customProperties:
     - property: role
       value: attribute
-  - name: doi
+  - name: article_ids
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The article's DOI as PubMed gives it; empty where it gives none, as for most older records.
+    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Kept exactly as PubMed
+      sends it; not for display.'
     customProperties:
     - property: role
       value: attribute
-  - name: pmcid
+  - name: elocation_ids
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: PubMed Central id, when the article is in PubMed Central.
+    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Kept exactly as
+      PubMed sends it; not for display.'
     customProperties:
     - property: role
       value: attribute
-  - name: page_url
+  - name: language_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s Language element: the language codes as a JSON array. Kept exactly as PubMed sends it; not
+      for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: publication_type_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Kept exactly as PubMed
+      sends it; not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mesh_heading_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array. Kept
+      exactly as PubMed sends it; not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: keyword_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Kept exactly as PubMed sends it; not for
+      display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: comments_corrections_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a JSON
+      array. Kept exactly as PubMed sends it; not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: collection
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The record's page on PubMed.
-    customProperties:
-    - property: role
-      value: attribute
-  - name: language
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: Language codes of the article as PubMed gives them (e.g. eng, fre), joined with '; '. The title and
-      abstract may be in English when the article isn't.
-    customProperties:
-    - property: role
-      value: attribute
-  - name: publication_types
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article). 'Retracted Publication'
-      marks a retracted article.
-    customProperties:
-    - property: role
-      value: attribute
-  - name: mesh_headings
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after ' / ',
-      joined with '; '. Empty for a record not yet indexed.
-    customProperties:
-    - property: role
-      value: attribute
-  - name: keywords
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: Keywords the authors or publisher supplied, joined with '; '.
-    customProperties:
-    - property: role
-      value: attribute
-  - name: corrections
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
-      with ''; '' (e.g. RetractionIn: ...). Reference lists are left out.'
-    customProperties:
-    - property: role
-      value: attribute
-  - name: record_status
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
+    description: The collection the row belongs to, as the catalog entry names it (added by this registry).
     customProperties:
     - property: role
       value: dimension
-  - name: copyright_notice
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not mean
-      the abstract is free of copyright.
+  - name: search_year
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: The publication year of the search that found the record (added by this registry).
     customProperties:
     - property: role
-      value: attribute
+      value: dimension
   - name: condition_tags
     physicalType: VARCHAR
     logicalType: string
@@ -276,6 +270,141 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: year
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: Year of the journal issue's publication date (published). Not the year the patient was seen, and not
+      the date the article first appeared online. Where the date names no year, search_year.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The article's title, inline markup removed. A title PubMed translated from another language is shown
+      in square brackets.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: copyright_notice
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not mean
+      the abstract is free of copyright.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: authors
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with '; '.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: journal
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The journal's title.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pages
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Page range as PubMed prints it.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: published
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The journal issue''s publication date: year, month and day where given, or PubMed''s free-text MedlineDate
+      (e.g. 1998 Dec-1999 Jan).'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: doi
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The article's DOI; empty where PubMed gives none, as for many older records.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pmcid
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: PubMed Central id, when the article is in PubMed Central.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: page_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The record's page on PubMed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: language
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Language codes of the article (e.g. eng, fre), joined with '; '. The title and abstract may be in English
+      when the article isn't.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: publication_types
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mesh_headings
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after ' / ',
+      joined with '; '. Empty for a record not yet indexed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: keywords
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Keywords the authors or publisher supplied, joined with '; '.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: corrections
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
+      with ''; '' (e.g. ErratumIn: ...). Reference lists are left out.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: retracted
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: false
+    description: True where PubMed marks the article a retracted publication or links a retraction notice to it.
+    customProperties:
+    - property: role
+      value: dimension
   - name: store_version
     physicalType: VARCHAR
     logicalType: string

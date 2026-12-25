@@ -864,6 +864,9 @@ class ResearchColumns(_Strict):
     record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
     # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
     search: list[str] = Field(default_factory=list)
+    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # parts), so the release leak check can read what the store holds.
+    text_stored: str | None = None
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -876,7 +879,15 @@ class ResearchColumns(_Strict):
 
     def named(self) -> list[str]:
         """Every column named here."""
-        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index, *self.search]
+        out = [
+            self.text,
+            self.text_tier,
+            self.text_licence,
+            *self.ids,
+            *self.index,
+            *self.search,
+            self.text_stored,
+        ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
         out += [

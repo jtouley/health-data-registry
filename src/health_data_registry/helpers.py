@@ -527,7 +527,7 @@ LANE_RULES = (
     "- Observed and reported data (surveillance counts, published rates, resistance percentages, years after 2023 "
     "where published): this public health data tool, health-data-registry. It never gives a GBD number and never "
     "says whether GBD is right; it lines its observed numbers up beside GBD's names.\n"
-    "- Papers and prior work: PubMed, then this tool's find_prior_work for conference abstracts PubMed misses and the case reports it holds.\n"
+    "- Papers and prior work: PubMed, then this tool's find_prior_work for conference abstracts PubMed misses and the published reports it holds.\n"
     "If a tool isn't connected, say so plainly and tell me how to add it; never answer its lane from memory."
 )
 

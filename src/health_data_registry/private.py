@@ -157,18 +157,27 @@ def primary_key(ds: Dataset) -> tuple[str, ...]:
 # ------------------------------------------------------------------------------------------------ write
 
 
+def _stored(ds: Dataset) -> list[str]:
+    """The columns a store of rows holds: every contract column except those a staging step makes on each read, so
+    the store is the publisher's values as sent and the metadata added to them (hard rule 15)."""
+    from health_data_registry.staging import raw_fields
+
+    read = set(raw_fields(ds.entry, [c.source_field for c in ds.contract.columns]))
+    return [c.name for c in ds.contract.columns if c.source_field in read]
+
+
 def _clean(ds: Dataset, row: Mapping[str, Any]) -> dict[str, Any]:
-    allowed = ds.contract.column_names
-    extra = sorted(set(row) - allowed)
+    kept = _stored(ds)
+    extra = sorted(set(row) - set(kept))
     if extra:
         raise PrivateRefused(
             "undeclared_field",
             f"{ds.id}: {', '.join(extra)} is not a column of its contract, so it is never stored",
         )
     for c in ds.contract.columns:
-        if c.required and row.get(c.name) in (None, ""):
+        if c.name in kept and c.required and row.get(c.name) in (None, ""):
             raise PrivateRefused("missing_required", f"{ds.id}: a row has no {c.name}")
-    return {c.name: row.get(c.name) for c in ds.contract.columns}
+    return {name: row.get(name) for name in kept}
 
 
 def _key(row: Mapping[str, Any], keys: tuple[str, ...]) -> tuple[str, ...]:
@@ -177,7 +186,7 @@ def _key(row: Mapping[str, Any], keys: tuple[str, ...]) -> tuple[str, ...]:
 
 def _project(ds: Dataset, row: Mapping[str, Any]) -> dict[str, Any]:
     """A stored row onto the current contract's columns: a column the contract dropped is dropped from it too."""
-    return {c.name: row.get(c.name) for c in ds.contract.columns}
+    return {name: row.get(name) for name in _stored(ds)}
 
 
 def _private_dir(path: Path) -> Path:
@@ -202,7 +211,7 @@ def is_complete(lake: Path, ds: Dataset, partition: str) -> bool:
 def _read_partition(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def _manifest_path(folder: Path, partition: str) -> Path:
@@ -353,7 +362,7 @@ def _partitions(folder: Path) -> Iterator[tuple[str, bytes, str, dict[str, Any] 
 
 
 def _records(body: bytes) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in body.decode("utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in body.decode("utf-8").split("\n") if line.strip()]
 
 
 def history_reads(

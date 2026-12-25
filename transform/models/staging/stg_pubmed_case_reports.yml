@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_pubmed_case_reports
-  description: One row per PubMed record.
+  description: 'One row per PubMed record. Staging reshapes the raw load (pubmed_record): one row per raw row; no
+    row is dropped.'
   config:
     materialized: table
     contract:
@@ -17,6 +18,11 @@ models:
     contract_status: draft
     primary_key: &id001
     - pmid
+    staging_extensions:
+    - name: pubmed_record
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
       name: stg_pubmed_case_reports_one_row_per_pmid
@@ -36,79 +42,99 @@ models:
     data_tests:
     - not_null:
         name: stg_pubmed_case_reports_pmid_not_null
-  - name: collection
+  - name: record_status
     data_type: varchar
-    description: The collection the row belongs to, as the catalog entry names it (the same on every row).
+    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: collection
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_pubmed_case_reports_collection_not_null
-  - name: year
-    data_type: integer
-    description: Year of the journal issue's publication date as PubMed gives it (published). Not the year the patient
-      was seen, and not the date the article first appeared online. Where the date names no year, the year of the
-      search that found the record.
-    meta:
-      logical_type: integer
-      physical_type: INTEGER
-      source_field: year
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_pubmed_case_reports_year_not_null
-  - name: title
-    data_type: varchar
-    description: The article's title as PubMed gives it, inline markup removed. A title PubMed translated from another
-      language is shown in square brackets.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: title
+      source_field: record_status
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_title_filled
+        name: stg_pubmed_case_reports_record_status_filled
         config:
           severity: warn
-  - name: authors
+  - name: article_title
     data_type: varchar
-    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with ';
-      '.
+    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Kept exactly as PubMed sends
+      it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: authors
+      source_field: article_title
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_authors_filled
+        name: stg_pubmed_case_reports_article_title_filled
         config:
           severity: warn
-  - name: journal
+  - name: abstract_parts
     data_type: varchar
-    description: The journal's title.
+    description: 'PubMed''s AbstractText element: the abstract''s parts as a JSON array, each with its label where
+      it has one and its text with inline markup. Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: journal
+      source_field: abstract_parts
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_journal_filled
+        name: stg_pubmed_case_reports_abstract_parts_filled
+        config:
+          severity: warn
+  - name: copyright_information
+    data_type: varchar
+    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Kept exactly
+      as PubMed sends it; not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: copyright_information
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_copyright_information_filled
+        config:
+          severity: warn
+  - name: author_list
+    data_type: varchar
+    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Kept
+      exactly as PubMed sends it; not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: author_list
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_author_list_filled
+        config:
+          severity: warn
+  - name: journal_title
+    data_type: varchar
+    description: 'PubMed''s Journal/Title element: the journal''s title. Kept exactly as PubMed sends it; not for
+      display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: journal_title
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_journal_title_filled
         config:
           severity: warn
   - name: volume
@@ -141,206 +167,175 @@ models:
         name: stg_pubmed_case_reports_issue_filled
         config:
           severity: warn
-  - name: pages
+  - name: medline_pgn
     data_type: varchar
-    description: Page range as PubMed prints it (MedlinePgn).
+    description: 'PubMed''s MedlinePgn element: the page range. Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: pages
+      source_field: medline_pgn
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_pages_filled
+        name: stg_pubmed_case_reports_medline_pgn_filled
         config:
           severity: warn
-  - name: published
+  - name: pub_date
     data_type: varchar
-    description: 'The journal issue''s publication date as PubMed gives it: year, month and day where given, or
-      its free-text MedlineDate (e.g. 1998 Dec-1999 Jan).'
+    description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts.
+      Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: published
+      source_field: pub_date
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_published_filled
+        name: stg_pubmed_case_reports_pub_date_filled
         config:
           severity: warn
-  - name: doi
+  - name: article_ids
     data_type: varchar
-    description: The article's DOI as PubMed gives it; empty where it gives none, as for most older records.
+    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Kept exactly
+      as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: doi
+      source_field: article_ids
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_doi_filled
+        name: stg_pubmed_case_reports_article_ids_filled
         config:
           severity: warn
-  - name: pmcid
+  - name: elocation_ids
     data_type: varchar
-    description: PubMed Central id, when the article is in PubMed Central.
+    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Kept exactly
+      as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: pmcid
+      source_field: elocation_ids
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: stg_pubmed_case_reports_pmcid_filled
+        name: stg_pubmed_case_reports_elocation_ids_filled
         config:
           severity: warn
-  - name: page_url
+  - name: language_list
     data_type: varchar
-    description: The record's page on PubMed.
+    description: 'PubMed''s Language element: the language codes as a JSON array. Kept exactly as PubMed sends it;
+      not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: page_url
+      source_field: language_list
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_language_list_filled
+        config:
+          severity: warn
+  - name: publication_type_list
+    data_type: varchar
+    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Kept exactly as
+      PubMed sends it; not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: publication_type_list
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_publication_type_list_filled
+        config:
+          severity: warn
+  - name: mesh_heading_list
+    data_type: varchar
+    description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array.
+      Kept exactly as PubMed sends it; not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: mesh_heading_list
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_mesh_heading_list_filled
+        config:
+          severity: warn
+  - name: keyword_list
+    data_type: varchar
+    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Kept exactly as PubMed sends it;
+      not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: keyword_list
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_keyword_list_filled
+        config:
+          severity: warn
+  - name: comments_corrections_list
+    data_type: varchar
+    description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a
+      JSON array. Kept exactly as PubMed sends it; not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: comments_corrections_list
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_comments_corrections_list_filled
+        config:
+          severity: warn
+  - name: collection
+    data_type: varchar
+    description: The collection the row belongs to, as the catalog entry names it (added by this registry).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: collection
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_null:
-        name: stg_pubmed_case_reports_page_url_not_null
-  - name: language
-    data_type: varchar
-    description: Language codes of the article as PubMed gives them (e.g. eng, fre), joined with '; '. The title
-      and abstract may be in English when the article isn't.
+        name: stg_pubmed_case_reports_collection_not_null
+  - name: search_year
+    data_type: integer
+    description: The publication year of the search that found the record (added by this registry).
     meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: language
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: search_year
       unit: null
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_language_filled
-        config:
-          severity: warn
-  - name: publication_types
-    data_type: varchar
-    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article). 'Retracted Publication'
-      marks a retracted article.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: publication_types
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_publication_types_filled
-        config:
-          severity: warn
-  - name: mesh_headings
-    data_type: varchar
-    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after '
-      / ', joined with '; '. Empty for a record not yet indexed.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: mesh_headings
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_mesh_headings_filled
-        config:
-          severity: warn
-  - name: keywords
-    data_type: varchar
-    description: Keywords the authors or publisher supplied, joined with '; '.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: keywords
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_keywords_filled
-        config:
-          severity: warn
-  - name: corrections
-    data_type: varchar
-    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
-      with ''; '' (e.g. RetractionIn: ...). Reference lists are left out.'
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: corrections
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_corrections_filled
-        config:
-          severity: warn
-  - name: record_status
-    data_type: varchar
-    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: record_status
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_record_status_filled
-        config:
-          severity: warn
-  - name: abstract_text
-    data_type: varchar
-    description: The abstract as PubMed gives it, inline markup removed; a structured abstract keeps each part's
-      label. Empty where PubMed has none, as for many older records.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: abstract_text
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_abstract_text_filled
-        config:
-          severity: warn
-  - name: copyright_notice
-    data_type: varchar
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
-      mean the abstract is free of copyright.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: copyright_notice
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_copyright_notice_filled
-        config:
-          severity: warn
+    - not_null:
+        name: stg_pubmed_case_reports_search_year_not_null
   - name: condition_tags
     data_type: varchar
     description: Conditions named in the title or abstract by our fixed word rules (research_tags.py), separated
@@ -442,6 +437,270 @@ models:
     data_tests:
     - not_null:
         name: stg_pubmed_case_reports_retrieved_at_not_null
+  - name: year
+    data_type: integer
+    description: Year of the journal issue's publication date (published). Not the year the patient was seen, and
+      not the date the article first appeared online. Where the date names no year, search_year.
+    meta:
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: year
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_year_filled
+        config:
+          severity: warn
+  - name: title
+    data_type: varchar
+    description: The article's title, inline markup removed. A title PubMed translated from another language is
+      shown in square brackets.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: title
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_title_filled
+        config:
+          severity: warn
+  - name: abstract_text
+    data_type: varchar
+    description: The abstract in plain text; a structured abstract keeps each part's label. Empty where PubMed has
+      none, as for many older records.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: abstract_text
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_abstract_text_filled
+        config:
+          severity: warn
+  - name: copyright_notice
+    data_type: varchar
+    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
+      mean the abstract is free of copyright.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: copyright_notice
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_copyright_notice_filled
+        config:
+          severity: warn
+  - name: authors
+    data_type: varchar
+    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with ';
+      '.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: authors
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_authors_filled
+        config:
+          severity: warn
+  - name: journal
+    data_type: varchar
+    description: The journal's title.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: journal
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_journal_filled
+        config:
+          severity: warn
+  - name: pages
+    data_type: varchar
+    description: Page range as PubMed prints it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: pages
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_pages_filled
+        config:
+          severity: warn
+  - name: published
+    data_type: varchar
+    description: 'The journal issue''s publication date: year, month and day where given, or PubMed''s free-text
+      MedlineDate (e.g. 1998 Dec-1999 Jan).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: published
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_published_filled
+        config:
+          severity: warn
+  - name: doi
+    data_type: varchar
+    description: The article's DOI; empty where PubMed gives none, as for many older records.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: doi
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_doi_filled
+        config:
+          severity: warn
+  - name: pmcid
+    data_type: varchar
+    description: PubMed Central id, when the article is in PubMed Central.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: pmcid
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_pmcid_filled
+        config:
+          severity: warn
+  - name: page_url
+    data_type: varchar
+    description: The record's page on PubMed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: page_url
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_page_url_filled
+        config:
+          severity: warn
+  - name: language
+    data_type: varchar
+    description: Language codes of the article (e.g. eng, fre), joined with '; '. The title and abstract may be
+      in English when the article isn't.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: language
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_language_filled
+        config:
+          severity: warn
+  - name: publication_types
+    data_type: varchar
+    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: publication_types
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_publication_types_filled
+        config:
+          severity: warn
+  - name: mesh_headings
+    data_type: varchar
+    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after '
+      / ', joined with '; '. Empty for a record not yet indexed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: mesh_headings
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_mesh_headings_filled
+        config:
+          severity: warn
+  - name: keywords
+    data_type: varchar
+    description: Keywords the authors or publisher supplied, joined with '; '.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: keywords
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_keywords_filled
+        config:
+          severity: warn
+  - name: corrections
+    data_type: varchar
+    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
+      with ''; '' (e.g. ErratumIn: ...). Reference lists are left out.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: corrections
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_corrections_filled
+        config:
+          severity: warn
+  - name: retracted
+    data_type: boolean
+    description: True where PubMed marks the article a retracted publication or links a retraction notice to it.
+    meta:
+      logical_type: boolean
+      physical_type: BOOLEAN
+      source_field: retracted
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_pubmed_case_reports_retracted_filled
+        config:
+          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: 'The version of the source''s private store this row was read from: ''private-'' and a digest of

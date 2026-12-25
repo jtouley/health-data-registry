@@ -29,6 +29,106 @@ models:
           contract: contracts/pubmed_case_reports.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: pubmed_case_reports_one_row_per_pmid
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT pmid FROM {object} GROUP BY pmid HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: uniqueness
+          rule: one_row_per_pmid
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: One row per PubMed record.
+  - odcs_check:
+      name: pubmed_case_reports_one_record_per_doi
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT lower(doi) FROM {object} WHERE doi IS NOT NULL GROUP BY lower(doi)
+          HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: uniqueness
+          rule: one_record_per_doi
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'Two records give the same DOI: PubMed may hold one article twice, or a journal reused a DOI.
+            Both are shown.'
+  - odcs_check:
+      name: pubmed_case_reports_case_reports_only
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE publication_types IS NULL OR NOT contains(publication_types,
+          'Case Reports')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: case_reports_only
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: Every record carries the publication type Case Reports, which the search asks for.
+  - odcs_check:
+      name: pubmed_case_reports_retraction_is_marked
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (contains(coalesce(publication_types, ''), 'Retracted Publication')
+          OR contains(coalesce(corrections, ''), 'RetractionIn')) AND retracted IS NOT TRUE
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: retraction_is_marked
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: A record PubMed types as retracted, or links a retraction notice to, is marked retracted.
+  - odcs_check:
+      name: pubmed_case_reports_year_is_plausible
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE year IS NULL OR year NOT BETWEEN 1800 AND 2100
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: year_is_plausible
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: Every record has a publication year between 1800 and 2100.
+  - odcs_check:
+      name: pubmed_case_reports_title_filled
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE title IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: title_filled
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: A record with no title can't be cited from this copy; read it at its link.
+  - odcs_check:
+      name: pubmed_case_reports_journal_filled
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE journal IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: journal_filled
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: A record with no journal can't be cited from this copy; read it at its link.
+  - odcs_check:
+      name: pubmed_case_reports_authors_filled
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE authors IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: authors_filled
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: Some records name no author; cite them by title and journal.
+  - odcs_check:
       name: pubmed_case_reports_retrieved_at_format
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE retrieved_at IS NOT NULL AND NOT regexp_full_match(retrieved_at,
@@ -43,6 +143,303 @@ models:
           checks: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00; any other form
             is a data failure.
   - odcs_check:
+      name: pubmed_case_reports_fill_rate_record_status
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("record_status" IS NULL
+          OR trim(CAST("record_status" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_record_status
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for pubMed's processing status of the record (e.g.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_article_title
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("article_title" IS NULL
+          OR trim(CAST("article_title" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_article_title
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s ArticleTitle element: the title with its inline markup.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_abstract_parts
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_parts" IS NULL
+          OR trim(CAST("abstract_parts" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_abstract_parts
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s AbstractText element: the abstract''s parts as a JSON array,
+            each with its label where it has one and its text with inline markup.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_copyright_information
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("copyright_information"
+          IS NULL OR trim(CAST("copyright_information" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_copyright_information
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s CopyrightInformation element: the copyright line printed with
+            the abstract.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_author_list
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("author_list" IS NULL OR
+          trim(CAST("author_list" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_author_list
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s AuthorList element: the authors as a JSON array of their name
+            elements, in order.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_journal_title
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("journal_title" IS NULL
+          OR trim(CAST("journal_title" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_journal_title
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s Journal/Title element: the journal''s title.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_volume
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("volume" IS NULL OR trim(CAST("volume"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_volume
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for journal volume.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_issue
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("issue" IS NULL OR trim(CAST("issue"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_issue
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for journal issue.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_medline_pgn
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("medline_pgn" IS NULL OR
+          trim(CAST("medline_pgn" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_medline_pgn
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s MedlinePgn element: the page range.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_pub_date
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("pub_date" IS NULL OR trim(CAST("pub_date"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_pub_date
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s PubDate element: the journal issue''s publication date as a
+            JSON object of its parts.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_article_ids
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("article_ids" IS NULL OR
+          trim(CAST("article_ids" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_article_ids
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s ArticleIdList element: the article''s own identifiers as a JSON
+            array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_elocation_ids
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("elocation_ids" IS NULL
+          OR trim(CAST("elocation_ids" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_elocation_ids
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s ELocationID element: the electronic location identifiers as
+            a JSON array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_language_list
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("language_list" IS NULL
+          OR trim(CAST("language_list" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_language_list
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s Language element: the language codes as a JSON array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_publication_type_list
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("publication_type_list"
+          IS NULL OR trim(CAST("publication_type_list" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_publication_type_list
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s PublicationTypeList element: the publication types as a JSON
+            array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_mesh_heading_list
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("mesh_heading_list" IS
+          NULL OR trim(CAST("mesh_heading_list" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_mesh_heading_list
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s MeshHeadingList element: the subject headings and their qualifiers
+            as a JSON array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_keyword_list
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("keyword_list" IS NULL
+          OR trim(CAST("keyword_list" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_keyword_list
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s KeywordList element: the keywords as a JSON array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_comments_corrections_list
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("comments_corrections_list"
+          IS NULL OR trim(CAST("comments_corrections_list" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_comments_corrections_list
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: 'No row has a value for pubMed''s CommentsCorrectionsList element: linked comments, errata and
+            retraction notices as a JSON array.'
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_condition_tags
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("condition_tags" IS NULL
+          OR trim(CAST("condition_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_condition_tags
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for conditions named in the title or abstract by our fixed word rules (research_tags.py),
+            separated by '; '.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_design_tags
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("design_tags" IS NULL OR
+          trim(CAST("design_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_design_tags
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for study designs named in the title or abstract by our fixed word rules.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_data_source_tags
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("data_source_tags" IS NULL
+          OR trim(CAST("data_source_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_data_source_tags
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for kinds of data named in the title or abstract by our fixed word rules.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_geography_tags
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("geography_tags" IS NULL
+          OR trim(CAST("geography_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_geography_tags
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for countries and regions named in the title or abstract by our fixed word
+            rules.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_year
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("year" IS NULL OR trim(CAST("year"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_year
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for year of the journal issue's publication date (published).
+  - odcs_check:
       name: pubmed_case_reports_fill_rate_title
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("title" IS NULL OR trim(CAST("title"
@@ -54,7 +451,34 @@ models:
           dimension: completeness
           rule: fill_rate_title
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for the article's title as PubMed gives it, inline markup removed.
+          checks: No row has a value for the article's title, inline markup removed.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_abstract_text
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_text" IS NULL
+          OR trim(CAST("abstract_text" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_abstract_text
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for the abstract in plain text; a structured abstract keeps each part's label.
+  - odcs_check:
+      name: pubmed_case_reports_fill_rate_copyright_notice
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("copyright_notice" IS NULL
+          OR trim(CAST("copyright_notice" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_copyright_notice
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for the copyright line PubMed prints with the abstract; empty where it prints
+            none, which does not mean the abstract is free of copyright.
   - odcs_check:
       name: pubmed_case_reports_fill_rate_authors
       arguments:
@@ -83,32 +507,6 @@ models:
           contract: contracts/pubmed_case_reports.odcs.yaml
           checks: No row has a value for the journal's title.
   - odcs_check:
-      name: pubmed_case_reports_fill_rate_volume
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("volume" IS NULL OR trim(CAST("volume"
-          AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_volume
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for journal volume.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_issue
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("issue" IS NULL OR trim(CAST("issue"
-          AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_issue
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for journal issue.
-  - odcs_check:
       name: pubmed_case_reports_fill_rate_pages
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("pages" IS NULL OR trim(CAST("pages"
@@ -120,7 +518,7 @@ models:
           dimension: completeness
           rule: fill_rate_pages
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for page range as PubMed prints it (MedlinePgn).
+          checks: No row has a value for page range as PubMed prints it.
   - odcs_check:
       name: pubmed_case_reports_fill_rate_published
       arguments:
@@ -133,8 +531,8 @@ models:
           dimension: completeness
           rule: fill_rate_published
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: 'No row has a value for the journal issue''s publication date as PubMed gives it: year, month
-            and day where given, or its free-text MedlineDate (e.g.'
+          checks: 'No row has a value for the journal issue''s publication date: year, month and day where given,
+            or PubMed''s free-text MedlineDate (e.g.'
   - odcs_check:
       name: pubmed_case_reports_fill_rate_doi
       arguments:
@@ -147,8 +545,7 @@ models:
           dimension: completeness
           rule: fill_rate_doi
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for the article's DOI as PubMed gives it; empty where it gives none, as for
-            most older records.
+          checks: No row has a value for the article's DOI; empty where PubMed gives none, as for many older records.
   - odcs_check:
       name: pubmed_case_reports_fill_rate_pmcid
       arguments:
@@ -163,6 +560,19 @@ models:
           contract: contracts/pubmed_case_reports.odcs.yaml
           checks: No row has a value for pubMed Central id, when the article is in PubMed Central.
   - odcs_check:
+      name: pubmed_case_reports_fill_rate_page_url
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("page_url" IS NULL OR trim(CAST("page_url"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_page_url
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for the record's page on PubMed.
+  - odcs_check:
       name: pubmed_case_reports_fill_rate_language
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("language" IS NULL OR trim(CAST("language"
@@ -174,7 +584,7 @@ models:
           dimension: completeness
           rule: fill_rate_language
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for language codes of the article as PubMed gives them (e.g.
+          checks: No row has a value for language codes of the article (e.g.
   - odcs_check:
       name: pubmed_case_reports_fill_rate_publication_types
       arguments:
@@ -230,100 +640,19 @@ models:
           checks: 'No row has a value for comments, errata and retraction notices PubMed links to the record, each
             as type: citation, joined with ''; '' (e.g.'
   - odcs_check:
-      name: pubmed_case_reports_fill_rate_record_status
+      name: pubmed_case_reports_fill_rate_retracted
       arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("record_status" IS NULL
-          OR trim(CAST("record_status" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("retracted" IS NULL OR
+          trim(CAST("retracted" AS VARCHAR)) = '')) / count(*) END FROM {object}
         condition: measured < 1.0
       config:
         severity: warn
         meta:
           dimension: completeness
-          rule: fill_rate_record_status
+          rule: fill_rate_retracted
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for pubMed's processing status of the record (e.g.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_abstract_text
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_text" IS NULL
-          OR trim(CAST("abstract_text" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_abstract_text
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for the abstract as PubMed gives it, inline markup removed; a structured abstract
-            keeps each part's label.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_copyright_notice
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("copyright_notice" IS NULL
-          OR trim(CAST("copyright_notice" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_copyright_notice
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for the copyright line PubMed prints with the abstract; empty where it prints
-            none, which does not mean the abstract is free of copyright.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_condition_tags
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("condition_tags" IS NULL
-          OR trim(CAST("condition_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_condition_tags
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for conditions named in the title or abstract by our fixed word rules (research_tags.py),
-            separated by '; '.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_design_tags
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("design_tags" IS NULL OR
-          trim(CAST("design_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_design_tags
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for study designs named in the title or abstract by our fixed word rules.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_data_source_tags
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("data_source_tags" IS NULL
-          OR trim(CAST("data_source_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_data_source_tags
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for kinds of data named in the title or abstract by our fixed word rules.
-  - odcs_check:
-      name: pubmed_case_reports_fill_rate_geography_tags
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("geography_tags" IS NULL
-          OR trim(CAST("geography_tags" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_geography_tags
-          contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for countries and regions named in the title or abstract by our fixed word
-            rules.
+          checks: No row has a value for true where PubMed marks the article a retracted publication or links a
+            retraction notice to it.
   columns:
   - name: pmid
     data_type: varchar
@@ -335,57 +664,68 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: collection
+  - name: record_status
     data_type: varchar
-    description: The collection the row belongs to, as the catalog entry names it (the same on every row).
+    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: collection
+      source_field: record_status
       unit: null
       codes: []
       missing_codes: []
-  - name: year
-    data_type: integer
-    description: Year of the journal issue's publication date as PubMed gives it (published). Not the year the patient
-      was seen, and not the date the article first appeared online. Where the date names no year, the year of the
-      search that found the record.
-    meta:
-      logical_type: integer
-      physical_type: INTEGER
-      source_field: year
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: title
+  - name: article_title
     data_type: varchar
-    description: The article's title as PubMed gives it, inline markup removed. A title PubMed translated from another
-      language is shown in square brackets.
+    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Kept exactly as PubMed sends
+      it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: title
+      source_field: article_title
       unit: null
       codes: []
       missing_codes: []
-  - name: authors
+  - name: abstract_parts
     data_type: varchar
-    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with ';
-      '.
+    description: 'PubMed''s AbstractText element: the abstract''s parts as a JSON array, each with its label where
+      it has one and its text with inline markup. Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: authors
+      source_field: abstract_parts
       unit: null
       codes: []
       missing_codes: []
-  - name: journal
+  - name: copyright_information
     data_type: varchar
-    description: The journal's title.
+    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Kept exactly
+      as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: journal
+      source_field: copyright_information
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: author_list
+    data_type: varchar
+    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Kept
+      exactly as PubMed sends it; not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: author_list
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: journal_title
+    data_type: varchar
+    description: 'PubMed''s Journal/Title element: the journal''s title. Kept exactly as PubMed sends it; not for
+      display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: journal_title
       unit: null
       codes: []
       missing_codes: []
@@ -409,140 +749,121 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: pages
+  - name: medline_pgn
     data_type: varchar
-    description: Page range as PubMed prints it (MedlinePgn).
+    description: 'PubMed''s MedlinePgn element: the page range. Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: pages
+      source_field: medline_pgn
       unit: null
       codes: []
       missing_codes: []
-  - name: published
+  - name: pub_date
     data_type: varchar
-    description: 'The journal issue''s publication date as PubMed gives it: year, month and day where given, or
-      its free-text MedlineDate (e.g. 1998 Dec-1999 Jan).'
+    description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts.
+      Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: published
+      source_field: pub_date
       unit: null
       codes: []
       missing_codes: []
-  - name: doi
+  - name: article_ids
     data_type: varchar
-    description: The article's DOI as PubMed gives it; empty where it gives none, as for most older records.
+    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Kept exactly
+      as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: doi
+      source_field: article_ids
       unit: null
       codes: []
       missing_codes: []
-  - name: pmcid
+  - name: elocation_ids
     data_type: varchar
-    description: PubMed Central id, when the article is in PubMed Central.
+    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Kept exactly
+      as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: pmcid
+      source_field: elocation_ids
       unit: null
       codes: []
       missing_codes: []
-  - name: page_url
+  - name: language_list
     data_type: varchar
-    description: The record's page on PubMed.
+    description: 'PubMed''s Language element: the language codes as a JSON array. Kept exactly as PubMed sends it;
+      not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: page_url
+      source_field: language_list
       unit: null
       codes: []
       missing_codes: []
-  - name: language
+  - name: publication_type_list
     data_type: varchar
-    description: Language codes of the article as PubMed gives them (e.g. eng, fre), joined with '; '. The title
-      and abstract may be in English when the article isn't.
+    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Kept exactly as
+      PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: language
+      source_field: publication_type_list
       unit: null
       codes: []
       missing_codes: []
-  - name: publication_types
+  - name: mesh_heading_list
     data_type: varchar
-    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article). 'Retracted Publication'
-      marks a retracted article.
+    description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array.
+      Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: publication_types
+      source_field: mesh_heading_list
       unit: null
       codes: []
       missing_codes: []
-  - name: mesh_headings
+  - name: keyword_list
     data_type: varchar
-    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after '
-      / ', joined with '; '. Empty for a record not yet indexed.
+    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Kept exactly as PubMed sends it;
+      not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: mesh_headings
+      source_field: keyword_list
       unit: null
       codes: []
       missing_codes: []
-  - name: keywords
+  - name: comments_corrections_list
     data_type: varchar
-    description: Keywords the authors or publisher supplied, joined with '; '.
+    description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a
+      JSON array. Kept exactly as PubMed sends it; not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: keywords
+      source_field: comments_corrections_list
       unit: null
       codes: []
       missing_codes: []
-  - name: corrections
+  - name: collection
     data_type: varchar
-    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
-      with ''; '' (e.g. RetractionIn: ...). Reference lists are left out.'
+    description: The collection the row belongs to, as the catalog entry names it (added by this registry).
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: corrections
+      source_field: collection
       unit: null
       codes: []
       missing_codes: []
-  - name: record_status
-    data_type: varchar
-    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
+  - name: search_year
+    data_type: integer
+    description: The publication year of the search that found the record (added by this registry).
     meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: record_status
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: abstract_text
-    data_type: varchar
-    description: The abstract as PubMed gives it, inline markup removed; a structured abstract keeps each part's
-      label. Empty where PubMed has none, as for many older records.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: abstract_text
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: copyright_notice
-    data_type: varchar
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
-      mean the abstract is free of copyright.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: copyright_notice
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: search_year
       unit: null
       codes: []
       missing_codes: []
@@ -615,6 +936,185 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: year
+    data_type: integer
+    description: Year of the journal issue's publication date (published). Not the year the patient was seen, and
+      not the date the article first appeared online. Where the date names no year, search_year.
+    meta:
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: year
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: title
+    data_type: varchar
+    description: The article's title, inline markup removed. A title PubMed translated from another language is
+      shown in square brackets.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: abstract_text
+    data_type: varchar
+    description: The abstract in plain text; a structured abstract keeps each part's label. Empty where PubMed has
+      none, as for many older records.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: abstract_text
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: copyright_notice
+    data_type: varchar
+    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
+      mean the abstract is free of copyright.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: copyright_notice
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: authors
+    data_type: varchar
+    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with ';
+      '.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: authors
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: journal
+    data_type: varchar
+    description: The journal's title.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: journal
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: pages
+    data_type: varchar
+    description: Page range as PubMed prints it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: pages
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: published
+    data_type: varchar
+    description: 'The journal issue''s publication date: year, month and day where given, or PubMed''s free-text
+      MedlineDate (e.g. 1998 Dec-1999 Jan).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: published
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: doi
+    data_type: varchar
+    description: The article's DOI; empty where PubMed gives none, as for many older records.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: doi
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: pmcid
+    data_type: varchar
+    description: PubMed Central id, when the article is in PubMed Central.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: pmcid
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: page_url
+    data_type: varchar
+    description: The record's page on PubMed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: page_url
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: language
+    data_type: varchar
+    description: Language codes of the article (e.g. eng, fre), joined with '; '. The title and abstract may be
+      in English when the article isn't.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: language
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: publication_types
+    data_type: varchar
+    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: publication_types
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: mesh_headings
+    data_type: varchar
+    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after '
+      / ', joined with '; '. Empty for a record not yet indexed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: mesh_headings
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: keywords
+    data_type: varchar
+    description: Keywords the authors or publisher supplied, joined with '; '.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: keywords
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: corrections
+    data_type: varchar
+    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
+      with ''; '' (e.g. ErratumIn: ...). Reference lists are left out.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: corrections
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: retracted
+    data_type: boolean
+    description: True where PubMed marks the article a retracted publication or links a retraction notice to it.
+    meta:
+      logical_type: boolean
+      physical_type: BOOLEAN
+      source_field: retracted
       unit: null
       codes: []
       missing_codes: []

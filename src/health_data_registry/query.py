@@ -2115,7 +2115,11 @@ class Engine:
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
         # dbt raw source reads it from too (Contract.stored_columns).
-        fields = ds.contract.stored_columns
+        from health_data_registry.staging import raw_fields
+
+        # A staging step may make some columns, so only what the store holds is handed to it.
+        stored = ds.contract.stored_columns
+        fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
         records = [{f: r.get(col) for f, col in fields.items()} for r in records]
         urls: list[str] = []
         shas: list[str] = []

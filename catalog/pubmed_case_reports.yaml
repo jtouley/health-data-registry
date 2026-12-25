@@ -25,6 +25,8 @@ research_columns:
   text_licence: copyright_notice
   record_type: published_paper
   search: [mesh_headings, keywords]
+  # The stored element the abstract is made from, which the release leak check reads.
+  text_stored: abstract_parts
 models: private_tier
 citation: "<authors>. <title> <journal>. <published>;<volume>(<issue>):<pages>. PMID <pmid>. <page_url> (record from PubMed, U.S. National Library of Medicine, accessed <retrieved_at>)."
 apa:
@@ -39,6 +41,9 @@ source:
   # A US government host: its robots.txt disallows everything, which the access policy overrides there and records
   # (ADR 0016 section 4). E-utilities is NLM's documented service for programs. At least 10 s between requests.
   government_host: true
+  # PubMed's elements are stored as sent; this step makes the columns read from them.
+  extensions:
+    - {name: pubmed_record, hook: staging}
   conference_name: PubMed case reports
   eutils:
     database: pubmed

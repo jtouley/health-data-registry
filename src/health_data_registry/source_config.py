@@ -96,7 +96,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "tableau": frozenset(),
     "doi": frozenset(),
     "dashboard_export": frozenset({"staging"}),
-    "eutils": frozenset(),
+    "eutils": frozenset({"staging"}),
 }
 
 

@@ -28,6 +28,12 @@ an outside service; the registry never does that.
    `email` or key is sent.
 6. **Small fetches.** Each row cites the request it was read from, so records are fetched 20 at a time: the address
    stays short in an answer. A wider selection would raise `records_per_fetch`.
+7. **Stored as sent** (ADR 0015). The store holds PubMed's own elements, inline markup kept and repeated or nested
+   elements as JSON, plus metadata this registry adds (collection, year searched, word-rule tags, provenance). The
+   `pubmed_record` staging step makes the readable columns on each read, the same SQL in the server and in dbt.
+8. **Retractions.** A record PubMed types as retracted, or links a retraction notice to, is marked `retracted`.
+   `find_prior_work` says so first in `record_type` and in a note, and `query_sql` names it whatever columns the
+   query kept.
 
 ## Consequences
 

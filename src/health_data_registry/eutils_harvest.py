@@ -12,8 +12,10 @@ record PubMed no longer selects goes. Raw answers are kept in the source's priva
 
 from __future__ import annotations
 
+import html
+import re
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, date
 from pathlib import Path
 from typing import Any
@@ -78,18 +80,21 @@ class HarvestSummary:
         return out
 
 
-def _row(r: eutils.Record, *, year: int, name: str, url: str, sha: str, when: str) -> dict[str, Any]:
-    got = asdict(r)
-    got.update(
-        year=year,
-        collection=name,
-        page_url=eutils.PAGE_URL.format(pmid=r.pmid),
-        source_url=url,
-        raw_sha256=sha,
-        retrieved_at=when,
-        **research_tags.tag_record(r.title or "", r.abstract_text),
-    )
-    return got
+def _row(
+    record: dict[str, str | None], *, year: int, name: str, url: str, sha: str, when: str
+) -> dict[str, Any]:
+    """PubMed's elements as sent, with the metadata this registry adds: the collection, the year searched, where and
+    when it was read, and our word-rule tags over the record's plain text."""
+    plain = re.sub(r"<[^>]*>", " ", f"{record['article_title'] or ''} {record['abstract_parts'] or ''}")
+    return {
+        **record,
+        "collection": name,
+        "search_year": str(year),
+        "source_url": url,
+        "raw_sha256": sha,
+        "retrieved_at": when,
+        **research_tags.tag_record(record["article_title"] or "", html.unescape(plain)),
+    }
 
 
 def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
@@ -132,12 +137,12 @@ def harvest(
         got = call(eutils.fetch_url(base, cfg.database, batch))
         when = got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
         records = eutils.parse_records(got.content)
-        summary.missing += len(set(batch) - {r.pmid for r in records})
+        summary.missing += len(set(batch) - {r["pmid"] for r in records})
         for r in records:
-            if r.year is not None and r.year != year:
+            if eutils.publication_year(r) not in (None, year):
                 summary.other_year += 1
                 continue
-            rows[r.pmid] = _row(r, year=year, name=name, url=got.url, sha=got.sha256, when=when)
+            rows[str(r["pmid"])] = _row(r, year=year, name=name, url=got.url, sha=got.sha256, when=when)
     summary.rows = len(rows)
     summary.complete = summary.missing == 0
     partition = f"year={year}"

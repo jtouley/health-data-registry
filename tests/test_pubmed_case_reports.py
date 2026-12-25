@@ -3,11 +3,13 @@ and suggest_datasets use it. Synthetic records only."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+import duckdb
 import pytest
 
 from health_data_registry import eutils_harvest, private, tools
@@ -35,23 +37,43 @@ def _named(out: Any) -> list[dict[str, Any]]:
     return [{name: row[i] for i, name in enumerate(columns)} for row in out["rows"]]
 
 
-def test_a_record_is_read_as_pubmed_sends_it() -> None:
+def test_a_record_is_kept_as_pubmed_sends_it() -> None:
     [r] = eutils.parse_records(article_set(article("1")))
-    assert r.title == "A synthetic Bartonella case."
-    assert r.abstract_text == "CASE: A synthetic patient.\nPlain part."
-    assert r.authors == "Ann Doe; Synthetic Group"
-    assert (r.year, r.published, r.doi) == (2024, "2024 Jan", "10.5555/synthetic.1")
-    assert r.mesh_headings == "Endocarditis, Bacterial / microbiology"
-    assert r.corrections == "ErratumIn: Synth J. 2025"
-    assert r.copyright_notice == "Synthetic notice."
+    assert r["article_title"] == "A synthetic <i>Bartonella</i> case."
+    assert json.loads(r["abstract_parts"] or "") == [
+        {"Label": "CASE", "text": "A synthetic patient."},
+        {"text": "Plain part."},
+    ]
+    assert json.loads(r["author_list"] or "") == [
+        {"LastName": "Doe", "ForeName": "Ann"},
+        {"CollectiveName": "Synthetic Group"},
+    ]
+    # Nothing is made at load: no joined names, no plain title, no year.
+    assert not {"title", "authors", "year", "doi"} & set(r)
 
 
-def test_a_free_text_date_gives_its_first_year_and_a_dateless_record_none() -> None:
+def test_the_staging_step_makes_the_readable_columns(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title="A <i>Bartonella</i> &amp; valve case."))})
+    [held] = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024").values()
+    assert held["article_title"] == "A <i>Bartonella</i> &amp; valve case." and "title" not in held
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT * FROM {SOURCE}")
+    [r] = [dict(zip(got["columns"], row, strict=True)) for row in got["rows"]]
+    assert r["title"] == "A Bartonella & valve case."
+    assert r["abstract_text"] == "CASE: A synthetic patient.\nPlain part."
+    assert r["authors"] == "Ann Doe; Synthetic Group"
+    assert (r["year"], r["published"], r["doi"]) == (2024, "2024 Jan", "10.5555/synthetic.1")
+    assert r["mesh_headings"] == "Endocarditis, Bacterial / microbiology"
+    assert r["corrections"] == "ErratumIn: Synth J. 2025"
+    assert r["copyright_notice"] == "Synthetic notice." and r["retracted"] is False
+    assert r["page_url"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
+
+
+def test_a_free_text_date_is_filed_by_its_first_year(catalogue: Registry) -> None:
     [a, b] = eutils.parse_records(
         article_set(article("1", medline_date="1998 Dec-1999 Jan"), article("2", year=None))
     )
-    assert (a.year, a.published) == (1998, "1998 Dec-1999 Jan")
-    assert b.year is None
+    assert eutils.publication_year(a) == 1998
+    assert eutils.publication_year(b) is None
 
 
 @pytest.mark.parametrize(
@@ -177,12 +199,68 @@ def test_subject_headings_are_searched(catalogue: Registry, tmp_path: Path) -> N
     assert [r["pmid"] for r in _named(out)] == ["1"]
 
 
-def test_a_retracted_report_is_marked(catalogue: Registry, tmp_path: Path) -> None:
-    _harvest(
-        catalogue, tmp_path, {"1": (2024, article("1", types=["Case Reports", "Retracted Publication"]))}
+@pytest.mark.parametrize(
+    "record",
+    [
+        article("1", types=["Case Reports", "Retracted Publication"]),
+        # The notice is linked before PubMed changes the publication type.
+        article("1").replace('RefType="ErratumIn"', 'RefType="RetractionIn"'),
+    ],
+)
+def test_a_retracted_report_is_never_shown_without_saying_so(
+    catalogue: Registry, tmp_path: Path, record: str
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    engine = _engine(catalogue, tmp_path)
+    out = tools.find_prior_work(catalogue, engine, conference="PubMed", fmt="json")
+    assert [r["record_type"] for r in _named(out)] == ["RETRACTED published case report"]
+    assert any("RETRACTED" in n for n in out["notes"])  # type: ignore[index]
+    # A query that keeps only the title is told too.
+    got = tools.query_sql(engine, f"SELECT title FROM {SOURCE}", fmt="json")
+    assert any("RETRACTED in this result: PMID 1" in n for n in got["notes"])  # type: ignore[index]
+
+
+def _failing(catalogue: Registry, row: dict[str, Any]) -> set[str]:
+    """The contract's rules that one row, otherwise good, breaks."""
+    good: dict[str, Any] = {
+        "pmid": "1", "doi": "10.5555/a", "publication_types": "Case Reports", "corrections": None,
+        "retracted": False, "year": 2024, "title": "T", "journal": "J", "authors": "A",
+    }  # fmt: skip
+    rows = [good, {**good, "pmid": "2", "doi": "10.5555/b", **row}]
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE t (pmid VARCHAR, doi VARCHAR, publication_types VARCHAR, corrections VARCHAR, "
+        "retracted BOOLEAN, year INTEGER, title VARCHAR, journal VARCHAR, authors VARCHAR, retrieved_at VARCHAR)"
     )
-    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
-    assert any("retracted publication" in n for n in out["notes"])  # type: ignore[index]
+    for r in rows:
+        con.execute("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)", [r[k] for k in good])
+    contract = catalogue.get(SOURCE).contract.raw
+    broken = set()
+    for rule in contract["schema"][0]["quality"]:
+        found = con.execute(rule["query"].replace("{object}", "t")).fetchone()
+        assert found is not None
+        if found[0] != rule["mustBe"]:
+            broken.add(rule["id"])
+    return broken
+
+
+@pytest.mark.parametrize(
+    ("bad", "rule"),
+    [
+        ({"pmid": "1"}, "one_row_per_pmid"),
+        ({"doi": "10.5555/A"}, "one_record_per_doi"),
+        ({"publication_types": "Journal Article"}, "case_reports_only"),
+        ({"publication_types": "Case Reports; Retracted Publication"}, "retraction_is_marked"),
+        ({"corrections": "RetractionIn: Synth J."}, "retraction_is_marked"),
+        ({"year": None}, "year_is_plausible"),
+        ({"title": None}, "title_filled"),
+        ({"journal": None}, "journal_filled"),
+        ({"authors": None}, "authors_filled"),
+    ],
+)
+def test_each_quality_rule_can_fail(catalogue: Registry, bad: dict[str, Any], rule: str) -> None:
+    assert _failing(catalogue, {}) == set()
+    assert _failing(catalogue, bad) == {rule}
 
 
 def test_a_year_read_with_no_report_counts_as_searched(catalogue: Registry, tmp_path: Path) -> None:
@@ -220,3 +298,16 @@ def test_a_reachable_store_with_nothing_in_it_is_not_called_unreachable(
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="Bartonella", fmt="json")
     notes = " ".join(out["notes"])  # type: ignore[index]
     assert "nothing is stored for it yet" in notes and "could not be read now" not in notes
+
+
+def test_a_line_separator_inside_a_value_never_splits_a_stored_row(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    """PubMed's text holds U+2028 and U+0085, which str.splitlines cuts at; a stored row is one line."""
+    title = "A case\u2028of\u0085something."
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title=title))})
+    _harvest(catalogue, tmp_path, {"2": (2023, article("2", year="2023"))}, 2023)
+    [held] = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024").values()
+    assert held["article_title"] == title
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
+    assert sorted(r["pmid"] for r in _named(out)) == ["1", "2"]
