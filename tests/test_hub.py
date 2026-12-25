@@ -1394,3 +1394,20 @@ def test_a_cached_tag_is_replaced_whole(tmp_path: Path, monkeypatch: pytest.Monk
     h._save_cached_tag("org/repo", "release-2", "b" * 40)
     assert h._read_cached_tags("org/repo") == {"release-1": "a" * 40}
     assert [p.name for p in path.parent.iterdir()] == [path.name]
+
+
+def test_an_interrupted_write_of_the_dropped_sources_keeps_the_earlier_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = Hub(url="unused", cache=tmp_path)
+    h._tag_cache_path("org/repo").parent.mkdir(parents=True)
+    h._dropped = frozenset({"a"})
+    h._save_dropped("org/repo", "release-1")
+
+    def stopped(*_: Any) -> None:
+        raise OSError("stopped before the swap")
+
+    monkeypatch.setattr(os, "replace", stopped)
+    h._dropped = frozenset({"a", "b"})
+    h._save_dropped("org/repo", "release-1")
+    assert h._read_dropped("org/repo", "release-1") == {"a"}

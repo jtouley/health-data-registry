@@ -437,6 +437,18 @@ def evict(root: Path, max_bytes: int, keep: set[Path]) -> list[Path]:
     return removed
 
 
+def _write_whole(path: Path, text: str) -> None:
+    """Replace `path` with `text`, whole or not at all: an offline restart reads these files."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
+
+
 def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
     """The build a source's release entry names ({build_id, manifest, sha256}), as the release states it: (None,
     None) for a release made before build manifests. A build that is not a build id and a sha256, or that differs
@@ -604,14 +616,9 @@ class Hub:
         path = self._tag_cache_path(repo)
         tags = self._read_cached_tags(repo)
         tags[tag] = commit
-        tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
-        try:
+        with contextlib.suppress(OSError):
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(tags, sort_keys=True), encoding="utf-8")
-            os.replace(tmp, path)  # whole or not at all: an offline restart reads it
-        except OSError:
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
+            _write_whole(path, json.dumps(tags, sort_keys=True))
 
     def _dropped_path(self, repo: str, tag: str) -> Path:
         return self._tag_cache_path(repo).with_name(f".dropped-{tag}.json")
@@ -621,7 +628,7 @@ class Hub:
         path = self._dropped_path(repo, tag)
         try:
             if self._dropped:
-                path.write_text(json.dumps(sorted(self._dropped)), encoding="utf-8")
+                _write_whole(path, json.dumps(sorted(self._dropped)))
             else:
                 path.unlink(missing_ok=True)
         except OSError:

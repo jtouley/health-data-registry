@@ -1043,7 +1043,7 @@ def test_two_downloads_of_one_store_at_once_never_share_the_fresh_folder(tmp_pat
         if not first_is_writing.is_set():
             (local / "one.jsonl").write_text("{}")
             first_is_writing.set()
-            second_started.wait(1)  # the second download must not reach this folder while it is in use
+            assert second_started.wait(5)  # the second never waits for this one, and never reaches its folder
             (local / "two.jsonl").write_text("{}")
         else:
             second_started.set()
