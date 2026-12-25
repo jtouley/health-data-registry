@@ -287,6 +287,11 @@ from {{ ref('int_cdc_nwss_mpox_place_keys') }} as src
 where src."state_territory" is not null and src.place_key is null
 group by src."state_territory"
 union all
+select 'cdc_outpatient_antibiotic_rx' as dataset, cast(src."location" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_outpatient_antibiotic_rx_place_keys') }} as src
+where src."location" is not null and src.place_key is null
+group by src."location"
+union all
 select 'detroit_dhd_covid_vax_places' as dataset, cast(src."place_label" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_detroit_dhd_covid_vax_places_place_keys') }} as src
 where src."place_label" is not null and src.place_key is null
