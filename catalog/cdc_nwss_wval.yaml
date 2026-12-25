@@ -17,10 +17,11 @@ shape: surveillance_series
 grain: "One row is one wastewater sampling site, one virus (SARS-CoV-2, influenza A or RSV) and one CDC/MMWR week (by its Saturday), holding CDC's wastewater viral activity level (WVAL) for the site and its category (Very Low to Very High), the state or territory, the counties and the estimated number of people the site serves, and which programs supplied the samples."
 refresh: weekly
 licence:
-  # The dataset's Socrata metadata names the licence: Public Domain U.S. Government (read 2026-12-02). Some rows'
+  # The dataset's Socrata metadata names the licence: Public Domain U.S. Government (read 2026-12-25). Some rows'
   # samples come from WastewaterSCAN, whose results CDC's sample-level NWSS tables (j9g8-acpt, xpxn-rzgz) say are
-  # under Stanford's CC BY-NC 4.0; this table's own metadata says nothing of that. Whether those terms reach CDC's
-  # WVAL is an open question for the maintainer (see the contract) before the source is reviewed.
+  # under Stanford's CC BY-NC 4.0; this table's own metadata says nothing of that. It is published on CDC's own
+  # public-domain statement for this table (atcp-73re), by the maintainer's decision of 25 December 2026, relayed
+  # in the lead session session_01TipAHLZan3wdSdyhFTcNzr. The decision covers this table only.
   id: public-domain-us-federal
   redistribution: true
   terms_url: https://www.usa.gov/government-works
@@ -47,7 +48,7 @@ caveats:
   - "CDC recalculates baselines twice a year for SARS-CoV-2 (1 April and 1 October) and once for influenza A and RSV (1 August), and revised the method on 14 August 2026, each time rewriting every earlier week. Each load is kept whole, so a figure can be traced to the load it came from."
   - "A few sites have very large values (on 2 December 2026 the largest was about 2.7 × 10^21, for RSV). They are kept as published; what they mean is an open question in the contract."
   - "Influenza A only: this table has no influenza B."
-  - "Some rows' samples come from WastewaterSCAN, an academic programme whose sample results CDC elsewhere describes as experimental and under Stanford's non-commercial licence (the source column names it). Whether those terms apply to CDC's activity level is an open question for the maintainer."
+  - "Some rows' samples come from WastewaterSCAN, an academic programme: the source column names it. CDC's metadata for this table of activity levels says it is public domain. CDC's separate sample-level wastewater tables describe WastewaterSCAN's sample results as experimental and mention Stanford's non-commercial CC BY-NC 4.0 terms."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a wastewater activity level is not a GBD measure, so these
   # key a row to a cause only. A maintainer confirms them on review. No GBD location: location_column is null,
