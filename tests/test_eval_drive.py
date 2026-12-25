@@ -29,7 +29,6 @@ from mcp.shared.exceptions import MCPError
 
 from eval import drive
 from eval.drive import DriveError, Limits, Outcome, Question, Setup
-from eval.label_check import run_git
 from eval.scorer import (
     DRIVE_HEADER_KEY,
     ExpectedRecord,
@@ -209,7 +208,7 @@ def git_checkout(path: Path) -> Path:
 
 
 def git(path: Path, *args: str) -> str:
-    return run_git(path, *args).strip()
+    return drive.git(path, *args).decode().strip()
 
 
 @dataclass

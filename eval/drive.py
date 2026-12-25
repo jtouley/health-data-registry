@@ -62,7 +62,9 @@ from typing import Any, Literal, Protocol, TextIO
 
 import anyio
 
-from .label_check import LabelCheckError, run_git
+from health_data_registry.ratchet import GitError
+from health_data_registry.ratchet import _git as git  # the Trusted gate's git reader, as contract_check uses
+
 from .scorer import DRIVE_HEADER_KEY as HEADER_KEY
 
 DRIVER_VERSION = "1"
@@ -315,9 +317,9 @@ def server_commit(server_dir: Path) -> tuple[str, bool]:
     """The server checkout's HEAD, and whether its tree has uncommitted changes."""
 
     try:
-        head = run_git(server_dir, "rev-parse", "HEAD").strip()
-        dirty = bool(run_git(server_dir, "status", "--porcelain").strip())
-    except LabelCheckError:
+        head = git(server_dir, "rev-parse", "HEAD").decode().strip()
+        dirty = bool(git(server_dir, "status", "--porcelain").strip())
+    except GitError:
         raise DriveError(
             f"{server_dir} is not a git checkout, so the server commit can't be recorded."
         ) from None

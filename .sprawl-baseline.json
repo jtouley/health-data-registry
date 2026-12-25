@@ -152,7 +152,6 @@
     "registry @ tests/test_doi_abstracts.py",
     "registry @ tests/test_paging.py",
     "registry @ tests/test_publish_leaks.py",
-    "repo @ tests/test_eval_label_check.py",
     "repo @ tests/test_mutate_changed.py",
     "repo @ tests/test_mutation_nightly.py",
     "repo @ tests/test_ratchet.py",

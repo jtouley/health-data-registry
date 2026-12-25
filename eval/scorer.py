@@ -130,7 +130,7 @@ type Split = Literal["dev", "test"]
 DEV_SHA256 = "7591b7f5294b25ccf582be2a24ae07584d1b6fa6c5dbaf96a2806a64c3f8ab7a"
 TEST_SHA256 = "6d689deb8179559a7d676587c6c3d5b91980af7a21ca64f72488121778646c53"
 # Re-audited TEST label sets: sha256 of the ciphertext -> sha256 of its plaintext. Each entry is added by a reviewed
-# pull request after a label re-audit (see `eval.label_check`); the frozen TEST v1 needs none. `load_expected`
+# pull request after a label re-audit; the frozen TEST v1 needs none. `load_expected`
 # accepts no other hash in place of the frozen one, and `eval.sealed_run` reads the ciphertext side.
 REAUDITED_TEST: Mapping[str, str] = MappingProxyType({})
 
