@@ -136,7 +136,7 @@ schema:
               cases:
                 - {when: {column: relative_standard_error, filled: false}, then: "no relative standard error published for this row"}
                 - {when: {column: relative_standard_error, below: 30}, then: "meets AHEAD's standard of reliability (relative standard error under 30%)"}
-                - {when: {column: relative_standard_error, at_most: 50}, then: "lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)"}
+                - {when: {column: relative_standard_error, atMost: 50}, then: "lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)"}
               otherwise: "unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)"
       - name: denominator
         physicalType: BIGINT

@@ -6,7 +6,8 @@ models:
     the count, with its status): every row of fct_cdc_heptracker whose case_or_death is ''Case'', none removed among
     them, none changed or added. The nationwide Total row is marked by is_total_row and is never added to the states
     beside it. The other columns carry fct_cdc_heptracker''s descriptions unchanged; condition, grouping, reported_count
-    and rate, which also speak of deaths, add a note that this port holds no death rows.'
+    and rate, which also speak of deaths, add a note that this port holds no death rows. reported_count''s unit
+    is the mart''s too (cases or deaths): here every count is of cases.'
   config:
     materialized: table
     contract:
@@ -51,7 +52,8 @@ models:
       name: us_hepatitis_cases_no_respelt_case_or_death_left_out
       arguments:
         compare_model: ref('fct_cdc_heptracker')
-        compare_row_condition: lower(trim("case_or_death")) in ('case')
+        compare_row_condition: lower(trim(regexp_replace("case_or_death", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('case')
       config:
         severity: warn
   columns:
