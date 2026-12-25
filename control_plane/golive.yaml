@@ -19,6 +19,18 @@ question_sets:
   # question is answered (min_answered_rate 1.0: a wrong refusal or an empty reply fails the run).
   min_correct_rate: 0.8
   min_answered_rate: 1.0
+  # A run that left a larger share of its questions unscored (the judge's key_error) doesn't count (#407).
+  max_not_scored_share: 0.1
+# A run counts only when it was judged under one of each of these (#406): the rubric and output schema
+# (golive_run.rubric_sha256), the prompts (golive_run.prompts_sha256) and eval/score.py's SCORER_VERSION.
+# To change one, add the new value here first, merge the change, then drop the old value (eval/README.md).
+accepted_versions:
+  rubric_sha256:
+    - c29fb60f7bba22c897bc8abededd2c85452aa6203ff2d9df1580c164d5cbf325  # rubric version 3
+  prompts_sha256:
+    - ed90144798f34aaeb0cd8bba4f8047c61e742c9116a2a2ec35dcc278cd079557  # prompts version 5
+  scorer_version:
+    - "1"
 # eval/score.py's weights (eval/rubric.md): a correct question, a partly correct one; and the relative tolerance the
 # judge applies to numbers.
 scoring:
