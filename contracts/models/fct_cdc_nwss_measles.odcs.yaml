@@ -265,6 +265,8 @@ schema:
     required: false
     description: CDC's identifier for the row of results, as sent. It names a row of a water sample's results, not a
       person (record_id in the source).
+    tags:
+    - not_pii
     customProperties:
     - property: role
       value: attribute
