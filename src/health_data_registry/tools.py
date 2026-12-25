@@ -6653,6 +6653,7 @@ def find_prior_work(
             _, got = engine.select(ds.id, _sql("SELECT DISTINCT", _collection_col(ds) + ", year FROM", table))
         except QueryRefused as err:
             unread.append((ds, err))
+            seen["empty"] = err.code == "private_store_empty"
             continue
         held = _held_years(engine, ds, got)
         held_by[ds.id] = held
@@ -6914,7 +6915,8 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             else ""
         ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
         if not c["read"]:
-            lines.append(f"{name}: not searched, because its store could not be read now.")
+            why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
+            lines.append(f"{name}: not searched, because {why}.")
         elif not c["searched"]:
             lines.append(f"{name}: not searched{lacks or '; the index holds no abstracts for it yet'}.")
         else:
@@ -7007,6 +7009,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         ]
         if private and code in (
             "private_store_unavailable",
+            "private_store_empty",
             "private_store_refused",
             "private_store_token_refused",
         ):
@@ -7033,6 +7036,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         own = code in (
             "lake_unverified",
             "private_store_unavailable",
+            "private_store_empty",
             "private_store_refused",
             "private_store_token_refused",
         )

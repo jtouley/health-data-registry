@@ -184,6 +184,8 @@ NEXT_STEPS: dict[str, str] = {
     "no_breakdown": "Ask again without that subgroup, or for one of the groups listed below.",
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
+    "private_store_empty": "Open the abstracts on the publisher's page named above, search PubMed, and ask again "
+    "in a few days.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
     "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
@@ -1506,6 +1508,27 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
+    """Why a private store gave no rows: reached and still empty, or not reached."""
+    from health_data_registry import private
+
+    e = ds.entry
+    if not e.models_in_memory and private.reached_and_empty(lake, ds):
+        return QueryRefused(
+            "private_store_empty",
+            f"{e.title} is kept in a private store, and nothing is stored in it yet: the first copy isn't "
+            f"finished, so no rows are shown. Open {e.publisher}'s own page, {e.source.landing_url}, instead.",
+            step,
+        )
+    return QueryRefused(
+        "private_store_unavailable",
+        f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
+        f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
+        f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
+        step,
+    )
+
+
 def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     """What an answer says when it reads a dashboard live because no stored read is usable. A dashboard the catalog
     marks blocked isn't read: the question is told the figures aren't available here."""
@@ -2081,13 +2104,7 @@ class Engine:
                 step,
             ) from err
         if got is None:
-            raise QueryRefused(
-                "private_store_unavailable",
-                f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
-                f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
-                f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
-                step,
-            )
+            raise _no_private_rows(self.lake, ds, step)
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)

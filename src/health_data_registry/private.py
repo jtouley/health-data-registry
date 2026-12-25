@@ -925,6 +925,13 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     return got
 
 
+def reached_and_empty(lake: Path, ds: Dataset) -> bool:
+    """Whether the source's hub dataset was read and holds no partition: the store is reachable and nothing has been
+    stored in it yet, which is not the same as a store that can't be reached."""
+    repo = hf_repo(ds.id)
+    return repo is not None and repo in _hub_read_at and not any(hub_cache(lake, ds.id).glob("*.jsonl"))
+
+
 # What the start-up check found for one private store's hub dataset (#812): a state, never a token or a reply.
 HubState = Literal[
     "visible", "not_visible", "disabled", "not_private", "token_refused", "not_reached", "not_configured"
