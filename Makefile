@@ -63,7 +63,7 @@ ratchet: ## The Trusted gate's ratchet on HEAD against BASE (default origin/main
 	$(UV) run python -m health_data_registry.ratchet --base $(BASE) --head HEAD
 
 contract-versions: ## Check that every contract changed since BASE carries the version bump its change class needs (contracts/_change_classes.yaml), every new owner decision matches git history, and the owner-decision export only grows
-	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
+	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main, or git fetch --unshallow origin main in a shallow clone) and run again" >&2; exit 1; }; \
 	$(UV) run python -m health_data_registry.contract_check --base "$$base"
 
 sprawl: ## No new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste (against .sprawl-baseline.json and .jscpd-baseline.json)

@@ -25,7 +25,15 @@ import duckdb
 import pytest
 import yaml
 
-from health_data_registry import cli, contract_changes, contract_check, decisions, hub, registry
+from health_data_registry import (
+    cli,
+    contract_changes,
+    contract_check,
+    contract_history,
+    decisions,
+    hub,
+    registry,
+)
 from health_data_registry.contract_changes import ChangeConfigError, classify, load_config, problems
 from health_data_registry.decisions import KINDS, DecisionError, DecisionLog, Event
 from health_data_registry.hub import Hub, HubError
@@ -1006,3 +1014,35 @@ def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path:
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert any("was deleted" in f for f in found)
+
+
+def test_a_shallow_clone_that_fails_says_history_is_cut_off(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Cut-off history makes a kept earlier text look as if git never held it: say the clone is shallow."""
+    origin, first = _repo(tmp_path)
+    earlier = _contract(origin, HOSTED[0]).read_bytes()
+    _bump(origin, HOSTED[0], _reword, "patch")
+    _commit(origin, "a metadata bump")
+    kept = contract_history.history_path(
+        HOSTED[0], str(yaml.safe_load(earlier)["version"]), hashlib.sha256(earlier).hexdigest()
+    )
+    for name, depth in (("shallow", ["--depth", "1"]), ("full", [])):
+        clone = tmp_path / name
+        _git(tmp_path, "clone", "-q", *depth, origin.as_uri(), str(clone))
+        (clone / kept).parent.mkdir(parents=True)
+        (clone / kept).write_bytes(earlier)
+    check = ["--base", "HEAD", "--root"]
+    said = "git fetch --unshallow origin main"
+
+    assert contract_check.main([*check, str(tmp_path / "shallow")]) == 1
+    err = capsys.readouterr().err
+    assert "not a text its contract ever had in git" in err and said in err
+    assert contract_check.main(["--base", first, "--root", str(tmp_path / "shallow")]) == 1  # could not run
+    assert said in capsys.readouterr().err
+
+    assert contract_check.main([*check, str(tmp_path / "full")]) == 0
+    (tmp_path / "full" / kept).write_bytes(earlier + b"# in no commit\n")
+    assert contract_check.main([*check, str(tmp_path / "full")]) == 1
+    err = capsys.readouterr().err
+    assert "FAIL " in err and "shallow" not in err

@@ -146,7 +146,8 @@ def against_merge_base(what: str, cmd: list[str]) -> int:
     if commit is None:
         print(
             f"{what}: no merge base with {BASE}, so what changed is unknown. "
-            "Fetch it (git fetch origin main) and commit again.",
+            "Fetch it (git fetch origin main, or git fetch --unshallow origin main in a shallow clone) and commit "
+            "again.",
             file=sys.stderr,
         )
         return 1

@@ -497,6 +497,20 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     return found, notes
 
 
+def _say_if_shallow(root: Path) -> None:
+    """After a failure in a shallow clone, say so: history that is cut off makes findings that aren't true."""
+    try:
+        shallow = _git(root, "rev-parse", "--is-shallow-repository").strip() == b"true"
+    except (OSError, RuntimeError):
+        return  # not a git checkout; the failure above already says what is wrong
+    if shallow:
+        print(
+            "contract versions: this clone is shallow, so git history is cut off and the result above may be wrong; "
+            "run `git fetch --unshallow origin main`, then `make contract-versions` again.",
+            file=sys.stderr,
+        )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     ap.add_argument("--base", required=True, help="the merge base to compare with")
@@ -526,15 +540,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             "and run `make contract-versions` again.",
             file=sys.stderr,
         )
+        _say_if_shallow(a.root)
         return 1
     try:
         found, notes = check(a.root, a.base, a.also_history)
     except (OSError, ValueError, RuntimeError, yaml.YAMLError) as e:
         print(
             f"contract versions: the check could not run ({e}). Check that --base names a commit this checkout "
-            "has (a shallow clone may need `git fetch --unshallow`), then run `make contract-versions` again.",
+            "has, then run `make contract-versions` again.",
             file=sys.stderr,
         )
+        _say_if_shallow(a.root)
         return 1
     for line in notes:
         print(f"note {line}")
@@ -542,7 +558,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"FAIL {line}", file=sys.stderr)
     if not found:
         print("contract versions: every changed contract is bumped as its change class requires")
-    return 1 if found else 0
+        return 0
+    _say_if_shallow(a.root)
+    return 1
 
 
 if __name__ == "__main__":
