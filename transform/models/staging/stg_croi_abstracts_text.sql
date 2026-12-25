@@ -5,7 +5,7 @@
 {{ config(enabled=var('private_tier', false), schema='private') }}
 select
   "Abstract Number" AS "abstract_number",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "year",
+  CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS INTEGER) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS INTEGER) END END AS "year",
   "body" AS "abstract_text",
   CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "page_url",
   CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "raw_sha256",
