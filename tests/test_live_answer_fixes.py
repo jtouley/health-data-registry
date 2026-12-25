@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from health_data_registry import tools
+from health_data_registry import geo, tools
 from health_data_registry.query import breakdown_notes
 from health_data_registry.registry import load_registry
 
@@ -48,3 +48,7 @@ def test_group_a_streptococcus_never_brings_group_b() -> None:
 def test_arboviral_abbreviations_reach_their_source() -> None:
     assert "cdc_arbonet_eee" in _sources("EEE")
     assert "cdc_arbonet_lac" in _sources("LAC")
+
+
+def test_a_national_row_labelled_all_us_is_the_united_states() -> None:
+    assert geo.same_place("All US", "United States")
