@@ -509,19 +509,25 @@ def test_a_moved_name_gets_the_rows_its_label_gets_and_its_note_once(
     assert declared.labels == [label]
     row = as_aliases.conditions.exact(ds, name)[1]
     assert row is not None and row.name_kind == "catalog_alias"
-    assert _series(catalogue, name, ds) == _series(as_aliases, name, ds) != []
-    assert _series(catalogue, name, None) == _series(as_aliases, name, None)
+    want = _series(catalogue, label, ds)
+    assert _series(catalogue, name, ds) == want != []
     engine = _engine(catalogue, tmp_path, ds)
-    old = _answer(
-        as_aliases, Engine(registry=as_aliases, lake=engine.lake, hub=None, fetch_at_run_time=False), name, ds
-    )
     new = _answer(catalogue, engine, name, ds)
-    assert new["columns"] == old["columns"] and new["rows"] == old["rows"]
     (note,) = tools.synonym_notes(catalogue, name, [source, source])
     assert declared.note in note and declared.quote in note
     assert [n for n in new["notes"] if declared.note in n] == [note]
-    assert [n for n in new["notes"] if n != note] == old["notes"]
     assert not [n for n in _answer(catalogue, engine, label, ds)["notes"] if declared.note in n]
+    if _series(as_aliases, name, ds) != want:
+        # The old catalog alias didn't find all its label did; the name now reads what the label reads (#781).
+        of_label = _answer(catalogue, engine, label, ds)
+        assert new["columns"] == of_label["columns"] and sorted(new["rows"], key=str) == sorted(
+            of_label["rows"], key=str
+        )
+        return
+    before = Engine(registry=as_aliases, lake=engine.lake, hub=None, fetch_at_run_time=False)
+    old = _answer(as_aliases, before, name, ds)
+    assert new["columns"] == old["columns"] and new["rows"] == old["rows"]
+    assert [n for n in new["notes"] if n != note] == old["notes"]
 
 
 @pytest.mark.parametrize(("ds", "name", "label"), MOVED, ids=IDS)
@@ -584,3 +590,89 @@ def test_names_that_stay_in_the_catalog_still_read_as_their_labels(catalogue: Re
         labels, row = catalogue.conditions.exact(ds, name)
         assert labels == [label]
         assert row is not None and row.name_kind == "catalog_alias" and row.note is None
+
+
+# ------------------------------------------------------------ a synonym is answered as its label is (#781)
+
+REAL = load_registry(ROOT)
+DECLARED = [(ds.id, s.synonym, s.labels) for ds in REAL for s in ds.semantic.condition_synonyms]
+# Synonyms whose labels find no series by themselves: they keep the series their own words find.
+BY_THEIR_OWN_WORDS = {("cdc_nwss_measles", "measles"), ("cdc_nwss_mpox", "mpox")}
+
+
+@pytest.mark.parametrize(("ds", "name", "labels_"), DECLARED, ids=[f"{d}-{n}" for d, n, _ in DECLARED])
+def test_every_declared_synonym_finds_the_series_its_labels_find(
+    ds: str, name: str, labels_: list[str]
+) -> None:
+    """Pinned to its source, for every measure and kind of series; unpinned, for the source's own series, less those
+    only the label's words would open. Where the labels find nothing, the name keeps what its own words find."""
+    source = REAL.get(ds)
+    measures = {None, *(s.measure for s in source.semantic.series)}
+    measures |= {g.measure for g in source.semantic.generic_series}
+    said = set(norm_label(name).split())
+    asks: list[tuple[str | None, str | None, Any]] = [
+        (pin, measure, kind)
+        for pin, among in ((ds, measures), (None, [None]))
+        for measure in among
+        for kind in ("plain", "weekly", "age")
+    ]
+    for pin, measure, kind in asks:
+
+        def found(
+            words: str, pin: str | None = pin, measure: str | None = measure, kind: Any = kind
+        ) -> dict[tuple[str, str], Any]:
+            got = tools.series_for(REAL, words, measure, pin, kind=kind)
+            return {(s.label, s.metric): s for d, s in got if d.id == ds}
+
+        by_label = {
+            k for x in labels_ for k, s in found(x).items() if pin or tools.asks_for(s, said, source.matching)
+        }
+        by_name = set(found(name))
+        if by_label or (ds, name) not in BY_THEIR_OWN_WORDS:
+            assert by_name == by_label, (pin, measure, kind)
+        elif pin and measure is None and kind == "plain":
+            assert by_name
+
+
+SCREENING = """\
+  - condition: tularemia
+    label: Tularemia screening positivity
+    metric: case_rate
+    measure: rate
+    filters: {condition: Tularemia screening}
+    location_dimension: state
+    time_dimension: year
+    asked_with: ["screening"]
+  - condition: tularemia report
+    label: Tularemia laboratory report
+    metric: case_rate
+    measure: rate
+    filters: {condition: Tularemia}
+    location_dimension: state
+    time_dimension: year
+"""
+
+
+def test_a_synonym_reads_its_labels_named_series_and_never_opens_a_gate_for_them(tmp_path: Path) -> None:
+    vocab = VOCAB.replace("Tularemia]", "Tularemia, Tularemia screening]")
+    semantic = (
+        SEMANTIC
+        + SCREENING
+        + ALL_LABELS
+        + SYN.format(synonym="rabbit fever", labels="Tularemia", source="https://x.test/cb")
+        + SYN.format(synonym="hunter check", labels="Tularemia screening", source="https://x.test/cb").split(
+            "condition_synonyms:\n"
+        )[1]
+    )
+    catalog = CATALOG.replace("contract: contracts/", textwrap.dedent(vocab) + "contract: contracts/")
+    reg = load_registry(write_registry(tmp_path / "r", catalog=catalog, semantic=semantic))
+
+    def named(asked: str, pin: str | None = None) -> set[str]:
+        return {s.label for _, s in tools.series_for(reg, asked, None, pin)}
+
+    assert "Tularemia laboratory report" in named("rabbit fever")
+    for pin in (None, "toy_cases"):
+        assert named("rabbit fever", pin) == named("Tularemia", pin)
+    # The label holds the gate word and the synonym doesn't: unpinned, only the words typed open the gate.
+    assert "Tularemia screening positivity" in named("Tularemia screening")
+    assert "Tularemia screening positivity" not in named("hunter check")
