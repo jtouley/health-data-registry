@@ -158,7 +158,7 @@ def test_the_hub_read_checks_privacy_pins_and_swaps_the_cache(
         raise OSError("gone")
 
     assert private.read_rows(tmp_path, ds, downloader=broken) is None
-    assert not cache.with_name(f".{cache.name}.new").exists()
+    assert not list(cache.parent.glob(f".{cache.name}.new*"))
     # A hub dataset that isn't private is refused, never read.
     private._hub_read_at.clear()
 
