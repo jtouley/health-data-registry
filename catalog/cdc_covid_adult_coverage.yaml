@@ -13,6 +13,8 @@ years: {start: 2023, end: null}
 # (Texas) and Philadelphia County, each beside its "Rest of State": parts of five states, not a county breakdown,
 # so a county question is still told no (no county of any other state, and none in Michigan).
 geography: [nation, region, state, city]
+# HHS regions, as the publisher says (the dataset description: 'information about Regions and which states are included in each region' with a link to HHS's Regional Offices).
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one place (the nation, an HHS region, a state, or a part of a state), one demographic group, one measure (up-to-date COVID-19 vaccination, or a level of vaccination and intent) and one survey week, holding a weighted survey estimate (%) cumulative through that week, its 95% confidence interval half width, and the unweighted sample size."
 refresh: weekly

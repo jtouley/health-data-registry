@@ -11,6 +11,8 @@ years: {start: 2025, end: null}
 # National and the 10 HHS regions only: no state row is published although the metadata lists State
 # (https://data.cdc.gov/resource/qeq7-f3ir.json, read 2026-11-25).
 geography: [nation, region]
+# HHS regions, as the publisher says (the dataset description: 'information about Regions and which states are included in each region' with a link to HHS's Regional Offices).
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one age group (75 and older, or 50 to 74 with a high-risk condition), one place (the nation or an HHS region), one demographic group, one measure (ever vaccinated against RSV, or a level of vaccination and intent) and one survey week, holding a weighted survey estimate cumulative through that week (published as a proportion from 0 to 1), its 95% confidence interval half width and the unweighted sample size."
 refresh: weekly

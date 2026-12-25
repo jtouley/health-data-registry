@@ -9,6 +9,8 @@ research_areas: [infectious_disease]
 id_areas: [respiratory]
 years: {start: 2020, end: null}
 geography: [nation, region, state]
+# HHS regions, as the publisher says (the dataset description: 'Data and metrics aggregated by HHS Region have been added to this dataset. Regions 1 through 10').
+region_scheme: hhs
 shape: surveillance_series
 grain: "One row is one MMWR week (week ending Saturday) and one place: the United States (USA), one of CDC's ten regions, or a state, the District of Columbia or a territory, by postal code. Each row holds new hospital admissions of patients with confirmed COVID-19, influenza and RSV (by age group, as counts and per 100,000), patients in hospital and in the ICU with each virus, inpatient and ICU bed capacity and occupancy, CDC's changes from the prior week, and, for every figure, how many hospitals reported it and what percent of hospitals that is."
 refresh: weekly

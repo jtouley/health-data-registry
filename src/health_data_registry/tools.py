@@ -5987,6 +5987,23 @@ def _held_in(engine: Engine, ds: Dataset, column: str, asked: str) -> list[_Held
     return out
 
 
+def region_note(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
+    """For a source whose regions are HHS regions (catalog region_scheme), which region to ask for when it has no
+    figure for a state or territory: never the region's figure in the state's place."""
+    member = geo.hhs_region(asked) if ds.entry.region_scheme == "hhs" and s.location_dimension else None
+    if member is None:
+        return []
+    places = {str(p).casefold() for p in _series_places(engine, ds, s).values()}
+    region = f"Region {member.region}"
+    if region.casefold() not in places or places & member.spellings:
+        return []
+    return [
+        f"{ds.id}: {ds.entry.agency} gives this by HHS region, and has no figure here for {member.name} on its own. "
+        f"{member.name} is in HHS {region}, with {_listed(member.others, 'and')}. What to ask next: "
+        f'"{s.condition} in {region}" from {ds.id}. That figure is for the whole region, not for {member.name}.'
+    ]
+
+
 def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
     """Where a source's table holds rows for a county or city asked for that this answer didn't read, so it is never
     said not to report one it does (by county, city or local area)."""
@@ -6047,6 +6064,7 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
             f"{ds.id} has no rows for: {', '.join(unmatched)}."
             + (f" It has {'; '.join(near)}." if near else ""),
             *held_for(engine, [ds], unmatched),
+            *(note for asked in unmatched for note in region_note(engine, ds, s, asked)),
         ]
     )
 
@@ -6113,6 +6131,7 @@ def matched_nothing(
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
             nearest += held_below(engine, ds, loc)
+            nearest += region_note(engine, ds, s, loc)
             st = geo.containing_state(loc)
             if st is not None and st.name in places and st.name not in partial:
                 nearest.append(f"{st.name}: the state's own rows of {ds.entry.title}, not {loc}")

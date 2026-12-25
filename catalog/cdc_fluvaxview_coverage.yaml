@@ -10,6 +10,8 @@ id_areas: [vaccine_preventable, respiratory]
 years: {start: 2009, end: null}
 # United States, HHS regions, states, territories and CDC's local areas; county estimates for adults, 2018-2022.
 geography: [nation, region, state, county]
+# HHS regions, as the publisher says (the Geography Type column description: 'HHS Region/National').
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one vaccine (seasonal influenza, or for 2009-10 the H1N1 monovalent vaccine or either one), place (United States, HHS region, state, territory, a local area CDC reports separately, or a county), flu season (counties: survey year), the month through which coverage is counted, and one group (an age group, a race and ethnicity group, or, for place of vaccination, an age group and the setting), giving the survey's estimated percent vaccinated with CDC's published 95% confidence interval and the number of people sampled."
 refresh: annual

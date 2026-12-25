@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -10,6 +10,7 @@ description:
   usage: "Join a coverage declaration or a source's place to this table on place_key. Every existing key is kept. The fixed places (nation, states, cities, countries, WHO regions) stay listed in the places property below so geo.py and coverage checks still have every key when a load is sparse. State names and ISO 3166-2 come from the Census ANSI state list when that load is present. Counties come from the Census county population file, plus any ANSI county that file does not list. WHO region on a country comes from WHO's COUNTRY dimension when live-only models run. Built by the generated dbt model transform/models/marts/dim_place.sql from staging, with no seed and no data file."
   limitations: "The territories other than Puerto Rico have keys but can't yet be named in a question. WHO is never mirrored, so a hub build without the live COUNTRY list keeps country keys and leaves WHO region empty. A county key exists for a county the latest Census population load lists, or the 2020 ANSI county list. The Census Gazetteer files are not a separate list here: dim_place keys from FIPS, postal abbreviation, place name and WHO/ISO codes, which the ANSI lists and WHO COUNTRY already carry. The 2026 national Gazetteer files add land area and an internal point, which this table does not use, and they leave out Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (www2.census.gov Gazetteer files read 2026-12-23)."
   authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.cdc.gov/orr/budget-funding/regional-centers.html", description: "CDC, Regional Centers for Public Health Preparedness and Response: prints each of the ten HHS regions with its states and territories, e.g. 'HHS Region 5 ... States: Illinois, Indiana, Michigan, Minnesota, Ohio, Wisconsin' (read 2026-12-25). The hhsRegions lists in the places property."}
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and counties (the state FIPS codes below)"}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt", description: "2020 Census ANSI state list: postal abbreviation, FIPS and name (fetched 2026-12-23)"}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_state_national.zip", description: "2026 Census Gazetteer national state file: USPS, GEOID and name, plus land area and internal point; 52 rows (50 states, DC, Puerto Rico), no Island Areas (read 2026-12-23). Not used to key dim_place."}
@@ -170,6 +171,28 @@ customProperties:
         - ["Guam", "GU", "66"]
         - ["Northern Mariana Islands", "MP", "69"]
         - ["United States Virgin Islands", "VI", "78"]
+      # The ten HHS regions, each with its states and territories, as CDC prints them under "States:" for each region
+      # (https://www.cdc.gov/orr/budget-funding/regional-centers.html, read 2026-12-25);
+      # "Virgin Islands" there is written here by the territory's name above. CDC's FluView overview
+      # (https://www.cdc.gov/fluview/overview/index.html) prints the same states, without American Samoa and Guam.
+      # Used only to say which region to ask for (a source declares `region_scheme: hhs` in the catalog);
+      # nothing is summed or keyed by it. otherNames: how a question may also name a territory.
+      hhsRegions:
+        regions:
+          1: [Connecticut, Maine, Massachusetts, New Hampshire, Rhode Island, Vermont]
+          2: [New Jersey, New York, Puerto Rico, United States Virgin Islands]
+          3: [Delaware, District of Columbia, Maryland, Pennsylvania, Virginia, West Virginia]
+          4: [Alabama, Florida, Georgia, Kentucky, Mississippi, North Carolina, South Carolina, Tennessee]
+          5: [Illinois, Indiana, Michigan, Minnesota, Ohio, Wisconsin]
+          6: [Arkansas, Louisiana, New Mexico, Oklahoma, Texas]
+          7: [Iowa, Kansas, Missouri, Nebraska]
+          8: [Colorado, Montana, North Dakota, South Dakota, Utah, Wyoming]
+          9: [Arizona, California, Hawaii, Nevada, American Samoa, Guam, Northern Mariana Islands]
+          10: [Alaska, Idaho, Oregon, Washington]
+        otherNames:
+          virgin islands: United States Virgin Islands
+          us virgin islands: United States Virgin Islands
+          u.s. virgin islands: United States Virgin Islands
       # Only the cities a catalogued source reports apart from its state. Detroit's key names its county (Wayne,
       # 26163); New York City's says only that it is part of New York State, which is all a coverage check needs.
       cities:

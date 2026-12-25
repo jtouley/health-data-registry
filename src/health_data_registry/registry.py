@@ -941,6 +941,9 @@ class CatalogEntry(_Strict):
     id_areas: list[IdArea] = Field(default_factory=list)
     years: Years
     geography: list[str]
+    # Set only when the publisher says the source's "Region N" places are the HHS regions (never Census divisions or
+    # a network's own regions): a question about a state with no figure is told which region holds it.
+    region_scheme: Literal["hhs"] | None = None
     shape: Shape
     grain: str
     refresh: Literal["daily", "weekly", "monthly", "quarterly", "annual", "irregular"]
