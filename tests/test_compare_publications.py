@@ -384,16 +384,21 @@ def test_a_condition_no_finalized_table_declares_says_so(tmp_path: Path) -> None
     assert ohio["final_state"] == "no finalized table for this condition in the registry"
 
 
-def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
+def _registry_copy(tmp_path: Path) -> Path:
+    """A copy of the registry to edit, with the control plane its loading reads; the annual semantic model's path."""
     import shutil
 
+    for d in ("catalog", "contracts", "semantic", "control_plane"):
+        shutil.copytree(ROOT / d, tmp_path / d)
+    return tmp_path / "semantic" / f"{ANNUAL}.yaml"
+
+
+def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
     import yaml
 
     from health_data_registry.registry import RegistryError
 
-    for d in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / d, tmp_path / d)
-    path = tmp_path / "semantic" / f"{ANNUAL}.yaml"
+    path = _registry_copy(tmp_path)
     doc = yaml.safe_load(path.read_text())
     doc["metrics"][0]["finalizes"]["labels"][0]["finalized"] = "Candida auris, clinical (not a header)"
     path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
@@ -437,15 +442,11 @@ def test_an_area_printed_twice_in_the_finalized_table_is_not_compared(tmp_path: 
     ],
 )
 def test_a_bad_finalizes_declaration_is_refused_at_load(tmp_path: Path, change: Any, match: str) -> None:
-    import shutil
-
     import yaml
 
     from health_data_registry.registry import RegistryError
 
-    for d in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / d, tmp_path / d)
-    path = tmp_path / "semantic" / f"{ANNUAL}.yaml"
+    path = _registry_copy(tmp_path)
     doc = yaml.safe_load(path.read_text())
     change(doc["metrics"][0])
     path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))

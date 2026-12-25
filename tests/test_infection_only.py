@@ -219,5 +219,6 @@ def test_the_registry_refuses_a_selection_it_cannot_make(
         load_registry(_root(tmp_path, **entry))
 
 
-def test_no_source_in_the_repo_is_served_by_infection_tag_yet() -> None:
-    assert not [ds.id for ds in load_registry(REPO) if ds.entry.served_by_infection_tag]
+def test_the_sources_served_by_infection_tag_are_the_meetings_wider_than_infectious_disease() -> None:
+    served = {ds.id for ds in load_registry(REPO) if ds.entry.served_by_infection_tag}
+    assert served == {"chest_abstracts"}

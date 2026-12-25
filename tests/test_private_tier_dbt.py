@@ -28,6 +28,7 @@ FIELDS = ["doi", "year", "abstract_tier"]
 ABSTRACTS = {  # keyed by DOI
     "apic_abstracts", "bashh_abstracts", "hivglasgow_abstracts", "icid_abstracts", "idweek_abstracts",
     "ipasc_abstracts", "shea_abstracts", "stihiv_abstracts", "stjude_abstracts",
+    "chest_abstracts",
 }  # fmt: skip
 CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
 PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)

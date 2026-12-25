@@ -163,6 +163,11 @@ conferences:
     aliases: [hivglasgow, hiv glasgow]
     acceptance_rate: unknown
     abstract_to_paper: unknown
+  - name: CHEST Annual Meeting
+    full_name: CHEST Annual Meeting
+    aliases: [chest, chest annual meeting, chest meeting, accp]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
   - name: ASM Microbe
     full_name: ASM Microbe
     aliases: [asm, asm microbe]

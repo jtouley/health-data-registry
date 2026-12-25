@@ -895,6 +895,7 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records", "pubmed_case_reports": "rows",
         "bashh_abstracts": "rows", "hivglasgow_abstracts": "rows", "ipasc_abstracts": "rows",
         "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
+        "chest_abstracts": "rows",
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
         **dict.fromkeys(DASHBOARDS, "records"),

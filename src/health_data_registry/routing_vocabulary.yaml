@@ -76,8 +76,9 @@ literature_connectors:
   - {id: openalex, name: OpenAlex}
 
 # A meeting alias that is also a condition's name is never read as a meeting on its own ("STI & HIV in Michigan" is a
-# data question; "STI & HIV World Congress" still names the meeting).
-not_a_meeting: [aids, "sti & hiv", sti and hiv]
+# data question; "STI & HIV World Congress" still names the meeting). Nor is an everyday word: "chest" names
+# CHEST only as "CHEST meeting" or the like.
+not_a_meeting: [aids, "sti & hiv", sti and hiv, chest]
 
 # Words after which a capitalised word may be a place ("in Lagos", "from Brazil", "in Lagos and Brazil").
 place_lead:
