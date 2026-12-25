@@ -4,7 +4,7 @@ A listing's ``fields`` read text with every run of white space made one space, s
 ("Background", "Methods", ...) loses its structure. This reads the one element each selector names with a line
 break at every paragraph, heading, list item, table row and line break; spaces inside a line are collapsed, and
 empty lines dropped (a line break in the page source starts a line too). Script and style text is left out. No
-word is changed or dropped.
+word is changed or dropped; a number raised against a number gets a ``^`` (html.flow).
 
 Refused, never guessed: a selector that doesn't match exactly one element on the page.
 """
@@ -16,7 +16,7 @@ from typing import Final
 from pydantic import Field, field_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, register
-from health_data_registry.adapters.html import SKIP_TEXT, Element, parse_html, select
+from health_data_registry.adapters.html import Element, flow, parse_html, select
 from health_data_registry.source_config import Strict, check_selector, match_whole
 
 LINE_BREAKS: Final = frozenset(
@@ -43,16 +43,7 @@ _BREAK: Final = "\n"
 
 def lines(el: Element) -> str:
     """The element's text, one line per block, spaces inside a line collapsed, empty lines dropped."""
-    parts: list[str] = []
-    stack: list[Element | str] = [el]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, str):
-            parts.append(node)
-        elif node.tag not in SKIP_TEXT:
-            edge = [_BREAK] if node.tag in LINE_BREAKS else []
-            stack.extend([*edge, *reversed(node.children), *edge])
-    raw = "".join(parts).replace("\xa0", " ").replace("\r", _BREAK)
+    raw = flow(el, LINE_BREAKS, _BREAK).replace("\xa0", " ").replace("\r", _BREAK)
     out = [" ".join(line.split()) for line in raw.split(_BREAK)]
     return _BREAK.join(line for line in out if line)
 
@@ -77,5 +68,6 @@ EXTENSION = register(
         args_model=Args,
         run=parse,
         summary="One element's text with its paragraphs kept as lines; no word changed or dropped.",
+        version="2",  # 2: a number raised against a number is written with ^ (10^5, not 105)
     )
 )

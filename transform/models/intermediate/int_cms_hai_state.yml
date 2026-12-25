@@ -15,7 +15,6 @@ models:
     contract: contracts/cms_hai_state.odcs.yaml
     contract_id: cms_hai_state
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cms_hai_state_has_rows

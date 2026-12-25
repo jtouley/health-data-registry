@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
+from urllib.parse import urlencode
 
 import duckdb
 import sqlglot
@@ -35,7 +36,7 @@ from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
-from health_data_registry.publisher_advice import Read, advice_notes
+from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -757,20 +758,23 @@ def _names_series(ds: Dataset, s: Series, want: str) -> bool:
     # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
     # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
     # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
-    # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
-    # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
-    # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
+    # the condition's own label, one of the semantic model's condition_synonyms for it ("C. difficile SIR" for
+    # CMS's "Clostridium Difficile (C.Diff)" SIR series), or one of the catalog's declared aliases. Like every
+    # other alias route, any declared alias counts, whatever its review status (registry.ConditionAlias: quoted
+    # from the codebook, or pending the maintainer).
     gate = _gate_words(s)
     rest = set(want.split()) - gate - ds.matching.connectors
     if not gate or not rest:
         return False
-    # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
-    # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
+    # A synonym or alias is declared for the publisher's label; a gated series' condition is that label with a gate
+    # word ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
     core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
+    declared = [(x.synonym, label) for x in ds.semantic.condition_synonyms for label in x.labels]
+    declared += [(a.alias, a.label) for a in ds.entry.conditions.aliases]
     aliases = [
-        a.alias
-        for a in ds.entry.conditions.aliases
-        if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
+        name
+        for name, label in declared
+        if set(norm_label(label).split()) - gate - ds.matching.connectors == core
     ]
     aliases += _pinned_label(ds, s, core)
     return any(
@@ -790,11 +794,14 @@ def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id
 
 def _offered(ds: Dataset, s: Series, want: str, measure: str | None) -> bool:
     """Whether a pinned question is only told of this series (Series.offered_when_pinned): the source has another
-    series of the measure asked, named exactly what was asked."""
-    return (
-        s.offered_when_pinned
-        and norm_label(s.condition) != want
-        and any(norm_label(x.condition) == want and measure in (None, x.measure) for x in ds.semantic.series)
+    series of the measure asked, named exactly what was asked, or by the label a declared synonym asked for reads as
+    ("group B strep" is the all-ages rate, not the infant onset ones beside it)."""
+    if not s.offered_when_pinned:
+        return False
+    declared = ds.semantic.condition_synonyms
+    asked = {want, *(norm_label(y) for x in declared if norm_label(x.synonym) == want for y in x.labels)}
+    return norm_label(s.condition) not in asked and any(
+        norm_label(x.condition) in asked and measure in (None, x.measure) for x in ds.semantic.series
     )
 
 
@@ -1140,9 +1147,36 @@ def _synonyms_read(
     for ds in sources(datasets):
         labels, syn = registry.conditions.exact(ds.id, condition)
         if (
+            not labels
+        ):  # the words are no name as they stand: a gated series' name beside one of its gate words
+            labels, syn = _gated_synonym(registry, ds, condition)
+        if (
             syn is not None and syn.note is not None
         ):  # a catalog alias reads as the label itself, with no note
             yield ds, labels, syn
+
+
+def _gated_synonym(registry: Registry, ds: Dataset, condition: str) -> tuple[list[str], Name | None]:
+    """``ConditionDim.exact`` with the gate words of the gated series the words name left out of both sides ("C.
+    difficile SIR" reads the synonym "C. difficile"), compared as _names_series compares them: the labels and the
+    synonym's row. As in _names_series_of_ages, the age words are left out when the rest names it ("adult Td or Tdap
+    vaccination")."""
+    named = [s for s in ds.semantic.series if _names_series_of_ages(registry, ds, s, condition)]
+    gate = {w for s in named for w in _gate_words(s)}
+    if not gate:
+        return [], None
+    dim = registry.conditions
+    rows: list[Name] = []
+    for words in (norm_label(condition), _without_age_words(condition, _age_group_words(registry))):
+        rest = set(words.split()) - gate - ds.matching.connectors
+        if rest and not rows:
+            rows = [
+                n for n in dim.of(ds.id) if set(n.name_words.split()) - gate - ds.matching.connectors == rest
+            ]
+    if any(n.name_kind == dim.label_kind for n in rows):  # the publisher's own label needs no synonym
+        return [], None
+    noted = next((n for n in rows if n.note is not None), None)
+    return list(dict.fromkeys(n.label for n in rows)), noted
 
 
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
@@ -5511,6 +5545,10 @@ def _nearest_series(
     return None
 
 
+def _figure_values(got: Sequence[SeriesRow]) -> Figures:
+    return {(r.place, r.year, r.observation_type): r.value for r in got}
+
+
 @asks_places("locations")
 @paged("get_series")
 @_or_nearest
@@ -5573,6 +5611,7 @@ def get_series(
     rows: list[list[Any]] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
     answered: list[tuple[Dataset, Series]] = []
+    figures: dict[tuple[str, str], Figures] = {}  # what each series gave, for figures two tables print (#882)
     placeless: list[tuple[Dataset, Series]] = []
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
@@ -5604,6 +5643,7 @@ def get_series(
             ran.append((ds, s, unmatched))
             if got:
                 answered.append((ds, s))
+                figures[(ds.id, s.label)] = _figure_values(got)
             for r in got:
                 rows.append(
                     [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, row_case_status(ds, s, r), row_case_definition(ds, s, r), ds.id, m.retrieved_at[:19]]
@@ -5618,6 +5658,7 @@ def get_series(
                 notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
+    notes += same_figure_notes(matches, figures)
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
         # "nothing is shown for" it, as if the figure were known not to be its.
@@ -6965,9 +7006,46 @@ _WORD = re.compile(r"\w+(?:-+\w+)*")
 def _words_of(term: str) -> list[str]:
     """The words of a search term that each have to be found when the term itself isn't: filler and connecting words
     ("due to") are left out. Fewer than two words leaves nothing to loosen, and too many are not loosened."""
-    found = _WORD.findall(term.casefold())
+    text = term.casefold()
+    names = sorted(
+        {n.casefold() for group, _, _ in _VOCAB.search_names for n in group}, key=len, reverse=True
+    )
+    units = rf"(?<!\w)(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
+    found = re.findall(rf"{units}|{_WORD.pattern}", text)
     kept = list(dict.fromkeys(w for w in found if w not in _VOCAB.search_filler))
     return kept if 1 < len(kept) <= MAX_LOOSE_WORDS else []
+
+
+# The most renamed names in one condition that are each searched under their others: a fixed safety limit, like
+# MAX_LOOSE_WORDS, so a long value can't multiply into a huge query.
+MAX_RENAMED = 2
+
+
+def _renamed_spans(term: str) -> list[tuple[int, int, tuple[str, ...], str]]:
+    """Where the term holds a name of a search_names group: (start, end, the group's names, how they relate). Groups
+    are read in order and the longest name first, and a stretch already taken is not taken again."""
+    spans: list[tuple[int, int, tuple[str, ...], str]] = []
+    for names, relation, source in _VOCAB.search_names:
+        for name in sorted(names, key=len, reverse=True):
+            found = re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", term)
+            if found and all(found.end() <= s or found.start() >= e for s, e, _, _ in spans):
+                spans.append((found.start(), found.end(), names, f"{relation}; {source}"))
+                break
+    return sorted(spans)[:MAX_RENAMED]
+
+
+def _renamed(term: str) -> tuple[list[str], str]:
+    """The term under every other combination of its names, with how the names relate and the sources."""
+    spans = _renamed_spans(term)
+    variants = [term]
+    for start, end, names, _ in reversed(spans):  # from the end, so earlier positions stay true
+        variants = [v[:start] + n + v[end:] for v in variants for n in (v[start:end], *names)]
+    others = list({v.casefold(): v for v in variants if v.casefold() != term.casefold()}.values())
+    return others, ". ".join(relation for *_, relation in spans)
+
+
+def _all_names(term: str) -> list[str]:
+    return [term, *_renamed(term)[0]]
 
 
 def _word_pattern(word: str) -> str:
@@ -7020,7 +7098,7 @@ def _year_coverage(
 
     partial = {
         y for p, whole in engine.private_partitions(ds.id).items() if not whole and (y := partition_year(p))
-    }
+    } | set(engine.private_missing(ds.id))
     years = range(span[0], span[1] + 1) if span is not None else sorted({*_declared_years(ds), *held})
     return [
         (y, NOT_INDEXED if y not in held else INDEX_INCOMPLETE if y in partial else INDEXED) for y in years
@@ -7050,9 +7128,12 @@ def _store_text(
     _, got = engine.select(store.id, _sql("SELECT", key + ",", text, "FROM", table))
     matched: list[list[str]] = []
     for term in terms:
-        pred, ps, _ = _term_sql(term, text, store=True)
-        _, hits = engine.select(store.id, _sql("SELECT", key, "FROM", table, "WHERE", pred), ps)
-        matched.append([str(r[0]) for r in hits])
+        under: list[str] = []
+        for one in _all_names(term):
+            pred, ps, _ = _term_sql(one, text, store=True)
+            _, hits = engine.select(store.id, _sql("SELECT", key, "FROM", table, "WHERE", pred), ps)
+            under += [str(r[0]) for r in hits]
+        matched.append(list(dict.fromkeys(under)))
     by_word: dict[str, list[str]] = {}
     for word in words:
         sql = _sql("SELECT", key, "FROM", table, "WHERE regexp_matches(coalesce(", text, ", ''), ?)")
@@ -7152,16 +7233,40 @@ def _asked_sql(
         pred, ps, out.ruled[term] = _term_sql(term, held_text, extra=extra)
         if store is not None:
             pred, ps = f"({pred} OR list_contains(?, {store}))", [*ps, in_text[i]]
+        exact, exact_params = [pred], list(ps)
+        for other in _renamed(term)[0] if kind == "condition" else []:
+            other_pred, other_ps, _ = _term_sql(other, held_text, extra=extra)
+            exact.append(other_pred)
+            exact_params += other_ps
+        pred, ps = f"({' OR '.join(exact)})", list(exact_params)
         out.exact.append(pred)
-        out.exact_params.extend(ps)
+        out.exact_params.extend(exact_params)
         # A condition of several words that no word rule names is also found when all its words are there, apart
         # or in another order ("endocarditis due to X").
-        if kind == "condition" and not out.ruled[term] and (words := _words_of(term)):
-            loose, loose_params = _all_words_sql(words, held_text, extra, store, word_keys)
-            pred, ps = f"({pred} OR ({loose}))", [*ps, *loose_params]
+        if kind == "condition" and not out.ruled[term]:
+            loose, loose_params = _loose_sql(term, held_text, extra, store, word_keys)
+            pred, ps = f"({' OR '.join([pred, *loose])})", [*ps, *loose_params]
         out.where.append(pred)
         out.params.extend(ps)
     return out
+
+
+def _loose_sql(
+    term: str,
+    held_text: str,
+    extra: Sequence[str],
+    store: str | None,
+    word_keys: dict[str, list[str]],
+) -> tuple[list[str], list[Any]]:
+    """The words-apart match of a condition and of each other name of it."""
+    preds: list[str] = []
+    params: list[Any] = []
+    for one in _all_names(term):
+        if words := _words_of(one):
+            pred, ps = _all_words_sql(words, held_text, extra, store, word_keys)
+            preds.append(f"({pred})")
+            params += ps
+    return preds, params
 
 
 def _all_words_sql(
@@ -7218,24 +7323,64 @@ def _match_notes(
         for term, is_ruled in ruled.items()
     ]
     for kind, term in asked:
-        if kind != "condition" or ruled.get(term, True) or not (words := _words_of(term)):
-            continue
-        said = _listed([f"'{w}'" for w in words])
-        whole, loose = sum(exact), len(exact) - sum(exact)
-        if counting:
-            notes.append(
-                f"A record also counts when it holds all of {said} somewhere in its title or text, not together."
-            )
-        elif loose:
-            notes.append(
-                f"{whole} listed here hold '{term}' as written; {loose} more hold all of {said} somewhere in the "
-                "title or text, not together, so check that they are about it. Those as written are listed first."
-            )
+        others, relation = _renamed(term) if kind == "condition" else ([], "")
+        if others:
+            names = _listed([f"'{n}'" for n in others])
+            notes.append(f"'{term}' was also searched as {names} ({relation}).")
+        if kind == "condition" and not ruled.get(term, True) and (words := _words_of(term)):
+            notes += _loose_note(term, words, bool(others), exact, counting=counting)
     return notes
 
 
+def _loose_note(
+    term: str, words: Sequence[str], renamed: bool, exact: Sequence[bool], *, counting: bool
+) -> list[str]:
+    """How many rows hold a condition as written and how many only its words apart, under any of its names."""
+    said = (
+        "all the words of one of these names" if renamed else f"all of {_listed([f"'{w}'" for w in words])}"
+    )
+    held = f"'{term}' or one of those names" if renamed else f"'{term}'"
+    whole, loose = sum(exact), len(exact) - sum(exact)
+    if counting:
+        return [f"A record also counts when it holds {said} somewhere in its title or text, not together."]
+    if not loose:
+        return []
+    return [
+        f"{whole} listed here hold {held} as written; {loose} more hold {said} somewhere in the title or text, not "
+        "together, so check that they are about it. Those as written are listed first."
+    ]
+
+
+def _pubmed_query(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> str:
+    """The case-report search on PubMed for what was asked: every name of the condition, the data set, the place and
+    the years. Empty when the question names no words to search."""
+    parts = []
+    for kind, term in asked:
+        names = _all_names(term) if kind == "condition" else [term]
+        words = list(dict.fromkeys(w for n in names if (w := _literature_search(n, []))))
+        if words:
+            parts.append(f"({' OR '.join(words)})" if len(words) > 1 else words[0])
+    if not parts:
+        return ""
+    years = [f"{span[0]}:{span[1]}[dp]"] if span is not None else []
+    return " AND ".join([*parts, *years, "Case Reports[pt]"])
+
+
+def _pubmed_link(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> list[str]:
+    """A search of the same names and filters on PubMed, so a short list can be checked against everything
+    published. PubMed matches words its own way, so it is a similar search, not the same one."""
+    query = _pubmed_query(asked, span)
+    if not query:
+        return []
+    address = "https://pubmed.ncbi.nlm.nih.gov/?" + urlencode({"term": query})
+    return [f"A similar search on PubMed, which holds more than this collection: {address}"]
+
+
 def _paper_notes(
-    searched: Sequence[Dataset], asked: Sequence[tuple[str, str]], rows: Sequence[Sequence[Any]]
+    searched: Sequence[Dataset],
+    asked: Sequence[tuple[str, str]],
+    rows: Sequence[Sequence[Any]],
+    span: tuple[int, int] | None,
 ) -> list[str]:
     """What an answer that searched published papers says of them: what is held, the publisher's acknowledgment,
     and any retracted one listed."""
@@ -7248,6 +7393,7 @@ def _paper_notes(
             notes.append(f"For {_conference_name(ds)}, subject headings and keywords were searched too.")
         notes.append(f"{_conference_name(ds)} holds only: {ds.entry.summary or ds.entry.title}")
         notes += _attribution(ds)
+        notes += _pubmed_link(asked, span)
     if retracted := sum(str(row[1]).startswith(RETRACTED) for row in rows):
         notes.append(
             f"{retracted} listed here {'is' if retracted == 1 else 'are'} RETRACTED (see record_type and "
@@ -7257,12 +7403,14 @@ def _paper_notes(
 
 
 def _reports_missing(
-    sources: Sequence[Dataset], scope: Mapping[str, dict[str, Any]], condition: str | None
+    sources: Sequence[Dataset],
+    scope: Mapping[str, dict[str, Any]],
+    asked: Sequence[tuple[str, str]],
+    span: tuple[int, int] | None,
 ) -> list[str]:
     """What an answer says first when published case reports aren't loaded, or only some years are: that it can't
     say whether any exist, and the PubMed search that can. Never read as "none found"."""
-    words = _literature_search(condition or "", [])
-    query = f"{words} AND Case Reports[pt]" if words else "Case Reports[pt] AND Infections[mh]"
+    query = _pubmed_query(asked, span) or "Case Reports[pt] AND Infections[mh]"
     for ds in sources:
         if _record_type(ds) != "published_paper":
             continue
@@ -7396,14 +7544,27 @@ def find_prior_work(
     scope: dict[str, dict[str, Any]] = {}
     years_status: list[dict[str, Any]] = []  # per source and year asked: its index status (JSON only)
     exact_flags: list[bool] = []  # per row: whether every term was found as written (never loosened)
-    loose_words = [w for k, term in asked if k == "condition" for w in _words_of(term)]
+    loose_words = list(
+        dict.fromkeys(
+            w for k, term in asked if k == "condition" for one in _all_names(term) for w in _words_of(one)
+        )
+    )
     gaps: list[str] = []  # conferences with a year asked, and catalogued, that the index doesn't hold in full
     titles_only: list[str] = []  # conferences whose text we don't hold, so words were matched in titles alone
     for ds in sources:
         name = _conference_name(ds)
         seen = scope.setdefault(
             name,
-            {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
+            {
+                "read": False,
+                "asked": set(),
+                "held": set(),
+                "searched": set(),
+                "part": set(),
+                "gone": set(),
+                "so_far": set(),
+                "hit": set(),
+            },
         )
         seen["noun"] = partial_noun(ds)
         table = _q(ds.id)
@@ -7424,7 +7585,7 @@ def find_prior_work(
             )
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
-        seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE}
+        _note_shortfall(seen, cover, engine.private_missing(ds.id), engine.private_so_far(ds.id))
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -7520,7 +7681,7 @@ def find_prior_work(
                 row.append(text or no_text)
             rows.append([*row, apis, when, src, sha])
             exact_flags.append(bool(as_written))
-    unloaded = _reports_missing(sources, scope, given.get("condition"))
+    unloaded = _reports_missing(sources, scope, asked, span)
     if unread and len(unread) == len(sources):
         return _nothing_read(unread, unloaded, pubmed, fmt)
     for ds, why in unread:
@@ -7551,7 +7712,7 @@ def find_prior_work(
             ],
         )
     notes += _match_notes(asked, ruled, exact_flags, counting=bool(by))
-    notes += _paper_notes([ds for ds in sources if ds.id in held_by], asked, rows)
+    notes += _paper_notes([ds for ds in sources if ds.id in held_by], asked, rows, span)
     if titles_only:
         notes.append(
             f"For {_listed(titles_only)}, the search index holds only titles, not abstract text, so search words "
@@ -7591,7 +7752,7 @@ def find_prior_work(
         plain = [k for k in keys if k != "tag"]
         groups: dict[tuple[Any, ...], set[str]] = {}
         if "tag" not in keys:  # a searched group with no match is a 0, never a missing row
-            for conf, y in searched:
+            for conf, y in searched - _unfinished(scope):  # part of a year never counts 0
                 groups.setdefault(tuple({"conference": conf, "year": y}[k] for k in plain), set())
         for conf, y, doi, kind, t in counted:
             key = tuple({"conference": conf, "year": y}[k] for k in plain)
@@ -7614,6 +7775,7 @@ def find_prior_work(
         )
         if not counted:
             notes.insert(0, none_matched)
+        notes[:0] = _counts_incomplete(scope)
         return Result(cols, out, [*unloaded, *notes], extra=record(bool(counted)))
     # Those found as written first; the order within each set stays as read.
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
@@ -7681,6 +7843,51 @@ def partial_noun(ds: Dataset) -> Callable[[int], str]:
     return lambda n: _noun(ds, n)
 
 
+def _note_shortfall(
+    seen: dict[str, Any],
+    cover: list[tuple[int, str]],
+    gone: Mapping[int, int],
+    so_far: Mapping[int, tuple[int, int | None]],
+) -> None:
+    """A conference's years held only in part: a sample, a year still being read (how much of it), or (by year, how
+    many) listed pages that are gone."""
+    seen["gone"] |= {(y, gone[y]) for y, _ in cover if y in gone}
+    seen["so_far"] |= {(y, *so_far[y]) for y, _ in cover if y in so_far}
+    seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE and y not in gone and y not in so_far}
+
+
+def _unfinished(scope: dict[str, dict[str, Any]]) -> set[tuple[str, int]]:
+    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]}
+
+
+def _read_so_far(year: int, n: int, total: int | None) -> str:
+    return f"{n}{'' if total is None else f' of the {total}'} abstracts listed for {year} so far"
+
+
+def _counts_incomplete(scope: dict[str, dict[str, Any]]) -> list[str]:
+    said = [f"{name}: {_read_so_far(*year)}" for name, c in scope.items() for year in sorted(c["so_far"])]
+    if not said:
+        return []
+    return [
+        f"These counts are not complete. A year still being read counts only what is in: {'; '.join(said)}."
+    ]
+
+
+def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
+    return "".join(
+        f"; {n} listed abstract{f' of {y} is' if n == 1 else f's of {y} are'} not in the index (no longer on the "
+        "conference's site)"
+        for y, n in sorted(gone)
+    )
+
+
+def _so_far_words(years: Iterable[tuple[int, int, int | None]]) -> str:
+    return "".join(
+        f"; {_read_so_far(*year)}, so an abstract not listed here may still have been presented"
+        for year in sorted(years)
+    )
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -7696,6 +7903,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             if part
             else ""
         ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
+        lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -7706,7 +7914,8 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(
                 f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
-        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
+        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 
 

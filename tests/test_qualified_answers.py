@@ -124,6 +124,11 @@ def test_a_running_total_added_across_years_by_value(served: tuple[Registry, Eng
     assert got["NEW JERSEY"]["flag"] == "-"
     assert got["MICHIGAN"]["annual_cases"] == 21 and got["MICHIGAN"]["suppressed_rows"] == 0
     assert "Then added up across mmwr_year" in out["method"]
+    # #545: the next table's restated figures are added up beside the sum, never into it, with their own gaps.
+    assert {"restated_added_up", "restated_parts_with_no_number"} <= set(out["columns"])
+    assert "added up beside it, in restated_added_up" in out["method"]
+    for r in got.values():
+        assert r["restated_parts_with_no_number"] is not None
     empty = eng.query_metric(NNDSS, "annual_cases", filters={"condition": CLIN, "reporting_area": "NEW JERSEY"},
                              group_by=["reporting_area"], period={"start": 2023, "end": 2024})  # fmt: skip
     (row,) = rows(empty)

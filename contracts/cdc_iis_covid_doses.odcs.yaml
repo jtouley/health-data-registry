@@ -352,6 +352,7 @@ customProperties:
       - "Scale: the column is described as percent coverage but sent from 0 to 1 (numerator / population). Read as a share."
       - "Totals: '18+ years' differs from the sum of its three groups in 117 of 1,581 month-jurisdiction rows, and '6 months to 17 years' from its five in 18 (2026-12-25), some by hundreds of thousands. CDC does not say they should reconcile; no rule asserts it."
       - "Falls in cumulative counts (34 on 2026-12-25): corrections, removals or errors? CDC states no reason."
+      - "Headline months: the tools show each season's figure through April (the last month most places report) and through October (which every season has). Are those the right two? Every month stays in the table."
       - "Zeros: 1,520 rows are 0, mostly July and August. Whether a 0 is no doses or nothing submitted is not stated."
       - "Chicago, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have 400 rows each and no figure in any of them (read 2026-12-25). The footnote says Chicago's data are reported with Illinois; whether Houston's are inside Texas, and why the six states have none, is not stated."
       - "The metadata tags name vsd, nis-acm and iqvia, but the description says the figures are from IIS only; a maintainer confirms no commercial terms apply."

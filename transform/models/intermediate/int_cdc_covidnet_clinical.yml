@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_covidnet_clinical.odcs.yaml
     contract_id: cdc_covidnet_clinical
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_covidnet_clinical_has_rows

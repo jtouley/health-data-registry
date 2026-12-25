@@ -15,7 +15,6 @@ models:
     contract: contracts/models/respnet_hospitalization_rates.odcs.yaml
     contract_id: respnet_hospitalization_rates
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

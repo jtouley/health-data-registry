@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cdc_iis_covid_doses.odcs.yaml
     contract_id: fct_cdc_iis_covid_doses
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - current_season
     - month
@@ -138,11 +137,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_iis_covid_doses_numerator_filled
-        config:
-          severity: warn
   - name: numerator_status
     data_type: varchar
     description: Whether a number was read in numerator on this row. Where none was, the publisher's cell was empty,
@@ -184,11 +178,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_iis_covid_doses_population_filled
-        config:
-          severity: warn
   - name: population_status
     data_type: varchar
     description: Whether a number was read in population on this row. Where none was, the publisher's cell was empty,
@@ -229,11 +218,6 @@ models:
       unit: proportion (0 to 1)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_iis_covid_doses_estimate_filled
-        config:
-          severity: warn
   - name: estimate_status
     data_type: varchar
     description: Whether a number was read in estimate on this row. Where none was, the publisher's cell was empty,

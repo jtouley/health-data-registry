@@ -20,30 +20,62 @@ metrics:
     filters: []
     uncertainty: none
     uncertainty_reason: "CDC calculates no standard errors for registry data (dataset footnotes)."
+# Coverage is cumulative, so a season has one figure for each month it has reached. Each series reads one month, or two
+# places or seasons could not be compared: April, the last month most places report (52, 53 and 25 places with an adult
+# figure in the first three seasons, against 34, 38 and 22 in May), and October, which every season has, the current one
+# included (read 2026-12-25). Every other month is in the table (query_sql). Which months to show is a draft choice
+# pending a maintainer's review (contract open question 'Headline months').
 series:
   - condition: "COVID-19 vaccination"
-    label: "COVID-19 vaccine, 1+ dose this season, share (0 to 1) of adults 18 years and older in immunization registries (IIS), cumulative through each month"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of adults 18 years and older in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
     measure: percent
-    filters: {group: "18+ years"}
+    filters: {group: "18+ years", through_month: "APR"}
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
     covers_ages: {groups: [adult], said: "adults 18 years and older"}
   - condition: "COVID-19 vaccination"
-    label: "COVID-19 vaccine, 1+ dose this season, share (0 to 1) of adults 65 years and older in immunization registries (IIS), cumulative through each month"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of adults 65 years and older in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
     measure: percent
-    filters: {group: "65+ years"}
+    filters: {group: "65+ years", through_month: "APR"}
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
     covers_ages: {groups: [adult], said: "adults 65 years and older"}
   - condition: "COVID-19 vaccination"
-    label: "COVID-19 vaccine, 1+ dose this season, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS), cumulative through each month"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
     measure: percent
-    filters: {group: "6 months to 17 years"}
+    filters: {group: "6 months to 17 years", through_month: "APR"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [childhood, teen], said: "children 6 months to 17 years"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of adults 18 years and older in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: percent
+    filters: {group: "18+ years", through_month: "OCT"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [adult], said: "adults 18 years and older"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of adults 65 years and older in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: percent
+    filters: {group: "65+ years", through_month: "OCT"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [adult], said: "adults 65 years and older"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: percent
+    filters: {group: "6 months to 17 years", through_month: "OCT"}
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
