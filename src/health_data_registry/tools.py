@@ -4727,6 +4727,11 @@ def _cant_split(ds: Dataset, s: Series, kind: str) -> str:
     )
 
 
+def _labels_held(ds: Dataset, said: str, shown: Sequence[str]) -> dict[str, str]:
+    """A refusal's list of one source's labels for a kind of subgroup; nothing when its loaded copy has none."""
+    return {f"{ds.id} {said} values": ", ".join(shown[:SUBGROUP_LABELS_SHOWN])} if shown else {}
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -4826,7 +4831,7 @@ def with_breakdowns(
             hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
             if not hits:
                 shown = [b.said(v) for v in values]
-                available[f"{ds.id} {said} values"] = ", ".join(shown[:SUBGROUP_LABELS_SHOWN])
+                available |= _labels_held(ds, said, shown)
                 if (ds.id, kind, s.label) not in unmatched:
                     unmatched.add((ds.id, kind, s.label))
                     notes.append(
@@ -4837,7 +4842,7 @@ def with_breakdowns(
                         if values
                         else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
                         f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
-                        "rows for everyone."
+                        "figures; each label says whom they cover."
                     )
                 bound = []
                 break

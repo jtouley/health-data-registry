@@ -8,7 +8,8 @@ covers_ages: {groups: [adult], said: "adults"}
 # 0.3.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
-version: 0.4.0
+# 0.5.0: CDC's race and ethnicity rows (all adults the survey covers), declared as a breakdown.
+version: 0.5.0
 vaccination_coverage: [weekly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "The vaccine: COVID."}
@@ -61,3 +62,8 @@ breakdowns:
     dimension: group
     own_groups: true
     source: "the contract's demographic_name column"
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_kind: "Race and Ethnicity"}
+    label: "{condition} coverage, {value}, all adults the survey covers (up to date this season, NIS-FRVM survey, weekly cumulative; starts again from zero each autumn when a new season begins)"
+    source: "the contract's demographic_level column (value Race and Ethnicity) and demographic_name column (CDC's race and ethnicity groups); these rows are for all adults, not one age group"
