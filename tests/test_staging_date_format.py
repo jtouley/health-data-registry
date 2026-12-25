@@ -60,9 +60,42 @@ def test_without_a_format_iso_dates_still_read() -> None:
     assert _stage(_contract(fmt=None), ["2025-12-31"]) == [datetime.date(2025, 12, 31)]
 
 
+def test_an_english_month_abbreviation_reads_as_a_date_in_any_letter_case() -> None:
+    assert _stage(_contract(fmt="%d%b%Y"), ["10JUL2010", "01dec2019", " 29Feb2020 ", "", None]) == [
+        datetime.date(2010, 7, 10),
+        datetime.date(2019, 12, 1),
+        datetime.date(2020, 2, 29),
+        None,
+        None,
+    ]
+
+
+@pytest.mark.parametrize("value", ["10JULY2010", "10XXX2010", "31FEB2010", "10072010", "2010-07-10"])
+def test_text_that_is_not_that_layout_is_left_empty(value: str) -> None:
+    assert _stage(_contract(fmt="%d%b%Y"), [value]) == [None]
+
+
+@pytest.mark.parametrize(
+    "fmt,value",
+    [("%Y%m%d", "20100710"), ("%d.%m.%Y", "10.07.2010"), ("%Y-%m-%dT%H:%M:%S", "2010-07-10T00:00:00")],
+)
+def test_the_numeric_layouts_read_as_before(fmt: str, value: str) -> None:
+    assert _stage(_contract(fmt=fmt), [value]) == [datetime.date(2010, 7, 10)]
+
+
 @pytest.mark.parametrize(
     "ptype,fmt",
-    [("VARCHAR", "%m/%d/%Y"), ("DATE", "%m/%d"), ("DATE", "%Y%j"), ("DATE", "%Y'; DROP"), ("DATE", 2025)],
+    [
+        ("VARCHAR", "%m/%d/%Y"),
+        ("DATE", "%m/%d"),
+        ("DATE", "%Y%j"),
+        ("DATE", "%Y'; DROP"),
+        ("DATE", 2025),
+        ("DATE", "%d%B%Y"),
+        ("DATE", "%d%b%y"),
+        ("DATE", "%a %d%b%Y"),
+        ("DATE", "%d%b"),
+    ],
 )
 def test_a_date_format_is_a_plain_layout_on_a_date_column(ptype: str, fmt: Any) -> None:
     with pytest.raises(RegistryError, match="dateFormat"):

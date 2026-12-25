@@ -57,8 +57,9 @@ _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # is a name, not SQL. A double quote, brace, backtick or backslash still cannot be carried safely.
 _UNSAFE_FIELD = re.compile(r"[{}\\\"`\x00-\x1f\x7f]")
 _UNSAFE_STATEMENT = re.compile(r"[{}\x00-\x1f\x7f]")
-# A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
-_DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
+# A dateFormat: strptime's year, month, day and time fields, and the English month abbreviation (%b, as in NREVSS's
+# 10JUL2010), with plain separators between them.
+_DATE_FORMAT = re.compile(r"(%[YmbdHMS]|[-/.: T])+")
 
 DUCKDB_TYPES = frozenset({"VARCHAR", "BIGINT", "INTEGER", "DOUBLE", "DATE", "BOOLEAN", "TIMESTAMP"})
 # The ODCS logicalType each physical type may carry: the two must say the same thing about a column.
@@ -2674,7 +2675,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         ):
             raise RegistryError(
                 f"{expected_id}.{name}: dateFormat goes on a DATE or TIMESTAMP column and is a strptime format of "
-                "%Y, %m, %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them (e.g. '%m/%d/%Y')"
+                "%Y, %m, %b (Jan to Dec), %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them "
+                "(e.g. '%m/%d/%Y' or '%d%b%Y')"
             )
         printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
         excerpt = _excerpt(cp.get("excerpt"), ptype, f"{expected_id}.{name}")
