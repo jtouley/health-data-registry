@@ -726,6 +726,8 @@ def series_for(
     """
     condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
+    # As asked, then in the other declared forms of its words ("hospitalizations", "hospitalisations").
+    said_as = [condition, *coverage.other_spellings(want)]
     found: list[tuple[Dataset, Series]] = []
 
     def asked(s: Series) -> bool:
@@ -740,12 +742,16 @@ def series_for(
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if _names(registry, ds, s, condition, measure, source_id)]
+        matched = [
+            s
+            for s in ds.semantic.series
+            if any(_names(registry, ds, s, x, measure, source_id) for x in said_as)
+        ]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in _generic_labels_asking(registry, ds, condition):
+        for label in dict.fromkeys(y for x in said_as for y in _generic_labels_asking(registry, ds, x)):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     # The series of the ages the question names come first; the others are still shown, after them (#449).
     ages = asked_age_groups(registry, condition)
