@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_hbv_new_infections",
+  "snapshot_id": "20260108T000000Z-000000000980",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_hbv_new_infections.json"
+  ],
+  "raw_sha256": [
+    "fb4e530dc4724c39d12df5f287908e6b19339ae641a87d9008eec42676d33664"
+  ],
+  "row_count": 6,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}
