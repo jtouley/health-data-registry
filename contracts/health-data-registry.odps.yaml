@@ -596,7 +596,7 @@ outputPorts:
   - name: cdc_rsv_adult_coverage
     description: NIS-FRVM weekly cumulative RSV vaccination coverage and intent among adults 75 and older and 50-74 with high-risk conditions, national and by HHS region.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_rsv_adult_coverage
     customProperties:
     - property: hosted

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsv_adult_coverage
 name: "Weekly Cumulative RSV Vaccination Coverage and Intent Among Adults 75 and Older and 50-74 Years with High-Risk Conditions"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -173,7 +173,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 7
-        description: "The date the survey week ends (column 'Week Ending Date'); the estimate is cumulative through that week."
+        description: "The date the survey week ends (column 'Week Ending Date')."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: week_ending}
@@ -181,14 +181,14 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, weighted to the population (column 'Estimate (%)'); cumulative through the week. Every value published on 2026-11-25 lay between 0 and 0.72, so it reads as a proportion although the column says % (open question 'Scale'); it is kept exactly as published, never rescaled. Empty where CDC suppressed it, never zero."
+        description: "Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, weighted to the population (column 'Estimate (%)'); cumulative through the week for vaccination received (Up-to-date, and 'Received a vaccination'); the other intent levels come from that week's interviews only. Every value published on 2026-11-25 lay between 0 and 0.72, so it reads as a proportion although the column says % (open question 'Scale'); it is kept exactly as published, never rescaled. Empty where CDC suppressed it, never zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: estimate}
           - {property: unit, value: "proportion of adults (0 to 1) as published; the column is labelled %"}
           - property: measureMeaning
             value:
-              is: "The share of adults in the age group, weighted to the population, who reported in CDC's telephone survey that they had ever been vaccinated against RSV, or who are in a vaccination and intent category; cumulative through the week, published as a proportion from 0 to 1."
+              is: "The share of adults in the age group, weighted to the population, who reported in CDC's telephone survey that they had ever been vaccinated against RSV, or who are in a vaccination and intent category; cumulative through the week for vaccination received (Up-to-date, and 'Received a vaccination'); the other intent levels come from that week's interviews only; published as a proportion from 0 to 1."
               isNot: "Not a count or rate of RSV cases, illness or deaths: it is vaccination, as adults reported it in a survey."
             description: "From this column's description and the contract's limitations (self-reported vaccination in a telephone survey, weighted; published as a proportion though labelled %). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
@@ -217,11 +217,10 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Half the width of the estimate's 95% confidence interval (column '95% Confidence Interval Half Width'). Its values (up to 62 on 2026-11-25) read as percentage points while the estimate reads as a proportion, so the two are on different scales (open question 'Scale'); kept as published."
+        description: "The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for it, so no interval is computed from it. Its values ran up to 62 on 2026-11-25 while no estimate was above 0.72, so the two are not on one scale (open question 'Scale')."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: ci_half_width_95pct}
-          - {property: unit, value: "percentage points"}
         quality:
           - id: half_width_not_negative
             dimension: conformity
@@ -277,12 +276,12 @@ customProperties:
       description: "Footnotes: 'Cumulative vaccination coverage estimates are suppressed when the cumulative sample size is <30 or current week sample size is <5. Vaccination intent estimates for a given week are suppressed when the sample size for that week is <30.' CDC applies this itself: a suppressed estimate is empty, never zero, and suppression_flag is kept as published. No threshold is applied here."
   - property: openQuestions
     value:
-      - question: "Scale: the column is labelled 'Estimate (%)', but every estimate published on 2026-11-25 lay between 0 and 0.72 (a proportion), while the half width ran up to 62 (percentage points). Is the estimate a proportion to be read times 100? Until CDC or a maintainer says so, it is kept and shown exactly as published, and the series labels say it is a proportion."
+      - question: "Scale: the column is labelled 'Estimate (%)', but every estimate published on 2026-11-25 lay between 0 and 0.72 (a proportion), while the half width, for which CDC states no unit, ran up to 62. Is the estimate a proportion to be read times 100? Until CDC or a maintainer says so, it is kept and shown exactly as published, and the series labels say it is a proportion."
         plain: "CDC labels these coverage values as percents but publishes them between 0 and 1. Reading 0.41 as 41% is the likely meaning, not one CDC has confirmed; check CDC's RSVVaxView page before quoting a figure."
       - "States: the column description and metadata list a State geography level, but only National and Region rows were published on 2026-11-25. A state question is told the table has no state figures."
       - question: "Suppression flag: the suppression_flag column has no description. On 2026-11-25 it was '1' exactly where the estimate was empty. Its codes are kept as published and not given a meaning until a maintainer reads CDC's documentation."
         plain: "A row flagged 1 has no estimate. CDC says it suppresses an estimate when the cumulative sample is under 30 or the week's sample under 5; what the flag's codes mean isn't described."
-      - "Half width: get_series can't return a half width as lower and upper bounds, and here the half width and the estimate are on different scales, so no interval is built (#172 for a declared staging extension)."
+      - "Half width: get_series can't return a half width as lower and upper bounds, and here the half width and the estimate are on different scales, so no interval is built (#555)."
       - "Ever vaccinated: the dataset captures ever receiving a dose of RSV vaccine (dataset description), not vaccination in one season; the Up-to-date label is CDC's."
       - "Grain: age group x geography x demographic level x group x measure x category x week ending was unique over the whole table on 2026-11-25 (7,400 rows) and is declared as the key."
       - "Licence: the Socrata metadata licence is Public Domain U.S. Government; a maintainer confirms the wording."
