@@ -1,0 +1,57 @@
+dataset: who_gho_amr_ecoli_3gc
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: ecoli_3gc_resistance
+  column: numeric_value
+  kind: percent
+  unit: percent of E. coli bloodstream infections
+  description: The percentage of patients with E. coli bloodstream infection whose E. coli is resistant to third-generation
+    cephalosporins (WHO GLASS).
+metrics:
+- name: ecoli_3gc_resistance
+  description: E. coli bloodstream infection resistant to third-generation cephalosporins (WHO GLASS, %).
+  measure: ecoli_3gc_resistance
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: AMR_INFECT_ECOLI
+  label: E. coli bloodstream infection resistant to third-generation cephalosporins (WHO GLASS, %)
+  metric: ecoli_3gc_resistance
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - bloodstream
+  - cephalosporins
+condition_synonyms:
+- synonym: E. coli
+  labels:
+  - Proportion of bloodstream infection due to Escherichia coli resistant to third-generation cephalosporins (%)
+  kind: abbreviation
+  source: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+  quote: E. coli resistant to third-generation cephalosporins
+  note: E. coli is how WHO's indicator definition writes Escherichia coli.

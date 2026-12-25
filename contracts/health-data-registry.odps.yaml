@@ -1003,6 +1003,16 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: who_gho_amr_ecoli_3gc
+    description: 'WHO GLASS: share of E. coli bloodstream infections resistant to third-generation cephalosporins. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_amr_ecoli_3gc
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_art_coverage
     description: WHO estimated share of people with HIV receiving antiretroviral therapy. Listed, not hosted (WHO's dataset terms).
     type: tables

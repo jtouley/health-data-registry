@@ -1,0 +1,65 @@
+id: who_gho_amr_ecoli_3gc
+title: Proportion of bloodstream infection due to Escherichia coli resistant to third-generation cephalosporins
+  (%)
+summary: 'WHO GLASS: share of E. coli bloodstream infections resistant to third-generation cephalosporins. Listed,
+  not hosted (WHO''s dataset terms).'
+agency: WHO
+publisher: World Health Organization, Global Health Observatory
+level: international
+country: null
+research_areas:
+- infectious_disease
+id_areas:
+- hais_amr
+years:
+  start: 2016
+  end: null
+geography:
+- country
+- nation
+shape: estimate_table
+grain: One row is one country in one year, with the percentage of patients with E. coli bloodstream infection whose
+  E. coli is resistant to third-generation cephalosporins (WHO GLASS).
+refresh: annual
+licence:
+  id: WHO-dataset-terms
+  name: WHO's Terms and Conditions for datasets
+  redistribution: false
+  terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+citation: 'World Health Organization. Global Health Observatory: Proportion of bloodstream infection due to Escherichia
+  coli resistant to third-generation cephalosporins (%), indicator AMR_INFECT_ECOLI. https://ghoapi.azureedge.net/api/AMR_INFECT_ECOLI
+  (accessed <retrieved_at>).'
+apa:
+  author: World Health Organization
+source:
+  type: odata
+  host: ghoapi.azureedge.net
+  dataset: AMR_INFECT_ECOLI
+  landing_url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+  api_url: https://ghoapi.azureedge.net/api/AMR_INFECT_ECOLI
+codebook_url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+caveats:
+- A percentage among patients whose blood was cultured and grew E. coli, at the sites that report to WHO GLASS;
+  it is not the share of a country's population, and WHO does not require the sites to represent the country.
+- The table gives no number of patients behind a percentage, so it can't be weighted, pooled or given an interval.
+  WHO shows 2020 onwards only where at least 10 bloodstream infections had susceptibility results, so some figures
+  rest on very few patients.
+- Never add or average percentages across countries or years. WHO's table has no region or global row and no row
+  for the United States (checked 2026-12-25).
+- WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
+  read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
+  and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time,
+  never mirrored, and the terms are shown with every result.
+- GHO WHO regions differ from GBD regions.
+gbd:
+  location_column: spatial_dim
+  causes: []
+conditions:
+  dimension: null
+  source: WHO's own name for its one measure here, exactly as published in the Global Health Observatory indicator
+    list (read 2026-12-25).
+  labels:
+  - Proportion of bloodstream infection due to Escherichia coli resistant to third-generation cephalosporins (%)
+contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
+semantic_model: semantic/who_gho_amr_ecoli_3gc.yaml
+status: draft
