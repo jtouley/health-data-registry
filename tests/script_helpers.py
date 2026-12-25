@@ -1,4 +1,4 @@
-"""Load a script from scripts/ as a module, for the tests of the scripts (they are not part of the package)."""
+"""Loads a script from scripts/ as a module, for the tests that run one (scripts/ is not a package)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from types import ModuleType
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_script(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+def load_script(path: str) -> ModuleType:
+    """`path` from the repository root, written out by the caller so the import graph (scripts/ci_impact.py) sees it."""
+    script = ROOT / path
+    spec = importlib.util.spec_from_file_location(script.stem, script)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module

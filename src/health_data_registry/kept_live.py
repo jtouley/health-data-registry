@@ -201,14 +201,15 @@ def _checked_on(lake: Path, ds: Dataset) -> date | None:
     return date.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["checked_on"])
 
 
-def is_due(lake: Path, ds: Dataset, today: date) -> bool:
+def is_due(lake: Path, ds: Dataset, today: date, max_age_days: int | None = None) -> bool:
     """Whether the source's next read is due: no copy the current contract reads, or the last read is as old as the
-    catalog's `refresh` cadence."""
+    catalog's `refresh` cadence, or as `max_age_days` where that is sooner (ingestion's live_copy_max_age_days)."""
     held = _newest(private.kept_area(lake, ds.id))
     checked = _checked_on(lake, ds)
     if held is None or checked is None or not readable(ds, held.manifest):
         return True
-    return (today - checked).days >= CADENCE_DAYS[ds.entry.refresh]
+    days = CADENCE_DAYS[ds.entry.refresh]
+    return (today - checked).days >= (days if max_age_days is None else min(days, max_age_days))
 
 
 def read_and_save(lake: Path, ds: Dataset, get: Any) -> str | None:
@@ -452,6 +453,7 @@ def run(
     *,
     api: Any,
     scheduled: bool,
+    max_age_days: int | None,
     retry_waits_s: Sequence[float],
     sleep: Callable[[float], None],
 ) -> int:
@@ -460,7 +462,7 @@ def run(
     require_live(ds)
     if api is not None:
         restore(api, lake, ds)
-    if scheduled and not is_due(lake, ds, datetime.now(UTC).date()):
+    if scheduled and not is_due(lake, ds, datetime.now(UTC).date(), max_age_days):
         print(f"{ds.id}: last read {_checked_on(lake, ds)}, so no read is due yet; nothing was fetched")
         return 0
     waits = list(retry_waits_s)

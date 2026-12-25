@@ -320,6 +320,25 @@ def test_a_scheduled_run_reads_only_when_the_sources_cadence_makes_it_due(tmp_pa
 
 
 @pytest.mark.parametrize(
+    ("limit", "due_after"),
+    [(None, 365), (7, 7), (400, 365)],
+)
+def test_a_copy_is_due_at_the_sooner_of_its_cadence_and_the_configured_age(
+    tmp_path: Path, limit: int | None, due_after: int
+) -> None:
+    annual = "who_gho_hiv_incidence"
+    ds = registry().get(annual)
+    assert ds.entry.refresh == "annual"
+    read = _read(annual, datetime.now(UTC).isoformat())
+    kept_live.save(tmp_path, ds, read)
+    dated = private.kept_area(tmp_path, annual) / kept_live.CHECKED
+    today = datetime.now(UTC).date()
+    dated.write_text(json.dumps({"checked_on": today.isoformat()}), encoding="utf-8")
+    assert not kept_live.is_due(tmp_path, ds, today + timedelta(days=due_after - 1), limit)
+    assert kept_live.is_due(tmp_path, ds, today + timedelta(days=due_after), limit)
+
+
+@pytest.mark.parametrize(
     ("error", "tries"),
     [
         (FetchRefused("timeout", "slow"), 3),

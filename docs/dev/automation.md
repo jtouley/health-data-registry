@@ -318,7 +318,8 @@ request of its own).
 
 Daily at 08:41 UTC, one job per source read live, one at a time (several share a publisher host). Each runs
 `health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
-it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), through the server's live path, and saves
+it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
+`control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
 its intermediate and mart tables, never the raw response, in the source's folder of one private dataset
 (`saved-live-tables` in the private naming); unchanged figures add no copy. Only from `main`. The job creates that
 dataset private on its first run if its token may, else it fails naming it. The hosted server answers from the

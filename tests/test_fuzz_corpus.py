@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "o/r"
 
 
-script = load_script("fuzz_corpus")
+script = load_script("scripts/fuzz_corpus.py")
 
 
 def _packed(*inputs: bytes) -> bytes:

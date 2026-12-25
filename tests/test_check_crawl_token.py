@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HELD = "hf_made_up_value"
 
 
-script = load_script("check_crawl_token")
+script = load_script("scripts/check_crawl_token.py")
 
 
 class Refused(Exception):
@@ -64,7 +64,7 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
     assert used["refresh.yml"] == {"someone/health-data-registry-ops-raw-archive"}
     # The report's read check asks for every private store; a blocked source's is left out here.
     asked: list[str] = []
-    read_check = load_script("read_check")
+    read_check = load_script("scripts/read_check.py")
     read_check.private_stores(load_registry(), Path(), lambda _lake, ds: asked.append(ds.id))
     blocked = {d.id for d in load_registry() if d.entry.history and d.entry.history.blocked}
     assert blocked & set(asked)

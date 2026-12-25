@@ -343,6 +343,7 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
             get,
             api=api,
             scheduled=job.scheduled,
+            max_age_days=job.cfg.live_copy_max_age_days,
             retry_waits_s=job.cfg.retry_waits_s,
             sleep=sleep,
         )
