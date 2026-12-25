@@ -6,6 +6,11 @@ select 'cdc_fluvaxview_coverage' as dataset, cast(concat_ws(' ', src."fips", src
 where src."fips" is not null and src."place_key" is null
 group by concat_ws(' ', src."fips", src."place")
 union all
+select 'cdc_abcs_pneumococcal_serotypes' as dataset, cast(src."site" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_abcs_pneumococcal_serotypes_place_keys') }} as src
+where src."site" is not null and src.place_key is null and src."site_partial_note" is null
+group by src."site"
+union all
 select 'cdc_adult_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_adult_vax_coverage_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
@@ -96,6 +101,11 @@ from {{ ref('int_cdc_foodnet_annual_place_keys') }} as src
 where src."site" is not null and src.place_key is null
 group by src."site"
 union all
+select 'cdc_hcp_flu_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hcp_flu_vax_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_heptracker' as dataset, cast(src."stratum" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_heptracker_place_keys') }} as src
 where src."stratum" is not null and src.place_key is null
@@ -181,6 +191,16 @@ from {{ ref('int_cdc_nors_outbreaks_place_keys') }} as src
 where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(regexp_replace(CAST(src."state" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
 group by src."state"
 union all
+select 'cdc_nrevss_covid_regions' as dataset, cast(src."level" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_covid_regions_place_keys') }} as src
+where src."level" is not null and src.place_key is null
+group by src."level"
+union all
+select 'cdc_nrevss_enteric_positivity' as dataset, cast(src."level" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_enteric_positivity_place_keys') }} as src
+where src."level" is not null and src.place_key is null
+group by src."level"
+union all
 select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
@@ -195,6 +215,11 @@ select 'cdc_nssp_lab_positivity' as dataset, cast(src."geography_value" as varch
 from {{ ref('int_cdc_nssp_lab_positivity_place_keys') }} as src
 where src."geography_value" is not null and src.place_key is null
 group by src."geography_value"
+union all
+select 'cdc_nursing_home_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nursing_home_vax_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
 union all
 select 'cdc_nwss_wval' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nwss_wval_place_keys') }} as src
@@ -275,6 +300,11 @@ select 'nchs_covid_deaths_week_state' as dataset, cast(src."state" as varchar) a
 where src."state" is not null and src."state_partial_note" is null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."state"
+union all
+select 'nchs_resp_deaths_week_age' as dataset, cast(src."jurisdiction" as varchar) as label, count(*) as row_count from (select case when trim(cast("jurisdiction" as varchar)) = 'United States' then 'USA' when trim(cast("jurisdiction" as varchar)) = 'Alabama' then 'US-01' when trim(cast("jurisdiction" as varchar)) = 'Alaska' then 'US-02' when trim(cast("jurisdiction" as varchar)) = 'Arizona' then 'US-04' when trim(cast("jurisdiction" as varchar)) = 'Arkansas' then 'US-05' when trim(cast("jurisdiction" as varchar)) = 'California' then 'US-06' when trim(cast("jurisdiction" as varchar)) = 'Colorado' then 'US-08' when trim(cast("jurisdiction" as varchar)) = 'Connecticut' then 'US-09' when trim(cast("jurisdiction" as varchar)) = 'Delaware' then 'US-10' when trim(cast("jurisdiction" as varchar)) = 'District of Columbia' then 'US-11' when trim(cast("jurisdiction" as varchar)) = 'Florida' then 'US-12' when trim(cast("jurisdiction" as varchar)) = 'Georgia' then 'US-13' when trim(cast("jurisdiction" as varchar)) = 'Hawaii' then 'US-15' when trim(cast("jurisdiction" as varchar)) = 'Idaho' then 'US-16' when trim(cast("jurisdiction" as varchar)) = 'Illinois' then 'US-17' when trim(cast("jurisdiction" as varchar)) = 'Indiana' then 'US-18' when trim(cast("jurisdiction" as varchar)) = 'Iowa' then 'US-19' when trim(cast("jurisdiction" as varchar)) = 'Kansas' then 'US-20' when trim(cast("jurisdiction" as varchar)) = 'Kentucky' then 'US-21' when trim(cast("jurisdiction" as varchar)) = 'Louisiana' then 'US-22' when trim(cast("jurisdiction" as varchar)) = 'Maine' then 'US-23' when trim(cast("jurisdiction" as varchar)) = 'Maryland' then 'US-24' when trim(cast("jurisdiction" as varchar)) = 'Massachusetts' then 'US-25' when trim(cast("jurisdiction" as varchar)) = 'Michigan' then 'US-26' when trim(cast("jurisdiction" as varchar)) = 'Minnesota' then 'US-27' when trim(cast("jurisdiction" as varchar)) = 'Mississippi' then 'US-28' when trim(cast("jurisdiction" as varchar)) = 'Missouri' then 'US-29' when trim(cast("jurisdiction" as varchar)) = 'Montana' then 'US-30' when trim(cast("jurisdiction" as varchar)) = 'Nebraska' then 'US-31' when trim(cast("jurisdiction" as varchar)) = 'Nevada' then 'US-32' when trim(cast("jurisdiction" as varchar)) = 'New Hampshire' then 'US-33' when trim(cast("jurisdiction" as varchar)) = 'New Jersey' then 'US-34' when trim(cast("jurisdiction" as varchar)) = 'New Mexico' then 'US-35' when trim(cast("jurisdiction" as varchar)) = 'New York City' then 'US-36/nyc' when trim(cast("jurisdiction" as varchar)) = 'North Carolina' then 'US-37' when trim(cast("jurisdiction" as varchar)) = 'North Dakota' then 'US-38' when trim(cast("jurisdiction" as varchar)) = 'Ohio' then 'US-39' when trim(cast("jurisdiction" as varchar)) = 'Oklahoma' then 'US-40' when trim(cast("jurisdiction" as varchar)) = 'Oregon' then 'US-41' when trim(cast("jurisdiction" as varchar)) = 'Pennsylvania' then 'US-42' when trim(cast("jurisdiction" as varchar)) = 'Rhode Island' then 'US-44' when trim(cast("jurisdiction" as varchar)) = 'South Carolina' then 'US-45' when trim(cast("jurisdiction" as varchar)) = 'South Dakota' then 'US-46' when trim(cast("jurisdiction" as varchar)) = 'Tennessee' then 'US-47' when trim(cast("jurisdiction" as varchar)) = 'Texas' then 'US-48' when trim(cast("jurisdiction" as varchar)) = 'Utah' then 'US-49' when trim(cast("jurisdiction" as varchar)) = 'Vermont' then 'US-50' when trim(cast("jurisdiction" as varchar)) = 'Virginia' then 'US-51' when trim(cast("jurisdiction" as varchar)) = 'Washington' then 'US-53' when trim(cast("jurisdiction" as varchar)) = 'West Virginia' then 'US-54' when trim(cast("jurisdiction" as varchar)) = 'Wisconsin' then 'US-55' when trim(cast("jurisdiction" as varchar)) = 'Wyoming' then 'US-56' when trim(cast("jurisdiction" as varchar)) = 'New York' then 'not keyed: New York here is New York State without New York City, not the whole state' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 1' then 'not keyed: HHS Region 1 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 2' then 'not keyed: HHS Region 2 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 3' then 'not keyed: HHS Region 3 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 4' then 'not keyed: HHS Region 4 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 5' then 'not keyed: HHS Region 5 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 6' then 'not keyed: HHS Region 6 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 7' then 'not keyed: HHS Region 7 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 8' then 'not keyed: HHS Region 8 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 9' then 'not keyed: HHS Region 9 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 10' then 'not keyed: HHS Region 10 is a group of states, not one place' else 'not keyed: jurisdiction ' || "jurisdiction" || ' is not one this fact knows' end as candidate, src.* from {{ ref('int_nchs_resp_deaths_week_age') }} as src) as src
+where src."jurisdiction" is not null and src."jurisdiction_partial_note" is null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."jurisdiction"
 {% if var('live_only_models', false) %}
 union all
 select 'ahead_ehe_indicators' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count

@@ -1,0 +1,35 @@
+dataset: cdc_nrevss_covid_regions
+# 0.1.0: first draft. Each figure is read from its one published cell; nothing is added (a percent never is). CDC
+# publishes earlier weeks again in each release, so each metric reads each place and week from the newest release
+# that has it (newest_release). The 2-week, 4-week and prior-week-change columns are read by no metric: how CDC works
+# them out is an open question in the contract.
+version: 0.1.0
+dimensions:
+  - {name: place, column: level, type: categorical, non_additive: true, non_additive_reason: "National is CDC's own figure beside the HHS regions, and percents are never added across places", description: "National, or HHS Region 1 to Region 10."}
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the reported week."}
+  - {name: release, column: posted, type: categorical, non_additive: true, non_additive_reason: "each release reports the same weeks again", description: "When CDC published the set of figures; each release restates earlier weeks."}
+measures:
+  - {name: test_positivity, column: percent_positive, kind: percent, unit: "% of NAAT tests", description: "Percent of the week's SARS-CoV-2 NAATs that were positive."}
+  - {name: tests, column: tests, kind: count, unit: "tests", description: "Number of SARS-CoV-2 NAATs in the week."}
+metrics:
+  - name: weekly_percent_tests_positive
+    description: "Weekly COVID-19 test positivity for the United States or one HHS region: the percent of NAATs positive, read from CDC's newest release that has the week; never added up."
+    measure: test_positivity
+    aggregation: none
+    exclude_total_rows: false
+    newest_release: release
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no confidence interval for these percents; the number of tests behind each percent is published beside it (tests), and no interval is computed here."
+  - name: weekly_tests
+    description: "Number of SARS-CoV-2 NAATs in one place and week, from CDC's newest release that has the week; never added across places, weeks or releases."
+    measure: tests
+    aggregation: none
+    exclude_total_rows: false
+    newest_release: release
+series:
+  - condition: "COVID-19"
+    label: "COVID-19 percent of NAAT tests positive (NREVSS, national and regional; CDC calls all these data provisional)"
+    metric: weekly_percent_tests_positive
+    measure: percent
+    location_dimension: place
+    time_dimension: week_ending

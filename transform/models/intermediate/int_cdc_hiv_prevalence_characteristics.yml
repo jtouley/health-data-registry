@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
     contract_id: cdc_hiv_prevalence_characteristics
-    contract_version: 0.2.2
+    contract_version: 0.2.3
   data_tests:
   - odcs_check:
       name: cdc_hiv_prevalence_characteristics_has_rows

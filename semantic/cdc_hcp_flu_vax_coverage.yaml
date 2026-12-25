@@ -1,0 +1,56 @@
+dataset: cdc_hcp_flu_vax_coverage
+# 0.1.0: first draft. Every figure is one published cell; nothing is added. Every series answers only a question that
+# names health care personnel or workers (asked_with), so a general vaccination question never gets these figures.
+version: 0.1.0
+# Whose figures these are (#204): working hospital personnel, read as adults.
+covers_ages: {groups: [adult], said: "hospital health care personnel"}
+vaccination_coverage: [personnel_influenza_vaccination_coverage]
+dimensions:
+  - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "coverage is of one vaccine", description: "Seasonal Influenza."}
+  - {name: place_type, column: geography_type, type: categorical, non_additive: true, non_additive_reason: "the nation includes the states", description: "National or States."}
+  - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States includes the states", description: "United States, a state or the District of Columbia."}
+  - {name: season, column: year_season, type: time, grain: season, non_additive: false, description: "Influenza season, such as 2018-19."}
+  - {name: personnel_group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "All Health Care Personnel contains the other groups, and percentages are never added", description: "The personnel group."}
+measures:
+  - {name: coverage, column: coverage_estimate, kind: percent, unit: "% of personnel", description: "Percent of hospital health care personnel vaccinated, as published."}
+metrics:
+  - name: personnel_influenza_vaccination_coverage
+    description: "Percent of one hospital personnel group in one place vaccinated against influenza in one season, read as published and never added up."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's 95% confidence interval column is empty on every row of this dataset."
+series:
+  - condition: "Influenza vaccination of health care personnel"
+    label: "Flu vaccination coverage (seasonal influenza), hospital personnel: all health care personnel, by season"
+    metric: personnel_influenza_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", personnel_group: "All Health Care Personnel"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: &who ["health care personnel", "healthcare personnel", "health care worker", "health care workers", "healthcare worker", "healthcare workers", "HCP"]
+  - condition: "Influenza vaccination of health care personnel"
+    label: "Flu vaccination coverage (seasonal influenza), hospital personnel: employees, by season"
+    metric: personnel_influenza_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", personnel_group: "Employees"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: *who
+  - condition: "Influenza vaccination of health care personnel"
+    label: "Flu vaccination coverage (seasonal influenza), hospital personnel: licensed independent practitioners, by season"
+    metric: personnel_influenza_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", personnel_group: "Licensed Independent Practitioners"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: *who
+  - condition: "Influenza vaccination of health care personnel"
+    label: "Flu vaccination coverage (seasonal influenza), hospital personnel: adult students, trainees and volunteers, by season"
+    metric: personnel_influenza_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", personnel_group: "Adult Students/Trainees and Volunteers"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: *who
