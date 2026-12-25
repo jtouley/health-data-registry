@@ -76,7 +76,10 @@ unit_tests:
     rows:
     - {year: 2023, bacterium: Neisseria meningitidis, topic: Case Rates, view: Overall, stratum: Overall, value: 1.5, value_status: published, is_total_row: true, snapshot_id: s1}
     - {year: 2023, bacterium: Neisseria meningitidis, topic: Case Rates, view: Age, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s1}
+    # The NNDSS count CDC prints beside the ABCs ones stays, and is not marked as the total of any row.
+    - {year: 2023, bacterium: Neisseria meningitidis, topic: Number of Cases and Deaths, view: ALL, stratum: NNDSS Total cases, value: 42, value_status: published, is_total_row: false, snapshot_id: s1}
   expect:
     rows:
     - {source_id: cdc_abcs_meningococcal, year: 2023, stratum: Overall, value: 1.5, value_status: published, is_total_row: true}
     - {source_id: cdc_abcs_meningococcal, year: 2023, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false}
+    - {source_id: cdc_abcs_meningococcal, year: 2023, stratum: NNDSS Total cases, value: 42, value_status: published, is_total_row: false}

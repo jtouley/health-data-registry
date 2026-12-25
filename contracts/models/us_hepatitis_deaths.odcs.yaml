@@ -17,7 +17,8 @@ description:
     to the nationwide Total, never add groups across groupings (each grouping counts the same deaths again), and never add
     these deaths to reported cases (us_hepatitis_cases, hepatitis_nndss_weekly), which count something else. A code is never
     a zero. Built by transform/models/marts/us_hepatitis_deaths.sql, generated from this contract's view of fct_cdc_heptracker.
-  limitations: 'The same limits as the source contract: reported cases, not all infections; case definitions,
+  limitations: 'This port holds deaths only: what the next sentence says of reported cases and case definitions is
+    about CDC''s case rows. The same limits as the source contract: reported cases, not all infections; case definitions,
     denominators and code thresholds are open questions there. These rows are deaths from death certificates, never
     counted with cases. Which causes of death and ICD-10 codes count (underlying or any listed cause) is not stated.'
   authoritativeDefinitions:

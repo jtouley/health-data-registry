@@ -36,7 +36,7 @@ schema:
   physicalType: table
   logicalType: object
   description: 'One row per published cell: every row of fct_cdc_abcs_haemophilus_influenzae, none removed, changed
-    or added.'
+    or added. Grain: year x topic x view x stratum.'
   customProperties:
   - property: layer
     value: marts

@@ -55,7 +55,7 @@ outputPorts:
     US residents, US territories, the census divisions and non-US residents); is_total_row marks the rows that sum others,
     never added to the rows they sum.
   type: tables
-  version: 0.4.0
+  version: 0.4.1
   contractId: vpd_nndss_weekly
   customProperties:
   - property: firstPort
@@ -82,7 +82,8 @@ outputPorts:
   contractId: vpd_abcs_haemophilus_influenzae
 - name: vpd_abcs_meningococcal
   description: 'Invasive meningococcal disease by year from CDC''s ABCs: rates, serogroup rates, counts and syndromes,
-    as CDC published them, never a figure for any one state.'
+    as CDC published them, never a figure for any one state. CDC prints one NNDSS row (NNDSS Total cases) beside the
+    ABCs counts; the two are never compared.'
   type: tables
   version: 0.1.0
   contractId: vpd_abcs_meningococcal

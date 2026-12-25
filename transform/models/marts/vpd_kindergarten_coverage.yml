@@ -3,7 +3,7 @@ version: 2
 models:
 - name: vpd_kindergarten_coverage
   description: 'One row per published estimate: every row of fct_cdc_schoolvaxview_kindergarten, none removed, changed
-    or added.'
+    or added. Grain: vaccine x dose or exemption type x place x school year.'
   config:
     materialized: table
     contract:

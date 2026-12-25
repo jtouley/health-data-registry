@@ -119,7 +119,7 @@ def test_the_vaccine_preventable_product_serves_coverage_and_abcs_each_as_its_ow
     }
     assert [p.contract_id for p in vpd.outputs] == ["vpd_nndss_weekly", *marts]
     for view, mart in marts.items():
-        # One mart each and every row of it, so coverage and ABCs figures never sit in one port with NNDSS counts.
+        # One mart each and every row of it, the NNDSS Total cases row CDC prints in its meningococcal table included.
         assert tg.mart_view(MODELS[view]) == {"model": mart}
 
 

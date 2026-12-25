@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: int_mdhhs_resp_imm_flu_state_coverage
-  description: One row is one week of statewide Influenza immunization coverage, on the current-season chart or
-    the earlier-seasons chart.
+  description: One row is one week of statewide Influenza immunization coverage; a week belongs to the season MDHHS
+    labels it with, and one chart holds every season shown.
   config:
     materialized: view
     contract:
@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
     contract_id: mdhhs_resp_imm_flu_state_coverage
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     contract_status: draft
   data_tests:
   - odcs_check:

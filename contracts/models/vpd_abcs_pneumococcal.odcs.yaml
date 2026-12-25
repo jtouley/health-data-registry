@@ -35,7 +35,8 @@ schema:
   physicalName: vpd_abcs_pneumococcal
   physicalType: table
   logicalType: object
-  description: 'One row per published cell: every row of fct_cdc_abcs_pneumococcal, none removed, changed or added.'
+  description: 'One row per published cell: every row of fct_cdc_abcs_pneumococcal, none removed, changed or added.
+    Grain: year x topic x view x stratum.'
   customProperties:
   - property: layer
     value: marts

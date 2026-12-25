@@ -22,7 +22,7 @@ description:
     counts are different counts, never added together or ranked. Never add deaths to cases. Never add acute, chronic and perinatal counts,
     Confirmed and Probable, or groups across groupings.
   limitations: >-
-    Reported cases only: no source on main yet says how many people carry hepatitis B or C (the catalogued NHANES
+    No source on main yet says how many people carry hepatitis B or C (the catalogued NHANES
     prevalence dataset holds herpes simplex only). Detroit's hepatitis C counts are in a private store, whose
     read does not run product views yet. Every contract is a draft until
     the maintainer reviews it.

@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: vpd_abcs_meningococcal
-  description: 'One row per published cell: every row of fct_cdc_abcs_meningococcal, none removed, changed or added.'
+  description: 'One row per published cell: every row of fct_cdc_abcs_meningococcal, none removed, changed or added.
+    Grain: year x topic x view x stratum.'
   config:
     materialized: table
     contract:

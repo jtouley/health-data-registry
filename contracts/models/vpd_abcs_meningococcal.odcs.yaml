@@ -11,10 +11,12 @@ domain: infectious_disease
 description:
   purpose: 'An output port of the vaccine-preventable diseases data product (contracts/products/vaccine_preventable.odps.yaml):
     every row of fct_cdc_abcs_meningococcal, CDC''s Active Bacterial Core surveillance (ABCs) rates, serogroup rates,
-    counts and syndromes for invasive meningococcal disease by year, each as CDC published it, with whether it was
+    counts and syndromes for invasive meningococcal disease by year, with the NNDSS Total cases row CDC prints beside
+    them, each as CDC published it, with whether it was
     published, whether it is a total CDC labels, where the figure comes from and the row''s source and snapshot.'
   usage: 'Read one topic, view and stratum for one year, or follow it over the years, with its coverage_note. Never
-    add rates, topics or groups, never add a total row to the rows beside it, and never add, divide or rank these
+    add rates, topics or groups, never add a total row to the rows beside it, never compare
+    the NNDSS Total cases row, which this port also holds, with the ABCs counts, and never add, divide or rank these
     figures with NNDSS case counts (vpd_nndss_weekly) or vaccination coverage: they are different measures. Built
     by transform/models/marts/vpd_abcs_meningococcal.sql, generated from this contract''s view of fct_cdc_abcs_meningococcal.'
   limitations: 'The same limits as the source contract: the table has no place column and the rates are read as
@@ -34,7 +36,8 @@ schema:
   physicalName: vpd_abcs_meningococcal
   physicalType: table
   logicalType: object
-  description: 'One row per published cell: every row of fct_cdc_abcs_meningococcal, none removed, changed or added.'
+  description: 'One row per published cell: every row of fct_cdc_abcs_meningococcal, none removed, changed or added.
+    Grain: year x topic x view x stratum.'
   customProperties:
   - property: layer
     value: marts
