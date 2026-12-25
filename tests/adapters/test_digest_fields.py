@@ -21,6 +21,14 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
     "ColumnSum": {"parts", "total"},
     "DashboardExportConfig": {"atlasplus", "flavour"},
     "DoiConfig": set(),
+    "EutilsConfig": {
+        "also_known_as",
+        "database",
+        "first_year",
+        "ids_per_search",
+        "records_per_fetch",
+        "term",
+    },
     "HtmlTableConfig": {"caption", "header_separator", "listing", "row_field", "shape", "table_selector"},
     "HttpsCsvConfig": set(),
     "HttpsFileConfig": {
