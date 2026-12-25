@@ -22,7 +22,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_hrd.odcs.yaml
     contract_id: cdc_nhsn_hrd
-    contract_version: 0.2.0
+    contract_version: 0.2.1
   data_tests:
   - odcs_check:
       name: cdc_nhsn_hrd_has_rows

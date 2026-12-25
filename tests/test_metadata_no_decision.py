@@ -285,11 +285,11 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 # releases are no longer served without a rebuild: REBUILD below checks that instead.
 # #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too, but moving the flag
 # codes to enum (#1152) is a schema-class change, so no NNDSS release built before it is read any more. The county
-# populations' server type (#301) is metadata, so a release built before it is.
+# populations' server type (#301) and context (#1152) are metadata, so a release built before them is.
 METADATA = {
     "census_county_pop": (
         "0.3.0",
-        "0.3.2",
+        "0.3.3",
         "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
     ),
 }

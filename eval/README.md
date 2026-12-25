@@ -426,8 +426,7 @@ and served by the hosted server either way, and so is every restricted source, l
 (ADR 0027). No answer says whether a dataset has passed (the maintainer's decision of 25 Dec 2026);
 `readiness status` and the release manifest do.
 
-A dataset the config lists under `grandfathered`, if any, is carried forward unchanged from the release named there until
-it passes or its entry is removed in a pull request of its own. Every other dataset is published from the week's own fetch.
+Every dataset is published from the week's own fetch.
 
 ### In CI
 
@@ -582,9 +581,8 @@ counted in the run's `precheck_disagreements`.
 ### Who reads the result
 
 - `export-public` publishes every `hosting: public` dataset from the lake, each stamped with whether it passed and,
-  if not, what it still needs (`golive` in its source manifest). It carries a grandfathered one forward byte for
-  byte from the release it was kept from.
-- The release gate records the passed, kept and pending datasets with each verdict.
+  if not, what it still needs (`golive` in its source manifest).
+- The release gate records the passed and pending datasets with each verdict.
 - `hub.py` and the hosted server read every source the release holds; none is refused for the checks.
 - No answer, `list_sources` or `list_caveats` says whether a dataset has passed; `readiness status` keeps the
   details for maintainers.

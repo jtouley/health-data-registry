@@ -50,7 +50,8 @@ caveats:
 - 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
   for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - Coverage is kept as the chart's data carry it. The page labels the axis Coverage (%).
-- Doses are counts of doses, not of people. Coverage is never added across charts.
+- "Whether the doses figure counts doses or people is not settled: the dose charts call it doses, and the Summary tab
+  says people vaccinated. Coverage is never added across charts."
 - The Summary maps are a separate source.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.

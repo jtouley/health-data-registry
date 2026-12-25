@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import deadline, golive
+from health_data_registry import deadline
 from health_data_registry.build_manifest import BUILD_ID, SHA256, BuildManifestError, read_manifest
 from health_data_registry.contract_changes import ChangeConfigError, load_config
 from health_data_registry.contract_history import readable_from
@@ -898,12 +898,6 @@ class Hub:
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
-        # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
-        # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
-        # it being read (ADR 0024).
-        if golive.grandfathered_match(ds, sm, files):
-            return None
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
         if not contract_compatible(
@@ -963,7 +957,6 @@ class Hub:
             raise why
         sm = rel["sources"][ds.id]
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:
@@ -998,7 +991,6 @@ class Hub:
                 "release_files": files,
                 "notes": [
                     *hub_notes(snap),
-                    *([golive.kept_note(ds)] if kept else []),
                 ],
                 # The release's dbt results, and those of the load itself, which answers read (data_findings.py).
                 "quality": {

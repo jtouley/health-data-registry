@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_ehe.odcs.yaml
     contract_id: detroit_dhd_ehe
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: []
   columns:
   - name: view

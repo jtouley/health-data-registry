@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/icid_abstracts.odcs.yaml
     contract_id: icid_abstracts
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     primary_key: &id001
     - doi
     staging_extensions:

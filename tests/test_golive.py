@@ -1,6 +1,6 @@
 """The go-live checks (hard rule 17, golive.py; a qualification since ADR 0024): nothing passes without three
 passing runs, every licence-allowed dataset is published and served either way, an answer from one that hasn't
-passed carries one short note, and the datasets a maintainer kept are carried forward unchanged.
+passed carries one short note.
 
 Every test here asks for `golive_enforced`, so the real gate runs (conftest's _golive_gate_passed stands it aside
 for every other test). Synthetic data only (hard rule 5)."""
@@ -12,7 +12,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pytest
 import yaml
 
@@ -30,8 +29,6 @@ pytestmark = pytest.mark.usefixtures("golive_enforced")
 
 REPO = Path(__file__).resolve().parents[1]
 RUN = "2026-12-08"
-OLD_RUN = "2026-11-25"
-HUB_URL = "hf://datasets/org/hub@release-2026-11-25"
 COMMIT = "a" * 40
 
 
@@ -39,22 +36,13 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def config_text(grandfathered: dict[str, Any] | None = None) -> str:
+def config_text() -> str:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
-    doc.pop("grandfathered", None)
     # A committed ci block and accepted versions name the real models and versions, which runs recorded here don't
     # use (Run.passes); tests of those set their own.
     for k in ("ci", "accepted_versions"):
         doc.pop(k, None)
     doc["question_sets"].pop("max_not_scored_share", None)
-    if grandfathered:
-        doc["grandfathered"] = {
-            "decided": "2026-12-02",
-            "decision": "Kept live until they pass (test).",
-            "release": HUB_URL,
-            "built_from_commit": COMMIT,
-            "datasets": grandfathered,
-        }
     return yaml.safe_dump(doc, sort_keys=False)
 
 
@@ -102,11 +90,6 @@ def test_the_committed_config_says_what_hard_rule_17_says() -> None:
     cfg = golive.load_config(REPO)
     q = cfg.question_sets
     assert (q.required_passing_sets, q.min_correct_rate, q.min_answered_rate) == (3, 0.8, 1.0)
-    # Which datasets are kept from an earlier release, if any, is the config's to say (hard rule 16); each one it
-    # names is a hosted dataset, so a renamed or removed one can't stay on the list unnoticed.
-    if (kept := cfg.grandfathered) is not None:
-        hosted = {ds.id for ds in load_registry(REPO) if ds.entry.hosted}
-        assert set(kept.datasets) <= hosted
 
 
 def test_the_export_contract_names_exactly_the_run_fields() -> None:
@@ -114,15 +97,10 @@ def test_the_export_contract_names_exactly_the_run_fields() -> None:
     assert [p["name"] for p in doc["schema"][0]["properties"]] == list(golive.FIELDS)
 
 
-def test_a_config_that_names_a_path_outside_transform_or_a_moving_release_is_refused(tmp_path: Path) -> None:
+def test_a_config_that_names_a_path_outside_transform_is_refused(tmp_path: Path) -> None:
     doc = yaml.safe_load(config_text())
     with pytest.raises(ValueError, match="under transform"):
         golive.Config.model_validate({**doc, "models": {"mart": "../x/{id}.sql"}})
-    gf = yaml.safe_load(config_text({}))  # no grandfathered block
-    bad = {"decided": "2026-12-02", "decision": "x", "release": "hf://datasets/org/hub", "built_from_commit": COMMIT,
-           "datasets": {}}  # fmt: skip
-    with pytest.raises(ValueError, match="tagged hub release"):
-        golive.Config.model_validate({**gf, "grandfathered": bad})
 
 
 def test_a_set_is_used_once_and_counts_must_agree(tmp_path: Path) -> None:
@@ -230,142 +208,43 @@ def add_dataset(root: Path, new_id: str, contract: str = CONTRACT) -> None:
     (root / "semantic" / f"{new_id}.yaml").write_text(sem.replace("toy_cases", new_id))
 
 
-def old_space_reads(release_dir: Path, ds_id: str, installed_version: str) -> int:
-    """What the live Space's pinned code (3c44800, hub.Hub.snapshot) accepts, ported line for line: a hosted source
-    with a snapshot, built with exactly the installed contract version, whose data file matches the release
-    manifest's sha256. Returns the rows it would read."""
-    rel = json.loads((release_dir / "manifest.json").read_text())
-    sm = (rel.get("sources") or {}).get(ds_id)
-    assert sm and sm.get("hosted") and sm.get("snapshot"), "not_on_hub"
-    assert str((sm.get("contract") or {}).get("version", "")) == installed_version, "contract_mismatch"
-    path = f"{ds_id}/data/{ds_id}.parquet"
-    meta = (rel.get("files") or {}).get(path)
-    assert meta, "hub_bad_manifest"
-    local = release_dir / path
-    assert hashlib.sha256(local.read_bytes()).hexdigest() == meta["sha256"], "hub_hash_mismatch"
-    row = duckdb.connect().execute("SELECT count(*) FROM read_parquet(?)", [str(local)]).fetchone()
-    return int(row[0]) if row else 0
-
-
-def test_a_scheduled_release_keeps_the_grandfathered_and_publishes_every_other_public_source(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The weekly refresh on a schedule: whatever reaches publish, the release carries the dataset a maintainer kept
-    forward unchanged (its old contract version, snapshot and bytes), and publishes the one that passed and the one
-    that hasn't from the lake (ADR 0024), stamping what the second still needs. The Space's old code still reads the
-    kept one, and so does main's."""
-    # The earlier release, built when toy_old's contract was 0.1.0 (before the gate existed).
-    old_root = toy_root(tmp_path / "old")
-    add_dataset(old_root, "toy_old")
-    old_reg = load_registry(old_root)
-    old_lake = tmp_path / "old-lake"
-    snapshot(old_lake, old_reg, "toy_cases", tmp_path)
-    snapshot(old_lake, old_reg, "toy_old", tmp_path)
-    previous = tmp_path / "previous"
-    with monkeypatch.context() as m:
-        m.setattr(golive, "at_release", lambda ds, root: golive.GoLive(True))
-        export_public(old_reg, old_lake, str(previous), run_date=OLD_RUN)
-    old_rel = json.loads((previous / "manifest.json").read_text())
-    old_data = (previous / "toy_old" / "data" / "toy_old.parquet").read_bytes()
-
-    # Now: toy_old's contract moved on to 0.2.0; toy_cases passed the gate; toy_new is public but hasn't.
-    root = toy_root(tmp_path / "now")
-    add_dataset(root, "toy_old", CONTRACT.replace("version: 0.1.0", "version: 0.2.0"))
+def test_a_release_publishes_every_public_source_passed_or_not(tmp_path: Path) -> None:
+    """The weekly refresh: the release publishes from the lake both the source that passed and the one that hasn't
+    (ADR 0024), stamping what the second still needs, and both are read."""
+    root = toy_root(tmp_path)
     add_dataset(root, "toy_new")
-    old_sm = old_rel["sources"]["toy_old"]
-    entry = {
-        "contract_version": "0.1.0",
-        "contract_sha256": old_reg.get("toy_old").contract_sha256,
-        "snapshot_id": old_sm["snapshot"]["snapshot_id"],
-        "data_sha256": old_rel["files"]["toy_old/data/toy_old.parquet"]["sha256"],
-    }
-    (root / golive.CONFIG_PATH).write_text(config_text({"toy_old": entry}))
-    reg = load_registry(root)
-    add_runs(root, [run_doc("toy_cases", reg.get("toy_cases").contract_sha256, n) for n in range(3)])
+    add_runs(
+        root,
+        [run_doc("toy_cases", load_registry(root).get("toy_cases").contract_sha256, n) for n in range(3)],
+    )
     write_models(root, "toy_cases")
     reg = load_registry(root)
-    assert [reg.get(k).golive.status for k in ("toy_cases", "toy_old", "toy_new")] == [
-        "live", "grandfathered", "pending",
-    ]  # fmt: skip
+    assert [reg.get(k).golive.status for k in ("toy_cases", "toy_new")] == ["live", "pending"]
     lake = tmp_path / "lake"
-    newer = [{**r, "m1": "999"} for r in RECORDS]  # the refresh fetched newer numbers for every source
-    for ds_id in ("toy_cases", "toy_old", "toy_new"):
-        snapshot(lake, reg, ds_id, tmp_path, newer)
+    for ds_id in ("toy_cases", "toy_new"):
+        snapshot(lake, reg, ds_id, tmp_path)
 
     out = tmp_path / "release"
-    rel = export_public(
-        reg,
-        lake,
-        str(out),
-        run_date=RUN,
-        hub_factory=lambda url: Hub(url=str(previous), cache=tmp_path / "c"),
-    )
-    assert sorted(rel.hosted) == ["toy_cases", "toy_new", "toy_old"] and rel.carried == ["toy_old"]
-    # The kept one is named once, as carried, never again as pending (#837's review).
+    rel = export_public(reg, lake, str(out), run_date=RUN)
+    assert sorted(rel.hosted) == ["toy_cases", "toy_new"]
     assert list(rel.pending) == ["toy_new"] and rel.pending["toy_new"]
     m = json.loads((out / "manifest.json").read_text())
-    # The kept dataset: byte for byte, its old contract version and snapshot, stamped as kept, not passed.
-    assert (out / "toy_old" / "data" / "toy_old.parquet").read_bytes() == old_data
-    kept = m["sources"]["toy_old"]
-    assert kept["contract"]["version"] == "0.1.0" and kept["snapshot"] == old_sm["snapshot"]
-    assert kept["golive"]["status"] == "grandfathered" and kept["golive"]["ready"] is False
-    assert kept["golive"]["contract_sha256"] == entry["contract_sha256"]
-    assert kept["build"] is None  # this release's build never read the carried snapshot
-    # The one that passed: from this run's lake, under the current contract, stamped ready.
     assert m["sources"]["toy_cases"]["golive"] == {
         "ready": True, "status": "live", "contract_sha256": reg.get("toy_cases").contract_sha256,
         "question_sets": [sha(f"set toy_cases {n}") for n in range(3)], "missing": [],
     }  # fmt: skip
-    # The one that hasn't passed: published from this run's lake all the same, stamped with what it still needs,
-    # and its card doesn't say so.
+    # The one that hasn't passed: published all the same, stamped with what it still needs, and its card
+    # doesn't say so.
     new = m["sources"]["toy_new"]
     assert new["hosted"] and (out / "toy_new" / "data" / "toy_new.parquet").is_file()
     assert (
         new["golive"]["status"] == "pending" and new["golive"]["ready"] is False and new["golive"]["missing"]
     )
     assert "automated test questions" not in (out / "toy_new" / "README.md").read_text()
-
-    # The live Space's old code (contract 0.1.0 installed) reads the kept dataset, unchanged.
-    assert old_space_reads(out, "toy_old", "0.1.0") == old_space_reads(previous, "toy_old", "0.1.0") > 0
-    # Main's code reads it too, though its contract is now 0.2.0, with a note; and reads the one that passed.
     hub = Hub(url=str(out), cache=tmp_path / "cache")
-    _, man = hub.snapshot(reg.get("toy_old"))
-    assert man.release_contract_version == "0.1.0" and any(
-        "served from the copy published on 25 Nov 2026" in n for n in man.notes
-    )
     hub.snapshot(reg.get("toy_cases"))
     _, new_man = hub.snapshot(reg.get("toy_new"))  # served, never refused (ADR 0024)
     assert new_man.origin == "hub"
-
-
-def test_a_release_whose_carried_source_was_changed_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    old_root = toy_root(tmp_path / "old")
-    old_reg = load_registry(old_root)
-    old_lake = tmp_path / "old-lake"
-    snapshot(old_lake, old_reg, "toy_cases", tmp_path)
-    previous = tmp_path / "previous"
-    with monkeypatch.context() as m:
-        m.setattr(golive, "at_release", lambda ds, root: golive.GoLive(True))
-        export_public(old_reg, old_lake, str(previous), run_date=OLD_RUN)
-    old_rel = json.loads((previous / "manifest.json").read_text())
-    root = toy_root(tmp_path / "now")
-    entry = {
-        "contract_version": "0.1.0", "contract_sha256": old_reg.get("toy_cases").contract_sha256,
-        "snapshot_id": old_rel["sources"]["toy_cases"]["snapshot"]["snapshot_id"], "data_sha256": "0" * 64,
-    }  # fmt: skip
-    (root / golive.CONFIG_PATH).write_text(config_text({"toy_cases": entry}))
-    reg = load_registry(root)
-    lake = tmp_path / "lake"
-    snapshot(lake, reg, "toy_cases", tmp_path)
-    from health_data_registry.publish import PublishCheckFailed
-
-    with pytest.raises(PublishCheckFailed, match="doesn't hold"):
-        export_public(
-            reg, lake, str(tmp_path / "out"), run_date=RUN,
-            hub_factory=lambda url: Hub(url=str(previous), cache=tmp_path / "c"),
-        )  # fmt: skip
 
 
 # ---------------------------------------------------------------------------------------------- readers
@@ -447,71 +326,6 @@ def test_a_clinician_never_sees_why_the_records_broke(tmp_path: Path) -> None:
     assert ds.golive.missing == (golive.UNREADABLE,)
     assert any("Errno" in p or "No such file" in p for p in reg.golive_problems)  # validate still says why
     assert golive.at_release(ds, root).missing == (golive.UNREADABLE,)
-
-
-def _with(ds: Any, ready: golive.GoLive) -> Any:
-    from dataclasses import replace
-
-    return replace(ds, golive=ready)
-
-
-def test_a_kept_dataset_stays_kept_after_it_passes_until_its_entry_is_removed(tmp_path: Path) -> None:
-    root = toy_root(tmp_path)
-    reg = load_registry(root)
-    entry = {"contract_version": "0.1.0", "contract_sha256": sha("old text"), "snapshot_id": "s1",
-             "data_sha256": sha("data")}  # fmt: skip
-    (root / golive.CONFIG_PATH).write_text(config_text({"toy_cases": entry}))
-    add_runs(root, [run_doc("toy_cases", reg.get("toy_cases").contract_sha256, n) for n in range(3)])
-    ds = load_registry(root).get("toy_cases")
-    assert ds.golive.ready and ds.golive.status == "live" and ds.golive.grandfathered is not None
-    sm = {"contract": {"version": "0.1.0"}, "snapshot": {"snapshot_id": "s1"}}
-    files = {"toy_cases/data/toy_cases.parquet": {"sha256": sha("data")}}
-    # A release made before it passed still carries the kept copy: still read, with a note saying it passed.
-    assert golive.grandfathered_match(ds, sm, files)
-    note = golive.kept_note(ds)
-    assert note.startswith("These numbers are served from") and "copy published on 25 Nov 2026" in note
-    assert golive.copy_words("hf://x@release-2026-02-30") == "an earlier published copy"  # no such day
-    assert golive.copy_words("hf://x@release-2026-11-25.2") == "the copy published on 25 Nov 2026"
-    assert golive.copy_words(None) == "an earlier published copy"
-    # Hard rule 17: a physician's reply never names a release tag or a contract version.
-    assert "release" not in note and "version" not in note and "contract" not in note
-    # A release that names another contract text for it is not the kept copy.
-    other = {**sm, "contract": {"version": "0.1.0", "sha256": sha("another text")}}
-    assert not golive.grandfathered_match(ds, other, files)
-    assert golive.grandfathered_match(
-        ds, {**sm, "contract": {"version": "0.1.0", "sha256": sha("old text")}}, files
-    )
-    # A release that can't publish it from the lake (a model is missing) carries the kept copy forward instead.
-    at = golive.at_release(ds, root)
-    assert at.status == "grandfathered" and at.grandfathered_from == HUB_URL
-
-
-def test_a_carried_file_name_stays_inside_its_folder() -> None:
-    from health_data_registry.publish import _carried_name_ok
-
-    for good in ("README.md", "data/toy_cases.parquet", "LICENCE.txt"):
-        assert _carried_name_ok(good)
-    for bad in ("", "/etc/x", "../x", "data/../../x", "./x", "a//b", "manifest.json", "a\\b", 3):
-        assert not _carried_name_ok(bad)
-
-
-def test_a_carried_source_keeps_its_earlier_build_as_a_record_only(tmp_path: Path) -> None:
-    from health_data_registry.publish import Carried, _carry
-
-    reg = load_registry(toy_root(tmp_path))
-    ds = reg.get("toy_cases")
-    src = tmp_path / "card.md"
-    src.write_text("card")
-    old_build = {"build_id": "b-1", "manifest": "build.json", "sha256": sha("build")}
-    sm = {"release_id": "old", "run_date": OLD_RUN, "build": old_build, "files": {"README.md": {}}}
-    folder = tmp_path / "out" / ds.id
-    folder.mkdir(parents=True)
-    ready = golive.GoLive(False, ("not yet",))
-    got = _carry(Carried(sm, {"README.md": src}), ds, ready, folder, release="new", run_date=RUN)
-    assert got["build"] is None and got["carried_build"] == old_build
-    assert (got["release_id"], got["run_date"]) == ("new", RUN) and (
-        folder / "README.md"
-    ).read_text() == "card"
 
 
 def _served(reg: Registry, live: dict[str, bool]) -> Registry:
@@ -613,29 +427,18 @@ def test_the_release_log_names_what_each_pending_source_still_needs(tmp_path: Pa
 
     reg = load_registry(toy_root(tmp_path))
     summary = golive_summary(reg)
-    assert summary["passed"] == [] and summary["kept_until_passed"] == []
+    assert summary["passed"] == []
     assert list(summary["pending"]) == ["toy_cases"] and summary["pending"]["toy_cases"]
     lines = _golive_lines(summary)
     assert "Served, checks not passed yet: toy_cases: " in lines and "left out" not in lines
-
-
-def test_a_kept_copys_note_never_mentions_the_checks(tmp_path: Path) -> None:
-    """A copy kept from an earlier release gives its date, and says nothing of go-live checks."""
-    root = toy_root(tmp_path)
-    (root / golive.CONFIG_PATH).write_text(config_text({"toy_cases": {
-        "contract_version": "0.1.0", "contract_sha256": "0" * 64, "snapshot_id": "s", "data_sha256": "0" * 64,
-    }}))  # fmt: skip
-    ds = load_registry(root).get("toy_cases")
-    assert ds.golive.status == "grandfathered"
-    assert "check" not in golive.kept_note(ds) and "25 Nov 2026" in golive.kept_note(ds)
 
 
 # ---------------------------------------------------------------------------------------------- the fix round (#837)
 
 
 def test_an_export_whose_go_live_config_cant_be_read_publishes_nothing(tmp_path: Path) -> None:
-    """sharp-edges and /code-review on #837: an unreadable config would drop the grandfathered entries, and the kept
-    sources would be rebuilt from the lake under their current contracts. The export refuses instead."""
+    """sharp-edges and /code-review on #837: with a config that can't be read, nothing is judged, so the export
+    refuses instead."""
     from health_data_registry.publish import PublishCheckFailed
 
     root = toy_root(tmp_path)
