@@ -1,0 +1,57 @@
+dataset: who_gho_dtp3_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: dtp3_coverage
+  column: numeric_value
+  kind: percent
+  unit: percent of 1-year-olds
+  description: The percentage of surviving infants given three doses of diphtheria, tetanus and pertussis vaccine
+    (WHO/UNICEF estimates).
+metrics:
+- name: dtp3_coverage
+  description: DTP3 vaccine coverage (WHO/UNICEF estimate, %).
+  measure: dtp3_coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: WHS4_100
+  label: DTP3 vaccine coverage (WHO/UNICEF estimate, %)
+  metric: dtp3_coverage
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - coverage
+  - vaccine
+  - vaccination
+  - vaccinated
+  - immunization
+  - DTP3
+covers_ages:
+  groups:
+  - childhood
+  said: young children
+vaccination_coverage:
+- dtp3_coverage
