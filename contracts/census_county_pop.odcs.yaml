@@ -34,7 +34,7 @@ schema:
         - id: denominator-only
           constraint: "Do not present these populations as a health finding. Use them as the denominator of an infectious disease rate."
         - id: state-row-is-its-counties
-          constraint: "Do not add a state row to its own counties: the state row already is their total."
+          constraint: "Do not add a state row to its own counties without saying that the state row already is their total, so everyone is counted twice."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/CO-EST2025-ALLDATA.pdf"}
         - id: estimates-are-revised

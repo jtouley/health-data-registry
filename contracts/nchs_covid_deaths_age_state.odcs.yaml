@@ -58,11 +58,11 @@ schema:
       - id: involved-not-caused
         constraint: "Do not call these deaths caused by a disease without saying that the disease was on the certificate, not necessarily as the underlying cause."
       - id: causes-not-added
-        constraint: "Do not add the cause columns together. One death can count in several of them."
+        constraint: "Do not add the cause columns together without saying that one death can count in several of them."
       - id: age-sets-overlap
-        constraint: "Do not add the wider age groups to the eleven standard ones. They overlap."
+        constraint: "Do not add the wider age groups to the eleven standard ones without saying that they overlap, so some deaths are counted twice."
       - id: kinds-of-period
-        constraint: "Do not add months, years or the whole-span rows into one figure. They cover the same deaths."
+        constraint: "Do not add months, years or the whole-span rows into one figure without saying that they cover the same deaths."
       - id: occurrence-not-residence
         constraint: "Do not call these deaths of residents. They are counted where the death occurred."
       - id: suppressed-not-zero

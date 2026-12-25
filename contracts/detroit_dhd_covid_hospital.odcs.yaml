@@ -219,4 +219,6 @@ customProperties:
   value:
   - The updated date has no year.
   - Which hospitals?
+  - "Scale: is the share of beds occupied with COVID-19 a proportion? The chart's data held 0.00127 beside 0.816 for all
+    occupied beds (read 2026-12-25), which would be about 0.13%. The dashboard's data don't state the scale."
   - 'Licence: no terms of use are stated.'

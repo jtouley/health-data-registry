@@ -46,13 +46,13 @@ schema:
       - id: groups-overlap
         constraint: "Do not add groups without saying that they overlap: the two sets of ages, the other population groups, and transgender people, who are also in the sex rows. People of unknown race are in no race group."
       - id: percents-differ-by-place
-        constraint: "Do not add or compare percents of different places as shares of one total. Each is a share of its own place's new diagnoses."
+        constraint: "Do not add or compare percents of different places without saying that each is a share of its own place's new diagnoses, not of one total."
       - id: msm-population-estimated
         constraint: "Do not set a rate for men who have sex with men beside another group's without saying its population is MDHHS's estimate, not a census count."
       - id: trend-through-2020
         constraint: "Do not give a trend through 2020 without saying that MDHHS left 2020 out of its trend calculations, likely because testing was interrupted."
       - id: editions-not-joined
-        constraint: "Do not join these figures into one series with mdhhs_hiv_trends, the 2016-2025 edition. Later editions revise earlier years."
+        constraint: "Do not join these figures into one series with mdhhs_hiv_trends, the 2016-2025 edition, without saying that later editions revise earlier years."
       - id: prison-printed-apart
         constraint: "Do not add regions or health departments up to Michigan without saying that this edition leaves people in prison out of them and prints them on their own. Its sex, race, age and transmission tables include them."
     verifiedStatements:

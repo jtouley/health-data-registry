@@ -57,11 +57,11 @@ schema:
       - id: multi-other-break
         constraint: "Do not compare Multi/Other rates across 2019 and 2020 without saying that the population behind them rises sharply."
       - id: county-source-apart
-        constraint: "Do not add these figures to mdhhs_sti_county's. It is a separate MDHHS source with its own sex totals."
+        constraint: "Do not add these figures to mdhhs_sti_county's without saying that it is a separate MDHHS source with its own sex totals."
       - id: white-women-gonorrhea
         constraint: "Do not give MDHHS's gonorrhea rate for White women without saying that it looks about half of what the counts and the other tables' populations give."
       - id: editions-not-merged
-        constraint: "Do not merge or average these figures with mdhhs_sti_trends_2015_2024's. MDHHS revises earlier years and updates populations between editions."
+        constraint: "Do not merge or average these figures with mdhhs_sti_trends_2015_2024's without saying that MDHHS revises earlier years and updates populations between editions."
     verifiedStatements:
       - question: "How many gonorrhea diagnoses did Michigan report each year?"
       - question: "How does the primary and secondary syphilis rate in the Detroit Health Department's area compare with Michigan's?"

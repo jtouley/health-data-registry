@@ -37,7 +37,7 @@ schema:
       - id: not-every-cause
         constraint: "Do not read the causes listed for a year as every cause of death that year."
       - id: year-total-repeats
-        constraint: "Do not add total_deaths across rows. It is the year's total, repeated on each cause's row."
+        constraint: "Do not add total_deaths across rows without saying that it is the year's total, repeated on each cause's row."
       - id: shares-not-added
         constraint: "Do not add shares without saying that the sum is not a published share."
       - id: underlying-or-contributing

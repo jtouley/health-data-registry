@@ -36,7 +36,7 @@ schema:
         - id: aggregates-not-added
           constraint: "Do not add the USA or Region rows to state rows, or add states to make a region or the nation, without saying that the sum is yours. CDC's own USA and Region rows are not known to equal it."
         - id: not-added-over-time
-          constraint: "Do not add rates, percents, occupancy figures or season-to-date totals across weeks. Read a season-to-date total at one week."
+          constraint: "Do not add rates, percents, occupancy figures or season-to-date totals across weeks without saying that the sum is not a rate, a percent or a count of patients. A season-to-date total is read at one week."
         - id: reporting-rules-changed
           constraint: "Do not compare across 1 May 2024 to 31 October 2024, when reporting was voluntary, without saying so. RSV was voluntary until 1 November 2024."
         - id: occupancy-measured-differently

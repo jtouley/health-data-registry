@@ -57,11 +57,11 @@ schema:
       - id: multi-other-break
         constraint: "Do not compare Multi/Other rates across 2019 and 2020 without saying that the population behind them rises sharply."
       - id: county-source-apart
-        constraint: "Do not add these figures to mdhhs_sti_county's. It is a separate MDHHS source with its own sex totals."
+        constraint: "Do not add these figures to mdhhs_sti_county's without saying that it is a separate MDHHS source with its own sex totals."
       - id: white-women-gonorrhea
         constraint: "Do not give MDHHS's gonorrhea rate for White women without saying that it looks about half of what the counts and the other tables' populations give."
       - id: editions-not-merged
-        constraint: "Do not merge or average these figures with mdhhs_sti_trends', the 2016-2025 edition. MDHHS revises earlier years and updates populations between editions."
+        constraint: "Do not merge or average these figures with those of mdhhs_sti_trends, the 2016-2025 edition, without saying that MDHHS revises earlier years and updates populations between editions."
       - id: grand-traverse-2018
         constraint: "Do not give Grand Traverse County's 2018 gonorrhea figures without saying that the next edition prints a different count and rate."
     verifiedStatements:

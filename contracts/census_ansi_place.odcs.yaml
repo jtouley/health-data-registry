@@ -42,9 +42,6 @@ schema:
           constraint: "Do not call these ISO codes. ISO 3166 has no codes for cities."
         - id: 2020-codes
           constraint: "Do not say a code or name is current. These are 2020 codes."
-      verifiedStatements:
-        - question: "Which place code does Detroit, Michigan, have?"
-        - question: "Which counties does a given city lie in?"
     customProperties:
       - property: totalRows
         value: none

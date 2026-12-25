@@ -40,9 +40,6 @@ schema:
           constraint: "Do not match GEO to the US state of Georgia."
         - id: empty-region-kept
           constraint: "Do not guess a WHO region where the list has none."
-      verifiedStatements:
-        - question: "Which WHO region is a given country in?"
-        - question: "Which code does WHO use for Georgia the country?"
     customProperties:
       - property: totalRows
         value: none

@@ -47,11 +47,10 @@ schema:
       - id: demographic-information-meaning
         constraint: "Do not call a Demographic Information percent the group's risk of being hospitalized. CDC's description does not say what it is a percent of."
       - id: outcomes-are-elsewhere
-        constraint: "Do not look here for weekly or cumulative hospitalization rates, intensive care, ventilation or deaths. Those are in cdc_respnet."
+        constraint: "Do not look here for weekly or cumulative hospitalization rates, intensive care, ventilation, deaths, or the percent with at least one underlying condition. Those are in cdc_respnet."
     verifiedStatements:
-      - question: "What percent of adults hospitalized with RSV in RSV-NET had an underlying medical condition last season?"
+      - question: "What percent of adults hospitalized with RSV in RSV-NET had diabetes last season?"
       - question: "Which underlying conditions were most common among children hospitalized with RSV?"
-      - question: "How were patients hospitalized with RSV split by age group this season?"
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/29hc-w46k.json

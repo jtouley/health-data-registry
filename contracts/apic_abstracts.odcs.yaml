@@ -66,7 +66,7 @@ schema:
       - id: supplement-only
         constraint: "Do not treat the index as everything presented. A year holds what the journal supplement published by DOI."
       - id: conference-year-inferred
-        constraint: "Do not state which APIC conference an earlier year's supplement holds as confirmed. It is inferred."
+        constraint: "Do not state which APIC conference a supplement holds as confirmed. It is inferred."
     verifiedStatements:
       - question: "What has been presented at APIC on catheter-associated urinary tract infection?"
       - question: "Which APIC abstracts since 2022 used NHSN data?"

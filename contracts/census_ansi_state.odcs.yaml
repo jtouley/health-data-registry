@@ -38,9 +38,6 @@ schema:
           constraint: "Do not expect the freely associated states here. They are not in the file."
         - id: iso-form-is-derived
           constraint: "Do not say US- plus the postal abbreviation was read from ISO's files. It is the Census postal code written as ISO 3166-2 writes it."
-      verifiedStatements:
-        - question: "Which postal abbreviation and FIPS code does Michigan have?"
-        - question: "Which territories have a code in the Census list?"
     customProperties:
       - property: totalRows
         value: none

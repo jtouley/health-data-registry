@@ -38,9 +38,6 @@ schema:
           constraint: "Do not join Connecticut's eight former counties here to figures for its nine planning regions. No reviewed crosswalk exists."
         - id: 2020-codes
           constraint: "Do not say a code or name is current. These are 2020 codes, and a later list can add, drop or rename a county."
-      verifiedStatements:
-        - question: "Which five-digit code does Wayne County, Michigan, have?"
-        - question: "Why don't Connecticut's county figures match this list?"
     customProperties:
       - property: totalRows
         value: none

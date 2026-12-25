@@ -387,6 +387,11 @@ customProperties:
     read: 'Place labels: Detroit, Wayne, Oakland, Macomb, Washtenaw. Vax Updated Date showed a weekday and
       month and day with no year. Michigan charts use other fields. Age chart label columns include %null%
       and are not read.'
+  - retrieved_at: '2026-12-25T09:57:23Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats?:embed=y&:showVizHome=no
+    raw_sha256: f93db5acf598c0de558aca315f8fd97aad7b289cdc26bc7263820bbd44233dbd
+    read: 'Scale: the 65 and older columns hold 0.927 (initiation) and 0.248 (completion), proportions. Each initiation
+      figure for ages 5 and older equals its doses divided by its population (Detroit 311,115 / 636,054 = 0.489).'
 - property: openQuestions
   value:
   - The as-of date has no year.
