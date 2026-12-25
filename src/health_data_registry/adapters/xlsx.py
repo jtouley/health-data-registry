@@ -36,7 +36,7 @@ BUILTIN_FORMATS = {
     38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss",
     46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@",
 }  # fmt: skip
-_CELL_REF = re.compile(r"^([A-Z]{1,3})(\d{1,7})$")
+_CELL_REF = re.compile(r"^([A-Z]{1,3})([1-9]\d{0,6})$")  # rows count from 1
 MAX_COLUMNS = 2_000  # a published table is far narrower; a wider sheet is refused rather than expanded
 # The grid is built dense (rows x columns), so its size is capped, not only its corner: two cells at A1 and
 # BXX1000000 pass both caps above yet would make two billion cells.
