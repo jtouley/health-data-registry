@@ -1,0 +1,328 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nhsn_admission_levels
+name: Fact - NHSN weekly respiratory admission levels
+version: 0.3.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of cdc_nhsn_admission_levels as one fact per week and place, with clinical column names.
+  usage: Read one place and week. For revised counts use cdc_nhsn_hrd. Never add rates or compare levels as numbers.
+  limitations: First-reported values, never revised; reporting hospitals only; no thresholds in the table.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nhsn_admission_levels.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nhsn_admission_levels
+  physicalName: fct_cdc_nhsn_admission_levels
+  physicalType: table
+  logicalType: object
+  description: 'One row per week and place: every row of int_cdc_nhsn_admission_levels, none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        column: jurisdiction
+        keyedBy: name
+      condition:
+        none: One column per virus.
+      time:
+        column: week_end
+        grain: week
+  - property: source
+    value: cdc_nhsn_admission_levels
+  - property: totalRows
+    value: jurisdiction = 'USA'
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'Name of country or state (column description): USA or a state or territory code (jurisdiction in the
+      source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: jurisdiction
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: MMWR week end date (column description) (weekendingdate in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: weekendingdate
+  - name: c19_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of new hospital admissions of patients with confirmed COVID-19 in the week (column description),
+      as first reported (totalconfc19newadm in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfc19newadm
+  - name: c19_admissions_per_100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: New confirmed COVID-19 admissions per 100,000 population in the week (column description), as first reported
+      (totalconfc19newadmper100k in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfc19newadmper100k
+  - name: c19_admission_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+      (column description). CDC''s thresholds are its own and are never worked out here (totalconfc19newadmper100klevel
+      in the source).'
+    enum:
+    - value: Very Low
+      label: Very Low
+      description: 'CDC''s admission level: Very Low'
+    - value: Low
+      label: Low
+      description: 'CDC''s admission level: Low'
+    - value: Moderate
+      label: Moderate
+      description: 'CDC''s admission level: Moderate'
+    - value: High
+      label: High
+      description: 'CDC''s admission level: High'
+    - value: Very High
+      label: Very High
+      description: 'CDC''s admission level: Very High'
+    - value: Data Unavailable
+      label: Data Unavailable
+      description: 'CDC''s admission level: Data Unavailable'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfc19newadmper100klevel
+  - name: c19_hospitals_reporting
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of hospitals reporting COVID-19 admissions (column description) (totalconfc19newadmhosprep in
+      the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfc19newadmhosprep
+  - name: c19_percent_hospitals_reporting
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of hospitals reporting COVID-19 admissions (column description) (totalconfc19newadmperchosprep
+      in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfc19newadmperchosprep
+  - name: flu_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of new hospital admissions of patients with confirmed Influenza in the week (column description),
+      as first reported (totalconfflunewadm in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfflunewadm
+  - name: flu_admissions_per_100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: New confirmed Influenza admissions per 100,000 population in the week (column description), as first
+      reported (totalconfflunewadmper100k in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfflunewadmper100k
+  - name: flu_admission_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+      (column description). CDC''s thresholds are its own and are never worked out here (totalconfflunewadmper100klevel
+      in the source).'
+    enum:
+    - value: Very Low
+      label: Very Low
+      description: 'CDC''s admission level: Very Low'
+    - value: Low
+      label: Low
+      description: 'CDC''s admission level: Low'
+    - value: Moderate
+      label: Moderate
+      description: 'CDC''s admission level: Moderate'
+    - value: High
+      label: High
+      description: 'CDC''s admission level: High'
+    - value: Very High
+      label: Very High
+      description: 'CDC''s admission level: Very High'
+    - value: Data Unavailable
+      label: Data Unavailable
+      description: 'CDC''s admission level: Data Unavailable'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfflunewadmper100klevel
+  - name: flu_hospitals_reporting
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of hospitals reporting Influenza admissions (column description) (totalconfflunewadmhosprep in
+      the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfflunewadmhosprep
+  - name: flu_percent_hospitals_reporting
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of hospitals reporting Influenza admissions (column description) (totalconfflunewadmperchosprep
+      in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfflunewadmperchosprep
+  - name: rsv_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of new hospital admissions of patients with confirmed RSV in the week (column description), as
+      first reported (totalconfrsvnewadm in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfrsvnewadm
+  - name: rsv_admissions_per_100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: New confirmed RSV admissions per 100,000 population in the week (column description), as first reported
+      (totalconfrsvnewadmper100k in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totalconfrsvnewadmper100k
+  - name: rsv_admission_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
+      (column description). CDC''s thresholds are its own and are never worked out here (totalconfrsvnewadmper100klevel
+      in the source).'
+    enum:
+    - value: Very Low
+      label: Very Low
+      description: 'CDC''s admission level: Very Low'
+    - value: Low
+      label: Low
+      description: 'CDC''s admission level: Low'
+    - value: Moderate
+      label: Moderate
+      description: 'CDC''s admission level: Moderate'
+    - value: High
+      label: High
+      description: 'CDC''s admission level: High'
+    - value: Very High
+      label: Very High
+      description: 'CDC''s admission level: Very High'
+    - value: Data Unavailable
+      label: Data Unavailable
+      description: 'CDC''s admission level: Data Unavailable'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfrsvnewadmper100klevel
+  - name: rsv_hospitals_reporting
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of hospitals reporting RSV admissions (column description) (totalconfrsvnewadmhosprep in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfrsvnewadmhosprep
+  - name: rsv_percent_hospitals_reporting
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of hospitals reporting RSV admissions (column description) (totalconfrsvnewadmperchosprep in
+      the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: totalconfrsvnewadmperchosprep
+  - name: _snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address,
+      retrieval time and dataset version.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the
+      exact bytes the publisher sent.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s rules apply, and every row is kept with its value as published.'

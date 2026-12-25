@@ -8,6 +8,8 @@ unit_tests:
 - name: fct_cdc_fluview_ilinet_keeps_every_row_states_each_number_and_dates_each_week
   model: fct_cdc_fluview_ilinet
   given:
+  - input: ref('int_cdc_fluview_ilinet_place_keys')
+    rows: []
   - input: ref('int_cdc_fluview_ilinet')
     rows:
     - {region_type: National, region: X, mmwr_year: 2020, mmwr_week: 53, week_end: 2021-01-02, weighted_ili_percent: 2.0, unweighted_ili_percent: 2.1, ili_visits_age_25_64: null, ili_visits_age_25_64_flag: X, ili_visits_age_25_64_flag_meaning: "CDC writes X", is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}

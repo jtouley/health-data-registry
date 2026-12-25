@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_sti_state_rates
 name: Fact - STI Surveillance 2023 rates by state and territory
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -66,10 +66,13 @@ schema:
         description: "The place's two-digit FIPS code as CDC published it, with its leading zero, such as '26' for Michigan or '72' for Puerto Rico. Keys the row to the conformed place dimension."
         customProperties: [{property: role, value: attribute}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
-        required: true
-        description: "The conformed place key, in dim_place's key grammar (ADR 0020): US- and the two-digit state FIPS code, such as 'US-26' for Michigan or 'US-72' for Puerto Rico. A row whose FIPS code is not two digits is not keyed: its key says so, and it never joins as a state."
+        required: false
+        description: "The conformed place key, in dim_place's key grammar (ADR 0020): US- and the two-digit state FIPS code, such as 'US-26' for Michigan or 'US-72' for Puerto Rico. A row whose FIPS code is not two digits, or not in dim_place, has no key, and it never joins as a state."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy

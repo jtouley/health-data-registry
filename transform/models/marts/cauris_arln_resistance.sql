@@ -17,5 +17,6 @@ select
   "geography_id" as "geography_id",
   "interval_note" as "interval_note",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
+  "raw_sha256" as "raw_sha256",
+  "place_key" as "place_key"
 from {{ ref('fct_cdc_arln_cauris') }}

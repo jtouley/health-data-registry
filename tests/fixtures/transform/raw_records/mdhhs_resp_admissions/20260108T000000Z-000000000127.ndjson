@@ -1,0 +1,3 @@
+{"view": "DashboardSummary", "worksheet": "HC mini", "DAY(Week Ending)": "2027-01-02 00:00:00", "SUM(All COVID) (alias)": "30", "SUM(All Flu) (alias)": null, "SUM(All RSV) (alias)": null}
+{"view": "DashboardSummary", "worksheet": "HF mini", "DAY(Week Ending)": "2027-01-02 00:00:00", "SUM(All COVID) (alias)": null, "SUM(All Flu) (alias)": "60", "SUM(All RSV) (alias)": null}
+{"view": "DashboardSummary", "worksheet": "HR mini", "DAY(Week Ending)": "2027-01-02 00:00:00", "SUM(All COVID) (alias)": null, "SUM(All Flu) (alias)": null, "SUM(All RSV) (alias)": "9"}

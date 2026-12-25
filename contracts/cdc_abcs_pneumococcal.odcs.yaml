@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_pneumococcal
 name: Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,10 @@ schema:
         value: "viewby = 'Overall' OR viewby2 IN ('Overall', 'Total cases', 'All Serotypes')"
         description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 1,677 rows, 2026-11-25): viewby 'Overall' (all ages and races), viewby2 'Overall' inside the Age and Race views, 'Total cases' beside 'Number of deaths' and 'Number of survivals', and 'All Serotypes' beside the vaccine serotype groups it contains. Whether the parts add up to these rows is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: bacteria

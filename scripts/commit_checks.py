@@ -17,7 +17,7 @@ unstaged changes to tracked files aside, so tracked files are what is being comm
 was last fetched and never fetch: run `git fetch origin main` when main has moved.
 
 generated takes the files being committed and runs, side by side, each check those files can affect (GENERATED):
-`make contracts` would change nothing in transform/ (transform_gen --check), `make docs` would change none of
+`make contracts` would change nothing in transform/ or the generated parts of contracts/ (transform_gen --check), `make docs` would change none of
 its files (write_template.py --check), and `health-data-registry validate` passes. Each of them loads the whole
 registry, a few seconds apiece, so running them at once keeps a commit of Python source to about the time of the
 slowest. They read the working tree, and pre-commit leaves untracked files in it: a file `make docs` or
@@ -42,7 +42,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "origin/main"
+# A pull request's own base, as CI's "Contract versions bumped" step takes it (so a stacked pull request is compared
+# with the branch it goes into, not with main); main everywhere else.
+BASE = f"origin/{os.environ.get('GITHUB_BASE_REF') or 'main'}"
 PACKAGE = "src/health_data_registry/"
 # The paths each merge-base check reads: when the branch changes none of them, the check has nothing to judge.
 BRANCH_PATHS: dict[str, re.Pattern[str]] = {

@@ -2,7 +2,7 @@
 
 Usage:
   python scripts/mutate_changed.py [--base origin/main] [--floor 70] [--all]       # local: `make mutate`
-  python scripts/mutate_changed.py --list [--base origin/main] [--all]             # CI: shard ids as JSON
+  python scripts/mutate_changed.py --list [--base origin/main] [--all] [--queue F] [--github-output F]  # CI: shards
   python scripts/mutate_changed.py --module SHARD --base SHA --report out.json     # CI: one shard
   python scripts/mutate_changed.py --aggregate DIR --expect '["m", ...]'           # CI: floor on the total
 
@@ -15,15 +15,25 @@ A survivor means a test suite that would not notice that change to the code: add
 the PR why the mutant is equivalent.
 
 CI shards the run, one job per shard, and the aggregate step applies the floor to the summed counts. The shards
-of a diff-scoped module are named `<module>#<k>of<n>@<split>` (split_module, split_hash), `#1of1@<split>` included;
+of a diff-scoped module are named `<module>#<k>of<n>@<split>~<size>` (split_module, split_hash), `#1of1` included;
 only a whole module (--all) that fits one shard is named after the module alone. Each shard is a set of mutmut
 name globs, one per top-level function or method (`<module>.x_f__mutmut_*`, `<module>.xǁClassǁm__mutmut_*`), and a
 function too big for one shard is split by the last digit of its mutant numbers (`<module>.x_f__mutmut_*[0123]`).
-The split is computed from the module's source and the changed functions alone, with the standard library, so
---list and every shard (given the same --base) compute the same one, and <split> is a hash of it: a shard whose
+The split is computed from the module's source, the changed functions and the id's size, with the standard library,
+so every shard (given the same --base) computes the one --list did, and <split> is a hash of it: a shard whose
 module now splits differently (the source or the scope changed, or another Python's ast) is refused. A
 shard of a split module checks that every mutant of the module matches exactly one shard of the split, and fails
 if one does not. A shard none of whose names matches a generated mutant has nothing to mutate, and passes.
+
+The shard size comes from the work and control_plane/mutation.toml (load_config): the smallest size, at or above a
+floor, whose shards fit the jobs of one run, never larger than one job's time budget allows at the measured
+throughput. --list never fails for the size of the work.
+
+A plan is partial only when the work does not fit even at the largest size. A partial run mutates whole modules
+while they fit and nothing of the rest: it says which it leaves out, its workflow run ends red, and the base stays
+where it was. The next run takes what was left out first (--queue, oldest first), so successive runs rotate through
+the modules; no one run covers the whole range, their scores are never added up, and a module too big to fit a run
+on its own is never mutated (the report names it). A local run has no job limit.
 
 It fails closed: a shard whose baseline failed, whose run left mutants not checked, interrupted or crashed
 (segfault), whose module has a mutant no shard covers, or that left no report fails the whole check, and so does
@@ -48,7 +58,8 @@ import subprocess
 import sys
 import threading
 import tokenize
-from collections.abc import Iterator
+import tomllib
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -67,11 +78,11 @@ KILLED_STATUSES = frozenset({"killed", "caught by type check"})
 INCOMPLETE_STATUSES = frozenset({"not checked", "check was interrupted by user", "segfault"})
 # Module names reach CI job names, artifact names and the mutmut command line: allow nothing else.
 MODULE_NAME = re.compile(r"^(?:(?:health_data_registry|eval)(\.[a-z_][a-z0-9_]*)+|scripts\.branch_hygiene)$")
-# A shard id: a module name, alone (the whole module) or with `#<k>of<n>@<split>` (shard k of n of the split whose
-# hash is <split>, split_hash). `#` and `@` are valid in a GitHub job name, an artifact name and a file name; the
+# A shard id: a module name, alone (the whole module) or with `#<k>of<n>@<split>~<size>` (shard k of n of the split
+# at <size> estimated mutants, whose hash is <split>, split_hash). `#`, `@` and `~` are valid in a GitHub job name, an artifact name and a file name; the
 # workflow and precheck quote the id wherever it reaches a shell.
 SHARD_ID = re.compile(
-    r"^(?P<module>[a-z_][a-z0-9_.]*)(?:#(?P<k>[1-9][0-9]*)of(?P<n>[1-9][0-9]*)(?:@(?P<split>[0-9a-f]{12}))?)?$"
+    r"^(?P<module>[a-z_][a-z0-9_.]*)(?:#(?P<k>[1-9][0-9]*)of(?P<n>[1-9][0-9]*)(?:@(?P<split>[0-9a-f]{12})(?:~(?P<size>[1-9][0-9]*))?)?)?$"
 )
 # mutmut's message when no generated mutant matches the names it was given (mutmut/__main__.py). It comes after
 # the stats run, so the baseline passed: the shard has nothing to mutate.
@@ -87,36 +98,76 @@ NO_COVER = re.compile(r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)")
 # mutmut's separator in a method's mutant name, x<SEP>Class<SEP>method (mutmut CLASS_NAME_SEPARATOR, U+01C1).
 SEP = "ǁ"
 
-# Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count).
-# SHARD_TARGET is the size a shard starts from, and plan_shards grows it only as far as the run needs to fit one CI
-# matrix: from SHARD_TARGET in steps of SHARD_TARGET_STEP up to MAX_SHARD_TARGET, the first size whose shards number
-# at most MAX_SHARDS. Every mutant still runs; only the shards are fewer and larger. The size is chosen per run, from
-# the modules it mutates, so a growing codebase never needs a hand-raised SHARD_TARGET (that cycle, 40 to 440 in
-# PRs of their own, ended with #918). A shard job finds its size again from its id's split hash
-# (listed_split), so shard ids do not change format.
-#
-# Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615): mutants ran at 54 to 145 a minute, except
-# registry.py's at 13 a minute (most tests load the registry, so each of its mutants runs most of the suite). Setup
-# comes on top (3.5 to 6.5 minutes then; with mutmut_scope about 7 minutes for sql_guard, most of it mutmut's stats
-# and clean test runs). crawl.py's shards ran slowest: its slowest shard scaled to about 29 minutes at 400 (32 at 440).
-# The shard job's timeout-minutes in .github/workflows/mutation.yml (60) is the hard stop, so MAX_SHARD_TARGET is
-# the timing guard, and it leaves room for setup and the estimate's error: at 520 crawl.py's slowest shard scales to
-# about 38 minutes of mutants, 49 if the estimate is 1.3 times low, and with 7 minutes of setup about 56, still
-# inside 60. An ordinary shard takes about 10 minutes at 520 (520 / 54). Past it plan_shards fails and says so,
-# rather than plan shards that would hit the stop; the fix then is a second matrix, or a longer timeout with a
-# larger MAX_SHARD_TARGET (tests/test_mutate_changed.py checks the two together).
-SHARD_TARGET = 440
-SHARD_TARGET_STEP = 20
-MAX_SHARD_TARGET = 520
-# registry.py's own size at SHARD_TARGET (440); it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
-# Its parse_contract is about 416 estimated mutants, and a function splits into at most ten last-digit parts, so a
-# size under a tenth of the heaviest function gives every part its own shard; above about 83 two parts can share a
-# shard. A shard of 90 estimated mutants holds about 63 to 117 real ones, so at registry.py's 13 a minute it takes
-# about 5 to 9 minutes plus setup (about 6 to 11 at 107, its size when SHARD_TARGET reaches 520).
-SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 90}
-# GitHub runs at most 256 jobs from one matrix.
-MAX_SHARDS = 256
+# GitHub's limit on the jobs one workflow matrix generates: the default of the config's github_matrix_job_limit.
+GITHUB_MATRIX_JOB_LIMIT = 256
+# Every size and time limit of a plan (hard rule 16). The keys, and where their figures come from, are in the file.
+CONFIG = ROOT / "control_plane" / "mutation.toml"
 DIGITS = "0123456789"
+
+
+@dataclass(frozen=True)
+class Config:
+    """control_plane/mutation.toml, read and checked (load_config)."""
+
+    github_matrix_job_limit: int
+    jobs_per_run: int
+    shard_minutes: int
+    setup_minutes: float
+    estimate_error: float
+    min_shard_minutes: float
+    mutants_per_minute: float
+    slow_modules: dict[str, float]
+
+    def rate(self, module: str) -> float:
+        """The module's throughput, in mutants a minute."""
+        return self.slow_modules.get(module, self.mutants_per_minute)
+
+    def size(self, module: str, base: int) -> int:
+        """The module's shard size, in estimated mutants, when an ordinary module's is `base`: smaller in
+        proportion for a slow one, so both take as long."""
+        return max(1, int(base * self.rate(module) / self.mutants_per_minute))
+
+    @property
+    def smallest(self) -> int:
+        """An ordinary module's smallest shard size."""
+        return max(1, round(self.min_shard_minutes * self.mutants_per_minute))
+
+    @property
+    def largest(self) -> int:
+        """An ordinary module's largest shard size: what still ends inside shard_minutes if the estimate is low."""
+        minutes = (self.shard_minutes - self.setup_minutes) / self.estimate_error
+        return int(minutes * self.mutants_per_minute)
+
+
+def load_config() -> Config:
+    """CONFIG, checked. A ValueError, in plain words, for a missing file or key or a value that can't be right."""
+    where = f"control_plane/{CONFIG.name}"
+    try:
+        data = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise ValueError(f"{where} could not be read ({type(e).__name__}).") from None
+
+    def number(key: str, value: object, whole: bool = False) -> Any:
+        kinds = int if whole else (int, float)
+        if isinstance(value, bool) or not isinstance(value, kinds) or not 0 < value < math.inf:
+            kind = "a whole number" if whole else "a number"
+            raise ValueError(f"{where}: {key} must be {kind} above 0, not {value!r}.")
+        return value
+
+    data.setdefault("github_matrix_job_limit", GITHUB_MATRIX_JOB_LIMIT)
+    slow = data.get("slow_modules", {})
+    if not isinstance(slow, dict):
+        raise ValueError(f"{where}: slow_modules must be a table of module to mutants a minute.")
+    whole = ("github_matrix_job_limit", "jobs_per_run", "shard_minutes")
+    other = ("setup_minutes", "estimate_error", "min_shard_minutes", "mutants_per_minute")
+    values = {k: number(k, data.get(k), k in whole) for k in (*whole, *other)}
+    values["slow_modules"] = {m: number(f"slow_modules.{m}", v) for m, v in slow.items()}
+    config = Config(**values)
+    if config.jobs_per_run > config.github_matrix_job_limit:
+        raise ValueError(f"{where}: jobs_per_run is over github_matrix_job_limit.")
+    if config.largest < config.smallest:
+        raise ValueError(f"{where}: shard_minutes leaves no room for min_shard_minutes.")
+    return config
 
 
 @dataclass
@@ -602,21 +653,12 @@ def split_module(source: str, target: int, keys: frozenset[str] | None = None) -
     return bins
 
 
-def shard_targets() -> list[int]:
-    """The SHARD_TARGETs plan_shards tries, smallest first: SHARD_TARGET up to MAX_SHARD_TARGET in steps."""
-    return list(range(SHARD_TARGET, MAX_SHARD_TARGET + 1, SHARD_TARGET_STEP))
-
-
-def module_target(module: str, target: int) -> int:
-    """The module's shard size when the run's is `target`: a module of SHARD_TARGET_BY_MODULE grows in proportion."""
-    own = SHARD_TARGET_BY_MODULE.get(module)
-    return target if own is None else math.ceil(own * target / SHARD_TARGET)
-
-
-def module_shards(module: str, target: int | None = None) -> list[list[Unit]]:
-    """The module's shards at the run's shard size `target` (default SHARD_TARGET): of its changed functions only
-    when set_scope has scoped it, else of all of them."""
-    size = module_target(module, SHARD_TARGET if target is None else target)
+def module_shards(module: str, size: int | None = None) -> list[list[Unit]]:
+    """The module's shards of at most `size` estimated mutants (default: the config's smallest for it): of its
+    changed functions only when set_scope has scoped it, else of all of them."""
+    if size is None:
+        config = load_config()
+        size = config.size(module, config.smallest)
     return split_module(module_path(module).read_text(encoding="utf-8"), size, SCOPE.get(module))
 
 
@@ -627,13 +669,14 @@ def split_hash(module: str, bins: list[list[Unit]]) -> str:
     return hashlib.sha256(json.dumps(globs, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
 
 
-def shard_ids(module: str, bins: list[list[Unit]]) -> list[str]:
-    """`module` for a whole module that is one shard; `module#<k>of<n>@<split hash>` for each shard of a split
-    one, and for every shard of a diff-scoped module (`#1of1@<hash>` when one shard holds its changed functions)."""
+def shard_ids(module: str, bins: list[list[Unit]], size: int) -> list[str]:
+    """`module` for a whole module that is one shard; `module#<k>of<n>@<split hash>~<size>` for each shard of a
+    split one (split at `size`), and for every shard of a diff-scoped module (`#1of1@...` when one shard holds its
+    changed functions)."""
     if len(bins) == 1 and module not in SCOPE:
         return [module]
     h = split_hash(module, bins)
-    return [f"{module}#{k}of{len(bins)}@{h}" for k in range(1, len(bins) + 1)]
+    return [f"{module}#{k}of{len(bins)}@{h}~{size}" for k in range(1, len(bins) + 1)]
 
 
 def _match_shard_id(shard: str) -> re.Match[str]:
@@ -681,28 +724,25 @@ def shard_globs(shard: str) -> list[str]:
 
 
 def listed_split(shard: str) -> list[list[Unit]]:
-    """The split a split shard's id was listed from: the module's split, at one of the sizes plan_shards can choose,
-    with the id's shard count and split hash. A ValueError when none has both (the id was listed from another
-    version of the source, or by another Python)."""
+    """The split a split shard's id was listed from: the module's split at the id's size, with the id's shard count
+    and split hash. A ValueError when it has another (the id was listed from another version of the source, or by
+    another Python)."""
+    size = _match_shard_id(shard)["size"]
     module, _, n = parse_shard_id(shard)
-    listed = shard_split(shard)
-    splits = list(
-        {split_hash(module, b): b for b in (module_shards(module, t) for t in shard_targets())}.items()
-    )
-    sized = [(h, b) for h, b in splits if len(b) == n]
-    if not sized:
-        counts = sorted({len(b) for _, b in splits}, reverse=True)
+    if size is None:
+        raise ValueError(f"{shard}: a shard of a split module needs its size (~...); list the shards again")
+    bins = module_shards(module, int(size))
+    if len(bins) != n:
         raise ValueError(
-            f"{shard}: {module} now splits into {' or '.join(map(str, counts))} shards, not {n}; list the shards"
-            " again"
+            f"{shard}: {module} now splits into {len(bins)} shards, not {n}; list the shards again"
         )
-    for h, bins in sized:
-        if h == listed:
-            return bins
-    raise ValueError(
-        f"{shard}: {module} now splits differently (split {sized[0][0]}, listed {listed}): the source or the Python"
-        " changed since --list; list the shards again with the same source and Python"
-    )
+    h = split_hash(module, bins)
+    if h != shard_split(shard):
+        raise ValueError(
+            f"{shard}: {module} now splits differently (split {h}, listed {shard_split(shard)}): the source or the"
+            " Python changed since --list; list the shards again with the same source and Python"
+        )
+    return bins
 
 
 def unassigned_mutants(names: list[str], module: str, bins: list[list[Unit]]) -> list[str]:
@@ -718,26 +758,91 @@ def unassigned_mutants(names: list[str], module: str, bins: list[list[Unit]]) ->
     return out
 
 
-def plan_shards(mods: list[str]) -> tuple[int, list[str]]:
-    """The run's shard size and every shard of the modules to mutate, module by module, shards in order: at the
-    smallest size of shard_targets whose shards fit one CI matrix (MAX_SHARDS). A ValueError when none does."""
+@dataclass
+class Plan:
+    """The shards of one run: an ordinary module's shard size, the ids, the jobs they had to fit, a job's time
+    budget, and the modules there was no room for (name to the shards each would have taken), in the order the next
+    run should take them. left_out is empty when the plan is complete."""
+
+    size: int
+    shards: list[str]
+    jobs: int
+    shard_minutes: int
+    left_out: dict[str, int] = field(default_factory=dict)
+
+
+def plan_shards(
+    mods: list[str], changed: Collection[str] = (), limit: int | None = None, queue: Sequence[str] = ()
+) -> Plan:
+    """The plan for the modules to mutate, shards module by module and in order. The size is computed from the work:
+    the smallest, between the config's smallest and largest, whose shards number at most `limit` (default
+    jobs_per_run), starting from the work divided by the jobs. When even the largest has more, the plan is partial:
+    whole modules only (aggregate refuses part of one), taken while they fit, those of `queue` first and in its
+    order, then those in `changed`, then the rest by name."""
+    config = load_config()
+    limit = config.jobs_per_run if limit is None else limit
     picked = select_modules(mods)
-    out: list[str] = []
-    for target in shard_targets():
-        out = [s for m in picked for s in shard_ids(m, module_shards(m, target))]
-        if len(out) <= MAX_SHARDS:
-            return target, out
-    raise ValueError(
-        f"The run needs {len(out)} shards even at the largest shard size ({MAX_SHARD_TARGET} estimated mutants),"
-        f" more than the {MAX_SHARDS} jobs one CI matrix can run. Larger shards would run into the shard job's"
-        " timeout-minutes in .github/workflows/mutation.yml, so MAX_SHARD_TARGET in scripts/mutate_changed.py is"
-        " the limit: split the run across two matrices, or raise that timeout and MAX_SHARD_TARGET together."
+
+    def at(base: int) -> dict[str, list[str]]:
+        sizes = {m: config.size(m, base) for m in picked}
+        return {m: shard_ids(m, module_shards(m, size), size) for m, size in sizes.items()}
+
+    def count(per_module: dict[str, list[str]]) -> int:
+        return sum(map(len, per_module.values()))
+
+    size, per_module = config.largest, at(config.largest)
+    if count(per_module) <= limit:  # it fits: search for the smallest size that still does
+        # The work in an ordinary module's mutants (a slow module's count for more), over the jobs: no smaller fits.
+        work = sum(
+            u.weight * config.mutants_per_minute / config.rate(m)
+            for m in picked
+            for shard in module_shards(m, config.size(m, size))
+            for u in shard
+        )
+        low = min(size, max(config.smallest, math.ceil(work / limit)))
+        if count(tried := at(low)) <= limit:
+            size, per_module = low, tried
+        while size - low > 1:  # `size` always fits, `low` never does
+            middle = (low + size) // 2
+            if count(tried := at(middle)) <= limit:
+                size, per_module = middle, tried
+            else:
+                low = middle
+    age = {m: i for i, m in enumerate(queue)}
+    order = sorted(picked, key=lambda m: (age.get(m, len(age)), m not in changed, m))
+    kept: set[str] = set()
+    room = limit
+    for m in order:
+        if len(per_module[m]) <= room:
+            kept.add(m)
+            room -= len(per_module[m])
+    return Plan(
+        size,
+        [s for m in picked if m in kept for s in per_module[m]],
+        limit,
+        config.shard_minutes,
+        {m: len(per_module[m]) for m in order if m not in kept},
+    )
+
+
+def partial_report(plan: Plan) -> str:
+    """What a partial plan says about itself: how much it runs, and every module it leaves out."""
+    planned = len({parse_shard_id(s)[0] for s in plan.shards})
+    left = "".join(
+        f"\n  left out: {m} ({n} shard{'s' if n > 1 else ''}{', too big for any run' if n > plan.jobs else ''})"
+        for m, n in plan.left_out.items()
+    )
+    return (
+        f"PARTIAL RUN: the work does not fit {plan.jobs} jobs of {plan.shard_minutes} minutes, even at the largest"
+        f" shard size. Planned {len(plan.shards)} shards of {planned} modules. Not mutated by this run:"
+        f" {len(plan.left_out)} modules, which the next run takes first."
+        f"{left}"
     )
 
 
 def list_shards(mods: list[str]) -> list[str]:
-    """Every shard of the modules to mutate, at the run's shard size (plan_shards)."""
-    return plan_shards(mods)[1]
+    """Every shard one run plans for the modules to mutate (plan_shards)."""
+    return plan_shards(mods).shards
 
 
 def all_modules() -> list[str]:
@@ -750,7 +855,53 @@ def all_modules() -> list[str]:
 
 def list_json(mods: list[str]) -> str:
     """The `--list` output: one JSON array of shard ids on one line, ready for a CI matrix."""
-    return json.dumps(list_shards(mods), separators=(",", ":"))
+    return _one_line(list_shards(mods))
+
+
+def _one_line(items: list[str]) -> str:
+    return json.dumps(items, separators=(",", ":"))
+
+
+def read_queue(path: Path | None) -> list[str]:
+    """The modules an earlier partial run left out, oldest first (a JSON array); none when there is no file."""
+    if path is None or not path.is_file():
+        return []
+    queue = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(queue, list) or not all(isinstance(m, str) for m in queue):
+        raise ValueError(f"{path.name} is not a JSON array of module names.")
+    return queue
+
+
+def print_plan(
+    mods: list[str], every_module: bool, base: str, queue: Path | None, github_output: Path | None
+) -> int:
+    """`--list`: the matrix on stdout and what a partial plan leaves out on stderr; with `github_output`, the plan
+    job's outputs too (modules, left_out, shard_minutes). With --all, a partial plan puts the modules changed since
+    `base` ahead of the rest; when git can't say which those are, it says so and goes by name."""
+    queued = read_queue(queue)
+    plan = plan_shards(mods, () if every_module else mods, queue=queued)
+    if every_module and plan.left_out:
+        try:
+            plan = plan_shards(mods, changed_modules(base), queue=queued)
+        except (ValueError, subprocess.CalledProcessError):
+            print(
+                f"The modules changed since {base} are unknown (no merge base): planned by name.",
+                file=sys.stderr,
+            )
+    matrix, left_out = _one_line(plan.shards), _one_line(list(plan.left_out))
+    if plan.left_out:
+        print(partial_report(plan), file=sys.stderr)
+    if github_output:
+        if plan.left_out:  # an annotation on the run, so whoever started it can cancel before the shards
+            print(
+                f"::warning::Partial mutation run: {len(plan.left_out)} modules are left out and the run will end"
+                " red. Cancel it now to save the runner time.",
+                file=sys.stderr,
+            )
+        with github_output.open("a", encoding="utf-8") as f:
+            f.write(f"modules={matrix}\nleft_out={left_out}\nshard_minutes={plan.shard_minutes}\n")
+    print(matrix)
+    return 0
 
 
 def select_shards(ids: list[str]) -> list[str]:
@@ -1200,6 +1351,18 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FILE",
         help="nightly CI: mutmut's stats over every test, to FILE",
     )
+    ap.add_argument(
+        "--queue",
+        type=Path,
+        metavar="FILE",
+        help="with --list: what an earlier partial run left out (a JSON array), planned first; may not exist",
+    )
+    ap.add_argument(
+        "--github-output",
+        type=Path,
+        metavar="FILE",
+        help="with --list: append the plan job's outputs to FILE",
+    )
     ap.add_argument("--report", type=Path, help="with --module: write the shard's counts here as JSON")
     ap.add_argument(
         "--stats",
@@ -1256,10 +1419,10 @@ def main(argv: list[str] | None = None) -> int:
         if not a.all:
             set_scope(mods, base)  # only the functions the change touches (--all: every function)
         if a.list:
-            print(list_json(mods))
-            return 0
-        shards = list_shards(mods)
-    except ValueError as e:  # no merge base, a strange file name, too many shards: say so, never a traceback
+            return print_plan(mods, a.all, base, a.queue, a.github_output)
+        # A local run has no matrix, so no limit: every module runs.
+        shards = plan_shards(mods, limit=sys.maxsize).shards
+    except ValueError as e:  # no merge base, a strange file name, a bad config or queue: never a traceback
         print(e, file=sys.stderr)
         return 1
     if not shards:

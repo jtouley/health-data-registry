@@ -55,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_year_not_null
   - name: bacterium
     data_type: varchar
     description: 'The bacterium causing the invasive disease, as CDC names it: Haemophilus influenzae, the only
@@ -68,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_bacterium_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures, exactly as CDC labels it: Case rates, Death rates, Serotypes or Age
@@ -82,8 +84,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_topic_not_null
   - name: view
     data_type: varchar
     description: 'The first breakdown, exactly as CDC labels it (viewby in the source), which depends on the topic:
@@ -97,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_view_not_null
   - name: stratum
     data_type: varchar
     description: 'The second breakdown, exactly as CDC labels it (viewby2 in the source): the age group, race group
@@ -125,8 +129,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_unit_not_null
   - name: value
     data_type: double
     description: 'The published figure in the row''s unit, as CDC sent it, never rescaled: cases or deaths per 100,000
@@ -163,9 +168,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_value_status_not_null
     - accepted_values:
         name: fct_cdc_abcs_haemophilus_influenzae_value_status_declared
         arguments:
@@ -186,8 +191,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_is_total_row_not_null
   - name: unit_note
     data_type: varchar
     description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
@@ -208,9 +214,9 @@ models:
           then: 'labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25
             means 25% is not yet confirmed'
         otherwise: as CDC labels it
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_unit_note_not_null
     - accepted_values:
         name: fct_cdc_abcs_haemophilus_influenzae_unit_note_declared
         arguments:
@@ -250,9 +256,9 @@ models:
           then: ABCs surveillance areas
         otherwise: 'not stated (a figure the coverage note does not yet describe: read coverage_note)'
         otherwiseWarns: true
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_place_not_null
     - accepted_values:
         name: fct_cdc_abcs_haemophilus_influenzae_place_declared
         arguments:
@@ -298,9 +304,9 @@ models:
           then: pooled surveillance sites
         otherwise: not stated (read coverage_note)
         otherwiseWarns: true
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_place_level_not_null
     - accepted_values:
         name: fct_cdc_abcs_haemophilus_influenzae_place_level_declared
         arguments:
@@ -353,9 +359,9 @@ models:
         otherwise: 'a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not
           by state; read its topic, view and unit as CDC labels them'
         otherwiseWarns: true
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_coverage_note_not_null
     - accepted_values:
         name: fct_cdc_abcs_haemophilus_influenzae_coverage_note_declared
         arguments:
@@ -390,8 +396,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
@@ -405,8 +412,9 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for this figure
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_interval_note_not_null
   - name: method_note
     data_type: varchar
     description: Which side of CDC's 2010 change in how missing data are handled (to multiple imputation) the row's
@@ -428,9 +436,9 @@ models:
             across 2010 with caution'
         otherwise: 'missing data handled by multiple imputation (CDC''s method from 2010): read trends across 2010
           with caution'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_method_note_not_null
     - accepted_values:
         name: fct_cdc_abcs_haemophilus_influenzae_method_note_declared
         arguments:
@@ -451,8 +459,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -464,5 +473,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_abcs_haemophilus_influenzae_raw_sha256_not_null

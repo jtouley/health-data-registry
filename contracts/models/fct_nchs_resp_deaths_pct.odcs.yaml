@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_nchs_resp_deaths_pct
 name: Fact - NCHS percent of deaths involving COVID-19, influenza and RSV
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -37,10 +37,13 @@ schema:
         value: nchs_resp_deaths_pct
     properties:
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
-        required: true
-        description: "The conformed place key (dim_place's grammar, ADR 0020): USA where the publisher's jurisdiction of residence is 'United States', as it is on every row the metadata describes (geographic unit: Nation). A row for any other jurisdiction is not keyed: it says 'not keyed' and names the jurisdiction as sent, never the nation's key."
+        required: false
+        description: "The conformed place key (dim_place's grammar, ADR 0020): USA where the publisher's jurisdiction of residence is 'United States', as it is on every row the metadata describes (geographic unit: Nation). A row for any other jurisdiction has no key, never the nation's."
         customProperties:
           - property: role
             value: dimension
@@ -111,6 +114,12 @@ schema:
         logicalType: string
         required: false
         description: "NCHS's provisional mark, exactly as published ('(provisional)' or empty)."
+        customProperties: [{property: role, value: attribute}]
+      - name: period_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How final NCHS says the row is: 'provisional' with its own mark quoted where the row carries one, else that NCHS marks its provisional rows and doesn't call an unmarked one final. It qualifies the row and removes nothing."
         customProperties: [{property: role, value: attribute}]
       - name: suppression_note
         physicalType: VARCHAR

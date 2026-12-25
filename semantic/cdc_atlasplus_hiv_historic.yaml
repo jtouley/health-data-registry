@@ -1,4 +1,5 @@
 dataset: cdc_atlasplus_hiv_historic
+# 0.4.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. National only (Geography 'US'). Every figure is read from its one published cell, never added:
 # each plain series pins every grouping column to CDC's all-groups category ('Ages 13 years and older', 'All
 # races/ethnicities', 'All gender identities', 'All transmission categories'), and the breakdowns read one gender
@@ -13,7 +14,7 @@ dataset: cdc_atlasplus_hiv_historic
 # 0.3.0 (#859): every count series counts persons aged 13 and older (CDC's 'Ages 13 years and older' row), and says so
 # (ages), so the rate tools divide it by the Census population aged 13 and over where one is loaded (#817);
 # every rate computed from these counts changes, so a minor bump, as ahead_ehe_indicators' 0.2.0 (#817).
-version: 0.3.0
+version: 0.4.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator counts different people (diagnoses, deaths, persons living with HIV, AIDS, care) or is a percentage or score", description: "Which figure the row holds, as CDC names it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the file holds the United States only", description: "The United States ('US')."}
@@ -308,3 +309,29 @@ breakdowns:
       "Multiracial": "non-hispanic multiracial"
       "Native Hawaiian/Other Pacific Islander": "non-hispanic native hawaiian or other pacific islander"
       "White": "non-hispanic white"
+publisher_advice:
+  - limits: [trend]
+    series:
+      - "HIV diagnoses, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024; 2023-2024 preliminary)"
+      - "HIV diagnosis rate per 100,000, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "AIDS classifications (stage 3), ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "AIDS classification rate per 100,000, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Linkage to HIV care (%), persons diagnosed in the year, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Receipt of HIV medical care (%), persons living with diagnosed HIV, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "HIV viral suppression (%), persons living with diagnosed HIV, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024)"
+    years: [2023, 2024]
+    quote: "Preliminary data should not be included when assessing trends."
+    source: https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf
+  - limits: [trend]
+    series:
+      - "Deaths of persons with diagnosed HIV, ages 13 and older, United States (any cause; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Death rate per 100,000 of persons with diagnosed HIV, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Persons living with diagnosed HIV at year-end, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024; 2022 onward preliminary)"
+      - "Persons living with diagnosed HIV at year-end per 100,000, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Deaths of persons with an AIDS classification, ages 13 and older, United States (any cause; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Death rate per 100,000 of persons with an AIDS classification, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Persons living with an AIDS classification at year-end, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024)"
+      - "Persons living with an AIDS classification at year-end per 100,000, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
+    years: [2022, 2023, 2024]
+    quote: "Preliminary data should not be included when assessing trends."
+    source: https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf

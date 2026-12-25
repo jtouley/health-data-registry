@@ -1,0 +1,10 @@
+dataset: census_ansi_place
+version: 0.1.0
+# A place-code list (hard rule 11, ADR 0030): no series, so get_series and the analysis tools never answer from it.
+dimensions:
+  - {name: state_fips, column: state_fips, type: categorical, description: "Two-digit state FIPS code."}
+  - {name: place_fips, column: place_fips, type: categorical, description: "Five-digit place FIPS code within the state."}
+  - {name: place, column: place_name, type: categorical, description: "Place name; repeats across states."}
+measures: []
+metrics: []
+series: []

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_lab_positivity
 name: NSSP Commercial Laboratory Data for COVID, FLU and RSV
-version: 0.1.2
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,10 @@ schema:
         value: none
         description: "No national, regional or all-virus row: every row is one state (geography_type 'state') and one virus (18,144 rows on 2026-11-25: 112 weeks x 54 states and territories x 3 viruses)."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: geography_value}
+        description: "The state or territory by postal code."
       - property: idDimensions
         value:
           condition: pathogen
@@ -40,7 +44,11 @@ schema:
           organismResistance: null
           period: mmwr_week_end
           provisionalFlag: null
-        description: "Condition is the virus in pathogen. A positive test is a laboratory result, not a case, so there is no case definition or case status. Period is the MMWR week, by its Saturday. The dataset description says values for earlier weeks may change as results arrive; there is no per-row provisional column (#191)."
+          datasetStatus:
+            status: may be revised
+            statement: "As additional results are reported, values for prior reporting periods may change."
+            source: "https://data.cdc.gov/api/views/jqxy-cyu2.json"
+        description: "Condition is the virus in pathogen. A positive test is a laboratory result, not a case, so there is no case definition or case status. Period is the MMWR week, by its Saturday. The dataset description says values for earlier weeks may change as results arrive; there is no per-row provisional column, so datasetStatus says of every row that it may be revised (#191)."
     properties:
       - name: pathogen
         physicalType: VARCHAR
@@ -212,7 +220,7 @@ customProperties:
       - "Zero tests: 2,304 rows on 2026-11-25 have test_count 0, positive_count 0 and no percent (nothing to divide by). Is a 0 a real zero (no test from the participating laboratories) or no report? The dataset description says only 'Zeros are not suppressed.' (re-read 2026-12-01). Kept as published."
       - "Which laboratories report each virus and state, and has that changed over the weeks? The dataset description says not all laboratories contribute every virus and that volumes vary by laboratory, virus, state and time. Not in the table."
       - "Latest week: the most recent week often has far fewer tests than the week before while results are still arriving (CDC: 'As additional results are reported, values for prior reporting periods may change'). CDC states no completeness rule, so no threshold marks a week incomplete here; a maintainer's declaration would be needed before any check uses one."
-      - "Revisions: how far back are weeks revised in a later load? Each load is kept so an answer can name the load it came from. A dataset-wide provisional status waits for #191."
+      - "Revisions: how far back are weeks revised in a later load? Each load is kept so an answer can name the load it came from."
       - "Rounding: is the percent rounded to one decimal place by CDC (every value seen on 2026-11-25 had at most one decimal)? Not stated."
       - "Territories: Guam (GU) and the US Virgin Islands (VI) are published; the place matcher names the 50 states, DC and Puerto Rico only, so questions about GU or VI need query_sql."
       - "Proposed GBD keys (catalog gbd.causes): COVID-19 to the cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus. A test positivity percent is not a GBD measure, so the keys align by cause only. A maintainer reviews the mapping."

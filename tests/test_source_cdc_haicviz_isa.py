@@ -19,29 +19,10 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.source_cdc_haicviz_isa_helpers import BUG, DS, RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "cdc_haicviz_isa"
-BUG = "Invasive Staphylococcus aureus"
 PLACE = "the Emerging Infections Program sites combined, not by state"
-
-
-def _row(year: str, topic: str, viewby: str, series: str, value: str | None) -> dict[str, str]:
-    row = {"yearname": year, "topic": topic, "viewby": viewby, "series": series}
-    return row if value is None else {**row, "value": value}
-
-
-RECORDS = [
-    _row("2020", "Case rates", "All cases", "All cases", "20.1"),
-    _row("2021", "Case rates", "All cases", "All cases", "19.0"),
-    _row("2021", "Death rates", "All cases", "All cases", "3.2"),
-    _row("2021", "Case rates", "Age", "All cases", "19.0"),
-    _row("2021", "Case rates", "Age", "> 65 years", "55.0"),
-    _row("2021", "Case rates", "Epi class", "Hospital-onset", "2.5"),
-    _row("2021", "Case rates", "Dialysis", "Dialysis", "1900.0"),
-    _row("2021", "Syndromes", "Syndromes", "Non-bloodstream infection", "0.12"),
-    _row("2021", "Case rates", "Age", "1 year", None),
-]
 
 
 @pytest.fixture

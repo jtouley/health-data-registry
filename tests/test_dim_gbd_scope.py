@@ -19,11 +19,6 @@ from health_data_registry.registry import GBD_SCOPES, Registry, load_registry
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture(scope="module")
-def registry() -> Registry:
-    return load_registry(ROOT)
-
-
 def test_the_mart_has_an_odcs_contract_whose_scope_code_list_is_the_declared_scopes() -> None:
     from health_data_registry.conditions import model_contract
 
@@ -39,21 +34,21 @@ def test_the_mart_has_an_odcs_contract_whose_scope_code_list_is_the_declared_sco
 
 
 def test_make_contracts_writes_the_mart_and_its_committed_sql_is_the_generated_text(
-    registry: Registry,
+    catalogue: Registry,
 ) -> None:
     from health_data_registry import transform_gen as tg
 
-    assert tg.DIM_GBD_SCOPE.read_text(encoding="utf-8") == tg.dim_gbd_scope_sql(registry)
+    assert tg.DIM_GBD_SCOPE.read_text(encoding="utf-8") == tg.dim_gbd_scope_sql(catalogue)
 
 
-def test_one_row_per_declared_scope_and_nothing_else(registry: Registry) -> None:
+def test_one_row_per_declared_scope_and_nothing_else(catalogue: Registry) -> None:
     # Expected rows straight from each contract's raw gbdScope items, not from the generator's own logic.
     from health_data_registry.gbd_scope import ScopeDim
 
-    dim = ScopeDim(registry)
+    dim = ScopeDim(catalogue)
     declared = {
         (ds.id, i["condition"], i["gbdCause"], i.get("gbdPathogen"), i["scope"])
-        for ds in registry
+        for ds in catalogue
         for p in ds.contract.raw.get("customProperties") or []
         if p.get("property") == "gbdScope"
         for i in p["value"]
@@ -63,37 +58,37 @@ def test_one_row_per_declared_scope_and_nothing_else(registry: Registry) -> None
     assert len(dim.rows) == len(declared)
 
 
-def test_a_condition_the_catalog_lists_twice_adds_no_row(registry: Registry) -> None:
+def test_a_condition_the_catalog_lists_twice_adds_no_row(catalogue: Registry) -> None:
     import dataclasses
 
     from health_data_registry import transform_gen as tg
 
-    ds = registry.get("cdc_arln_cauris")
+    ds = catalogue.get("cdc_arln_cauris")
     x = next(x for x in ds.entry.gbd.causes if x.condition in ds.contract.gbd_scope)
     twice = ds.entry.model_copy(deep=True)
     twice.gbd.causes.append(x.model_copy(update={"cause": "Some other cause", "pathogen": None}))
     reg = dataclasses.replace(
-        registry, datasets={**registry.datasets, ds.id: dataclasses.replace(ds, entry=twice)}
+        catalogue, datasets={**catalogue.datasets, ds.id: dataclasses.replace(ds, entry=twice)}
     )
-    assert tg.dim_gbd_scope_sql(reg) == tg.dim_gbd_scope_sql(registry)
+    assert tg.dim_gbd_scope_sql(reg) == tg.dim_gbd_scope_sql(catalogue)
 
 
-def test_a_repeated_key_is_refused(registry: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_repeated_key_is_refused(catalogue: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     from health_data_registry import gbd_scope
     from health_data_registry import transform_gen as tg
 
-    once = tg.dim_gbd_scope_sql(registry)
+    once = tg.dim_gbd_scope_sql(catalogue)
     monkeypatch.setattr(
         tg,
         "dim_gbd_scope_sql",
         lambda *_a: once.replace("from declared", "from declared union all select * from declared"),
     )
     with pytest.raises(ValueError, match="twice"):
-        gbd_scope.ScopeDim(registry)
+        gbd_scope.ScopeDim(catalogue)
 
 
 def test_a_missing_model_contract_refuses_rather_than_falling_back(
-    registry: Registry, monkeypatch: pytest.MonkeyPatch
+    catalogue: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from health_data_registry import gbd_scope
 
@@ -102,7 +97,7 @@ def test_a_missing_model_contract_refuses_rather_than_falling_back(
 
     monkeypatch.setattr(gbd_scope, "model_contract", missing)
     with pytest.raises(FileNotFoundError):
-        gbd_scope.ScopeDim(registry)
+        gbd_scope.ScopeDim(catalogue)
 
 
 def test_tools_read_scope_only_from_the_mart() -> None:
@@ -112,21 +107,21 @@ def test_tools_read_scope_only_from_the_mart() -> None:
     )
 
 
-def test_the_mart_gives_every_crosswalk_the_scope_the_two_direct_reads_gave(registry: Registry) -> None:
+def test_the_mart_gives_every_crosswalk_the_scope_the_two_direct_reads_gave(catalogue: Registry) -> None:
     # Before #983, tools.py read `ds.contract.gbd_scope.get(condition)` for each crosswalk, at the row facts and at
     # the no-call crosswalks. The mart must give the same answer for every crosswalk, declared or not, so answers
     # stay byte-identical.
-    pairs = [(ds, x.condition) for ds in registry for x in ds.entry.gbd.causes]
+    pairs = [(ds, x.condition) for ds in catalogue for x in ds.entry.gbd.causes]
     assert pairs
     for ds, condition in pairs:
-        assert registry.gbd_scopes.scope(ds.id, condition) == ds.contract.gbd_scope.get(condition), (
+        assert catalogue.gbd_scopes.scope(ds.id, condition) == ds.contract.gbd_scope.get(condition), (
             ds.id,
             condition,
         )
 
 
 def test_a_missing_model_contract_stops_the_server_at_start_and_fails_validate(
-    registry: Registry,
+    catalogue: Registry,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

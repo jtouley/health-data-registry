@@ -1,0 +1,64 @@
+id: detroit_dhd_measles_vaccination
+title: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles
+  Dashboard)
+summary: "MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2019
+  end: null
+geography:
+- city
+shape: frequency_table
+grain: One row is one coverage figure by age group, or one coverage series and year, as the Vaccinations
+  tab charts them.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+citation: City of Detroit Health Department. MMR and childhood-series coverage in Detroit by age and year
+  (Detroit Health Department Measles Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-MeaslesDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Vaccinations
+      worksheets:
+        MMR by Age: 71b44780bcaa462e84583cfc7c43eed097da23c55e496d00e1c170c9b7e99d3d
+        Series by Age: 71b44780bcaa462e84583cfc7c43eed097da23c55e496d00e1c170c9b7e99d3d
+        MMR by Year: d3b9cd0557d0f2934307e6ce8ce48e7795301403cf759fb3173291761afb31ba
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+caveats:
+- Coverage is the fraction the chart's data carry; the chart labels it as a percent. Percentages are never
+  added.
+- 'The MMR by Zip map is not read: its worksheet names two ZIP fields and a figure called Measure Values,
+  and the person-level guard refuses a ZIP table whose figure is not named as a count.'
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: measles
+    cause: Measles
+    pathogen: null
+contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+semantic_model: semantic/detroit_dhd_measles_vaccination.yaml
+status: draft

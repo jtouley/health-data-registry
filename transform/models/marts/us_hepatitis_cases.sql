@@ -18,6 +18,7 @@ select
   "rate_status" as "rate_status",
   "is_total_row" as "is_total_row",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
+  "raw_sha256" as "raw_sha256",
+  "place_key" as "place_key"
 from {{ ref('fct_cdc_heptracker') }}
 where "case_or_death" in ('Case')

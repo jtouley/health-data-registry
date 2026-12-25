@@ -1,5 +1,6 @@
 id: cdc_covid_adult_coverage
 title: "COVID-19 Vaccination Coverage Among Adults 18 Years and Older, by Season (NIS-FRVM)"
+summary: "NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (NCIRD), National Immunization Survey-Fall Respiratory Virus Module (NIS-FRVM)"
 level: federal

@@ -1,0 +1,720 @@
+# 0.1.0: first draft. MDHHS's printed figures of the 2016-2025 edition, read as published and never added up. The
+# other edition is a source of its own (mdhhs_hiv_trends_2015_2024), so no series mixes the two. A plain HIV question
+# reads everyone's count and rate; the transmission, MSM, PWID and other groups answer questions that name them.
+dataset: mdhhs_hiv_trends
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
+version: 0.2.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: true
+  non_additive_reason: "Michigan holds the metro areas, health departments and cities, which hold one another"
+  description: "Michigan, a metro area, a local health department's area, or a city."
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: Year of diagnosis, 2016 to 2025.
+- name: sex
+  column: sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: "All holds the others, and transgender people are also in the sex-at-birth rows"
+  description: "All, Male, Female, Transgender; in the transmission table Cisgender men, Cisgender women, Transgender."
+- name: race
+  column: race
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the groups, and people of unknown race are in none
+  description: All, Black/AA, Latino, White or Multi/other.
+- name: age_group
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: "All holds the groups, and the ten-year groups overlap the wider ones"
+  description: All, a ten-year age group, or one of MDHHS's wider groups.
+- name: transmission
+  column: transmission
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the categories
+  description: All, or MDHHS's transmission category.
+- name: population_group
+  column: population_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: these groups overlap one another and the total
+  description: All, or another group MDHHS prints on its own.
+- name: statistic
+  column: statistic
+  type: categorical
+  non_additive: true
+  non_additive_reason: "counts, populations, rates and percents are different measures"
+  description: count, population, estimated population, rate or percent.
+- name: printed_again
+  column: printed_again
+  type: categorical
+  non_additive: true
+  non_additive_reason: the rows marked true repeat others
+  description: Whether the row repeats one of the Michigan table's.
+measures:
+- name: cases
+  column: value
+  kind: count
+  unit: persons
+  description: People newly diagnosed with HIV in the year.
+- name: rate
+  column: value
+  kind: rate
+  unit: per 100,000 population
+  description: MDHHS's new diagnosis rate per 100,000 people in the group.
+- name: percent
+  column: value
+  kind: percent
+  unit: '% of the area''s new diagnoses'
+  description: Percent of the area's new diagnoses that are in the group.
+metrics:
+- name: diagnoses
+  description: "People newly diagnosed with HIV in the year in one place and group, as printed; never added up."
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'count'
+  - printed_again = false
+  uncertainty: none
+  uncertainty_reason: "MDHHS prints no interval for a year's figure; its 95% intervals are for the trend over the years."
+- name: diagnosis_rate
+  description: "MDHHS's rate of new HIV diagnoses per 100,000 people in one place, group and year, as printed."
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'rate'
+  - printed_again = false
+  uncertainty: none
+  uncertainty_reason: "MDHHS prints no interval for a year's figure; its 95% intervals are for the trend over the years."
+- name: diagnosis_percent
+  description: "The group's percent of the area's new HIV diagnoses in the year, as printed."
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'percent'
+  - printed_again = false
+  uncertainty: none
+  uncertainty_reason: "MDHHS prints no interval for a year's figure; its 95% intervals are for the trend over the years."
+series:
+- condition: HIV
+  label: New HIV diagnoses (MDHHS, 2016-2025 edition)
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: HIV
+  label: "New HIV diagnoses per 100,000 people, MDHHS's own rate (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV transmission: sex with men'
+  label: "New HIV diagnoses, transmission by sex with men (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Sex with men
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - sex with men
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Sex with men
+- condition: 'HIV transmission: sex with men'
+  label: "Percent of the area's new HIV diagnoses, transmission by sex with men (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Sex with men
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - sex with men
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV transmission: injecting drugs'
+  label: "New HIV diagnoses, transmission by injecting drugs (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Injecting drugs
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - injecting drugs
+  - injection drug use
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Injecting drugs
+- condition: 'HIV transmission: injecting drugs'
+  label: "Percent of the area's new HIV diagnoses, transmission by injecting drugs (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Injecting drugs
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - injecting drugs
+  - injection drug use
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV transmission: sex with men/injecting drugs'
+  label: "New HIV diagnoses, transmission by sex with men and injecting drugs (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Sex with men and injecting drugs
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - sex with men and injecting drugs
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Sex with men and injecting drugs
+- condition: 'HIV transmission: sex with men/injecting drugs'
+  label: "Percent of the area's new HIV diagnoses, transmission by sex with men and injecting drugs (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Sex with men and injecting drugs
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - sex with men and injecting drugs
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV transmission: sex with women'
+  label: "New HIV diagnoses, transmission by sex with women (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Sex with women
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - sex with women
+  - heterosexual
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Sex with women
+- condition: 'HIV transmission: sex with women'
+  label: "Percent of the area's new HIV diagnoses, transmission by sex with women (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Sex with women
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - sex with women
+  - heterosexual
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV transmission: other risk'
+  label: "New HIV diagnoses, other transmission risk (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Other risk
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - other risk
+  - perinatal
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Other risk
+- condition: 'HIV transmission: other risk'
+  label: "Percent of the area's new HIV diagnoses, other transmission risk (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Other risk
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - other risk
+  - perinatal
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV transmission: unknown risk'
+  label: "New HIV diagnoses, unknown transmission risk (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Unknown risk
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - unknown risk
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Unknown risk
+- condition: 'HIV transmission: unknown risk'
+  label: "Percent of the area's new HIV diagnoses, unknown transmission risk (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: Unknown risk
+    population_group: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transmission
+  - transmission category
+  - transmission risk
+  - risk category
+  - unknown risk
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: men who have sex with men'
+  label: "New HIV diagnoses, men who have sex with men (MDHHS's estimate: 5.8% of adult men) (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: MSM
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - men who have sex with men
+  - msm
+  - gay
+  - bisexual
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: MSM
+- condition: 'HIV: men who have sex with men'
+  label: "New HIV diagnoses per 100,000, men who have sex with men (MDHHS's estimate: 5.8% of adult men) (MDHHS, 2016-2025\
+    \ edition)"
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: MSM
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - men who have sex with men
+  - msm
+  - gay
+  - bisexual
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: young Black men who have sex with men'
+  label: "New HIV diagnoses, Black/AA men aged 20-39 who have sex with men (their number is an estimate) (MDHHS, 2016-2025\
+    \ edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Black/AA MSM aged 20-39
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - young black men who have sex with men
+  - black men who have sex with men
+  - young black msm
+  - black msm
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Black/AA MSM aged 20-39
+- condition: 'HIV: young Black men who have sex with men'
+  label: "New HIV diagnoses per 100,000, Black/AA men aged 20-39 who have sex with men (their number is an estimate) (MDHHS,\
+    \ 2016-2025 edition)"
+  metric: diagnosis_rate
+  measure: rate
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Black/AA MSM aged 20-39
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - young black men who have sex with men
+  - black men who have sex with men
+  - young black msm
+  - black msm
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: people who inject drugs'
+  label: "New HIV diagnoses, people who inject drugs, including men who have sex with men (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: PWID
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - people who inject drugs
+  - persons who inject drugs
+  - pwid
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: PWID
+- condition: 'HIV: people who inject drugs'
+  label: "Percent of the area's new HIV diagnoses, people who inject drugs, including men who have sex with men (MDHHS,\
+    \ 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: PWID
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - people who inject drugs
+  - persons who inject drugs
+  - pwid
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: young people who inject drugs'
+  label: "New HIV diagnoses, people aged 15-29 who inject drugs (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: PWID aged 15-29
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - young people who inject drugs
+  - young pwid
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: PWID aged 15-29
+- condition: 'HIV: young people who inject drugs'
+  label: "Percent of the area's new HIV diagnoses, people aged 15-29 who inject drugs (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: PWID aged 15-29
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - young people who inject drugs
+  - young pwid
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: Arab/Middle Eastern descent'
+  label: "New HIV diagnoses, people of Arab or Middle Eastern descent (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Arab or Middle Eastern descent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - people of arab or middle eastern descent
+  - arab
+  - middle eastern
+  - arab descent
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Arab or Middle Eastern descent
+- condition: 'HIV: Arab/Middle Eastern descent'
+  label: "Percent of the area's new HIV diagnoses, people of Arab or Middle Eastern descent (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Arab or Middle Eastern descent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - people of arab or middle eastern descent
+  - arab
+  - middle eastern
+  - arab descent
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: foreign-born people'
+  label: "New HIV diagnoses, foreign-born people (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Foreign born
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - foreign born people
+  - foreign born
+  - immigrants
+  - country of birth
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Foreign born
+- condition: 'HIV: foreign-born people'
+  label: "Percent of the area's new HIV diagnoses, foreign-born people (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Foreign born
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - foreign born people
+  - foreign born
+  - immigrants
+  - country of birth
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+- condition: 'HIV: prisons'
+  label: "New HIV diagnoses, people in prison (MDHHS, 2016-2025 edition)"
+  metric: diagnoses
+  measure: cases
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Prison
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - prisons
+  - prison
+  - incarcerated
+  - people in prison
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+  count_of_group: Prison
+- condition: 'HIV: prisons'
+  label: "Percent of the area's new HIV diagnoses, people in prison (MDHHS, 2016-2025 edition)"
+  metric: diagnosis_percent
+  measure: percent
+  filters:
+    sex: All
+    race: All
+    age_group: All
+    transmission: All
+    population_group: Prison
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - prisons
+  - prison
+  - incarcerated
+  - people in prison
+  offered_when_pinned: true
+  no_gbd_measure: "MDHHS counts HIV diagnoses made in the year, whenever the infection happened; GBD's incidence is new\
+    \ infections, so the two are not the same figure."
+breakdowns:
+- by: sex
+  dimension: sex
+  label: '{label}, {value}'
+  source: MDHHS's 'Sex at birth' rows, and its transgender row
+- by: race_ethnicity
+  dimension: race
+  label: '{label}, {value}'
+  source: "MDHHS's 'overall' row for each race group in 'Race by sex at birth'"
+  label_groups:
+    Black/AA: non-hispanic black
+    White: non-hispanic white
+    Latino: hispanic
+  value_labels:
+    Black/AA: non-Hispanic Black/AA
+    White: non-Hispanic White
+    Latino: Latino
+    Multi/other: non-Hispanic Multi/other
+  note: "MDHHS's race groups don't overlap: Latino people may be of any race and are counted only as Latino. People of unknown\
+    \ race are in no group."
+- by: age_group
+  dimension: age_group
+  label: '{label}, ages {value}'
+  source: MDHHS's age tables
+  note: "MDHHS prints two overlapping sets of ages, never to be added together: ten-year groups, and Under 20, 20-39 (Black/AA\
+    \ men, and everyone else) and 40+. For Detroit it prints only the second set, and only for the Detroit Health Department\
+    \ jurisdiction, not the city. In this edition the 20-39 rows for Black/AA men and for everyone else in the Detroit Health\
+    \ Department jurisdiction look swapped; they are shown under MDHHS's own labels."
+publisher_advice:
+  - limits: [trend]
+    kind: leaves_out
+    years: [2020]
+    quote: "During 2020, new HIV diagnoses were significantly lower than expected, likely to due to an interruption of testing. Therefore, 2020 was excluded from the statistical calculations."
+    source: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2026/HIV-Diagnosis-Trends-Tables-2016-2025.pdf

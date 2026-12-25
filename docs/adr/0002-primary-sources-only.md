@@ -18,6 +18,20 @@ Every catalogued source is the publisher of the data: a federal agency, a state 
 another international agency. News sites, blogs, aggregators and other MCP wrappers are never a source. Each
 catalog entry names the publisher and the publisher's own URL and codebook.
 
+### One exception: HHS's hospital-level COVID-19 data (23 December 2026)
+
+`hhs_hospital_capacity_facility` is read from the copy kept by Carnegie Mellon University's Delphi group. The
+maintainer allowed it on 23 December 2026: "Use it, but note the source until we replace the prominence with the
+actual source".
+
+- **Why:** HHS published "COVID-19 Reported Patient Impact and Hospital Capacity by Facility" on healthdata.gov, which
+  shut on 10 December 2026. On 23 December its address answered "endpoint retired", HHS's data inventory did not list
+  it, and data.cdc.gov did not have it. HHS says inactive datasets will go to its digital archives.
+- **What the source must say:** the figures are HHS's, read from Carnegie Mellon's copy and not checked against HHS's
+  own file. The catalog's `copy_of` block holds this, and every answer from the source carries it.
+- **When it ends:** when HHS's own file can be downloaded, the source points at it and `copy_of` is deleted.
+- **How far it goes:** this source only. Another copy needs its own decision by the maintainer, recorded here.
+
 ## Consequences
 
 - Every number traces to the body that produced it.

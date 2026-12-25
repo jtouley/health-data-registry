@@ -17,8 +17,8 @@ schema it writes. This plugin reads each once per worker and hands every caller 
   MonkeyPatch, unittest.mock, a plain assignment). Any monkeypatch.setitem outside os.environ also turns the cache
   off for that test. A temporary registry, another root or another control-plane folder always gets a real load.
 - **The go-live gate is part of the key.** A registry loaded with conftest's `_golive_gate_passed` patches in place
-  is kept apart from one loaded with the real gate: a test that asks for `golive_enforced`, or a module-level load
-  while test modules are collected.
+  is kept apart from one loaded with the real gate: a test that asks for `golive_enforced`, a module-level load
+  while test modules are collected, or a module or session fixture (set up before conftest's patches).
 - **What a load logs is logged again.** The warnings a real load writes are replayed on every cached call, so a
   test that checks them sees the same records.
 - **Off under mutmut.** With MUTANT_UNDER_TEST set, nothing is cached, so a mutant in registry.py or transform_gen.py
@@ -66,6 +66,9 @@ _current: list[pytest.Item | None] = [None]
 _baseline: list[dict[tuple[str, ...], int]] = [{}]
 _installed: list[bool] = []
 _real_assess = golive.assess
+# The go-live functions conftest patches for each test, as they are before any patch: a module or session fixture is
+# set up before that patch, so what it loads is the real gate's registry.
+_REAL_GATE = {(mod, name): getattr(mod, name) for mod, name in AUTOUSE_PATCHES if mod is golive}
 _registries: dict[tuple[Any, ...], tuple[registry_mod.Registry, str, list[logging.LogRecord]]] = {}
 _generated: dict[tuple[Any, ...], dict[Path, str]] = {}
 _model_contracts: dict[Path, list[Any]] = {}
@@ -119,6 +122,8 @@ def _mode(item: pytest.Item | None) -> str | None:
     """Which go-live gate the load runs: conftest's passed gate or the real one; None when that isn't clear."""
     patched = golive.assess is not _real_assess
     enforced = item is not None and "golive_enforced" in getattr(item, "fixturenames", ())
+    if all(getattr(mod, name) is real for (mod, name), real in _REAL_GATE.items()):
+        return "golive_real"  # collection, a golive_enforced test, or a fixture wider than one test
     if item is not None and patched == enforced:
         return None  # a test that patched the gate itself, or a passed-gate test without conftest's patch
     return "golive_passed" if patched else "golive_real"
@@ -223,7 +228,13 @@ def install() -> None:
         return
     for info in pkgutil.walk_packages(health_data_registry.__path__, "health_data_registry."):
         importlib.import_module(info.name)
-    registry_mod.load_registry = _wrap_load(registry_mod.load_registry)
+    # Every package module that imported the load by name (cli, server, ...) holds the function itself: hand each
+    # the cached one, or every in-process command and server call would load for real.
+    real = registry_mod.load_registry
+    cached = _wrap_load(real)
+    for name, mod in list(sys.modules.items()):
+        if name.startswith("health_data_registry.") and getattr(mod, "load_registry", None) is real:
+            vars(mod)["load_registry"] = cached
     transform_gen.generate = _wrap_generate(transform_gen.generate)
     transform_gen.model_contracts = _wrap_model_contracts(transform_gen.model_contracts)
     _installed.append(True)

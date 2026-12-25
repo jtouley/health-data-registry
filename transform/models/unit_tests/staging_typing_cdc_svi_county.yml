@@ -40,6 +40,8 @@ unit_tests:
 - name: dim_cdc_svi_county_keeps_every_rank_and_qualifies_connecticut
   model: dim_cdc_svi_county
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-01001}, {place_key: US-09110}]
   - input: ref('int_cdc_svi_county')
     rows:
     - {county_fips: "01001", state_fips: "01", state_abbr: AL, state_name: Alabama, county_name: Autauga County, rank_overall: 0.2663, rank_socioeconomic: 0.2367, rank_household_characteristics: 0.3675, rank_racial_ethnic_minority: 0.6354, rank_housing_transportation: 0.2358, flags_total: 0, acs_population: 58761, acs_population_moe: 0, _snapshot_id: s1, _raw_sha256: h1}

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual
 name: Fact - NNDSS cases by MMWR year
-version: 0.2.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,14 +28,14 @@ schema:
   physicalType: table
   logicalType: object
   description: 'One row per reporting area, condition label and MMWR year: every row of int_cdc_nndss_weekly_by_mmwr_year,
-    none removed, none added. Grain: place_key x condition_key x mmwr_year, watched as a candidate key (warn) until the source
+    none removed, none added. Grain: place_label_key x condition_key x mmwr_year, watched as a candidate key (warn) until the source
     contract declares a row key.'
   customProperties:
   - property: layer
     value: marts
   - property: conformedDimensions
     description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
-      none. dim_place (#223) and dim_condition join on these columns once they land.'
+      none. dim_place joins on place_key; dim_condition (#223) joins once it lands.'
     value:
       place:
         column: place_key
@@ -53,7 +53,7 @@ schema:
     value: int_cdc_nndss_weekly_by_mmwr_year
   - property: candidateKey
     value:
-    - place_key
+    - place_label_key
     - condition_key
     - mmwr_year
     description: One year per area and label; a label that changes spelling within a year would break it, which the warning
@@ -63,13 +63,12 @@ schema:
   - property: tableShape
     value: surveillance_series
   properties:
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: true
     description: 'The reporting area as the key it is matched on across years: upper case, without dots, with a renamed territory
-      under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan'' in 2025 are one place. dim_place
-      joins here once it lands (#223).'
+      under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan'' in 2025 are one place. Join to dim_place on place_key.'
     customProperties:
     - property: role
       value: dimension
@@ -81,7 +80,7 @@ schema:
     required: true
     description: 'The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown under its
       earlier name (the 2025 ''Commonwealth of Northern Mariana Islands'' reads as Northern Mariana Islands). Its case can change
-      between years (''MICHIGAN'' in 2024, ''Michigan'' in 2025), so match an area across years on place_key, never on this
+      between years (''MICHIGAN'' in 2024, ''Michigan'' in 2025), so match an area across years on place_label_key, never on this
       column.'
     customProperties:
     - property: role
@@ -147,6 +146,18 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What the row's counts count: 'deaths' where the condition is COVID-19-associated pediatric mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else 'cases'. It names what is counted; it changes no number."
+    customProperties:
+      - {property: role, value: attribute}
+      - property: derivedBy
+        description: "The labels are the keys of contracts/cdc_nndss_weekly.odcs.yaml's countsDeaths, word for word (a test keeps them the same, #1019)."
+        value:
+          cases: [{when: {column: condition, oneOf: ["COVID-19-associated pediatric mortality", "Influenza-associated pediatric mortality"]}, then: deaths}]
+          otherwise: cases
   - name: mmwr_year
     physicalType: BIGINT
     logicalType: integer
@@ -195,7 +206,7 @@ schema:
     required: false
     description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the year''s
       total only where value_kind is ''year_end''. Empty where no week of the year has a number; never a zero, and weekly
-      counts are never added up in its place (late reports reach only the year-to-date count).'
+      counts are never added up in its place (late reports reach only the year-to-date count). Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -227,6 +238,19 @@ schema:
     required: false
     description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year has a number,
       at the label's last week (where it says why); exactly as written, empty where there is none.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -325,7 +349,7 @@ schema:
     description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week with a number:
       an unverified restatement, shown beside ytd_cases and never in its place, because CDC doesn''t say the two count the
       same thing and for some conditions they differ widely (the source contract''s open question). Empty where none was published,
-      never a zero.'
+      never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -353,6 +377,19 @@ schema:
     required: false
     description: CDC's flag on the restated count at the week restated_cases is from, or, where none has a number, at next
       year's last week for this label; exactly as written.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -436,6 +473,19 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
 customProperties:
 - property: unreliableRule
   value:
@@ -446,8 +496,7 @@ customProperties:
   value:
   - 'Every open question of contracts/cdc_nndss_weekly.odcs.yaml applies here, among them whether next year''s prior-year
     count (restated_cases) counts the same cases as the year''s own year-to-date (resolution_policy: require_domain_review).'
-  - dim_place (#223) and dim_condition with the label crosswalk (the conditions work) join on place_key and condition_key
-    once they land; until then a spelling CDC changed is its own series, within a year (two groups, each with a partial
+  - dim_place joins on place_key; dim_condition with the label crosswalk (the conditions work) joins on condition_key once it lands; until then a spelling CDC changed is its own series, within a year (two groups, each with a partial
     year-to-date) and across years (the restatement reads 'no_matching_row').
   - A restatement for an area and label with rows only in next year's tables (a label CDC first published that year) has
     no row here, since a row is one of this year's groups; it is in fct_cdc_nndss_weekly's prior_year_ytd_cases.

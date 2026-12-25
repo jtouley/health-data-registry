@@ -28,17 +28,19 @@ tags:
 - stec
 - shigella
 - surveillance
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
-- name: fct_cdc_nndss_weekly
-  version: 0.2.1
-  contractId: fct_cdc_nndss_weekly
+  - name: fct_cdc_nndss_weekly
+    version: 0.5.0
+    contractId: fct_cdc_nndss_weekly
+# END generated ports
 outputPorts:
 - name: enteric_nndss_weekly
   description: Weekly provisional cases of the enteric and foodborne diseases (Salmonella, STEC, Shigella, Campylobacter,
     Listeria, Vibrio, Cryptosporidium, Cyclospora and others) by state, New York City and territory (CDC NNDSS), each with
     CDC's flag and what it means.
   type: tables
-  version: 0.1.1
+  version: 0.4.0
   contractId: enteric_nndss_weekly
   customProperties:
   - property: firstPort

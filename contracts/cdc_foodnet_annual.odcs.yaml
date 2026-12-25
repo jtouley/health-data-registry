@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_foodnet_annual
 name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
-version: 0.3.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: wwwn_cdc_gov
     server: wwwn.cdc.gov
-    type: https
+    type: api
     location: https://wwwn.cdc.gov/FoodNetFast/api/annualsummary/Results
 schema:
   - name: cdc_foodnet_annual
@@ -29,6 +29,10 @@ schema:
         value: "summary_table = 'PathogenCaseCounts'"
         description: "CDC's case-count table is the all-sites, all-ages figure for each pathogen and year (its title: 'Number of laboratory-diagnosed bacterial and parasitic infections, hospitalizations, deaths, incidence rate, by pathogen — FoodNet'). The site and age rows sit beside it and are never added to it. In the documents read on 2026-12-11 the site rows add up to it exactly and the age rows to it or slightly less (infections with no recorded age): an observation, not a publisher's rule."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "FoodNet sites are catchment areas named by a state abbreviation, not the whole state.", column: site}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: Pathogen

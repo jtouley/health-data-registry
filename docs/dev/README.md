@@ -20,6 +20,10 @@ make hooks              # once: uv run pre-commit install (the commit hooks)
 Every commit, by people and agents, goes through these hooks; `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
+The outside skills the review round and the builders use (CLAUDE.md's skills table) are installed per session,
+outside the repo: [outside-skills.md](outside-skills.md) has the steps. The two ODCS skills are the exception:
+they are [versioned in the repo](outside-skills.md#the-odcs-skills).
+
 ## Commands
 
 `make help` lists every target.
@@ -210,6 +214,14 @@ At commit (`.pre-commit-config.yaml`):
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
+| `complexipy` (`complexipy --diff` against the merge base of `origin/main`, or of the pull request's base in CI; limit 15 in `[tool.complexipy]`; under a second on the whole repo) | Python | Hooks |
+
+`complexipy` fails a function the change adds that scores over 15, and an edited one over 15 that scores higher
+than at the merge base; functions the change leaves alone pass, however high they score. It matches functions by
+path and name, so a moved file or a renamed function counts as new: bring a function over 15 down to 15 before
+moving or renaming it, or in the same pull request. `COMPLEXITY_BASE` names another base (a branch or a
+commit); the hook still takes the merge base with it, and fails when there is none. A pull request's
+run with no base fails; any other run with none (a push to main, the nightly run) compares with `HEAD`.
 
 `contract-versions` compares with the merge base of `origin/main` as last fetched; it never fetches,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
@@ -242,9 +254,11 @@ checks out `main`'s commit (main's tip when the run starts), never the pull requ
 request's commit as git objects and reads it as text (`git cat-file`, `git diff`), parsing Python with `ast`,
 workflows with `yaml.safe_load` and TOML with `tomllib`: nothing from the pull request is imported, installed or
 run. The token is `contents: read`, no secret is used, the uv cache is off, and only SHAs from the event payload
-reach a shell. One exception: in the merge queue (`merge_group`), GitHub runs the queued commit's copy of the
-workflow, so for a pull request that changes `trusted-gate.yml` the queue's result comes from that pull request's
-own YAML (the workflow's header comment says the same).
+reach a shell. It has no `merge_group` trigger: main has no merge queue, and in one GitHub would run the queued
+commit's copy of the workflow, so a pull request that changed `trusted-gate.yml` would report its own result. The
+gate is not a required check (#138, closed as not planned), so a merge queue turned on later would not wait for it;
+it would wait for "CI result", which needs `merge_group` back in `ci.yml` and `codeql.yml` first
+([CI](#ci)). Adding `merge_group` back here as well would bring the self-reported run back.
 
 **The event policy it needs.** Since 2 Dec 2026, GitHub blocks `pull_request_target` by default in public
 repositories, unless an Actions event policy allows it
@@ -254,10 +268,11 @@ annotation. Every gate run from 4 Dec 2026 ended that way, and the workflow was 
 ([#421](https://github.com/jtouley/health-data-registry/issues/421)). Only the maintainer can allow the event:
 
 1. Settings → Actions → Policies: add an event policy targeted at the workflow file
-   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow the events in the
-   file's `on:` block, `pull_request_target` and `merge_group`: event rules are an allowlist for the workflows
-   they target, so a policy that names only `pull_request_target` could block the merge queue's runs once `main`
-   has one. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
+   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow only the event in the
+   file's `on:` block, `pull_request_target` (event rules are an allowlist for the workflows they target). A policy
+   set up before 20 Dec 2026 also allows `merge_group`: narrow it to `pull_request_target` alone, so that a
+   `merge_group` trigger added back to the file later ends in `startup_failure` instead of running the queued
+   commit's own copy of the gate. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
    contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
    run is still blocked.
 2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
@@ -286,11 +301,12 @@ when the change:
 |---|---|---|
 | threshold | lowers or removes a floor, fail-under or threshold in `pyproject.toml`, the Makefile, `scripts/`, the workflows or another tool config, or sets the coverage floor under 85 or the mutation floor under 70 anywhere there | no |
 | escape hatch | adds a skip, skipif or xfail mark (found in the syntax tree, aliases included, so a string that names one is not one), a test deselection or a pytest `-m`/`-k` filter, a no-cover or no-mutate pragma, a type-ignore or noqa comment (in `tests/`, one that names the code it silences passes without an entry), an inline mypy setting, a ruff, mypy, coverage, pytest or mutmut relaxation in `pyproject.toml`, a relaxing ruff or mypy flag, or a command whose failure is ignored | yes |
+| escape hatch (collection hooks) | adds or changes a collection hook or `pytest_plugins` binding (function, assignment, `+=`, import, or star import) in a `conftest.py` (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_collect_file`, `pytest_pycollect_makeitem`, `pytest_collection`, `pytest_generate_tests`, `pytest_plugins`), judged by its syntax tree, so a comment or a blank line is no change; an unparsable conftest fails | yes, per version: the entry names the hook and a digest, so the next change needs a new entry |
 | escape hatch (unreadable) | adds or changes a settings file beside `pyproject.toml` (`mypy.ini`, `setup.cfg`, `pytest.ini`, `tox.ini`, `.coveragerc`, a nested `ruff.toml` or `pyproject.toml`), puts a NUL byte in a script or config, or removes a TOML setting outright | no |
 | links | adds a symbolic link or a submodule, which the gate can't read through | no |
-| required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only, from `main`'s copy |
+| required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; removes or narrows a `pull_request` trigger (`paths`, `paths-ignore`, `branches`, `branches-ignore`, `types`) on a workflow reporting a required check; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` and `pull_request` triggers only, from `main`'s copy |
 | sealed sets | touches `eval/sealed/` | no |
-| hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables in code, a workflow, the Makefile or `scripts/` (Markdown, reStructuredText and text files are prose, not read); removes a hook from `.pre-commit-config.yaml` | a removed hook only, from `main`'s copy |
+| hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables in code, a workflow, the Makefile or `scripts/` (Markdown, reStructuredText and text files are prose, not read); removes a hook, changes a hook's execution/scope config (`entry`, `args`, `files`, `exclude`, `stages`, `types`, `types_or`, `exclude_types`, `language`, `always_run`, `pass_filenames`, `repo`, `rev`), or changes top-level `exclude`, `files`, or `default_stages` in `.pre-commit-config.yaml` | removed or changed hooks and top-level keys only, from `main`'s copy |
 | gate files | changes the gate's own files with anything but tests, the allowlist, files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
 
 The gate's own files are `trusted-gate.yml` and `src/health_data_registry/ratchet.py`. Note that `SECURITY.md`,
@@ -298,6 +314,22 @@ The gate's own files are `trusted-gate.yml` and `src/health_data_registry/ratche
 change. The gate audit (the maintainer's decision of 20 Dec 2026, #1050) dropped three rules: a test count that
 could only fall, the CI time budgets and the mutation-job rule. Mutation tests gate nothing (hard rule 13), and the
 budgets are gone (#1053).
+
+**What it doesn't cover: the sprawl baselines.** `make sprawl` and its hooks (`sprawl`, `jscpd`,
+`jscpd-baseline`) ratchet against `.sprawl-baseline.json` and `.jscpd-baseline.json`, which sit outside this gate.
+The gate has no rule for either baseline or for the settings that decide what counts (`[tool.check_sprawl]` and
+`[tool.vulture]` in `pyproject.toml`, `.jscpd.json`). Like every other check, those are read from the pull
+request's own tree. The tripwires inside the tree are these:
+- `.sprawl-baseline.json` records `_settings_sha256`, a digest of those three settings blocks. Any change to them
+  fails `scripts/check_sprawl.py` until `make sprawl-accept-new` records the new digest, and so does a deleted
+  digest: `make sprawl-update` never records one.
+- `--update` (`make sprawl-update`) only ever drops entries. Adding one takes `--accept-new`, which prints
+  `NEW DEBT ACCEPTED` for each.
+- `scripts/check_jscpd_baseline.py` fails on a clone the jscpd baseline lists that the tree no longer has.
+
+So a looser setting or a grown baseline always shows up as a diff to one of those files, and spotting it is up to
+the review round. Making the gate enforce "baselines only shrink, settings only tighten" would be a change to
+`ratchet.py`, a gate file, and would land on its own.
 
 Each failure names the file and line and says what weakened. An allowlistable one prints the exact entry after
 `Allowlist entry:`; any other one prints its `Next step:`. The required checks come from the ruleset itself
@@ -327,8 +359,8 @@ merges, the next pull request is judged by the changed gate; the gate only makes
 weakened by logic (a test that asserts nothing, a step whose command is changed to `true`, a comparison flipped
 inside a script), and an allowlist entry needs no person, only a review round that reads the gate's list of new
 entries; one entry allows its line any number of times in that file
-([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the `main` it ran against: it doesn't
-run again when `main` moves, and the merge queue's run of a gate-changing pull request is self-reported (above).
+([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the
+`main` it ran against: it doesn't run again when `main` moves.
 It runs only after the pull request is open, not in `make precheck`
 ([#140](https://github.com/jtouley/health-data-registry/issues/140)).
 
@@ -402,12 +434,17 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   changed test file. Without stats (`make mutate` locally), mutmut's stats run covers the test files that reach
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
-  `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 8 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
-  for `registry.py`; a shard's job limit is 60 minutes). When a run would need more shards than the 256 jobs one
-  matrix can run, the planner grows the shard size in steps, every module's in proportion, until they fit, up to
-  `MAX_SHARD_TARGET` (about 10 minutes of mutants a shard), which keeps the slowest shard inside the job limit;
-  past it the listing fails and says so. No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
+  `<module>#<k>of<n>@<split>~<size>`: the changed functions, split by function, and a big function by the last digit of
+  its mutant numbers. The planner works out the shard size from the work and `control_plane/mutation.toml` (hard rule
+  16): the smallest size, at or above `min_shard_minutes`, whose shards fit `jobs_per_run`, and never so large that
+  a shard could pass `shard_minutes`, the shard job's own time limit, at the measured `mutants_per_minute` (slower
+  modules get smaller shards, `slow_modules`). Only when the work doesn't fit even at the largest size is the plan
+  partial: whole modules while they fit. `--list` still succeeds and names every module it left out, the plan job
+  warns, and "Mutation result" ends red, so the base does not move. The next run takes what was left out first, so
+  successive runs rotate through the modules. A partial run covers only the modules it planned: no run covers the
+  whole range, scores are never added up across runs, and a module too big to fit a run by itself is never mutated
+  (the report names it). A local run has no job limit. The throughput figures are from 25 Nov 2026 and are refreshed
+  by hand, when a shard job's duration disagrees with them, in a pull request that changes only that file. The split comes from the module's source and the changed functions alone, read with the
   same Python 3.13 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`
@@ -445,13 +482,26 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
 - **Checks**: contract versions bumped (`make contract-versions`), then in parallel every pre-commit hook (ruff,
   mypy, actionlint, generated files current and the rest) and the Claude Projects kit.
 - **dbt build**, on a runner of its own: `make transform` on the fixtures. Its two bad-fixture scenarios run side
-  by side.
+  by side. Then `scripts/dbt_corrupt_raw.py` changes one source's pinned records file and checks that its staging
+  model fails with the raw plugin's refusal, that everything built on it is skipped and that the gate names both,
+  and `scripts/live_mart_parity.py` checks that every live mart check gives dbt's verdict, as built and once broken.
+  Beside those checks, `scripts/dbt_repeat_build.py` runs `dbt run` again on a copy of the fixtures with every raw
+  file's rows in reverse order, and fails naming each table whose rows or columns differ from the first build's.
+  Beside all of that, `scripts/gate_normal_build.py` runs `dbt build` as the weekly refresh does, with the live-only
+  and private-tier models off, and checks that the release gate passes it. The same build is the ingest smoke test
+  (`tests/ingest_smoke_helpers.py`): a made-up partial for each adapter type is taken in by the real refresh or
+  ingest from a fake publisher. The refreshed public samples are then checked in staging and in their marts, and
+  read back through the MCP server from a local export. The private-tier samples stop at their private store and
+  the live one is read live; neither is staged or exported. Every tool the server lists is then called once. A new
+  adapter type, ingest kind or tool without a sample fails it.
 - **Tests**: `pytest -n auto` (one worker per core), in 6 shards on Python 3.13, on runners of their own
   (`tests/sharding.py`: `--shard K/N` collects and runs only the test files of the Kth of N shares, so the shards
   run each test once and none spends time collecting the others' files). Shares are whole files:
   `tests/shard_weights.json` records each test file's seconds, each file goes to the shard with the least time so
-  far, heaviest first, and a file not listed weighs its `default_s`. Refresh it with the command its `about` names
-  when the shards' times drift apart. Each shard collects coverage. The shard count is `TEST_SHARDS` at the top of
+  far, heaviest first, and a file not listed weighs its `default_s`. Each shard ends its log with its 25 slowest
+  tests and each file's seconds. When the shards' times drift apart, or after a change that moves many files' times,
+  refresh the weights from a CI run's logs with the command at the top of `tests/sharding.py`, so no weight is
+  measured on anyone's own machine. Each shard collects coverage. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
   (fewer test files than shards) passes; one whose files hold no test the run selects fails, as does any run that
   selects nothing. Test files named on the command line are split the same way, after collection; a test file
@@ -461,6 +511,10 @@ are not part of it: they are an optional manual run ([Manual mutation tests](#ma
   then combines the test shards' coverage and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`)
   on the whole suite, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job
   or step of a CI run measures time.
+- **Report a red main** (main only): when a push to main or the nightly run fails, it opens the one open issue
+  "main is red", or comments on it, with the run and its failed jobs
+  ([#998](https://github.com/jtouley/health-data-registry/issues/998)). It holds `issues: write`, the only write in CI, on that job alone. It never runs on a pull request, and CI result
+  doesn't wait for it, so it can't hold up a merge. Fix main in a pull request, then close the issue.
 
 **Every commit on main gets its own CI run.** Each push to main has a concurrency group of its own (keyed by
 commit), so no push cancels or replaces another's run, and two merges that break only together show red on the
@@ -521,7 +575,7 @@ change is skipped. A red run never moves the base: the next run covers its range
 
 - **Plan** lists the shards (`scripts/mutate_changed.py --list`). **Mutation stats** collects mutmut's stats over
   every test once, on this commit, and every shard starts from them. **Mutation tests (shard)** runs one shard,
-  at most 6 at once, each with a 60-minute limit. **Mutation result** applies the 70% floor to the total and fails
+  at most 6 at once, each with the `shard_minutes` limit. **Mutation result** applies the 70% floor to the total and fails
   closed, as above.
 - **Survivors** open or update one issue per originating pull request or commit (label `mutation-survivors`,
   title "Mutation survivors from #N"): the newest commit since the base that changed a line of the survivor's
@@ -530,8 +584,10 @@ change is skipped. A red run never moves the base: the next run covers its range
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
 - **Know what a run covers before starting it.** With no schedule, the range since the last green run keeps
   growing between runs, and a red run never moves the base, so a run after a long gap or a red run can mean
-  hundreds of shards (at most 6 at once, up to 60 minutes each). The base can't move forward: that would skip
-  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green.
+  hundreds of shards (at most 6 at once, up to `shard_minutes` each). The base can't move forward: that would skip
+  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green. That
+  isn't possible while the plan is partial, which ends red whatever the survivors: it takes more capacity (a second
+  matrix, or a longer `shard_minutes`).
   Follow-up #856 weighs a maintainer-chosen later base, marked partial.
 - **Mutation gates nothing** (hard rule 13; the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule."). No pull
   request, merge, data refresh, hub publish, v-tag release or Space deploy waits for a mutation run or a survivor
@@ -582,20 +638,45 @@ Every table's provenance line must be complete and carry the sha256 of the raw b
 
 ## Adding a dataset
 
-One pull request, four parts. Scope is infectious disease, the population denominators of its rates, and
+One pull request, four parts. Scope is infectious disease, the population denominators of its rates,
 area-level covariates that explain its rates, such as social vulnerability
-([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)). A covariate's catalog entry sets
+([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)), and place-code lists that match place names and
+codes between sources ([ADR 0030](../adr/0030-place-code-reference-lists.md): `research_areas: [reference]`, no
+conditions or series).
+
+Every source contract says how its place labels reach `dim_place`, in its schema's `conformedDimensions.place`, and
+`validate` fails without it. `match` is one of `state_name` (a name or postal abbreviation, in `column`), `label`
+(only the labels its `places` map lists), `fips` (`stateColumn`, `countyColumn`), `iso3`, `fixed` (one place) or
+`none` (with the reason in `unresolved`). `matchOnly: true` keeps the places for dbt matching only: they are then no
+coverage claim and change no answer. A covariate's catalog entry sets
 `research_areas: [covariate]` and declares no conditions, series, GBD cause or `id_areas` (it keeps the GBD
 location crosswalk), so it never answers a question on its own.
 
 1. `catalog/<id>.yaml`: agency, publisher, level, years, geography, shape, grain, refresh cadence, licence and
-   terms, citation, source host and dataset, codebook URL, caveats, and the GBD cause and location crosswalk.
+   terms, citation, source host and dataset, codebook URL, caveats, the GBD cause and location crosswalk, and a
+   one-line `summary`, which the hub's data product shows (the title when unset).
 2. `contracts/<id>.odcs.yaml` (ODCS v3.2.0): every column with its type and unit, codes, missing and suppression
    codes, total rows, and quality rules that assert only what the codebook states. A fact that changes a number
    comes only from the publisher's codebook, an exact structural fact, or a maintainer's reviewed declaration;
    anything else is an open question in the contract ([ADR 0007](../adr/0007-odcs-contracts-and-semantic-models.md)).
+   Use the standard's own field for a fact where it has one
+   ([which field holds which fact](../adr/0007-odcs-contracts-and-semantic-models.md#which-field-holds-which-fact-note-of-24-dec-2026-1152)):
+   - **Flag codes** go in the flag column's `enum`, each with a `label`, when the publisher documents the whole list.
+     Otherwise they go in `customProperties.flagCodes`, with a description that starts "Known codes, list may not be
+     complete". Never both: the registry refuses it.
+   - **What must not be done with the data** goes in `context.constraints`, each citing its source: on the contract
+     for what holds everywhere, on the table for the rest. State only what the contract already declares.
+   - **A server** that answers queries is `type: api`; a web page or a file download is `type: custom`. Both carry a
+     `location`. ODCS has no `https` type.
+   - **An exact row count** is `mustBe: n`. `mustBeBetween` leaves out both ends.
+
+   `validate` checks the file against the official ODCS schema (`odcs_schema.py`) and names the place that doesn't fit.
 3. `semantic/<id>.yaml`: dimensions, measures and metrics, each with its aggregation rule. Frequency counts are
-   summed with total rows excluded; rates and estimates are never summed. Declare the other names physicians use
+   summed with total rows excluded; rates and estimates are never summed. Trends and signals
+   never join figures that share a period: declare `separates: true` on a dimension whose values are never one series
+   even when their periods differ (units, sampling sites, clinical items), `per_figure: true` on a fact of one figure
+   (a sample's identifier), and `week_ends: sunday` on a weekly time dimension dated by the Sunday that ends it.
+   A live-only Socrata table too large to read whole declares `socrata.ask_by`. Declare the other names physicians use
    for the publisher's condition labels under `condition_synonyms`: an older or common name, an abbreviation, the
    organism, or a wider label that holds the condition asked for (`kind: part_of`, such as Legionnaires' disease
    within legionellosis). Each synonym needs the `source` page from the publisher's own codebook or case
@@ -622,6 +703,14 @@ make check-contracts
 uv run health-data-registry refresh <id> --max-rows 500
 make check
 ```
+
+What repeats those files is generated or read from them, never written again: `make contracts` writes the dataset's
+output port in `contracts/health-data-registry.odps.yaml`, and `refresh.yml` (`hosting: public`) and `fill-private.yml`
+(`private_store: records`) list their sources from the catalog. A dataset read from a host the hub's file doesn't
+describe yet needs an input port there, by hand. A topic product (`contracts/products/`) lists its output ports by
+hand, each a view; its input ports and every version are generated. A new view's contract declares its `view`, its
+own `source_id` column and, where it selects labels, its own words for that column: `make contracts` writes the
+mart's other columns into it, and keeps them current. A change they bring still needs the view's version bump.
 
 The same pull request ships the source's dbt models on every layer (the maintainer's decision of 2 Dec 2026),
 live-only sources included, whose models run in memory on each live read:

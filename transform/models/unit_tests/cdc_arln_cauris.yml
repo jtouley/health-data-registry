@@ -22,6 +22,8 @@ unit_tests:
 - name: fct_cdc_arln_cauris_keeps_every_row_and_marks_the_us_total
   model: fct_cdc_arln_cauris
   given:
+  - input: ref('int_cdc_arln_cauris_place_keys')
+    rows: []
   - input: ref('int_cdc_arln_cauris')
     rows:
     - {antifungal_class: Azole, drug: Fluconazole, year: 2024, state_abbreviation: US, number_of_isolates: 7779, number_of_resistant_isolates: 7400, percent_resistant: 0.95, region: National, classid: 1, drugid: 3, eventyearid: 309, geographyid: 69, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}

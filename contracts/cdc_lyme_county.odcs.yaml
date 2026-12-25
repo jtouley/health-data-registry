@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_lyme_county
 name: "Lyme disease public use aggregated data with geography, 2022 onward"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,11 @@ schema:
         value: none
         description: "No row sums other rows: every distinct year, state, fips, case_status, sex and age_cat_yrs on the full table (5,045 rows, 2026-11-25) names one group of residents, and the frequency column description says each count reflects one geographic, sex, age and case status combination. Suppressed values replace a label; they never make a total row."
       - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+          time: {year: year}
+        description: "A row's state is its two-letter postal code. Suppressed and Unknown are queued. The catalog reports this source at state level."
       - property: idDimensions
         value:
           condition: null

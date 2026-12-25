@@ -1,5 +1,6 @@
 id: cdc_nhsn_hrd
 title: Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction (NHSN)
+summary: "NHSN weekly hospital respiratory data by jurisdiction (final release) - new hospital admissions, patients and bed use for COVID-19, influenza and RSV, with the percent of hospitals reporting each figure."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety Network (NHSN)"
 level: federal
