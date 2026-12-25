@@ -1,5 +1,5 @@
 """Every answer that works from a source's figures says which of that copy's data checks failed or warned, in the
-words get_series gives (ADR 0018). The analysis tools once showed the figures without them.
+words that fit the answer (ADR 0018). The analysis tools once showed the figures without them.
 
 Synthetic sources and rows only (hard rule 5).
 """
@@ -38,6 +38,7 @@ ASKS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
 }
 FAILED = "A data check on this source failed: Made-up failing check of {}"
 WARNED = "A data check on this source gave a warning: Made-up warning check of {}"
+AS_RELEASED = "shown as the publisher released them"  # true of get_series, never of a figure worked out here
 
 
 def _rules(ds: str, *, broken: bool) -> str:
@@ -87,6 +88,8 @@ def test_an_analysis_answer_says_each_sources_failed_and_warning_checks(
         assert (_said(notes, ds, FAILED), _said(notes, ds, WARNED)) == (1, 1), (ds, notes)
     said = [n for n in notes if "A data check on this source" in n]
     assert len(said) == 2 * len(sources), said  # and none of a source the answer didn't read
+    assert all("The publisher's figures were used as released" in n for n in said), said
+    assert not any(AS_RELEASED in n for n in notes), notes
 
 
 def test_nothing_is_said_of_checks_that_passed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,7 +126,7 @@ def test_a_publishers_own_rate_carries_its_copys_checks(
     engine = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
     out = getattr(analysis, tool)(reg, engine, condition="FluSurv-NET", fmt="json", **ask)
     warned = [n for n in _notes(out) if n.startswith(f"{ds}: A data check") and "estimate_type" in n]
-    assert len(warned) == 1, _notes(out)
+    assert len(warned) == 1 and AS_RELEASED not in warned[0], _notes(out)
 
 
 def test_get_series_and_compare_publications_say_them_too(
@@ -135,6 +138,7 @@ def test_get_series_and_compare_publications_say_them_too(
         tools.get_series(reg, engine, condition="legionellosis", locations=["Michigan"], fmt="json")
     )
     assert _said(series, "toy_weekly", FAILED) and _said(series, "toy_weekly", WARNED)
+    assert any(AS_RELEASED in n for n in series)
     reg, engine = _cauris_2023(
         tmp_path, []
     )  # its made-up tables leave a column empty, which a check warns of

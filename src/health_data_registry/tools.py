@@ -36,7 +36,7 @@ from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Read, advice_notes
-from health_data_registry.quality import is_check_note
+from health_data_registry.quality import is_check_note, worked_out
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -4829,10 +4829,12 @@ def provenance_notes(ds: Dataset, m: Any) -> list[str]:
 
 def copy_notes(ds: Dataset, m: Any, *, checks_only: bool = False) -> list[str]:
     """The served copy's own notes as an answer says them: a failed or warning data check, a code the contract
-    doesn't list, the access policy. With `checks_only`, the data checks' alone, as every answer that works from a
-    source's figures carries them (ADR 0018)."""
+    doesn't list, the access policy. With `checks_only`, the data checks' alone, in the words of an answer worked
+    out from a source's figures (ADR 0018)."""
     notes = getattr(m, "notes", None) or ()
-    return [f"{ds.id}: {n}" for n in notes if not checks_only or is_check_note(n)]
+    if checks_only:
+        notes = [worked_out(n) for n in notes if is_check_note(n)]
+    return [f"{ds.id}: {n}" for n in notes]
 
 
 def copy_note(ds: Dataset) -> str:

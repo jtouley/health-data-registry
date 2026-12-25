@@ -461,11 +461,22 @@ _FAILED = "A data check on this source failed: "
 _WARNED = "A data check on this source gave a warning: "
 _UNJUDGED = "A data check on this source could not be judged: "
 _BLANK = " Answers that need it will be blank: ask for another measure, or check the publisher's page."
+_AS_RELEASED = "The numbers are shown as the publisher released them; compare with the publisher's page before relying on them."
+_USED_AS_RELEASED = (
+    "The publisher's figures were used as released; compare them with the publisher's page before relying on this "
+    "answer."
+)
 
 
 def is_check_note(note: str) -> bool:
     """Is this one of a copy's notes about its data checks (QualityReport.caveats)?"""
     return note.startswith((_FAILED, _WARNED, _UNJUDGED)) or note.endswith(_BLANK)
+
+
+def worked_out(note: str) -> str:
+    """A data check's note as an answer worked out from the publisher's figures says it: its numbers are ours, so it
+    never calls them the publisher's. It rewords the note as stored, so copies already built are covered too."""
+    return note.replace(_AS_RELEASED, _USED_AS_RELEASED)
 
 
 def _judged(r: Mapping[str, Any]) -> bool:
@@ -534,8 +545,8 @@ class QualityReport:
                 continue
             lead = _FAILED if r["status"] == "fail" else _WARNED
             out.append(
-                f"{lead}{str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). The numbers "
-                "are shown as the publisher released them; compare with the publisher's page before relying on them."
+                f"{lead}{str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). "
+                f"{_AS_RELEASED}"
             )
         return out
 
