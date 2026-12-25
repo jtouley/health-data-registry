@@ -5,7 +5,9 @@ covers_ages: {groups: [kindergarten], said: "kindergartners"}
 # 0.3.0: vaccination coverage named like a disease (hepatitis B, polio, varicella) answers only a question that asks
 # about vaccination or coverage, and is labelled "Kindergarten <vaccine> vaccination coverage".
 # 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
-version: 0.4.0
+# 0.5.0: medical exemptions have their own series beside any and non-medical exemptions, so a question about them is
+# never answered with the non-medical figure alone.
+version: 0.5.0
 vaccination_coverage: [kindergarten_coverage]
 # Every metric reads one published percent or count (aggregation none): nothing is added up. School years are
 # separate periods (non_additive: false); each other dimension says why it can't be added.
@@ -70,6 +72,13 @@ series:
     metric: exemption_percent
     measure: percent
     filters: {vaccine: "Exemption", dose: "Any Exemption"}
+    location_dimension: place
+    time_dimension: school_year
+  - condition: "Exemption"
+    label: "Kindergartners with a medical exemption"
+    metric: exemption_percent
+    measure: percent
+    filters: {vaccine: "Exemption", dose: "Medical Exemption"}
     location_dimension: place
     time_dimension: school_year
   - condition: "Exemption"

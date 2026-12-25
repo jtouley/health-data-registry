@@ -18,6 +18,7 @@ from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.fixture_lake_helpers import built as fixture_built
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_schoolvaxview_kindergarten"
@@ -114,9 +115,10 @@ def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, E
     mmr = _rows(tools.get_series(reg, eng, condition="MMR", locations=["Michigan"], fmt="json"))
     assert {(r["year"], r["value"]) for r in mmr} == {("2022-23", None), ("2023-24", 92.1), ("2024-25", 91.6)}
     ex = _rows(tools.get_series(reg, eng, condition="Exemption", locations=["Michigan"], fmt="json"))
-    # Any and non-medical exemptions come back as their own rows; the medical row is not in a named series.
+    # Any, medical and non-medical exemptions come back as their own rows.
     assert {(r["condition"], r["value"]) for r in ex} == {
         ("Kindergartners with any exemption", 6.8),
+        ("Kindergartners with a medical exemption", 0.1),
         ("Kindergartners with a non-medical exemption", 6.5),
     }
     var = _rows(
@@ -149,3 +151,38 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
         assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", question
         assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), question
         assert ";" not in rows[0]["why"], question
+
+
+@pytest.mark.parametrize(
+    ("extra", "failed"),
+    [
+        (row("Ohio", "2024-25", "MMR", "88.0"), "grain_unique"),
+        (
+            {k: v for k, v in row("Ohio", "2022-23", "MMR", "88.0").items() if k != "dose"},
+            "dose_empty_is_text",
+        ),
+    ],
+)
+def test_a_repeated_row_or_a_missing_dose_is_a_warning_and_keeps_every_row(
+    tmp_path: Path, extra: dict[str, Any], failed: str
+) -> None:
+    """One row per vaccine, dose, place and school year, and an empty dose always as empty text: each is watched,
+    and nothing is changed or dropped when it stops holding."""
+    engine, manifest = fixture_built(tmp_path, DS, [*ROWS, extra])
+    assert manifest.row_count == len(ROWS) + 1
+    assert manifest.quality is not None
+    assert [r["test"] for r in manifest.quality["results"] if r["status"] != "pass"] == [failed]
+
+
+@pytest.mark.parametrize("asked", ["Medical exemption", "kindergartners with a medical exemption"])
+def test_a_medical_exemption_question_gets_the_medical_figure_under_its_own_label(
+    built: tuple[Registry, Engine], asked: str
+) -> None:
+    """Never the non-medical figure in its place. The words are also part of "non-medical exemption", so that row
+    may come too, under its own label."""
+    reg, eng = built
+    out = _rows(tools.get_series(reg, eng, condition=asked, locations=["Michigan"], fmt="json"))
+    got = {r["condition"]: r["value"] for r in out}
+    assert got["Kindergartners with a medical exemption"] == 0.1
+    assert got.get("Kindergartners with a non-medical exemption", 6.5) == 6.5
+    assert "Kindergartners with any exemption" not in got

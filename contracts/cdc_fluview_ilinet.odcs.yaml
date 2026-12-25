@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -58,8 +58,9 @@ schema:
             column: region
             places:
               X: {key: USA, level: nation}
+              New York City: {key: US-36/nyc}
           time: {mmwrYear: mmwr_year}
-        description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name. Region 1 to Region 10 are queued."
+        description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name, New York City to its own city key. Region 1 to Region 10 are queued."
       - property: idDimensions
         value:
           condition: null

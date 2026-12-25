@@ -28,7 +28,7 @@ source:
   api_url: https://data.cdc.gov/resource/ijqb-a7ye.json
 codebook_url: https://www.cdc.gov/vaccines/imz-managers/coverage/schoolvaxview/pubs-resources.html
 caveats:
-  - "Coverage and exemptions are reported by each state's school vaccination assessment, not measured by one national survey. Some states count every kindergartner (census); others survey a sample, and the method is shown with each row (survey type). Whether a sample-based state can be set beside a census state is not yet confirmed."
+  - "Coverage and exemptions are reported by each state's school vaccination assessment, not measured by one national survey. Some states count every kindergartner (census); others survey a sample, and each row keeps its method (survey type), which query_sql shows and get_series does not. Whether a sample-based state can be set beside a census state is not yet confirmed."
   - "CDC publishes no confidence intervals for these percentages, so none is shown; for sample-based states the sampling error is unknown here."
   - "NA means the estimate is not applicable and NReq that the vaccine is not required by the state for school entry (CDC's column description); both are shown as no value, never as zero. The publisher's own text is kept beside the number."
   - "The footnote symbols (†, ‡, §, ¶, ** and others) are kept exactly as published. CDC uses the same symbols with different meanings for coverage rows and for exemption rows; their meanings are in CDC's footnote key and are not interpreted here."

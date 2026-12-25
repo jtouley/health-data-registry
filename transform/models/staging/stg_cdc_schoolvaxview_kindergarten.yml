@@ -3,7 +3,7 @@ version: 2
 models:
 - name: stg_cdc_schoolvaxview_kindergarten
   description: One row per vaccine and dose (or exemption type), place and school year (unique over the whole table
-    on 2026-11-25; not yet declared as a key, open question 'Grain').
+    on 2026-12-25; not yet declared as a key, open question 'Grain'; rule grain_unique watches it).
   config:
     materialized: table
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   data_tests:

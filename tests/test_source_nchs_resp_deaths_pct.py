@@ -196,10 +196,24 @@ def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path) -> None:
         "deaths_within_all_deaths",
         "suppressed_rows_carry_no_value",
         "national_rows_only",
-        "week_ends_on_a_saturday",
         "demographic_groups",
     ):
         assert status[rule] == "warn", rule
+    # The grain that sums across weeks rest on: the answer says the check failed.
+    assert status["week_ends_on_a_saturday"] == "fail"
+
+
+@pytest.mark.parametrize(
+    ("percent", "status"),
+    [("0.0333", "warn"), ("33.3", "warn"), ("3.33", "pass"), ("3.3", "pass"), ("3.4", "pass")],
+)
+def test_a_percent_that_does_not_match_the_counts_is_reported(
+    tmp_path: Path, percent: str, status: str
+) -> None:
+    """100 of 3,000 deaths is 3.333...%: rounding or cutting passes; a rescaled percent warns."""
+    row = rec("RSV", "Sex", "Male", "2026-01-03", "3000.0", deaths="100.0", percent_deaths=percent)
+    *_, m = _build(tmp_path, [*RECORDS, row])
+    assert {r["test"]: r["status"] for r in m.quality["results"]}["percent_matches_the_counts"] == status
 
 
 def test_a_relabelled_age_group_is_reported(tmp_path: Path) -> None:

@@ -68,7 +68,11 @@ def test_a_childhood_vaccination_question_gets_childrens_coverage_and_no_other_a
     assert flu and all("children" in label for label in flu)  # never the figure for everyone
 
 
-EXEMPTIONS = ["Kindergartners with any exemption", "Kindergartners with a non-medical exemption"]
+EXEMPTIONS = [
+    "Kindergartners with any exemption",
+    "Kindergartners with a medical exemption",
+    "Kindergartners with a non-medical exemption",
+]
 
 
 @pytest.mark.parametrize("asked", ["vaccination", "kindergarten vaccination"])

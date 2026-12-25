@@ -2,16 +2,18 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "The provisional weekly percent of all deaths among US residents that involved COVID-19, influenza or RSV, by sex, age group and race and Hispanic origin, from the National Vital Statistics System (dataset description, https://data.cdc.gov/api/views/53g5-jf7x.json)."
-  usage: "Read one cause, week and demographic group as published, or follow one over the weeks. Never add percents; never add deaths across causes (a death can involve more than one), across demographic groups of different kinds, or into a total the table doesn't publish."
+  usage: "Read one cause, week and demographic group as published, or follow one over the weeks. Deaths for one cause and group can be added across weeks when asked: suppressed weeks are left out, so the sum is a lower bound, and they are counted beside it. Never add percents. Never add deaths across causes (a death can involve more than one) or across demographic groups of different kinds, and never make a total of groups that the table doesn't publish."
   limitations: "National only; no all-ages or all-people row; provisional counts; counts from 1 to 9 suppressed; deaths involving a virus, not only those it caused."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/53g5-jf7x", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/53g5-jf7x.json", description: "Socrata metadata: dataset description, column descriptions, suggested citation and geographic unit (Nation), read 2026-11-25"}
+context:
+  instructions: "Weekly, provisional percent of all deaths among US residents that involved COVID-19, influenza or RSV, by age, sex, and race and Hispanic origin. National figures only."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +27,27 @@ schema:
     logicalType: object
     description: "Long table: one row per week, cause and demographic group, for US residents."
     dataGranularityDescription: "MMWR week (its ending Saturday) x cause x demographic type x demographic group, United States"
+    context:
+      instructions: "Read one cause, week and demographic group. The percent is a share of all deaths in that week and group, not a death rate."
+      constraints:
+        - id: involved-not-caused
+          constraint: "Do not call these deaths caused by the virus without saying that the virus was involved, not necessarily as the underlying cause."
+        - id: causes-not-added
+          constraint: "Do not add deaths or percents across causes. One death can involve more than one virus, and Combined sits beside the three it names."
+        - id: groups-not-added
+          constraint: "Do not add demographic groups together or give an all-ages or all-people figure. The table publishes none."
+        - id: suppressed-not-zero
+          constraint: "Do not read a suppressed week as zero, and do not give a sum of weeks without saying that suppressed weeks are left out, so it is a lower bound."
+        - id: counts-are-provisional
+          constraint: "Do not present a count as final. Provisional counts change as death certificates arrive."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/53g5-jf7x.json"}
+        - id: national-only
+          constraint: "Do not give a state or regional figure from this table. It covers US residents as a whole."
+      verifiedStatements:
+        - question: "What percent of all deaths among people 65 and older involved COVID-19 in the latest week?"
+        - question: "How has the percent of deaths involving influenza among children 0 to 17 changed week by week this season?"
+        - question: "How many deaths involving RSV were there among people 65 and older over the weeks since October?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/53g5-jf7x.json"}
     customProperties:
@@ -117,11 +140,11 @@ schema:
         quality:
           - id: week_ends_on_a_saturday
             dimension: conformity
-            severity: warn
+            severity: error
             type: sql
             query: "SELECT COUNT(*) FROM {object} WHERE dayofweek(weekending_date) <> 6 OR weekending_date <> end_date OR date_diff('day', start_date, end_date) <> 6"
             mustBe: 0
-            description: "The week is an MMWR week (column 'MMWR week of reporting'), which runs Sunday to Saturday: its ending date is a Saturday, the last date of the data period, six days after the first."
+            description: "The week is an MMWR week (column 'MMWR week of reporting'), which runs Sunday to Saturday: its ending date is a Saturday, the last date of the data period, six days after the first. A row that is not one such week could make a sum of deaths across weeks count some deaths twice."
       - name: state
         physicalType: VARCHAR
         logicalType: string
@@ -262,6 +285,13 @@ schema:
             query: "SELECT COUNT(*) FROM {object} WHERE percent_deaths < 0 OR percent_deaths > 100"
             mustBe: 0
             description: "The column is a percent of all deaths (column description), so it lies between 0 and 100."
+          - id: percent_matches_the_counts
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE total_deaths > 0 AND abs(percent_deaths - 100.0 * deaths / total_deaths) > 0.1"
+            mustBe: 0
+            description: "The dataset description calls this the percent of total deaths, and the columns give the deaths involving the virus and the deaths from all causes, so the percent is 100 x deaths / total deaths. A difference above 0.1 points can't come from rounding or cutting to one decimal or more, so it points to a rescaled or swapped column."
       - name: provisional
         physicalType: VARCHAR
         logicalType: string
@@ -316,6 +346,7 @@ customProperties:
       - "Combined: what does the Combined cause count: deaths involving any of the three viruses, each death once? Not stated; on 2026-11-25 no Combined count was larger than the three single-virus counts added together. It is shown as its own cause and never added to them."
       - "Involving: the deaths column counts deaths 'involving' the pathogen, while the percent column says 'due to' it. Which ICD-10 codes, and any position on the death certificate (multiple cause) or only the underlying cause? The technical notes were not read."
       - "Flu or Influenza: the column description lists 'Flu', every row says 'Influenza'. Kept as published."
+      - "Rounding: NCHS does not state how percent_deaths is rounded. On 2026-12-25 all 14,835 rows with a percent were within 0.005 points of 100 x deaths / total_deaths (two decimals). percent_matches_the_counts allows 0.1 until NCHS or a maintainer states the rounding."
       - "No death recorded: 1,848 rows on 2026-11-25 have deaths 0, total_deaths 0 and no percent (nothing to divide by), mostly small groups. Kept as published."
       - "Provisional years: rows for 2025 and 2026 are marked provisional, earlier years are not. Are unmarked rows final, and can a later load still change them? Each load is kept so an answer can name the load it came from (#191 for a dataset-wide status)."
       - "Not read: the column 'group' (time period of reporting, 'By Week' in every row on 2026-11-25) is a reserved word in Socrata's query language, so the adapter's column list can't name it without quoting. It is left out of the load; every row is a weekly row (start and end six days apart), which week_ends_on_a_saturday checks."
