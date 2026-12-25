@@ -1,0 +1,223 @@
+# The words of the start page (site/index.html), the user guide (site/guide.html) and the README's generated
+# blocks. `make docs` writes all of them from this file, and the commit and CI checks fail when they differ.
+#
+# Every figure here is a real answer from the hosted tool, with its source and the day it was read. Never type a
+# figure that no answer gave. {url}, {install}, {owner_install}, {repository} and {privacy} are filled in.
+# Text may use *italics*, **bold** and [links](https://...).
+
+headline: Infectious-disease numbers from official public data
+opening: >-
+  Ask Claude a question the way you would ask a colleague. You get the number, and where it came from.
+under_button: Free. Nothing to install. Set it up on a computer first.
+description: >-
+  Ask Claude about infectious diseases in your state or country and get the number from official public data, with
+  its source.
+
+topics:
+  - name: Cases and deaths
+    line: Reported counts by year, week and place, such as *C. auris*, measles or Lyme disease.
+  - name: Rates and trends
+    line: Rates per 100,000, and whether something is rising.
+  - name: Comparing places or groups
+    line: One state against another, one year against another, or one age group against another.
+  - name: Antibiotic resistance
+    line: The share of hospital infections that resist a drug, by state.
+  - name: Vaccination
+    line: Coverage for children, teenagers and adults, by state.
+  - name: Case reports and conference abstracts
+    line: What has been published or presented on a question, with links.
+
+read_on: 25 December 2026
+
+cards_heading: Here's what you get when you ask about Michigan
+cards:
+  - question: How many clinical *C. auris* cases did Michigan report each year from 2022 to 2025?
+    kind: bars
+    unit: cases, as CDC reported them at each year's end
+    bars:
+      - {label: "2022", value: 27, shown: "27"}
+      - {label: "2023", value: 103, shown: "103"}
+      - {label: "2024", value: 174, shown: "174"}
+      - {label: "2025", value: 178, shown: "178"}
+    note: >-
+      CDC later added late reports: 33, 110, 184 and 244 (the last one through week 50 of 53). The 2022 count
+      includes probable cases; later years count confirmed cases only.
+    source: CDC, NNDSS Weekly Data
+    link: https://data.cdc.gov/d/x9gk-5huc
+
+  - question: What percent of Michigan adults 65 and older got a flu shot last season?
+    kind: number
+    number: 60.3%
+    unit: in the 2025-26 season, by the end of May. The season before, 62.6%.
+    note: An estimate from CDC telephone surveys, not a count of records.
+    source: CDC, Influenza Vaccination Coverage for All Ages
+    link: https://data.cdc.gov/d/vh55-3he6
+
+  - question: Was the legionellosis rate higher in Ohio than in Michigan in 2024?
+    kind: bars
+    unit: cases per 100,000 people
+    bars:
+      - {label: Ohio, value: 4.8, shown: "4.8"}
+      - {label: Michigan, value: 3.4, shown: "3.4"}
+    note: >-
+      Yes: Ohio's rate was 1.39 times Michigan's (95% interval 1.21 to 1.58). With CDC's later counts, Michigan's
+      rate is 4.0 and the ratio 1.18 (1.04 to 1.35). Legionellosis counts Pontiac fever as well as Legionnaires'
+      disease.
+    source: CDC, NNDSS Weekly Data, with US Census Bureau population estimates
+    link: https://data.cdc.gov/d/x9gk-5huc
+
+  - question: What share of *Klebsiella* from hospital infections in Michigan was carbapenem-resistant?
+    kind: table
+    columns: [Year, Resistant, 95% interval]
+    rows:
+      - ["2023", "6.0%", "3.4 to 9.6"]
+      - ["2024", "5.5%", "2.9 to 9.4"]
+      - ["2025", "6.9%", "4.0 to 11.1"]
+    note: Isolates from healthcare-associated infections that hospitals report to CDC.
+    source: CDC, National Healthcare Safety Network, Antimicrobial Resistance
+    link: https://data.cdc.gov/d/7wz3-n6um
+
+getting_started:
+  need: "You need a Claude account. A free one is fine."
+  steps:
+    - "Click **Add to Claude**. Claude opens a window with the name and web address already filled in."
+    - "Check that the address is `{url}`, then click **Add**."
+    - "Start a new chat. Click **+** under the message box, then **Connectors**, and switch health-data-registry on."
+    - >-
+      Start your question with “Use health-data-registry:”. If Claude asks before using it, allow it: it only reads
+      public data.
+  team: >-
+    On a Team or Enterprise plan you may not be able to add it yourself. Send your organisation's Claude owner
+    [this link]({owner_install}).
+
+starters_intro: >-
+  Claude has ready-made starters for this tool. Pick one from the menu in the message box, or copy its text from
+  [the helpers page]({repository}/blob/main/docs/helpers.md).
+
+conversation:
+  intro: A short conversation, written out.
+  turns:
+    - question: How many measles cases has Michigan reported each year since 2023?
+      answer:
+        - >-
+          CDC counts cases caught in the United States and cases caught abroad on separate lines. Caught in the
+          United States: 1 in 2023, 4 in 2024 (5 in CDC's later count) and 22 in 2025. Caught abroad: none reported
+          in 2023, 2 in 2024 and 8 in 2025.
+        - "Source: CDC, NNDSS Weekly Data."
+    - question: And this year?
+      answer:
+        - >-
+          So far in 2026, through week 50: 57 caught in the United States and 4 caught abroad. The year is not over,
+          so these are running totals.
+    - question: Where do I check that?
+      answer:
+        - "[CDC's weekly notifiable disease data](https://data.cdc.gov/d/x9gk-5huc)."
+
+questions:
+  - question: Is it free?
+    answer: >-
+      Yes. The tool is free and open source. You need a Claude account, and a free one works.
+  - question: Do I need a paid Claude account?
+    answer: >-
+      No. A free account can add [one add-on of this kind](https://claude.com/docs/connectors/custom/add-unlisted),
+      which Claude calls a custom connector.
+  - question: Does it see patient information?
+    answer: >-
+      It has no patient records and can't take uploads. It only reads public, population-level numbers. Keep patient
+      information out of the chat.
+  - question: Where do the numbers come from?
+    answer: "From official public publishers: {publishers}. Every answer names its source."
+  - question: How current are they?
+    answer: >-
+      Each publisher updates on its own schedule. Ask “How current is this?” and the answer says which period the
+      data runs through.
+  - question: How is it different from GBD?
+    answer: >-
+      IHME's Global Burden of Disease (GBD) models estimates of burden. This tool returns what publishers reported,
+      and labels it with GBD's place and cause names so you can set the two side by side.
+  - question: Can I cite it?
+    answer: >-
+      Cite the publisher. Ask for the citation and you get one you can paste. Check your journal's rules on AI
+      tools.
+  - question: Who do I tell about a wrong number?
+    answer: >-
+      [Report it here]({repository}/issues/new/choose) (a free GitHub account is needed). If the publisher's page
+      disagrees with an answer, trust the publisher.
+
+guide:
+  title: User guide
+  topics:
+    - id: get-started
+      title: Get started
+      install: true
+      paragraphs:
+        - "Then start a new chat: a tool you add only appears in chats started after that."
+        - >-
+          Click **+** under the message box, then **Connectors**, and switch health-data-registry on. To check it,
+          pick the starter **Start here: check my tools work**.
+    - id: ask
+      title: Ask a good question
+      paragraphs:
+        - "Say the disease, the place and the years, the way you would to a colleague."
+      bullets:
+        - "**Name what you mean.** “Clinical” and “screening” *C. auris* are counted separately."
+        - "**Say counts or rates.** A rate per 100,000 lets you compare places of different sizes."
+        - "**Say which group,** such as adults 65 and older, where the publisher splits by group."
+        - "**Ask what it can't tell you,** and it lists the limits of that data."
+    - id: read
+      title: Read an answer
+      paragraphs:
+        - "An answer gives the figures, then where they came from."
+      bullets:
+        - "**Source.** The publisher and the name of its data. Ask for the link, date or citation."
+        - "**Early figures.** “Provisional” means late reports can still change it."
+        - >-
+          **Hidden small counts.** Some publishers hide small numbers to protect people. A hidden count is not zero,
+          and a sum says “at least”.
+        - "**Gaps.** Where a publisher has no figure, the answer says so."
+        - "**Worked out here.** A rate or comparison the tool calculates says so, and how."
+    - id: abstracts
+      title: Case reports and abstracts
+      paragraphs:
+        - >-
+          Ask what has been published or presented. It searches case reports on infections of the heart, blood vessels
+          and devices from PubMed, and abstracts from infectious-disease meetings such as IDWeek. Each result has a
+          link.
+        - "A search with no match does not show that a question is new."
+    - id: gbd-pubmed
+      title: Use it with GBD and PubMed
+      paragraphs:
+        - >-
+          Use each for its own job: IHME's GBD connector for modelled burden, this tool for reported numbers, and
+          PubMed for papers.
+        - >-
+          The [setup guide]({repository}/blob/main/docs/setup.md#ihme-gbd-connector) shows how to add the other two.
+
+# One card per release, newest first, in words for doctors. Written with the release and approved with it.
+news:
+  - version: 0.1.8
+    date: 25 December 2026
+    items:
+      - "Short names such as “C. diff” or “P&S syphilis” now find the figures, with a note on what is counted."
+      - "Compare men and women, or age or race and ethnicity groups, where the publisher prints its own rates."
+      - "Gaps are said plainly: if a year you ask about has no figure, the answer tells you."
+      - "Ask about a state where the publisher reports by HHS region, and it names the region to ask about."
+      - "Searching published work is faster, and finds organisms under old and new names."
+news_on_start_page: 1
+
+footer:
+  - "Not affiliated with or endorsed by IHME, CDC, WHO or any health department."
+  - "{owner} made it and looks after it. It's open source."
+footer_links:
+  - ["Setup guide", "{repository}/blob/main/docs/setup.md"]
+  - ["Privacy", "{privacy}"]
+  - ["Report a wrong number", "{repository}/issues/new/choose"]
+  - ["Source code", "{repository}"]
+
+readme:
+  ask_intro: "Ask about:"
+  ask_examples: "For example:"
+  coverage_intro: "It reads official public data from:"
+  coverage_more: >-
+    It also searches published case reports and abstracts from infectious-disease meetings. If something isn't here
+    yet, it says so and suggests where to look.

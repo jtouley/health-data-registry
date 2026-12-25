@@ -31,6 +31,10 @@ they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 The README's images (`assets/readme/*.svg`, light and dark) come from one token set: edit and run
 `python3 -I tools/readme_svg/gen.py`, never the SVGs by hand.
 
+The start page and user guide (`site/*.html`) and the README's "What you can ask" and coverage blocks come from
+[docs/site.yaml](../site.yaml): edit it and run `make docs`, never the pages. `site/style.css` and the pictures are
+edited by hand. `pages.yml` checks and deploys them.
+
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |

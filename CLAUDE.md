@@ -24,7 +24,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |
 | `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); gates nothing |
-| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, and the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` |
+| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL`, and the pages in `site/` with the README blocks they share from `docs/site.yaml` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
@@ -187,6 +187,8 @@ src/health_data_registry/
   format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
                   draft): every rule sourced, unknowns named, never a prediction of publication
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
+  webpages.py     the GitHub Pages start page and user guide (site/) and the README blocks they share, written by
+                  make docs from docs/site.yaml; no script, nothing loaded from outside
   helpers.py      the clinician workflows: MCP prompts, and the source of docs/helpers.md and the
                   template's Claude Code skills (template/.claude/skills/)
   distribution.py the plugin (plugin/), its marketplace, the Claude Projects kit, and the generated tool lists

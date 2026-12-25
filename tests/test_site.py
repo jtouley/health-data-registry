@@ -1,0 +1,132 @@
+"""The start page and user guide (site/, webpages.py, #1245): current, self-contained, linked, plain words."""
+
+from __future__ import annotations
+
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+from health_data_registry import distribution, helpers, webpages
+from scripts import check_site_links
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = webpages.pages(ROOT)
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+class _Seen(HTMLParser):
+    """The tags with their attributes, and the words a reader sees."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.tags: list[tuple[str, dict[str, str | None]]] = []
+        self.words: list[str] = []
+        self._hidden = 0
+        self.feed(text)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append((tag, dict(attrs)))
+        self._hidden += tag in ("code", "title")
+
+    def handle_endtag(self, tag: str) -> None:
+        self._hidden -= tag in ("code", "title")
+
+    def handle_data(self, data: str) -> None:
+        if not self._hidden:
+            self.words.append(data)
+
+
+def test_the_committed_pages_are_what_make_docs_writes() -> None:
+    for rel, text in PAGES.items():
+        assert (ROOT / rel).read_text(encoding="utf-8") == text, f"run `make docs`: {rel}"
+
+
+def test_the_readme_blocks_are_what_make_docs_writes() -> None:
+    assert webpages.readme_blocks(ROOT, README) == README
+
+
+def test_the_pages_load_nothing_from_outside_and_run_no_script() -> None:
+    for rel, text in PAGES.items():
+        seen = _Seen(text)
+        tags = {tag for tag, _ in seen.tags}
+        assert not tags & {"script", "iframe", "img", "form", "object", "embed", "style", "video"}, rel
+        assert not any(k == "style" or k.startswith("on") for _, a in seen.tags for k in a), rel
+        loaded = [a["href"] for tag, a in seen.tags if tag == "link"]
+        assert loaded == ["icon.svg", "style.css"], rel
+        assert ("meta", {"http-equiv": "Content-Security-Policy", "content": webpages.CSP}) in seen.tags, rel
+    css = (ROOT / "site/style.css").read_text(encoding="utf-8")
+    assert not re.search(r"@import|url\(|@font-face|https?:", css)
+
+
+def test_each_page_has_one_main_heading_no_skipped_level_and_a_language() -> None:
+    for rel, text in PAGES.items():
+        seen = _Seen(text)
+        levels = [int(tag[1]) for tag, _ in seen.tags if re.fullmatch(r"h[1-6]", tag)]
+        assert levels.count(1) == 1 and levels[0] == 1, rel
+        assert all(b - a <= 1 for a, b in zip(levels, levels[1:], strict=False)), rel
+        assert ("html", {"lang": "en"}) in seen.tags, rel
+
+
+def test_no_link_inside_the_site_is_broken() -> None:
+    assert check_site_links.broken_inside(ROOT / "site") == []
+
+
+def test_the_button_is_the_readme_install_link() -> None:
+    link = distribution.install_link(distribution.settings(ROOT).public_url)
+    assert f"]({link})" in README
+    for text in PAGES.values():
+        assert link in [a.get("href") for tag, a in _Seen(text).tags if tag == "a"]
+
+
+def test_the_pages_use_a_doctors_words_and_say_who_they_are_not() -> None:
+    for rel, text in PAGES.items():
+        words = " ".join(_Seen(text).words)
+        assert not re.search(
+            r"\bMCP\b|\bserver\b|\bsnapshot\b|data contract|still early|early version|\bbeta\b", words, re.I
+        ), rel
+        assert "Not affiliated with or endorsed by IHME, CDC, WHO or any health department." in words, rel
+        assert not re.search(r"[\w.+-]+@[\w-]+\.\w+", words), f"{rel} shows an email address"
+        assert "{" not in words, f"{rel} has a placeholder nothing filled"
+        assert "GBD" not in text.split("<title>")[1].split("</title>")[0], rel
+
+
+def test_the_pages_name_the_publishers_from_the_catalog() -> None:
+    names = webpages.agencies(ROOT)
+    assert "CDC" in names and not any("IDWeek" in n for n in names)
+    assert webpages.listed(names) in " ".join(" ".join(_Seen(PAGES[webpages.START_PAGE]).words).split())
+
+
+def test_each_card_draws_the_figures_it_states_with_a_source() -> None:
+    cards = webpages.Site(ROOT).c["cards"]
+    assert len(cards) == 4
+    for card in cards:
+        assert card["source"] and card["link"].startswith("https://"), card["question"]
+        for bar in card.get("bars", []):
+            assert float(bar["shown"]) == bar["value"], card["question"]
+
+
+def test_every_starter_with_a_line_is_on_the_start_page() -> None:
+    starters = [w for w in helpers.PROMPTS if w.gives]
+    assert starters
+    for w in starters:
+        assert w.title in PAGES[webpages.START_PAGE]
+
+
+def test_the_install_steps_become_a_numbered_list_with_the_address_to_copy() -> None:
+    steps = distribution.install_steps(distribution.settings(ROOT))
+    page = webpages.install_html(steps)
+    assert page.count("<li>") == 2 and "<pre" in page and "screenshot" not in page and "**" not in page
+
+
+def test_text_is_escaped_before_the_little_markdown_is_read() -> None:
+    assert webpages.inline("<b> & *C. auris* [a](https://x.y/?a=1&b=2)") == (
+        '&lt;b&gt; &amp; <em>C. auris</em> <a href="https://x.y/?a=1&amp;b=2">a</a>'
+    )
+
+
+def test_the_link_check_finds_a_missing_id_and_file(tmp_path: Path) -> None:
+    (tmp_path / "a.html").write_text(
+        '<h2 id="x"></h2><a href="#y">1</a><a href="b.html">2</a><a href="a.html#x">3</a>'
+    )
+    found = check_site_links.broken_inside(tmp_path)
+    assert len(found) == 2 and "'#y'" in found[0] and "'b.html'" in found[1]
