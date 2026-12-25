@@ -55,6 +55,7 @@ from tests.discovered_helpers import MICHIGAN, candidate, scored_row, write_inde
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.fixture_lake_helpers import fixture_records
 from tests.offline_helpers import block_network
+from tests.pubmed_helpers import article, article_set, search_answer
 from tests.tableau_helpers import as_synthetic, boot, col, pane
 
 # A publisher: (url, the request's body) -> the answer's bytes, or None for a 404.
@@ -279,6 +280,18 @@ def _doi(marker: str) -> Callable[[Registry], Publisher]:
     return publisher
 
 
+def _pubmed(marker: str) -> Callable[[Registry], Publisher]:
+    def publisher(_registry: Registry) -> Publisher:
+        record = article("99000001", title=f"A synthetic Bartonella case, {marker}.")
+
+        def serve(url: str, _body: bytes | None) -> bytes | None:
+            return search_answer(["99000001"]) if "esearch" in url else article_set(record)
+
+        return serve
+
+    return publisher
+
+
 def _county_map(marker: str) -> bytes:
     sheet = {
         "vizDataColumns": [
@@ -318,6 +331,8 @@ SAMPLES: tuple[Sample, ...] = (
     ),
     Sample("doi", "harvest", "idweek_abstracts", "Quokkaria", _doi("Quokkaria"),
            ask=("find_prior_work", {"condition": "Candida auris"})),
+    Sample("eutils", "harvest", "pubmed_case_reports", "Wombatella", _pubmed("Wombatella"), years="2024",
+           ask=("find_prior_work", {"condition": "Bartonella"})),
     Sample("tableau", "dashboard", "mdhhs_measles_county", "4328", _measles("4328"), shape=_measles_layout),
 )  # fmt: skip
 

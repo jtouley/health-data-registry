@@ -14498,6 +14498,181 @@ sources:
       data_type: varchar
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: pubmed_case_reports
+    description: 'Raw records of PubMed case reports: infections of the heart, heart valves and large vessels as
+      its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging reshapes
+      it (pubmed_record). Private tier: never in the lake or a release. Read from the source''s own private store
+      on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/pubmed_case_reports.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - abstract_parts
+      - article_ids
+      - article_title
+      - author_list
+      - collection
+      - comments_corrections_list
+      - condition_tags
+      - copyright_information
+      - data_source_tags
+      - design_tags
+      - elocation_ids
+      - geography_tags
+      - issue
+      - journal_title
+      - keyword_list
+      - language_list
+      - medline_pgn
+      - mesh_heading_list
+      - pmid
+      - pub_date
+      - publication_type_list
+      - raw_sha256
+      - record_status
+      - retrieved_at
+      - search_year
+      - source_url
+      - volume
+      live_only: false
+      stored_as: {}
+      private_store: rows
+    columns:
+    - name: abstract_parts
+      data_type: varchar
+      description: 'Publisher field abstract_parts, as text; read into abstract_parts (PubMed''s AbstractText element:
+        the abstract''s parts as a JSON array, each with its label where it has one and its text with inline markup.
+        Names and text as PubMed sends them, inline markup included; an element''s other attributes are left out.
+        Not for display.)'
+    - name: article_ids
+      data_type: varchar
+      description: 'Publisher field article_ids, as text; read into article_ids (PubMed''s ArticleIdList element:
+        the article''s own identifiers as a JSON array. Names and text as PubMed sends them, inline markup included;
+        an element''s other attributes are left out. Not for display.)'
+    - name: article_title
+      data_type: varchar
+      description: 'Publisher field article_title, as text; read into article_title (PubMed''s ArticleTitle element:
+        the title with its inline markup. Names and text as PubMed sends them, inline markup included; an element''s
+        other attributes are left out. Not for display.)'
+    - name: author_list
+      data_type: varchar
+      description: 'Publisher field author_list, as text; read into author_list (PubMed''s AuthorList element: the
+        authors as a JSON array of their name elements, in order. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
+    - name: collection
+      data_type: varchar
+      description: Publisher field collection, as text; read into collection (The collection the row belongs to,
+        as the catalog entry names it (added by this registry).)
+    - name: comments_corrections_list
+      data_type: varchar
+      description: 'Publisher field comments_corrections_list, as text; read into comments_corrections_list (PubMed''s
+        CommentsCorrectionsList element: linked comments, errata and retraction notices as a JSON array. Names and
+        text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for
+        display.)'
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or abstract by our fixed word rules (research_tags.py), separated by '; '.)
+    - name: copyright_information
+      data_type: varchar
+      description: 'Publisher field copyright_information, as text; read into copyright_information (PubMed''s CopyrightInformation
+        element: the copyright line printed with the abstract. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or abstract by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or abstract by our fixed word rules.)
+    - name: elocation_ids
+      data_type: varchar
+      description: 'Publisher field elocation_ids, as text; read into elocation_ids (PubMed''s ELocationID element:
+        the electronic location identifiers as a JSON array. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or abstract by our fixed word rules.)
+    - name: issue
+      data_type: varchar
+      description: Publisher field issue, as text; read into issue (Journal issue.)
+    - name: journal_title
+      data_type: varchar
+      description: 'Publisher field journal_title, as text; read into journal_title (PubMed''s Journal/Title element:
+        the journal''s title. Names and text as PubMed sends them, inline markup included; an element''s other attributes
+        are left out. Not for display.)'
+    - name: keyword_list
+      data_type: varchar
+      description: 'Publisher field keyword_list, as text; read into keyword_list (PubMed''s KeywordList element:
+        the keywords as a JSON array. Names and text as PubMed sends them, inline markup included; an element''s
+        other attributes are left out. Not for display.)'
+    - name: language_list
+      data_type: varchar
+      description: 'Publisher field language_list, as text; read into language_list (PubMed''s Language element:
+        the language codes as a JSON array. Names and text as PubMed sends them, inline markup included; an element''s
+        other attributes are left out. Not for display.)'
+    - name: medline_pgn
+      data_type: varchar
+      description: 'Publisher field medline_pgn, as text; read into medline_pgn (PubMed''s MedlinePgn element: the
+        page range. Names and text as PubMed sends them, inline markup included; an element''s other attributes
+        are left out. Not for display.)'
+    - name: mesh_heading_list
+      data_type: varchar
+      description: 'Publisher field mesh_heading_list, as text; read into mesh_heading_list (PubMed''s MeshHeadingList
+        element: the subject headings and their qualifiers as a JSON array. Names and text as PubMed sends them,
+        inline markup included; an element''s other attributes are left out. Not for display.)'
+    - name: pmid
+      data_type: varchar
+      description: Publisher field pmid, as text; read into pmid (PubMed's identifier of the record (PMID). One
+        row per PMID.)
+    - name: pub_date
+      data_type: varchar
+      description: 'Publisher field pub_date, as text; read into pub_date (PubMed''s PubDate element: the journal
+        issue''s publication date as a JSON object of its parts. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
+    - name: publication_type_list
+      data_type: varchar
+      description: 'Publisher field publication_type_list, as text; read into publication_type_list (PubMed''s PublicationTypeList
+        element: the publication types as a JSON array. Names and text as PubMed sends them, inline markup included;
+        an element''s other attributes are left out. Not for display.)'
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;
+        the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: record_status
+      data_type: varchar
+      description: Publisher field record_status, as text; read into record_status (PubMed's processing status of
+        the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read the record from PubMed; the 'accessed' date to cite. Stored as text such as 2026-12-25T12:00:00+00:00.)
+    - name: search_year
+      data_type: varchar
+      description: Publisher field search_year, as text; read into search_year (The publication year of the search
+        that found the record (added by this registry).)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The E-utilities request that returned
+        this record.)
+    - name: volume
+      data_type: varchar
+      description: Publisher field volume, as text; read into volume (Journal volume.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: shea_abstracts
     description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
       every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping

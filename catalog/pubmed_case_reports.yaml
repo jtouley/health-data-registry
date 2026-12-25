@@ -1,0 +1,72 @@
+id: pubmed_case_reports
+title: "PubMed case reports: infections of the heart, heart valves and large vessels"
+agency: National Library of Medicine
+publisher: PubMed, U.S. National Library of Medicine (NLM), National Institutes of Health
+level: international
+country: null
+research_areas: [infectious_disease, research_landscape]
+id_areas: [hais_amr]
+years:
+  start: 1940
+  end: null
+geography: [world]
+shape: registry
+grain: "One row is one PubMed record (one PMID) with the publication type Case Reports, indexed under an infection of the heart, heart valves or large vessels: title, authors, journal, abstract, subject headings and links, as PubMed gives them."
+summary: "Published case reports of infections of the heart, heart valves and large vessels, from PubMed."
+refresh: weekly
+licence:
+  id: pubmed-nlm-terms
+  redistribution: false
+  terms_url: https://www.nlm.nih.gov/databases/download/terms_and_conditions.html
+hosting: private
+private_store: rows
+research_columns:
+  text: abstract_text
+  text_licence: copyright_notice
+  record_type: published_paper
+  search: [mesh_headings, keywords]
+  # The stored element the abstract is made from, which the release leak check reads.
+  text_stored: abstract_parts
+models: private_tier
+citation: "<authors>. <title> <journal>. <published>;<volume>(<issue>):<pages>. PMID <pmid>. <page_url> (record from PubMed, U.S. National Library of Medicine, accessed <retrieved_at>)."
+apa:
+  author: "National Library of Medicine"
+  publisher: "National Library of Medicine"
+source:
+  type: eutils
+  host: eutils.ncbi.nlm.nih.gov
+  dataset: pubmed
+  landing_url: https://pubmed.ncbi.nlm.nih.gov/
+  api_url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils
+  # A US government host: its robots.txt disallows everything, which the access policy overrides there and records
+  # (ADR 0016 section 4). E-utilities is NLM's documented service for programs. At least 10 s between requests.
+  government_host: true
+  # PubMed's elements are stored as sent; this step makes the columns read from them.
+  extensions:
+    - {name: pubmed_record, hook: staging}
+  conference_name: PubMed case reports
+  eutils:
+    database: pubmed
+    also_known_as: [PubMed]
+    first_year: 1940
+    # Each row cites the request it was read from, ids and all, so small batches keep that address short in answers.
+    # A much wider term would want larger ones (the most EFetch is asked for is 200).
+    records_per_fetch: 20
+    # The whole selection. To widen to every infection, replace the parenthesised part with "Infections"[mh] and
+    # change the title, grain, summary and caveats to match; nothing in code names this selection.
+    term: >-
+      ("Cardiovascular Infections"[mh] OR "Aneurysm, Infected"[mh]
+      OR (("Endocarditis"[mh] OR "Myocarditis"[mh] OR "Pericarditis"[mh] OR "Aortitis"[mh]) AND "Infections"[mh])
+      OR (("Heart Valve Prosthesis"[mh] OR "Pacemaker, Artificial"[mh] OR "Defibrillators, Implantable"[mh]
+      OR "Blood Vessel Prosthesis"[mh]) AND "Prosthesis-Related Infections"[mh]))
+      AND "Case Reports"[pt]
+codebook_url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
+caveats:
+  - "Courtesy of the U.S. National Library of Medicine. NLM does not endorse this registry. This is a stored copy and may not hold the most current records: check PubMed for the latest."
+  - "Holds only case reports about infections of the heart, heart valves and large vessels, as PubMed's subject headings file them. A report not yet given headings, or filed under other headings, is missing; no match here does not mean none was published."
+  - "Abstracts may be protected by copyright (NLM's terms). They are kept in this source's private store and never in a public release."
+  - "Many records, older ones especially, have no abstract. A case report describes one or a few patients and says nothing about how common anything is."
+  - "Condition, design, data-source and geography tags come from fixed word rules over the title and abstract, not from a model."
+contract: contracts/pubmed_case_reports.odcs.yaml
+semantic_model: semantic/pubmed_case_reports.yaml
+status: draft
