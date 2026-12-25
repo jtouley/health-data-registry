@@ -146,13 +146,18 @@ def _unlocated_place(ds: Dataset, s: Series) -> str:
 def _not_answered(ds: Dataset, s: Series, locations: Sequence[str]) -> list[str]:
     """The places asked that a series with one figure for the publisher's whole area doesn't answer: any other place.
     When the place asked is that whole area (the nation, for a national source, or the city the figure is declared
-    for), the figure is read for it. None for a series by place, whose labels are matched instead."""
+    for), or words that name no known place (the area's own name, "FoodNet sites"), as the published read has it, the
+    figure is read for it. None for a series by place, whose labels are matched instead."""
     if s.location_dimension is not None:
         return []
     if s.place_is is not None:
         return elsewhere(s, locations)
     area = _unlocated_place(ds, s)
-    return list(locations) if any(_place_name(p) != area for p in locations) else []
+    return (
+        list(locations)
+        if any(geo.key_for(p) is not None and _place_name(p) != area for p in locations)
+        else []
+    )
 
 
 def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -> dict[str, Any]:
