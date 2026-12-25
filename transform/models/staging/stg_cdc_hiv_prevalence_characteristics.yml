@@ -17,7 +17,6 @@ models:
     contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
     contract_id: cdc_hiv_prevalence_characteristics
     contract_version: 0.2.2
-    contract_status: draft
     primary_key: &id001
     - sheet_row
     - year_label
@@ -152,11 +151,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_prevalence_characteristics_transmission_group_filled
-        config:
-          severity: warn
   - name: persons_living_with_hiv
     data_type: bigint
     description: Persons living with diagnosed HIV at the end of the year in the row's group, as published.
@@ -195,11 +189,6 @@ models:
       codes: []
       missing_codes:
       - —
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_prevalence_characteristics_prevalence_rate_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'

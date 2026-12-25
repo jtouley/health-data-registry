@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cdc_atlasplus_tb.odcs.yaml
     contract_id: fct_cdc_atlasplus_tb
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -68,11 +67,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_year_filled
-        config:
-          severity: warn
   - name: year_label
     data_type: varchar
     description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
@@ -162,11 +156,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_cases_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: CDC's rate of tuberculosis cases per 100,000 population for one place, year and group, as AtlasPlus
@@ -178,11 +167,6 @@ models:
       unit: as rate_unit says
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: The unit of rate (AtlasPlus's notes).
@@ -210,11 +194,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_denominator_filled
-        config:
-          severity: warn
   - name: suppression
     data_type: varchar
     description: AtlasPlus's status code for the row, as its codebook labels it. Kept on every row and never turned
@@ -252,11 +231,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_indicator_code_filled
-        config:
-          severity: warn
   - name: year_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds
@@ -268,11 +242,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_year_code_filled
-        config:
-          severity: warn
   - name: geography_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography
@@ -284,11 +253,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_geography_code_filled
-        config:
-          severity: warn
   - name: race_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each
@@ -300,11 +264,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_race_code_filled
-        config:
-          severity: warn
   - name: sex_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds
@@ -316,11 +275,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_sex_code_filled
-        config:
-          severity: warn
   - name: age_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group
@@ -332,11 +286,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_age_code_filled
-        config:
-          severity: warn
   - name: transmission_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each
@@ -348,11 +297,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_transmission_code_filled
-        config:
-          severity: warn
   - name: suppression_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each
@@ -364,11 +308,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_tb_suppression_code_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

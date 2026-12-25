@@ -136,7 +136,7 @@ outputPorts:
   - name: ahead_ehe_indicators
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
-    version: 0.3.2
+    version: 0.3.3
     contractId: ahead_ehe_indicators
     customProperties:
     - property: hosted
@@ -146,7 +146,7 @@ outputPorts:
   - name: ahead_ehe_jurisdictions
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
-    version: 0.3.2
+    version: 0.3.3
     contractId: ahead_ehe_jurisdictions
     customProperties:
     - property: hosted
@@ -308,7 +308,7 @@ outputPorts:
   - name: cdc_covid_variants
     description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_covid_variants
     customProperties:
     - property: hosted
@@ -324,7 +324,7 @@ outputPorts:
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_fluvaxview_coverage
     customProperties:
     - property: hosted
@@ -380,7 +380,7 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_heptracker
     customProperties:
     - property: hosted
@@ -532,7 +532,7 @@ outputPorts:
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_nssp_ed_trajectories
     customProperties:
     - property: hosted
@@ -604,7 +604,7 @@ outputPorts:
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.5.0
+    version: 0.5.1
     contractId: cdc_respnet
     customProperties:
     - property: hosted
@@ -1152,7 +1152,7 @@ outputPorts:
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: who_gho_hiv_incidence
     customProperties:
     - property: hosted
@@ -1252,7 +1252,7 @@ outputPorts:
   - name: who_gho_tb_incidence
     description: WHO estimated tuberculosis incidence. Listed, not hosted (non-commercial terms).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: who_gho_tb_incidence
     customProperties:
     - property: hosted

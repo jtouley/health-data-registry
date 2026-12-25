@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: cdc_nhanes_id_prevalence
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nhanes_id_prevalence_has_rows

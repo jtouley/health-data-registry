@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_nssp_ed_trajectories.odcs.yaml
     contract_id: fct_cdc_nssp_ed_trajectories
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - fips
@@ -37,6 +36,17 @@ models:
       name: fct_cdc_nssp_ed_trajectories_rows_match_int_cdc_nssp_ed_trajectories
       arguments:
         compare_model: ref('int_cdc_nssp_ed_trajectories')
+  - keys_exist_in:
+      name: fct_cdc_nssp_ed_trajectories_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - period_end
+        to_columns:
+        - week_end
+      config:
+        severity: warn
+        where: '"period_end" is not null'
   columns:
   - name: week_end
     data_type: date
@@ -218,11 +228,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_hsa_filled
-        config:
-          severity: warn
   - name: hsa_counties
     data_type: varchar
     description: The counties that make up the Health Service Area, as a comma-separated list, or All on the state
@@ -234,11 +239,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_hsa_counties_filled
-        config:
-          severity: warn
   - name: hsa_code
     data_type: varchar
     description: The Health Service Area's code in the National Cancer Institute's SEER list, such as 381, or All
@@ -250,11 +250,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_hsa_code_filled
-        config:
-          severity: warn
   - name: percent_visits_covid
     data_type: double
     description: Percent of all emergency department visits in the area and week that were for COVID-19, as observed
@@ -266,11 +261,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_covid_filled
-        config:
-          severity: warn
   - name: percent_visits_covid_status
     data_type: varchar
     description: 'Whether percent_visits_covid was published: ''published'', or ''not published: the publisher''s
@@ -311,11 +301,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_influenza_filled
-        config:
-          severity: warn
   - name: percent_visits_influenza_status
     data_type: varchar
     description: 'Whether percent_visits_influenza was published: ''published'', or ''not published: the publisher''s
@@ -356,11 +341,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_rsv_filled
-        config:
-          severity: warn
   - name: percent_visits_rsv_status
     data_type: varchar
     description: 'Whether percent_visits_rsv was published: ''published'', or ''not published: the publisher''s
@@ -444,11 +424,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_smoothed_covid_filled
-        config:
-          severity: warn
   - name: percent_visits_smoothed_influenza
     data_type: double
     description: CDC's smoothed percent of emergency department visits for influenza, as published. What the smoothing
@@ -461,11 +436,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_smoothed_influenza_filled
-        config:
-          severity: warn
   - name: percent_visits_smoothed_rsv
     data_type: double
     description: CDC's smoothed percent of emergency department visits for RSV, as published. What the smoothing
@@ -478,11 +448,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_smoothed_rsv_filled
-        config:
-          severity: warn
   - name: percent_visits_smoothed_combined
     data_type: double
     description: CDC's smoothed percent of emergency department visits for COVID-19, influenza and RSV combined,
@@ -495,11 +460,6 @@ models:
       unit: '% of all ED visits'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_percent_visits_smoothed_combined_filled
-        config:
-          severity: warn
   - name: trend_covid
     data_type: varchar
     description: 'CDC''s trend in COVID-19 emergency department visits in the week, exactly as written: Increasing,
@@ -515,11 +475,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_trend_covid_filled
-        config:
-          severity: warn
   - name: trend_influenza
     data_type: varchar
     description: 'CDC''s trend in influenza emergency department visits in the week, exactly as written: Increasing,
@@ -535,11 +490,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_trend_influenza_filled
-        config:
-          severity: warn
   - name: trend_rsv
     data_type: varchar
     description: 'CDC''s trend in RSV emergency department visits in the week, exactly as written: Increasing, Decreasing,
@@ -554,11 +504,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_trend_rsv_filled
-        config:
-          severity: warn
   - name: level_covid
     data_type: varchar
     description: 'CDC''s activity level for COVID-19 emergency department visits in the week, exactly as written:
@@ -571,11 +516,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_level_covid_filled
-        config:
-          severity: warn
   - name: level_influenza
     data_type: varchar
     description: 'CDC''s activity level for influenza emergency department visits in the week, exactly as written:
@@ -588,11 +528,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_level_influenza_filled
-        config:
-          severity: warn
   - name: level_rsv
     data_type: varchar
     description: 'CDC''s activity level for RSV emergency department visits in the week, exactly as written: Very
@@ -605,11 +540,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_ed_trajectories_level_rsv_filled
-        config:
-          severity: warn
   - name: build_number
     data_type: varchar
     description: CDC's weekly build of the whole table the row came from, as written. Each rebuild can change earlier

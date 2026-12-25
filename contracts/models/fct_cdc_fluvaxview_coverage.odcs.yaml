@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_fluvaxview_coverage
 name: Fact - FluVaxView influenza vaccination coverage
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -115,7 +115,7 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it published no estimate (such as NR † or NA), exactly as written; empty beside a published estimate."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
       - name: value_status
         physicalType: VARCHAR
         logicalType: string
