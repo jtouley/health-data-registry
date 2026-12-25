@@ -7,8 +7,6 @@ publisher's.
 
 from __future__ import annotations
 
-import csv
-import io
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +17,7 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from health_data_registry.tools import series_for
+from health_data_registry.tools import csv_records, series_for
 from tests.conftest import raw_fetch
 from tests.quality_helpers import failed_checks
 
@@ -185,7 +183,7 @@ def test_a_county_question_is_answered_by_place_code_only() -> None:
     q = "pneumococcal vaccination coverage by county in Michigan"
     out = tools.suggest_datasets(reg, q)
     text = out if isinstance(out, str) else out.render("csv")
-    rows = list(csv.DictReader(line for line in io.StringIO(str(text)) if not line.startswith("#")))
+    rows = csv_records(str(text))
     mine = next(r for r in rows if r.get("source_id") == DS)
     # Counties are published (the series read states, query_sql reads counties), so the level is no "no"; but no
     # source declares its places yet (#111), so the place alone leaves it "unknown".

@@ -151,7 +151,8 @@ def parse(content: bytes) -> tuple[list[Page], list[str]]:
         raise SitemapError(blocked, public=blocked)
     try:
         root = ElementTree.fromstring(content)  # noqa: S314 - stdlib parser; no DTDs or external entities in sitemaps
-    except ElementTree.ParseError as e:
+    except (ElementTree.ParseError, LookupError, ValueError) as e:
+        # The last two: an encoding named in the XML declaration that Python doesn't know, or can't read as XML.
         raise SitemapError(f"not XML: {e}") from e
     tag = root.tag.removeprefix(NS)
     if tag == "urlset":

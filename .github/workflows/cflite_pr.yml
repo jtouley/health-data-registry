@@ -80,7 +80,7 @@ on:
       - ".github/workflows/cflite_pr.yml"
 
 # Read-only token. No repository secret is used: github.token is the run's own short-lived token, which
-# ClusterFuzzLite needs only to read earlier runs' corpus artifacts.
+# scripts/fuzz_corpus.py needs only to read the inputs earlier runs saved.
 permissions:
   contents: read
 
@@ -111,10 +111,32 @@ jobs:
           language: python
           github-token: ${{ github.token }}
           sanitizer: ${{ matrix.sanitizer }}
+          # Every harness is built and fuzzed. Leaving some out needs a coverage report, which no workflow here makes,
+          # and looking for one lists every artifact in the repository.
+          keep-unaffected-fuzz-targets: true
+      # The inputs earlier runs saved, asked for by name and added to each harness's seeds. ClusterFuzzLite's own lookup
+      # lists every artifact in the repository once per harness, which used up the API allowance all workflows share.
+      - name: Check out the script that fetches the saved inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: saved-inputs
+          persist-credentials: false
+          sparse-checkout: scripts/fuzz_corpus.py
+          sparse-checkout-cone-mode: false
+      - name: Add the saved inputs to the seeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 saved-inputs/scripts/fuzz_corpus.py --repo "$GITHUB_REPOSITORY" --build build-out --out "$RUNNER_TEMP/seeds"
+          # The build container writes build-out as root.
+          find "$RUNNER_TEMP/seeds" -name '*_seed_corpus.zip' -exec sudo cp -t build-out {} +
       - name: Run fuzzers
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:
-          github-token: ${{ github.token }}
+          # Not a real token, on purpose: ClusterFuzzLite's own lookup is then refused at once ("Failed to download
+          # corpus" in the log) and the harness starts from the seeds above. The upload of new inputs and crashes
+          # does not use it.
+          github-token: none
           # Shared among the harnesses the change reaches, so at least 75 seconds each (the maintainer's decision of
           # 20 Dec 2026; it was 1200). The Thursday batch run (cflite_batch.yml) fuzzes each for much longer.
           fuzz-seconds: 300

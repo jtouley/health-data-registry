@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Measure Names (alias)") <> '' THEN "Measure Names (alias)" END AS "illness",
   TRY_CAST(TRY_CAST(NULLIF(trim("DAY(Week Ending)"), '') AS TIMESTAMP) AS TIMESTAMP) AS "week_ending",
-  TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "share",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("Measure Values"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("Measure Values") END AS DOUBLE), 'inf'), '-inf') AS "share",
   "Measure Values flag" AS "share_flag",
   "Measure Values (alias)" AS "share_shown",
   "_snapshot_id",
