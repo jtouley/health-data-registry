@@ -14,7 +14,7 @@ import pytest
 
 from health_data_registry import quality, tools
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, RegistryError, _check_row_flag, load_registry
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -297,3 +297,39 @@ def test_each_rule_fires_on_the_case_it_names() -> None:
         == "pass"
     )
     assert _status([{"cases": None}], "a_count_or_a_suppression_code") == "warn"
+
+
+def test_congenital_syphilis_still_returns_its_cases_and_its_live_birth_rate(
+    atlasplus_sti_engine: tuple[Registry, Engine],
+) -> None:
+    """The per-population rate template leaves the label out; its own series still serve it."""
+    reg, eng = atlasplus_sti_engine
+    rows = _table(tools.get_series(reg, eng, condition="Congenital Syphilis", locations=["United States"],
+                                   source_id=DS, fmt="json"))  # fmt: skip
+    assert {(r["measure"], r["value"]) for r in rows} == {("cases", 3600), ("rate", 100.0)}
+    assert any("per 100,000 live births" in r["condition"] for r in rows)
+
+
+@pytest.mark.parametrize("measure", ["cases", "rate"])
+def test_a_withheld_rate_gives_cdcs_reason_as_a_withheld_count_does(
+    atlasplus_sti_engine: tuple[Registry, Engine], measure: str
+) -> None:
+    """CDC's suppression code is for the whole row (the contract's description), so the rate names it too."""
+    reg, eng = atlasplus_sti_engine
+    (r,) = _series(reg, eng, "Primary and Secondary Syphilis", measure, race_ethnicity="Hispanic")
+    assert r["value"] is None and r["flag"] == "Data suppressed"
+    assert 'the publisher marks it "Data suppressed"; meaning: CDC withheld the figures' in r["period_status"]
+    assert "empty" not in r["period_status"]
+
+
+@pytest.mark.parametrize(
+    ("measure", "flag", "why"),
+    [("rate", "geography", "with flagCodes"), ("cases", "suppression", "the flag")],
+)
+def test_a_row_flag_is_a_coded_column_for_a_measure_without_its_own(
+    measure: str, flag: str, why: str
+) -> None:
+    ds = load_registry(ROOT).get(DS)
+    m = ds.semantic.measure(measure).model_copy(update={"row_flag": flag})
+    with pytest.raises(RegistryError, match=why):
+        _check_row_flag(DS, ds.contract, m)

@@ -570,7 +570,10 @@ def _receive(
     spool: Path | None,
 ) -> tuple[bytes, str, Path | None, int]:
     """The whole body, its sha256, where it was written and its size. With ``spool`` it is streamed to ``<spool>/<sha256>`` and no bytes are
-    returned; a part file never stays behind, and a file already there is never rewritten."""
+    returned; a part file never stays behind. A file already there is never rewritten: one whose bytes no longer
+    match its name is set aside first (store.set_aside_bad), so the good bytes take its place."""
+    from health_data_registry.store import set_aside_bad
+
     part = None
     if spool is not None:
         spool.mkdir(parents=True, exist_ok=True)
@@ -580,8 +583,8 @@ def _receive(
             content, digest = _read_body(response, sock, deadline, max_bytes, read_timeout, sink)
         if watchdog.fired:  # the read ended because the watchdog cut it, not at the end
             raise _timed_out()
-        if part is not None and not (part.parent / digest).exists():
-            os.replace(part, part.parent / digest)
+        if part is not None and (set_aside_bad(kept := part.parent / digest) or not kept.exists()):
+            os.replace(part, kept)
     finally:
         if part is not None:
             part.unlink(missing_ok=True)

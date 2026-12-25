@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from health_data_registry.adapters import Page
     from health_data_registry.browser_fetch import BrowserResult
     from health_data_registry.fetch import FetchRefused, FetchResult
+    from health_data_registry.landing import Landing
 
 from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
@@ -1144,7 +1145,75 @@ def parse_landed(ds: Dataset, lake: Path) -> Manifest:
         raise CantRebuild(f"{ds.id}: nothing has been saved to read")
     saved = [f["sha256"] for f in landed["fetches"]]
     verify_raw(lake, saved)
-    return _refresh(ds, lake, _replay(ds, lake, landed, ()), max_rows=None, land=False)
+    replay = _replay(ds, lake, landed, ())
+    return _refresh(ds, lake, replay, max_rows=None, land=False, count_note=landed.get("count_note", ""))
+
+
+# How the note on a load that didn't match the publisher's row count begins, so a rebuild of that load keeps it.
+COUNT_NOTE = "The publisher counted"
+
+
+def _publisher_state(ds: Dataset, get: Getter) -> tuple[int, int] | None:
+    """The publisher's (rows last changed, row count) for a source whose type can ask, or None. A failed read is
+    logged and never stops the load (ADR 0029). Its answers are not data the rows are read from, so they are
+    neither saved with the load nor listed in its raw_sha256; the fetch log records the requests."""
+    from health_data_registry.adapters import adapter_type, scoped
+
+    read = adapter_type(ds.entry).load_state
+    if read is None:
+        return None
+    try:
+        return read(ds.entry, scoped(ds.entry, get))
+    except Exception as e:
+        logger.warning("%s: the publisher's row count and last change couldn't be read: %s", ds.id, e)
+        return None
+
+
+def _differs(state: tuple[int, int], started: int, rows: int) -> bool:
+    """Whether the table changed after the read ``started``, or the rows read differ from the publisher's count."""
+    return state[0] >= started or rows != state[1]
+
+
+def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
+    changed = " The table changed while it was being read." if state[0] >= started else ""
+    return (
+        f"{COUNT_NOTE} {state[1]:,} rows for this source, and {rows:,} were read.{changed} Some rows may be missing "
+        "or counted twice."
+    )
+
+
+def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[], _Read]) -> tuple[_Read, str]:
+    """``take``'s read, taken once more when it doesn't match the publisher's row count and last change, and the
+    note for a load that still doesn't ("" when it does, or when the two couldn't be read). The publisher is asked
+    only once the pages are in, so a refusal, which blocks its host for the run, can't stop the load. When it can't
+    be asked again after the second read, the count it gave before is compared. A second read that fails never
+    costs the first one: that is kept, with its note."""
+    started = int(time.time())
+    read = take()
+    state = _publisher_state(ds, get)
+    landing.doc["count_checked"] = state is not None  # so a check that has stopped working can be seen
+    if state is None or not _differs(state, started, read.rows):
+        return read, ""
+    logger.warning("%s: the publisher's table and the rows read don't match; reading it once more", ds.id)
+    first, note = landing.doc["fetches"], _count_note(state, started, read.rows)
+    landing.start_over()  # the second read is listed on its own, so a parse reads only its pages
+    started = int(time.time())
+    try:
+        read = take()
+    except Exception as e:
+        logger.warning("%s: the second read failed, so the first is kept: %s", ds.id, e)
+        landing.go_back(first, f"{type(e).__name__}: {str(e)[:300]}")
+        return read, _noted(ds, landing, note)
+    state = _publisher_state(ds, get) or state
+    if not _differs(state, started, read.rows):
+        return read, ""
+    return read, _noted(ds, landing, _count_note(state, started, read.rows))
+
+
+def _noted(ds: Dataset, landing: Landing, note: str) -> str:
+    logger.warning("%s: %s", ds.id, note)
+    landing.doc["count_note"] = note  # so reading the saved responses again says it too
+    return note
 
 
 class CantRebuild(ValueError):
@@ -1178,7 +1247,9 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
     verify_raw(kept, old.raw_sha256)
-    new = _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None, rebuilt_from=old.snapshot_id)
+    said = next((n for n in old.notes if n.startswith(COUNT_NOTE)), "")
+    replay = _replay(ds, kept, meta, old.notes)
+    new = _refresh(ds, out, replay, max_rows=None, rebuilt_from=old.snapshot_id, count_note=said)
     if new.raw_sha256 != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: reading it again does not use the same saved files as the kept load did")
     if absent := new.silver.get("absent"):  # a field the contract now reads: only a new pull can have it
@@ -1234,18 +1305,29 @@ def _refresh(
     max_rows: int | None,
     rebuilt_from: str | None = None,
     land: bool = True,
+    count_note: str = "",
 ) -> Manifest:
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import adapter_type, pages
     from health_data_registry.landing import Landing
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
     landing = Landing(lake, ds.entry) if land and rebuilt_from is None else None
-    get = get if landing is None else landing.wrap(get)
-    read = _Read()
     with tempfile.TemporaryDirectory() as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
+
+        def take() -> _Read:
+            got = _Read()
+            saving = get if landing is None else landing.wrap(get)
+            found = pages(ds.entry, saving, max_rows=max_rows, fields=fields, lake=lake)
+            got.take(ds, lake, found, Path(tempfile.mkdtemp(dir=tmp)))
+            return got
+
         try:
-            read.take(ds, lake, pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake), Path(tmp))
+            # Only a full load that asks the publisher is compared with its count: never a sample or saved bytes.
+            if landing is None or max_rows is not None or adapter_type(ds.entry).load_state is None:
+                read = take()
+            else:
+                read, count_note = _read_checked(ds, get, landing, take)
             if landing is not None:
                 landing.save(fetched_all=True)
             return build_snapshot(
@@ -1255,7 +1337,7 @@ def _refresh(
                 read.files,
                 partial=max_rows is not None,
                 layouts=read.layouts,
-                notes=override_notes(get),
+                notes=[*override_notes(get), *([count_note] if count_note else [])],
                 provenance=read.provenance,
                 robots_overrides=list(getattr(get, "overridden", []) or []),
                 rejected=read.rejected,
@@ -1278,6 +1360,7 @@ class _Read:
     files: list[Path] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
     unread: int = 0  # every rejected record, the ones past the kept list too
+    rows: int = 0  # every row the publisher sent, the rejected ones too
     layouts: dict[str, str] = field(default_factory=dict)
     provenance: dict[str, str] = field(default_factory=dict)
     person_level: str = ""  # the first page's reason the row guard read it as one row per person
@@ -1294,6 +1377,7 @@ class _Read:
             self.person_level = self.person_level or page.person_level
             self.layouts.update(page.layout)
             self.unread += len(page.rejected)
+            self.rows += len(page.records) + len(page.rejected)
             room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
             self.rejected.extend(page.rejected[:room])
             self.provenance.update(page.provenance)

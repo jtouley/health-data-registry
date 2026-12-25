@@ -66,10 +66,22 @@ ends green with a notice and does nothing. Each starts working on its next run a
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
    restricted sources are never fetched here; the server reads them live.
-2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
-   others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
+2. **fetch** runs one job per source, shown as `Host group (<host>) / Fetch (<source>)`, with `fail-fast: false`, so one
+   broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
+   own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
+   group's sources one at a time, so our pace for a host holds across sources. "Re-run failed jobs" reruns only the
+   sources that failed. On main each job takes the source's failure streak from the hand-off bucket
+   (`streaks/<source>.json`) before the fetch, and keeps or removes it afterwards, so that 8 weeks of continuous
+   failure makes the source dormant: it is then not asked, and the release holds its last good pull until someone
+   deletes that file. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
    serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
-   bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
+   bucket (below). A full load of a Socrata source is also compared with the publisher's own row count (under the
+   source's filter) and last-change time, asked once its pages are in (`crawl._read_checked`). If the count differs
+   or the table changed after the read began, the
+   source is read once more; if the second read doesn't match either, or fails, the load is kept with a note that
+   gives both counts ("The publisher counted ... rows for this source"). When the publisher's count can't be read,
+   nothing is compared and the job log says so. To look into a note, compare the source's `landing/` lists, one per
+   read, with the publisher's count link. A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
    maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from
    the Actions cache, and `setup-uv` caching is off. On main it waits for **verify**; a run of another branch
    fetches and checks only, with no token, and hands nothing on.
@@ -104,7 +116,14 @@ ends green with a notice and does nothing. Each starts working on its next run a
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
    publishes a correction for the same date as `release-<date>.2`. A release always holds
-   every public source, new or kept. Without a token, the job fails, so the week is never reported as
+   every public source, new or kept. The upload's commit also deletes, from the hub's main branch, the folder of any
+   catalogued source this release doesn't carry (one that has moved to a private store, for example), but only a folder
+   whose own `manifest.json` a release wrote; earlier tags still hold it. `export-public` also compares each source's row count with the last release's
+   (`publish.row_drop_since`): a copy with far fewer rows (`row_drop_warn_fraction` in
+   `control_plane/ingestion.yaml`) gets a note in every answer and stops nothing. The count before the drop is kept in
+   the source's release manifest (`rows_before_drop`), so the note stays until the rows come back. Nothing is
+   compared when the last release can't be read (the log says so) or when the source's contract has changed since
+   in how it reads the source. Without a token, the job fails, so the week is never reported as
    published, and nothing is recorded as served.
 
    Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build
@@ -135,7 +154,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    `transform/macros/qualify.sql`).
    A pass records only the verdict. After `export-public` has uploaded the release, `gate --confirm <tag>`
    records the exact tag it created (`release-<date>`, or `release-<date>.N` for a correction) as served and
-   swaps `SERVING` to it. The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
+   swaps `SERVING` to it, a record for audit only: the hosted server never reads it, and picks
+   its release from the hub's own tags (`hub.py`). The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
    the start of the job from, and kept at the end (after a hold too) in, the private ops dataset
    `<owner>/health-data-registry-ops-release-gate`, checked with `naming assert-private` both times. A failed
    restore fails the job, so an empty state never overwrites the real one. Not an Actions artifact: artifacts
@@ -274,7 +294,10 @@ text whole, or an excerpt of 64 characters or more, with case, punctuation and s
 are read as text, and Parquet files by their cells. Only the stores' `abstract_text` column is searched. Its other
 columns, such as titles, licence links and journal names, are metadata that public cards may print. Texts under 24
 characters aren't searched. The text check runs only where the private stores or their hub cache are held: the
-scheduled release on CI holds neither, so it checks links only, and its log says so.
+scheduled release on CI holds neither, so it checks links only. After staging, that job reports possible matches
+(`python -m health_data_registry.private`): counts by file and source in its log, never the text, leaving out
+phrases the catalog or contracts already hold. It reports only and stops nothing, because a false match on an
+agency's or a system's name would cost a week's data.
 
 When every year asked for is stored, the run says so; widen the catalog's listing years or disable the workflow.
 
@@ -527,8 +550,9 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
 answer only a real browser, so this job installs the `browser` extra and runs in Playwright's container image,
 pinned by digest, as `sitemaps.yml` does; the refresh's publish job checks only the `hosting: public` sources it
-fetched and installs no browser. A run that reads no publisher (every selected source skipped) fails rather than
-pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
+fetched and installs no browser. A source read as a listing of item pages (the CROI abstracts) is skipped with
+its reason printed: its own crawl stops on a reply that isn't the publisher's item page, and names a field it can't
+read in `parse_problems`. A run that reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
 one; when the failure came before any publisher was asked (pulling the image or installing the dependencies), it
 uses the issue "Drift check could not run" instead. Only that job has `issues: write`.
 
