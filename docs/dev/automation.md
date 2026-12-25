@@ -707,8 +707,9 @@ move in this order:
 
 1. After the change that adds the check merges, the maintainer runs "Check crawl API keys" on `main`, and confirms
    that `crawl` allows `main` only and has no required reviewer and no wait timer.
-2. If its Hugging Face part fails, the maintainer replaces the token in `crawl` with one that has read and write
-   access to the private and ops datasets. The jobs read `HF_CRAWL_TOKEN` first, so if the repository has one,
+2. The maintainer creates a new Hugging Face token for `crawl`, with read and write access to the private and ops
+   datasets and nothing else, saves it there, and runs the check again. It must not be a copy of the repository's
+   token, which step 7 revokes. The jobs read `HF_CRAWL_TOKEN` first, so if the repository has one,
    `crawl` needs its own `HF_CRAWL_TOKEN`: an `HF_TOKEN` there would not replace it. A dataset no run has created
    yet also reads as "not found or no access"; create it private on Hugging Face instead of changing the token.
    In `crawl-doi.yml`'s count that is the DOI crawl's state datasets (`ops-ingest-<conference>-abstracts`), which
@@ -717,14 +718,17 @@ move in this order:
 4. The other crawl, sitemap and dashboard jobs move.
 5. `refresh.yml`'s `fetch`, `last-good`, `raw`, `notes`, `transform` and `clear` jobs move last. The check tests
    their one dataset (the raw archive), but **not** the private hand-off bucket (`ops-refresh-handoff`), which
-   these jobs also need.
+   these jobs also need. `transform` reads `HF_HANDOFF_READ_TOKEN` first, so if the repository has one, it moves
+   into `crawl` with the job (and into `hub-publish`, whose publish job reads it too).
 6. A full refresh passes on `main`.
 7. Only then, the maintainer deletes the repository-level `HF_TOKEN` (and `HF_CRAWL_TOKEN`, if there is one), after
    checking that nothing else reads it. `refresh.yml`'s publish job runs in `hub-publish`, and only its upload step
    reads `HF_PUBLISH_TOKEN`: its other steps read `HF_CRAWL_TOKEN`, else `HF_TOKEN`. So `hub-publish` needs one of
    those, able to read and write `ops-refresh-handoff` and `ops-release-gate`, and `HF_PUBLISH_TOKEN` or `HF_TOKEN`
    for the public dataset. The check does **not** test `hub-publish`'s token. `deploy-space.yml` uses `space`,
-   which holds its own token.
+   which holds its own token. The same goes for a repository-level `HF_HANDOFF_READ_TOKEN`. Then the maintainer
+   **revokes the old tokens on Hugging Face**: deleting a GitHub secret leaves the token itself working, and any
+   branch's workflow could have read it. `hub-publish` and `space` must hold other tokens by then.
 
 ### Secrets and variables
 

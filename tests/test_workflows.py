@@ -399,7 +399,7 @@ def test_refresh_raw_job_requires_verify() -> None:
     assert "needs.verify.result == 'success'" in str(raw.get("if", ""))
 
 
-_HF_SECRET = re.compile(r"secrets\.HF_(CRAWL_)?TOKEN\b")
+_HF_SECRET = re.compile(r"secrets(\.|\[['\"])HF_(CRAWL_|HANDOFF_READ_)?TOKEN\b")
 # Jobs that still read the token outside an environment (#62). Remove each as it moves: the list only shrinks.
 _NOT_MOVED = {
     ("crawl-croi.yml", "crawl"),
