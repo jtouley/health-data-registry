@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.5.0
   data_tests:
   - one_row_per_key:
       name: int_cdc_nndss_annual_tables_place_keys_one_row_per_label

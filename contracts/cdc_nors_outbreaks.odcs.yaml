@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nors_outbreaks
 name: National Outbreak Reporting System (NORS)
-version: 0.3.1
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -77,9 +77,12 @@ schema:
             matchOnly: true
             column: state
             places:
+              Republic of Palau: {key: PLW}
+              Republic of the Marshall Islands: {key: MHL}
+              Virgin Islands: {key: US-78}
               Multistate: {parent: USA, level: catchment, note: "exposure in more than one state"}
           time: {year: year}
-        description: "The state of exposure by full name. Multistate is not one state."
+        description: "The state of exposure by full name. Multistate is not one state. Three labels don't carry the name dim_place has: Virgin Islands is the US Virgin Islands, because CDC's NORS Guidance (version 3.0, updated 7/7/2026, 'International Exposures', https://www.cdc.gov/nors/media/pdfs/2025/12/NORS-5214-Guidance_Cleared_508_updated.pdf, read 2026-12-25) names NORS's places outside the states and DC as 'five US territories (American Samoa, Guam, the Northern Mariana Islands, Puerto Rico, and the US Virgin Islands), and three Freely Associated States (the Republic of the Marshall Islands, Palau, and the Federated States of Micronesia)', so it is never the British Virgin Islands. Republic of Palau and Republic of the Marshall Islands are those countries' formal names in the UN's list of country names (E/CONF.105/13/CRP.13, 17 July 2017), and their codes PLW and MHL are from UN M49 (https://unstats.un.org/unsd/methodology/m49/), both read 2026-12-25."
       - property: idDimensions
         value:
           condition: etiology

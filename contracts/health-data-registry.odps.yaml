@@ -476,7 +476,7 @@ outputPorts:
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.4.0
+    version: 0.5.0
     contractId: cdc_nndss_annual_tables
     customProperties:
     - property: hosted
@@ -492,7 +492,7 @@ outputPorts:
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables
-    version: 0.3.1
+    version: 0.4.0
     contractId: cdc_nors_outbreaks
     customProperties:
     - property: hosted
