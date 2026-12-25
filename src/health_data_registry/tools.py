@@ -6183,9 +6183,25 @@ def get_provenance(
     return Result(cols, rows, notes)
 
 
+def _release_checks_pending(engine: Engine | None, ds: Dataset) -> bool:
+    """On the hosted server, whether this source's data answers carry CHECKS_PENDING for the hub release's sake
+    (hub.release_checks_note), from the release manifest the server already read: nothing is fetched."""
+    if engine is None or not engine.hosted or engine.hub is None:
+        return False
+    return bool(engine.hub.held_checks_note(ds))
+
+
+@paged("list_caveats")
 def list_caveats(
-    registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
-) -> Out:
+    registry: Registry,
+    engine: Engine | None,
+    *,
+    source_id: str | None = None,
+    condition: str | None = None,
+    fmt: Fmt = "csv",
+) -> Result:
+    """Every caveat row, in catalog order. No row is read from any source, so a page's pin names no version and
+    holds the rows themselves. Without an engine, the whole answer."""
     rows: list[list[Any]] = []
     # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
     # question about one condition gets that condition's caveats and the general ones, never another condition's
@@ -6201,41 +6217,52 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        if not condition:
-            rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
-        else:
-            matched = serving[ds.id]
-            own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
-            rows += [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
-            shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
-            others = [
-                k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown
+        rows += _catalog_caveat_rows(ds, serving[ds.id] if condition else None)
+        rows += _standing_caveat_rows(engine, ds)
+    return Result(["source_id", "kind", "caveat"], rows)
+
+
+def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any]]:
+    """The catalog's caveats: every one, or (a question naming a condition) the general ones and the matched
+    conditions' own, with one row naming the conditions whose caveats aren't listed."""
+    if matched is None:
+        return [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+    own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
+    rows = [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
+    shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
+    others = [k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown]
+    if others:
+        # Nothing hidden (hard rule 2): say they exist, and how to read them.
+        rows.append(
+            [
+                ds.id,
+                "other conditions",
+                f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
+                "listed here; ask for this source's caveats without naming a condition to see every one.",
             ]
-            if others:
-                # Nothing hidden (hard rule 2): say they exist, and how to read them.
-                rows.append([
-                    ds.id,
-                    "other conditions",
-                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
-                    "listed here; ask for this source's caveats without naming a condition to see every one.",
-                ])  # fmt: skip
-        rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
-        rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
-        if not ds.contract.quality:
-            rows.append(
-                [
-                    ds.id,
-                    "data checks",
-                    "No checks written for this source run on these numbers. Only the general checks "
-                    "run: that the table has rows, and a warning when an optional column is empty in every row. "
-                    "Compare with the publisher's page before relying on them.",
-                ]
-            )
-        if ds.entry.status != "reviewed":
-            rows.append([ds.id, "review", DRAFT_NOTE])
-        if not ds.golive.ready:
-            rows.append([ds.id, "automated checks", CHECKS_PENDING])
-    return Result(["source_id", "kind", "caveat"], rows).render(fmt)
+        )
+    return rows
+
+
+def _standing_caveat_rows(engine: Engine | None, ds: Dataset) -> list[list[Any]]:
+    """The rows from the contract and the source's standing: open questions, unreliable values, checks, review."""
+    rows = [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
+    rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
+    if not ds.contract.quality:
+        rows.append(
+            [
+                ds.id,
+                "data checks",
+                "No checks written for this source run on these numbers. Only the general checks "
+                "run: that the table has rows, and a warning when an optional column is empty in every row. "
+                "Compare with the publisher's page before relying on them.",
+            ]
+        )
+    if ds.entry.status != "reviewed":
+        rows.append([ds.id, "review", DRAFT_NOTE])
+    if not ds.golive.ready or _release_checks_pending(engine, ds):
+        rows.append([ds.id, "automated checks", CHECKS_PENDING])
+    return rows
 
 
 UNLOADED_LIMIT = 25

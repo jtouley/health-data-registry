@@ -703,13 +703,21 @@ def build_server(
             fmt,
         )
 
-    @tool
-    def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
+    @paged_tool
+    def list_caveats(
+        source_id: str | None = None,
+        condition: str | None = None,
+        page: int | None = None,
+        pin: str | None = None,
+        fmt: Fmt = "csv",
+    ) -> Out:
         """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
         and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",
-            lambda: tools.list_caveats(reg, source_id=source_id, condition=condition, fmt=fmt),
+            lambda: tools.list_caveats(
+                reg, eng, source_id=source_id, condition=condition, page=page, pin=pin, fmt=fmt
+            ),
             fmt,
         )
 

@@ -15,7 +15,8 @@ page the same way:
 - The pin names the version of every source an answer read (snapshot id, and the hub release tag when it came from
   the hub), the number of rows in the whole answer and a hash of their keys, and is signed (HMAC-SHA256 with
   HDR_SIGNING_KEY, else SPACE_SIGNING_SECRET, else a random per-process key), so a pin the server didn't write is refused and can't send it to
-  another hub commit. A later page with the pin reads that same version, from the pinned hub release or lake
+  another hub commit. An answer that read no source's rows (list_caveats) names no version: its count and hash alone
+  hold its pages together. A later page with the pin reads that same version, from the pinned hub release or lake
   snapshot if this server no longer serves it by default; if it is gone, or the rows no longer match the first
   page's, the page is refused in plain words, never mixed.
 - Provenance is on every page: the same `Provenance for …` line every answer carries (tools.provenance_note:
@@ -173,7 +174,7 @@ def parse_pin(token: str) -> Pin:
     if not hmac.compare_digest(sig, _sign(f"{versions}~{rows}~{keys}")):
         raise bad
     pins: Pins = {}
-    for part in versions.split(","):
+    for part in versions.split(",") if versions else ():  # none: an answer that read no source's rows
         found = _PIN_PART.fullmatch(part)
         if found is None or found.group(1) in pins:
             raise bad
@@ -444,9 +445,14 @@ def paged(tool: str) -> Callable[[Callable[..., Result | Out]], Callable[..., Ou
     def deco(fn: Callable[..., Result | Out]) -> Callable[..., Out]:
         @functools.wraps(fn)
         def wrapper(
-            registry: Any, engine: Engine, *, page: int | None = None, pin: str | None = None, fmt: Fmt = "csv",
-            **kw: Any,
+            registry: Any, engine: Engine | None = None, *, page: int | None = None, pin: str | None = None,
+            fmt: Fmt = "csv", **kw: Any,
         ) -> Out:  # fmt: skip
+            if engine is None:  # a body that can answer without one (list_caveats): whole, as nothing to pin
+                from health_data_registry.tools import Result
+
+                got = fn(registry, None, fmt=fmt, **kw)
+                return got.render(fmt) if isinstance(got, Result) else got
             args = {**kw, "fmt": fmt}
             return respond(
                 tool, args, engine, lambda eng: fn(registry, eng, fmt=fmt, **kw), page=page, pin=pin, fmt=fmt

@@ -174,11 +174,11 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   other. `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000. Whether claude.ai cuts, drops or shows such an
   answer is not yet checked end to end (#835).
 - **The accepted bound on one answer.** No size cap: how long one reply can be is bounded by what it reads. The
-  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `find_prior_work`, `query_sql` and the five
-  analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
-  (`list_sources`, `list_caveats`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
-  from the catalog, so their length grows with what is catalogued, not with what a caller asks; paging them is
-  #801. A query's reply from its engine process is read whole, up to the engine's own memory limit
+  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `list_caveats`, `find_prior_work`,
+  `query_sql` and the five analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
+  (`list_sources`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
+  from the catalog, so their length grows with what is catalogued, not with what a caller asks. `list_sources` is not
+  paged yet: its fetch times and hashes fill in as the server reads sources, so its pages would not fit together. A query's reply from its engine process is read whole, up to the engine's own memory limit
   (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
