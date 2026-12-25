@@ -5,7 +5,7 @@ Worked out from the files each time (imports and names), with no hand-kept list:
 - a changed test file runs;
 - a changed Python module runs the tests that import it directly (scripts/mutate_changed.py's import graph, which
   also counts a module loaded by path or named in a string) and the tests named for it (test_<module>.py,
-  test_<module>_*.py);
+  test_<module>_*.py); a module in a folder under tests/, the tests that quote the folder's name too;
 - a source's catalog, contract, semantic model or fixture runs the tests named for the source, or, when none is,
   the tests that quote its id; any other fixture, the tests that quote its file or folder name;
 - a dbt file under transform/models runs the tests named for its model or that quote the model's name;
@@ -102,7 +102,12 @@ def _module(suite: Suite, out: Selection, path: str) -> None:
     if name == "conftest":
         out.broad.append(f"{path} reaches every test under it: running none for it")
         return
-    suite.add(out, path, suite.importing(path), suite.named_for(name))
+    reached = suite.importing(path)
+    if (
+        file.parts[0] == "tests" and len(file.parts) > 2
+    ):  # tests/<folder>/: a test may load the folder's modules by id
+        reached |= suite.quoting(file.parts[1])
+    suite.add(out, path, reached, suite.named_for(name))
 
 
 def _source(suite: Suite, out: Selection, path: str, source_id: str) -> None:

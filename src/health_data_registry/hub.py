@@ -21,8 +21,9 @@ Where the server reads each source from (query.Engine decides, in this order):
    (ADR 0026). The text is the one contracts/_history keeps, else the release's own copy (contract.odcs.yaml beside
    the data), read only when its sha256 is the one the release manifest records.
    No token is needed for a public dataset.
-3. A restricted source (licence.redistribution false, e.g. WHO GHO): served live by live.py, fetched from the
-   publisher per request, held in memory only for a few minutes, and never written to disk.
+3. A restricted source (licence.redistribution false, e.g. WHO GHO): answered from its privately
+   saved tables (kept_live.py), else fetched from the publisher by live.py and held in memory only for a few
+   minutes; the publisher's raw data is never written to disk.
 
 The cache lives at $HDR_CACHE (default ~/.cache/health-data-registry). Clients keep only normalised tables
 there; the publishers' raw bytes stay in the maintainers' lake.

@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_haicviz_isa.odcs.yaml
     contract_id: fct_cdc_haicviz_isa
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - year
     - topic

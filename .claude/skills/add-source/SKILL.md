@@ -60,7 +60,7 @@ the contract-version check fails on history it can't see.
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
-| Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
+| Forbidden or unclear | `hosting: private`, no `private_store` | Saved tables kept privately, else read live; raw never stored |
 | Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source
@@ -145,7 +145,7 @@ people: here the publisher's documentation answers first, and what only a person
   a page. The API or file you loaded from doesn't count: it only shows you read it correctly. Nor does a sibling
   table of the same system: report that comparison in the PR, but as a check of consistency. With no such figure,
   record the question alone. Each
-  `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
+  `answer` also needs made-up rows and expected results in `tests/stored_queries/<id>.py` (copy `cdc_nndss_weekly.py`).
 
 `uv run health-data-registry validate` replaces the skills' validator script.
 

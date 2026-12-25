@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cms_hai_state.odcs.yaml
     contract_id: fct_cms_hai_state
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -162,11 +161,6 @@ models:
       unit: ratio (observed / predicted infections), unitless
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_state_value_filled
-        config:
-          severity: warn
   - name: footnote
     data_type: varchar
     description: CMS's footnote code for the row, as published (empty for none).

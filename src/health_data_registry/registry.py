@@ -683,7 +683,8 @@ Shape = Literal[
 # Where a source's rows may live (ADR 0009, licences decide mirroring); CatalogEntry.tier. Whether the open data
 # release carries a public-tier source's files is a separate, reviewed choice (CatalogEntry.hosting).
 #   public   redistribution allowed: snapshotted in the lake (published only when `hosting: public`)
-#   live     redistribution forbidden: read from the publisher per question, in memory only, never stored
+#   live     redistribution forbidden: read from the publisher; raw data never stored, the project's own
+#            tables saved privately (kept_live.py)
 #   private  redistribution forbidden, `private_store` set: kept only in that source's own private store
 #            (lake/private/<id>/ locally, one private Hugging Face dataset per source for the hosted server)
 Tier = Literal["public", "live", "private"]

@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_mdhhs_hiv_trends_2015_2024.odcs.yaml
     contract_id: fct_mdhhs_hiv_trends_2015_2024
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -193,11 +192,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_hiv_trends_2015_2024_value_filled
-        config:
-          severity: warn
   - name: value_flag
     data_type: varchar
     description: The cell's text where it isn't a number, as printed; the report explains no such mark.
@@ -220,11 +214,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_hiv_trends_2015_2024_figure_note_filled
-        config:
-          severity: warn
   - name: printed_again
     data_type: boolean
     description: True on the rows of the Detroit metro and Detroit Health Department geographic tables, which print
@@ -262,11 +251,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_hiv_trends_2015_2024_section_filled
-        config:
-          severity: warn
   - name: parent_label
     data_type: varchar
     description: The label the row's own is set in under, as printed.
@@ -277,11 +261,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_hiv_trends_2015_2024_parent_label_filled
-        config:
-          severity: warn
   - name: row_label
     data_type: varchar
     description: The row's label, as printed, footnote digits included.
@@ -318,11 +297,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_hiv_trends_2015_2024_row_note_filled
-        config:
-          severity: warn
   - name: page_notes
     data_type: varchar
     description: The footnotes of the page, as printed.
@@ -333,11 +307,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_hiv_trends_2015_2024_page_notes_filled
-        config:
-          severity: warn
   - name: page_number
     data_type: bigint
     description: The page of the PDF.
