@@ -66,7 +66,7 @@ from typing import Any, Final, Literal, cast
 from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -899,10 +899,16 @@ TOO_LARGE_REQUEST = (
 )
 
 
+# The message the MCP SDK's POST handler puts in its own 500 (mcp.server.streamable_http); a test checks it still does.
+SDK_POST_FAILURE = "Error handling POST request"
+
+
 class HostedMiddleware:
     """Refuses a request body over MAX_BODY_BYTES before it is read, and a GET of the MCP path: a stateless server
     never sends anything on that listen stream (the spec allows 405), and an open one would hold up a stop
-    (uvicorn_config). Logs nothing about requests."""
+    (uvicorn_config). Words a POST's failure in place of a generic 500: one raised before any answer started, here or
+    below, and the MCP SDK's own "Error handling POST request". Logs nothing about requests but a failure's exception
+    type."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -914,6 +920,19 @@ class HostedMiddleware:
                 return
             await self.app(scope, receive, send)
             return
+        answer = _WordedAnswer(send)
+        try:
+            await self._post(scope, receive, answer)
+        except Exception as e:
+            # Not cancellation (no Exception). A client that left is owed no answer, and a response already on its
+            # way can't be replaced: both are raised on, as before.
+            if answer.started or _client_left(e):
+                raise
+            # In place of uvicorn's record of it, which no longer happens: the type only, never the exception's text.
+            logging.getLogger(OPS_LOGGER).error("a request failed before any answer (%s)", type(e).__name__)
+            await _failure_response()(scope, receive, send)
+
+    async def _post(self, scope: Scope, receive: Receive, send: Send) -> None:
         declared = _content_length(scope)
         if declared is not None and declared > MAX_BODY_BYTES:
             await _request_too_large()(scope, receive, send)
@@ -951,19 +970,74 @@ UNEXPECTED_FAILURE = (
 )
 
 
+class _WordedAnswer:
+    """A `send` that passes every message on as it comes, except a status 500: that one is held until its body is
+    whole, so the MCP SDK's generic message can be replaced. `started` says whether anything has been sent."""
+
+    def __init__(self, send: Send) -> None:
+        self.send = send
+        self.started = False
+        self._held: Message | None = None
+        self._body = b""
+
+    async def __call__(self, message: Message) -> None:
+        if message["type"] == "http.response.start" and message["status"] == 500:
+            self._held = message
+            return
+        if self._held is None:
+            self.started = True
+            await self.send(message)
+            return
+        self._body += message.get("body", b"")
+        if message.get("more_body", False):
+            return
+        start, body = _reworded(self._held, self._body)
+        self._held, self.started = None, True
+        await self.send(start)
+        await self.send({"type": "http.response.body", "body": body})
+
+
+def _reworded(start: Message, body: bytes) -> tuple[Message, bytes]:
+    """A 500 carrying the SDK's generic message, with UNEXPECTED_FAILURE in its place (the same JSON-RPC envelope,
+    id and code); any other 500 exactly as it was."""
+    try:
+        envelope = json.loads(body)
+        if envelope["error"]["message"] != SDK_POST_FAILURE:
+            return start, body
+    except (ValueError, KeyError, TypeError):
+        return start, body
+    envelope["error"]["message"] = UNEXPECTED_FAILURE
+    worded = json.dumps(envelope, separators=(",", ":")).encode()
+    headers = [(k, v) for k, v in start.get("headers", []) if k.lower() != b"content-length"]
+    headers.append((b"content-length", str(len(worded)).encode()))
+    return {**start, "headers": headers}, worded
+
+
+def _client_left(e: BaseException) -> bool:
+    """Is this failure only the client going away (alone, or every part of a task group's exception group)?"""
+    if isinstance(e, BaseExceptionGroup):
+        return all(_client_left(x) for x in e.exceptions)
+    return isinstance(e, ClientDisconnect)
+
+
+def _failure_response() -> Response:
+    """UNEXPECTED_FAILURE as a JSON-RPC error. The request's id isn't echoed: JSON-RPC 2.0 sends a null id when the
+    request's can't be determined."""
+    body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": UNEXPECTED_FAILURE}}
+    return JSONResponse(body, status_code=500)
+
+
 async def _unexpected_failure(request: Request, exc: Exception) -> Response:
     """A plain-words answer in place of Starlette's bare "Internal Server Error", for a failure inside the MCP app.
 
-    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the last net for the app
-    itself. It doesn't cover a failure in HostedMiddleware, which wraps the app, the SDK's own POST handler, which
-    answers its errors itself, or a response that has already started. Nothing is logged here: uvicorn logs the
-    exception, and PrivacyFilter cuts that record down to the exception's type. The request's id isn't echoed: the
-    transport has already read the body, and JSON-RPC 2.0 sends a null id when the request's can't be determined.
+    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the net for the app
+    itself; HostedMiddleware, which wraps the app, words its own failures and the SDK's own POST 500. Neither
+    replaces a response that has already started. Nothing is logged here: uvicorn logs the exception, and
+    PrivacyFilter cuts that record down to the exception's type.
     """
     if request.url.path.rstrip("/") != MCP_PATH:
         return PlainTextResponse(UNEXPECTED_FAILURE, status_code=500)
-    body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": UNEXPECTED_FAILURE}}
-    return JSONResponse(body, status_code=500)
+    return _failure_response()
 
 
 def _request_too_large() -> Response:
