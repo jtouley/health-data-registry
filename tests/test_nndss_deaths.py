@@ -15,6 +15,10 @@ import pytest
 import yaml
 
 from health_data_registry import registry, tools
+from health_data_registry.query import Engine
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.compare_publications_helpers import _annual
+from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -127,7 +131,7 @@ def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> Non
     [
         ("fct_cdc_nndss_weekly", "cdc_nndss_weekly", "condition"),
         ("fct_cdc_nndss_annual", "cdc_nndss_weekly", "condition"),
-        ("fct_cdc_nndss_annual_tables", "cdc_nndss_annual_tables", "condition_key"),
+        ("fct_cdc_nndss_annual_tables", "cdc_nndss_annual_tables", "condition"),
     ],
 )
 def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
@@ -174,3 +178,28 @@ def test_the_count_columns_name_the_conditions_whose_counts_are_deaths(
     said = {p["name"]: p["description"].casefold() for p in doc["schema"][0]["properties"]}
     for column in columns:
         assert declared and all(label in said[column] for label in declared), column
+
+
+@pytest.mark.parametrize(
+    ("typed", "printed"),
+    [
+        ("influenza-associated pediatric mortality", "Influenza-\u200bassociated pediatric mortality"),
+        ("COVID-19", "Coronavirus Disease 2019 (COVID-\u200b19), Total"),
+    ],
+)
+def test_a_label_typed_without_the_zero_width_space_finds_the_printed_one(
+    catalogue: registry.Registry, tmp_path: Path, typed: str, printed: str
+) -> None:
+    source = "cdc_nndss_annual_tables"
+    rows = [_annual("Michigan", "7", header=printed), _annual("Guam", "\u2014", header=printed)]
+    records = tmp_path / "rows.ndjson"
+    write_ndjson(records, rows)
+    fetched = raw_fetch("https://stacks.cdc.gov/view/cdc/251101", rows)
+    build_snapshot(tmp_path / "lake", catalogue.get(source), [fetched], [records])
+    engine = Engine(registry=catalogue, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
+    out = tools.get_series(
+        catalogue, engine, condition=typed, locations=["Michigan"], source_id=source, fmt="json"
+    )
+    assert isinstance(out, dict)
+    got = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert [r["value"] for r in got] == [7], out

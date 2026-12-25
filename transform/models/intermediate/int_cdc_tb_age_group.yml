@@ -2,9 +2,9 @@
 version: 2
 models:
 - name: int_cdc_tb_age_group
-  description: 'One row per printed year and column group (after the structural step described under servers): 32
-    printed rows on 2026-12-12 (1993 to 2024), each made into 8 rows (all ages, six age groups, unknown or missing),
-    so 256 rows.'
+  description: 'One row per printed year and column group (each printed year is first made into one row per column
+    group, a purely structural step that changes no value): 32 printed rows on 2026-12-12 (1993 to 2024), each made
+    into 8 rows (all ages, six age groups, unknown or missing), so 256 rows.'
   config:
     materialized: view
     contract:
@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -224,7 +224,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

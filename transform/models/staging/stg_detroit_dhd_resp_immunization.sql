@@ -9,9 +9,9 @@ select
   CASE WHEN trim("Vaccine Type") <> '' THEN "Vaccine Type" END AS "vaccine",
   "Demographic" AS "age_group",
   TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Cumulative Cvg)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Cumulative Cvg)") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Doses)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
+  CASE WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Doses)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Doses)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Doses)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Doses)") AS DOUBLE) AS BIGINT) END END AS "doses",
   "SUM(Doses) flag" AS "doses_flag",
   "_snapshot_id",
   "_raw_sha256"

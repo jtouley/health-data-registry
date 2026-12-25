@@ -150,6 +150,20 @@ models:
           checks: An estimate normally lies inside its own 95% interval. A row where it doesn't is kept and shown
             as published; it is a question for CDC, never corrected here.
   - odcs_check:
+      name: cdc_nis_teen_coverage_enum_geography_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("geography_type" IS NULL OR trim(CAST("geography_type"
+          AS VARCHAR)) = '') AND "geography_type" NOT IN ('HHS Regions/National', 'States/Local Areas')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_geography_type
+          contract: contracts/cdc_nis_teen_coverage.odcs.yaml
+          checks: 'A value of geography_type is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
       name: cdc_nis_teen_coverage_fill_rate_dose
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("dose" IS NULL OR trim(CAST("dose"
@@ -401,6 +415,8 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true
