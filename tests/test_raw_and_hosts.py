@@ -56,8 +56,8 @@ def _corrupt(path: Path) -> None:
 
 
 def test_a_reused_raw_object_is_re_hashed_and_a_corrupt_one_refused(tmp_path: Path) -> None:
-    """Issue #269: an existing raw/<sha256> is never trusted for its name, whether the reuse hands over the bytes
-    again or (a streamed page) none."""
+    """Issue #269: an existing raw/<sha256> is never trusted for its name. A reuse that hands over the bytes again
+    keeps the bad copy aside and writes them (#277); one that hands over none (a streamed page) is refused."""
     from health_data_registry.store import RawObjectCorrupt, raw_problems, verify_raw
 
     good = raw_fetch("https://data.cdc.gov/x", RECORDS)
@@ -66,14 +66,21 @@ def test_a_reused_raw_object_is_re_hashed_and_a_corrupt_one_refused(tmp_path: Pa
     write_raw(tmp_path, [good, RawFetch(good.url, b"", good.sha256, good.retrieved_at)])  # intact: reused
     assert raw_problems(tmp_path, [good.sha256]) == []
     _corrupt(stored)
-    for again in (good, RawFetch(good.url, b"", good.sha256, good.retrieved_at)):
-        with pytest.raises(
-            RawObjectCorrupt, match=f"raw/{good.sha256} no longer holds the bytes it is named"
-        ):
-            write_raw(tmp_path, [again])
-    assert stored.read_bytes() != good.content  # refused, never silently rewritten
-    with pytest.raises(RawObjectCorrupt, match="Restore it from the private raw archive"):
+    bad = stored.read_bytes()
+    with pytest.raises(RawObjectCorrupt, match=f"raw/{good.sha256} no longer holds the bytes it is named"):
+        write_raw(tmp_path, [RawFetch(good.url, b"", good.sha256, good.retrieved_at)])
+    assert stored.read_bytes() == bad  # refused, never silently rewritten
+    with pytest.raises(RawObjectCorrupt, match="Refresh the source again"):
         verify_raw(tmp_path, [good.sha256])
+    write_raw(tmp_path, [good])
+    assert stored.read_bytes() == good.content
+    (kept,) = (tmp_path / "raw" / ".flagged").iterdir()
+    assert kept.name.startswith(f"{good.sha256}.") and kept.read_bytes() == bad  # nothing is deleted
+    _corrupt(stored)
+    write_raw(tmp_path, [good])
+    assert (
+        len(list((tmp_path / "raw" / ".flagged").iterdir())) == 2
+    )  # a second bad copy never replaces the first
     stored.unlink()
     with pytest.raises(RawObjectCorrupt, match="is missing from the lake"):  # streamed earlier, gone since
         write_raw(tmp_path, [RawFetch(good.url, b"", good.sha256, good.retrieved_at)])
@@ -82,7 +89,8 @@ def test_a_reused_raw_object_is_re_hashed_and_a_corrupt_one_refused(tmp_path: Pa
     assert (tmp_path / "raw" / empty.sha256).read_bytes() == b""
     write_raw(tmp_path, [good])  # the missing object is written again from fresh bytes
     assert stored.read_bytes() == good.content
-    assert not list((tmp_path / "raw").glob("*.tmp")) and not list((tmp_path / "raw").glob(".*"))
+    assert [p.name for p in (tmp_path / "raw").glob(".*")] == [".flagged"]
+    assert not list((tmp_path / "raw").glob("*.tmp"))
 
 
 def test_a_linked_or_misnamed_raw_object_is_named_for_what_it_is(tmp_path: Path) -> None:
@@ -118,11 +126,11 @@ def test_a_linked_or_misnamed_raw_object_is_named_for_what_it_is(tmp_path: Path)
     assert why is not None and "can't be read (Permission denied)" in why and "PermissionError" not in why
 
 
-def test_refresh_refuses_a_corrupt_raw_object_in_plain_words(
+def test_a_refresh_keeps_a_corrupt_raw_object_aside_or_refuses_in_plain_words(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Refetching the same bytes reuses raw/<sha256>; when that stored copy no longer matches, the refresh refuses
-    and LATEST keeps naming the snapshot before it."""
+    """Refetching the same bytes repairs a stored copy that no longer matches (#277). Without the bytes in hand the
+    refresh refuses and LATEST keeps naming the snapshot before it."""
     from health_data_registry import cli
     from health_data_registry.store import RawObjectCorrupt, latest_snapshot
 
@@ -130,17 +138,23 @@ def test_refresh_refuses_a_corrupt_raw_object_in_plain_words(
     page = raw_fetch("https://data.cdc.gov/resource/x.json?$offset=0", RECORDS)
     lake = tmp_path / "lake"
     first = refresh_dataset(reg.get("toy_cases"), lake, lambda url: page)
-    _corrupt(lake / "raw" / page.sha256)
+    stored = lake / "raw" / page.sha256
+    _corrupt(stored)
+    assert refresh_dataset(reg.get("toy_cases"), lake, lambda url: page).snapshot_id == first.snapshot_id
+    assert stored.read_bytes() == page.content
+    assert len(list((lake / "raw" / ".flagged").iterdir())) == 1
+    _corrupt(stored)
+    streamed = RawFetch(page.url, b"", page.sha256, page.retrieved_at)
     with pytest.raises(RawObjectCorrupt, match="no longer holds the bytes it is named for"):
-        refresh_dataset(reg.get("toy_cases"), lake, lambda url: page)
+        refresh_dataset(reg.get("toy_cases"), lake, lambda url: streamed)
     found = latest_snapshot(lake, "toy_cases")
     assert found is not None and found[1].snapshot_id == first.snapshot_id
     # Through the command a clinician-maintainer runs: a plain refusal with a next step, no stack trace.
-    monkeypatch.setattr(cli, "_fetcher", lambda registry, log: lambda url: page)
+    monkeypatch.setattr(cli, "_fetcher", lambda registry, log: lambda url: streamed)
     assert cli.refresh(reg, ["toy_cases"], max_rows=None, lake=lake) == 1
     err = capsys.readouterr().err
     assert err.startswith("FAIL toy_cases: the raw file raw/") and "Traceback" not in err
-    assert "Restore it from the private raw archive, or delete it and refresh the source again" in err
+    assert "Refresh the source again" in err
 
 
 def test_a_damaged_snapshot_manifest_is_a_value_error(tmp_path: Path) -> None:

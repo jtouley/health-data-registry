@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_flu_state_doses
 name: Michigan Influenza immunization doses by week, statewide (MDHHS)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -26,10 +26,8 @@ schema:
   physicalName: mdhhs_resp_imm_flu_state_doses
   physicalType: table
   logicalType: object
-  description: One row is one week of statewide Influenza doses, on the current-season chart or the earlier-seasons
-    chart.
-  dataGranularityDescription: One row is one week of statewide Influenza doses, on the current-season chart
-    or the earlier-seasons chart.
+  description: One row is one week of statewide Influenza doses; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
+  dataGranularityDescription: One row is one week of statewide Influenza doses; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
   customProperties:
   - property: conformedDimensions
     value:

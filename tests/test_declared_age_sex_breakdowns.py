@@ -15,9 +15,6 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.query import Engine
-from health_data_registry.registry import load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
 from tests import source_cdc_abcs_group_a_strep_helpers as gas
 from tests import source_cdc_abcs_group_b_strep_helpers as gbs
 from tests import source_cdc_abcs_meningococcal_helpers as imd
@@ -26,25 +23,9 @@ from tests import source_cdc_haicviz_isa_helpers as isa
 from tests import source_cdc_haicviz_mugsi_helpers as mugsi
 from tests import source_cdc_lyme_county_helpers as lyme
 from tests import source_nchs_resp_deaths_pct_helpers as nchs
-from tests.conftest import raw_fetch
+from tests.breakdown_helpers import REG, _engine, _rows
 
 ROOT = Path(__file__).resolve().parents[1]
-REG = load_registry(ROOT)
-
-
-def _engine(tmp_path: Path, records: dict[str, list[dict[str, Any]]]) -> Engine:
-    lake = tmp_path / "lake"
-    lake.mkdir(parents=True)
-    for ds, rows in records.items():
-        f = tmp_path / f"{ds}.ndjson"
-        write_ndjson(f, rows)
-        build_snapshot(lake, REG.get(ds), [raw_fetch(f"https://data.cdc.gov/resource/{ds}.json", rows)], [f])
-    return Engine(registry=REG, lake=lake)
-
-
-def _rows(out: Any) -> list[dict[str, Any]]:
-    assert isinstance(out, dict) and "rows" in out, out
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
 
 
 # (source, its records, condition, subgroup argument, asked, the publisher's row: (year, value), label ending)

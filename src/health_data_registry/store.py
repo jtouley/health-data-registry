@@ -7,6 +7,8 @@ lake/ planted in a folder a clinician opens is never read (issue #74).
     raw/<sha256>                         every byte fetched from a publisher, never rewritten (ADR 0005), and
                                          re-hashed whenever it is reused: one whose bytes no longer match its
                                          name is refused (RawObjectCorrupt), never trusted for its name
+    raw/.flagged/<sha256>.<UTC time>     such a file, moved aside and kept when a fetch had the right bytes in
+                                         hand to write in its place; it is not a raw object
     datasets/<id>/run_date=<YYYY-MM-DD>/<snapshot_id>/
         data.parquet                     the normalised table, for publishing
         data.duckdb                      the same table, attached read-only by the server
@@ -341,8 +343,9 @@ def raw_problem(lake: Path, sha256: str) -> str | None:
     if got != sha256:
         return (
             f"the raw file raw/{sha256} no longer holds the bytes it is named for (they hash to {got[:12]}...), so "
-            "it may have been edited or cut short. Restore it from the private raw archive, or delete it and "
-            "refresh the source again"
+            "it may have been edited or cut short. Refresh the source again: if the publisher sends the same file, "
+            "this copy is kept under raw/.flagged and the file is written again. Otherwise restore it from the "
+            "private raw archive"
         )
     return None
 
@@ -359,10 +362,30 @@ def verify_raw(lake: Path, sha256s: Sequence[str]) -> None:
         raise RawObjectCorrupt("; ".join(problems))
 
 
+def set_aside_bad(target: Path) -> bool:
+    """Move a raw file whose bytes don't match its name to raw/.flagged/, where it is kept; False when ``target``
+    is anything else (a link, a missing or unreadable file, or intact), which stays where it is."""
+    try:
+        if target.is_symlink() or not target.is_file() or sha256_file(target) == target.name:
+            return False
+    except OSError:
+        return False
+    flagged = target.parent / ".flagged" / f"{target.name}.{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}"
+    flagged.parent.mkdir(exist_ok=True)
+    target.rename(flagged)
+    logger.warning(
+        "raw/%s did not hold the bytes it is named for; kept as raw/.flagged/%s and written again",
+        target.name,
+        flagged.name,
+    )
+    return True
+
+
 def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
     """Keep each fetch's bytes at raw/<sha256>. An object already stored is re-hashed whenever it is reused (a
-    refresh that streamed the page earlier hands over empty content), and one whose bytes no longer match its name
-    is refused with RawObjectCorrupt: it is never trusted for its name alone."""
+    refresh that streamed the page earlier hands over empty content): it is never trusted for its name alone. One
+    whose bytes no longer match is moved aside and written again when this fetch holds the right bytes, and is
+    refused with RawObjectCorrupt when it doesn't."""
     raw = lake / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     for f in fetches:
@@ -371,7 +394,8 @@ def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
         target = raw / f.sha256
         if f.content and hashlib.sha256(f.content).hexdigest() != f.sha256:
             raise ValueError(f"sha256 mismatch for {f.url}")
-        if target.exists() or target.is_symlink():
+        in_hand = bool(f.content) or f.sha256 == _EMPTY_SHA256  # checked against the sha256 above
+        if (target.exists() or target.is_symlink()) and not (in_hand and set_aside_bad(target)):
             verify_raw(lake, [f.sha256])  # reused (or streamed earlier): the stored bytes must still match
             continue
         if not f.content and f.sha256 != _EMPTY_SHA256:
@@ -578,23 +602,30 @@ def _rejected_note(unread: int) -> list[str]:
 def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
     or a field the publisher didn't send then."""
-    from health_data_registry.landing import ingestion
-
     before = latest_snapshot(lake, ds.id)
     if before is None or present is None:
         return []
     old = before[1]
     notes = []
-    config = None if ds.root is None else ingestion(ds.root)
-    if config is not None and report.row_count < old.row_count * (1 - config.row_drop_warn_fraction):
-        notes.append(
-            f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "
-            "missing."
-        )
+    if note := row_drop_note(ds, report.row_count, old.row_count):
+        notes.append(note)
     fields = old.silver.get("fields")
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes
+
+
+def row_drop_note(ds: Dataset, rows: int, before: int, *, earlier: bool = False) -> str | None:
+    """What an answer says when a copy has far fewer rows (the configured fraction, ingestion.yaml) than the copy
+    before it (``earlier``: a copy further back), else None. Shared with export-public, which compares with the last
+    published release (publish.py)."""
+    from health_data_registry.landing import ingestion
+
+    config = None if ds.root is None else ingestion(ds.root)
+    if config is None or rows >= before * (1 - config.row_drop_warn_fraction):
+        return None
+    other = "an earlier one" if earlier else "the one before it"
+    return f"This copy has {rows:,} rows; {other} had {before:,}. Rows may be missing."
 
 
 def load_metadata(

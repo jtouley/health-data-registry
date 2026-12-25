@@ -39,6 +39,15 @@ def test_the_model_ids_are_looked_up_before_any_dataset_job(jobs: dict[str, Any]
     assert 'exit "$bad"' in run
 
 
+def test_the_age_key_is_matched_to_the_configs_before_anything_is_spent(jobs: dict[str, Any]) -> None:
+    names = [str(s.get("name", "")) for s in jobs["run"]["steps"]]
+    check = step(jobs["run"], "The age key is the one the config names")
+    write = next(i for i, n in enumerate(names) if n.startswith("Write, register, answer"))
+    assert names.index(check["name"]) < write
+    assert check["if"] == "env.SEAL == 'age'" and "golive_run check-recipient" in check["run"]
+    assert "exit 1" in check["run"]
+
+
 def test_a_timed_out_job_still_keeps_the_sets_it_finished(jobs: dict[str, Any]) -> None:
     keep = step(jobs["run"], "Keep the records")
     assert keep["if"] == "always()"
