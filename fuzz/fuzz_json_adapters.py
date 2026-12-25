@@ -13,14 +13,14 @@ from __future__ import annotations
 
 import hashlib
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import atheris
 
 with atheris.instrument_imports():
-    from health_data_registry.adapters import guard_page, socrata, who_gho
+    from health_data_registry.adapters import Page, guard_page, socrata, who_gho
     from health_data_registry.source_config import SocrataConfig, SocrataTable
     from health_data_registry.store import RawFetch
 
@@ -68,11 +68,11 @@ def _check(pages: object) -> None:
             raise OverMaxRows(f"{total} records yielded with max_rows={MAX_ROWS}")
 
 
-def _guarded(pages: object) -> None:
+def _guarded(pages: Iterable[Page]) -> None:
     """A many-dataset read: every row record stays flat, no more than max_rows rows, and the person-level guard
     reads each page."""
     total = 0
-    for page in pages:  # type: ignore[attr-defined]
+    for page in pages:
         guard_page("fuzz", page)
         for rec in page.records:
             if not isinstance(rec, dict) or any(isinstance(v, dict | list) for v in rec.values()):
@@ -98,10 +98,10 @@ def TestOneInput(data: bytes) -> None:
     runs: dict[str, Callable[[], object]] = {
         "socrata.pages": lambda: _check(socrata.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
         "socrata.publisher_fields": lambda: socrata.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
-        "socrata.table_fields": lambda: socrata.table_fields(ENTRY, fetch, TABLES),  # type: ignore[arg-type]
+        "socrata.table_fields": lambda: socrata.table_fields(ENTRY, fetch, TABLES),
         "socrata.table_pages": lambda: _guarded(
             socrata.table_pages(ENTRY, fetch_rows, TABLES, max_rows=MAX_ROWS)
-        ),  # type: ignore[arg-type]
+        ),
         "who_gho.pages": lambda: _check(who_gho.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
         "who_gho.publisher_fields": lambda: who_gho.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
     }

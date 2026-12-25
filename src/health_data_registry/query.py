@@ -1430,7 +1430,8 @@ def _compile_cumulative(
     )
     status = _with_table_status(status, ds.contract)
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
-    ctes = f"WITH base AS (SELECT * FROM {_relation(ds, _running_columns(ds, metric))}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
+    base = _select(["*"], _relation(ds, _running_columns(ds, metric)), where_sql)
+    ctes = f"WITH base AS ({base}), cur AS ({running(m_col, t)})"
     sel = [*(f"c.{_q(g)}" for g in group_by), f"c.v AS {_q(metric.name)}"]
     columns = [*group_by, metric.name, "period_status", "flag"]
     join = ""
