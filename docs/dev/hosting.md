@@ -18,7 +18,7 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   lives on the server, so a restart or a Space waking from sleep never breaks a client. The 2026-07-28 protocol
   is sessionless in the SDK anyway.
 - **Data:** only an immutable release of the open data hub: `HDR_HUB`, default `hf://datasets/jtouley/health-data-registry`,
-  resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`, or with a full commit id),
+  resolved once to the newest `release-<date>` tag this server's contracts can read (or pinned with `@release-<date>`, or with a full commit id),
   checked against the release manifest's sha256 and contract versions
   ([hub.py](../../src/health_data_registry/hub.py)). A Hugging Face tag can be moved, so the tag is resolved
   once to the commit it names, every file is downloaded at that commit into a cache folder named by the commit,
@@ -27,6 +27,11 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   its pinned part) before provenance names its build. Never a
   local lake. Restricted sources are read live by their rules, or from their private store with
   `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
+- **Which release.** The newest tag, unless it was built from contracts this server can't read (a data merge
+  published before the new version is deployed). Then the server reads the newest earlier release that reads every
+  source the newest one holds, and logs both tags and the source ids, so data can be up to one deploy older. If none
+  does, it reads the newest and refuses only the changed sources. It chooses once, at start-up
+  ([hub.py](../../src/health_data_registry/hub.py), `_readable_release`).
 - **Every source is served** ([ADR 0027](../adr/0027-every-source-served-off-switch-per-source.md)). To switch
   some off, set `HDR_SOURCES_OFF` to their ids, separated by commas (for example
   `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off. An
