@@ -1,0 +1,150 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_vsd_pregnancy_flu_vax
+name: "Influenza vaccination coverage among pregnant women 18-49 years, by week, race and ethnicity and season"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Weekly cumulative influenza vaccination coverage of pregnant women 18 to 49 years, overall and by race and ethnicity, from electronic health records of CDC's Vaccine Safety Datalink sites (dataset description, https://data.cdc.gov/api/views/8fbp-accd.json)."
+  usage: "Read one season, week and group as published. Never add percentages or denominators across weeks or groups."
+  limitations: "Vaccine Safety Datalink sites only, not the nation or a state; cumulative and revised within a season; CDC publishes no confidence interval."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/8fbp-accd", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8fbp-accd.json", description: "Socrata metadata: dataset description, column descriptions and footnotes, read 2026-12-25"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/8fbp-accd.json
+    description: "Socrata SODA API."
+schema:
+  - name: cdc_vsd_pregnancy_flu_vax
+    physicalName: cdc_vsd_pregnancy_flu_vax
+    physicalType: table
+    logicalType: object
+    description: "One row per week ending date and race and ethnicity group."
+    dataGranularityDescription: "week ending x race and ethnicity"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8fbp-accd.json"}
+    customProperties:
+      - property: totalRows
+        value: "race_and_ethnicity = 'Overall'"
+        description: "'Overall' sits beside the race and ethnicity groups. Every metric reads one published estimate."
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled Vaccine Safety Datalink sites, not a whole place. The rows have no place column."}
+        description: "How a row's place reaches dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: week_ending_date
+          provisionalFlag: null
+        description: "One vaccine (influenza) throughout, so no condition column. A survey of health records, not cases, so no case definition or status. Period is the week by its ending date; no per-row provisional column."
+    properties:
+      - name: week_ending_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Week ending date of when vaccinations were reported to CDC; coverage is cumulative through this week."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: week_ending_date}
+      - name: race_and_ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Race and ethnicity of the pregnant women as CDC reports it, with 'Overall' for all of them."
+        examples: ["Overall", "Hispanic/Latino", "Black, NH"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: race_and_ethnicity}
+        quality:
+          - id: overall_rows_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE race_and_ethnicity = 'Overall'"
+            mustBeGreaterThan: 0
+            description: "The series read the Overall rows; a renamed label would leave them empty."
+      - name: flu_season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The flu season the week belongs to, such as '2026-2027' (CDC's description: August through March)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: flu_season}
+      - name: percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The percentage of pregnant women aged 18-49 years who were vaccinated, cumulative as of the week."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: percent}
+          - {property: unit, value: "percent"}
+          - property: measureMeaning
+            value:
+              is: "The percentage of pregnant women 18-49 years in Vaccine Safety Datalink sites who had received a flu vaccine since July 1 of the season, as of the week shown."
+              isNot: "Not a count or rate of influenza cases or illness, and not a figure for the whole United States or a state."
+            description: "From the dataset description."
+        quality:
+          - id: percent_within_0_to_100
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE percent < 0 OR percent > 100"
+            mustBe: 0
+            description: "A percentage of people lies between 0 and 100."
+      - name: denominator
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Estimated number of pregnant women (CDC's column description): pregnancies counted in the denominator as of the week."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: denominator}
+          - {property: unit, value: "women"}
+      - name: date_order
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "CDC's order of the week within its season (column 'Date Order'), for display."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: date_order}
+      - name: race_sort_order
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "CDC's display order of the race and ethnicity group (column 'Race Sort Order')."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: race_sort_order}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "Socrata metadata licence: Public Domain U.S. Government (https://www.usa.gov/government-works), read 2026-12-25."}
+  - {property: refresh, value: weekly}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "CDC says an estimate can change as the season progresses, so each refresh stores the complete table as a dated load."
+  - {property: geographyBasis, value: "enrollment in a Vaccine Safety Datalink health care organization; not residence in any one place"}
+  - property: unreliableRule
+    value:
+      kind: none
+      description: "CDC's metadata states no suppression or reliability rule, and no estimate was empty on 2026-12-25. No threshold is applied here."
+  - property: openQuestions
+    value:
+      - question: "'NH' in the group labels: the column description doesn't expand it. It is kept as CDC prints it."
+        plain: "CDC labels the groups 'Black, NH', 'White, NH' and so on; its metadata doesn't say what NH stands for."
+      - "Denominator: called an estimated number in the column description; how it is estimated isn't stated."
+      - "Sites: the footnote says the dashboard includes 10 reporting sites for all seasons; which organizations they are is not in the dataset."

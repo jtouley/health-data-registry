@@ -62,6 +62,7 @@ STORED = (
     "cdc_nvsn_positivity",
     "cdc_nwss_wval",
     "cdc_respnet",
+    "cdc_vsd_pregnancy_flu_vax",
     "cdc_rsv_adult_coverage",
     "cdc_rsvnet_clinical",
     "cdc_schoolvaxview_kindergarten",

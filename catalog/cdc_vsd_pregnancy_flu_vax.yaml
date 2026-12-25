@@ -1,0 +1,51 @@
+id: cdc_vsd_pregnancy_flu_vax
+title: "Weekly percent of pregnant women 18-49 years who had a flu shot, by race and ethnicity and season (Vaccine Safety Datalink)"
+summary: "Weekly cumulative percent of pregnant women 18-49 years in Vaccine Safety Datalink sites who had a flu shot, overall and by race and ethnicity, 2019-20 season on."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (NCIRD), Vaccine Safety Datalink"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory, vaccine_preventable]
+years: {start: 2019, end: null}
+# The Vaccine Safety Datalink's health care organizations (CDC's description), not the nation.
+geography: [surveillance_sites]
+shape: estimate_table
+grain: "One row is one week ending date and one race and ethnicity group (or Overall) of one flu season, with the percentage of pregnant women 18-49 years vaccinated against influenza as of that week and the estimated number of pregnant women."
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "National Center for Immunization and Respiratory Diseases, US Centers for Disease Control and Prevention. Percent of Pregnant Women Ages 18-49 Years Who Have Received an Influenza Vaccine, Overall, by Race and Ethnicity, and Season, United States. https://data.cdc.gov/d/8fbp-accd (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 8fbp-accd
+  landing_url: https://data.cdc.gov/d/8fbp-accd
+  api_url: https://data.cdc.gov/resource/8fbp-accd.json
+codebook_url: https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html
+caveats:
+  - "Vaccination coverage, not influenza disease: the percentage of pregnant women 18-49 years who received a flu vaccine since July 1 of the season, before or during pregnancy, as of the week shown."
+  - "From electronic health records of the health care organizations in CDC's Vaccine Safety Datalink, not the whole United States and not any one state. CDC: estimates 'might underestimate' coverage among women enrolled in those sites."
+  - "Cumulative within a season. A week's figure can be lower than an earlier week's because pregnancies are added to the denominator, and CDC says an estimate for a week may change as the season progresses. Weeks and groups are never added."
+  - "Pregnant women stay in the numerator and denominator after the pregnancy ends; vaccinations given outside a Datalink site might not be included (CDC's description)."
+gbd:
+  # No GBD keys: a vaccination coverage share is not a GBD measure (hard rule 1).
+  location_column: null
+  causes: []
+  no_cause: "vaccination coverage is a share of people vaccinated, not a GBD measure"
+conditions:
+  dimension: null
+  # Provenance: the dataset's title and description name one vaccine, influenza.
+  source: "This dataset covers one vaccine only: the influenza vaccine, as CDC's dataset title and description name it."
+  labels:
+    - "Influenza vaccination in pregnancy"
+  aliases: []
+contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
+semantic_model: semantic/cdc_vsd_pregnancy_flu_vax.yaml
+status: draft
+hosting: public

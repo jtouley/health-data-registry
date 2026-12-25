@@ -655,6 +655,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_vsd_pregnancy_flu_vax
+    description: Weekly cumulative percent of pregnant women 18-49 years in Vaccine Safety Datalink sites who had a flu shot, overall and by race and ethnicity, 2019-20 season on.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_vsd_pregnancy_flu_vax
+    customProperties:
+    - property: hosted
+      value: true
   - name: census_ansi_county
     description: 2020 Census codes for counties and county equivalents
     type: tables

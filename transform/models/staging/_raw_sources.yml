@@ -8679,6 +8679,64 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_vsd_pregnancy_flu_vax
+    description: 'Raw records of Weekly percent of pregnant women 18-49 years who had a flu shot, by race and ethnicity
+      and season (Vaccine Safety Datalink) as the adapter hands them on, every value as text: the publisher''s own
+      fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the
+      full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - date_order
+      - denominator
+      - flu_season
+      - percent
+      - race_and_ethnicity
+      - race_sort_order
+      - week_ending_date
+      live_only: false
+    columns:
+    - name: date_order
+      data_type: varchar
+      description: Publisher field date_order, as text; read into date_order (CDC's order of the week within its
+        season (column 'Date Order'), for display.)
+    - name: denominator
+      data_type: varchar
+      description: 'Publisher field denominator, as text; read into denominator (Estimated number of pregnant women
+        (CDC''s column description): pregnancies counted in the denominator as of the week.)'
+    - name: flu_season
+      data_type: varchar
+      description: 'Publisher field flu_season, as text; read into flu_season (The flu season the week belongs to,
+        such as ''2026-2027'' (CDC''s description: August through March).)'
+    - name: percent
+      data_type: varchar
+      description: Publisher field percent, as text; read into percent (The percentage of pregnant women aged 18-49
+        years who were vaccinated, cumulative as of the week.)
+    - name: race_and_ethnicity
+      data_type: varchar
+      description: Publisher field race_and_ethnicity, as text; read into race_and_ethnicity (Race and ethnicity
+        of the pregnant women as CDC reports it, with 'Overall' for all of them.)
+    - name: race_sort_order
+      data_type: varchar
+      description: Publisher field race_sort_order, as text; read into race_sort_order (CDC's display order of the
+        race and ethnicity group (column 'Race Sort Order').)
+    - name: week_ending_date
+      data_type: varchar
+      description: Publisher field week_ending_date, as text; read into week_ending_date (Week ending date of when
+        vaccinations were reported to CDC; coverage is cumulative through this week.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: census_ansi_county
     description: 'Raw records of 2020 Census codes for counties and county equivalents as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
