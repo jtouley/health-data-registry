@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
     primary_key: []
   columns:
@@ -66,7 +66,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, in percent (0 to 100).
     meta:
       logical_type: number
       physical_type: DOUBLE

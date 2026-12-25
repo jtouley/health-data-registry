@@ -1,0 +1,82 @@
+dataset: who_gho_rr_tb_incidence
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: rr_tb_incidence
+  column: numeric_value
+  kind: estimate
+  unit: people per year
+  description: The estimated number of people who developed rifampicin-resistant tuberculosis in the year.
+- name: rr_tb_incidence_low
+  column: low
+  kind: lower_bound
+  unit: people per year
+  description: Lower bound of WHO's range.
+- name: rr_tb_incidence_high
+  column: high
+  kind: upper_bound
+  unit: people per year
+  description: Upper bound of WHO's range.
+metrics:
+- name: rr_tb_incidence
+  description: Rifampicin-resistant tuberculosis, estimated new cases (WHO).
+  measure: rr_tb_incidence
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty:
+    lower: rr_tb_incidence_low
+    upper: rr_tb_incidence_high
+series:
+- condition: TB_e_inc_rr_num
+  label: Rifampicin-resistant tuberculosis, estimated new cases (WHO)
+  metric: rr_tb_incidence
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - rifampicin
+  - rifampin
+  - resistant
+  - RR
+  - MDR
+condition_synonyms:
+- synonym: TB
+  labels:
+  - 'Tuberculosis: rifampicin-resistant TB incidence, number'
+  kind: abbreviation
+  source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+  quote: incident RR-TB cases
+  note: TB is WHO's abbreviation for tuberculosis.
+- synonym: RR-TB
+  labels:
+  - 'Tuberculosis: rifampicin-resistant TB incidence, number'
+  kind: abbreviation
+  source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+  quote: RR-TB
+  note: RR-TB is WHO's abbreviation for rifampicin-resistant tuberculosis.
+- synonym: rifampin-resistant tuberculosis
+  labels:
+  - 'Tuberculosis: rifampicin-resistant TB incidence, number'
+  kind: other_name
+  source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+  quote: rifampicin-resistant
+  note: Rifampin is the US name for rifampicin.

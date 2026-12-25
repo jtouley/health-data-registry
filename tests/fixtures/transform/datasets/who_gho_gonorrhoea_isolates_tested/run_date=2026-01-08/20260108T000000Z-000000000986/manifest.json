@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_gonorrhoea_isolates_tested",
+  "snapshot_id": "20260108T000000Z-000000000986",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_gonorrhoea_isolates_tested.json"
+  ],
+  "raw_sha256": [
+    "a5f5e87ed3979cdaaafe455509806dd560b6379e480c221a8d92daa107379d97"
+  ],
+  "row_count": 8,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}
