@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_index.odcs.yaml
     contract_id: croi_abstracts_index
-    contract_version: 0.3.1
+    contract_version: 0.3.2
   data_tests:
   - odcs_check:
       name: croi_abstracts_index_has_rows
@@ -93,7 +93,8 @@ models:
           rule: fill_rate_title
           contract: contracts/croi_abstracts_index.odcs.yaml
           checks: No row has a value for the abstract's title as its page's heading prints it, without the abstract's
-            own number and dash where the heading starts with them (2025 on); empty when the page has no heading.
+            own number and dash where the heading starts with them (2025 on); a number raised after a number is
+            written with ^ (10^5); empty when the page has no heading.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_authors
       arguments:
@@ -106,7 +107,8 @@ models:
           dimension: completeness
           rule: fill_rate_authors
           contract: contracts/croi_abstracts_index.odcs.yaml
-          checks: No row has a value for authors' names exactly as CROI lists them on the abstract page.
+          checks: No row has a value for authors' names as CROI lists them on the abstract page, except that a number
+            raised after a number is written with ^.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_session_type
       arguments:
@@ -133,7 +135,8 @@ models:
           dimension: completeness
           rule: fill_rate_session_title
           contract: contracts/croi_abstracts_index.odcs.yaml
-          checks: No row has a value for the session's number and title as published, such as (P-A1) and its topic.
+          checks: No row has a value for the session's number and title as published, such as (P-A1) and its topic,
+            except that a number raised after a number is written with ^.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_category
       arguments:
@@ -254,7 +257,8 @@ models:
   - name: title
     data_type: varchar
     description: The abstract's title as its page's heading prints it, without the abstract's own number and dash
-      where the heading starts with them (2025 on); empty when the page has no heading.
+      where the heading starts with them (2025 on); a number raised after a number is written with ^ (10^5); empty
+      when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -264,7 +268,8 @@ models:
       missing_codes: []
   - name: authors
     data_type: varchar
-    description: Authors' names exactly as CROI lists them on the abstract page.
+    description: Authors' names as CROI lists them on the abstract page, except that a number raised after a number
+      is written with ^.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -285,7 +290,8 @@ models:
       missing_codes: []
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published, such as (P-A1) and its topic.
+    description: The session's number and title as published, such as (P-A1) and its topic, except that a number
+      raised after a number is written with ^.
     meta:
       logical_type: string
       physical_type: VARCHAR

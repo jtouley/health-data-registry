@@ -190,8 +190,8 @@ def test_a_sample_is_left_out_and_a_missing_store_is_empty(tmp_path: Path) -> No
     sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
     assert {r[1] for r in _rows(sql)} == {"2024"}
     assert warning == (
-        "idweek_abstracts: partitions year=2025 were not read in full (a sample, or no manifest), so "
-        "stg_idweek_abstracts leaves them out. Run the full harvest to include them."
+        "idweek_abstracts: partitions year=2025 were not read in full (a sample, a year still being crawled, or no manifest), so "
+        "stg_idweek_abstracts leaves them out. Run the full harvest, or let the crawl finish, to include them."
     )
     (_folder(lake) / "year=2024.manifest.json").unlink()
     sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")

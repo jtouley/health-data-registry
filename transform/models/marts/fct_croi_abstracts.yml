@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_croi_abstracts.odcs.yaml
     contract_id: fct_croi_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     primary_key: &id001
     - page_url
     conformed_dimensions:
@@ -77,7 +77,7 @@ models:
   - name: title
     data_type: varchar
     description: The abstract's title as its page's heading prints it, without the abstract's own number and dash;
-      empty when the page has no heading.
+      a number raised after a number is written with ^; empty when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -87,8 +87,8 @@ models:
       missing_codes: []
   - name: authors
     data_type: varchar
-    description: Authors' names exactly as CROI lists them on the abstract page; cite them with every use of the
-      abstract.
+    description: Authors' names as CROI lists them on the abstract page, except that a number raised after a number
+      is written with ^; cite them with every use of the abstract.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -109,7 +109,8 @@ models:
       missing_codes: []
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published.
+    description: The session's number and title as published, except that a number raised after a number is written
+      with ^.
     meta:
       logical_type: string
       physical_type: VARCHAR
