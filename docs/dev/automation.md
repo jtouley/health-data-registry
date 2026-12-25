@@ -242,7 +242,7 @@ Each run:
    stored this way when the layout changed or a page reads as one row per person. The one way a year is complete
    with pages lacking (#161): a listed page
    CROI answers with 404 or 410 doesn't hold the rest back. The manifest names it (`missing_pages`), answers from
-   that year say how many are missing, and each later run asks for just those pages. A page that didn't parse in full never
+   that year say how many are missing, and each later run checks the listing's total and asks for just those pages. A page that didn't parse in full never
    holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,
    and item numbers two pages share, the day they are saved (the contracts' `every_page_parsed` and
    `one_page_per_abstract` quality rules count them too). A reply that isn't an abstract page (a challenge or error

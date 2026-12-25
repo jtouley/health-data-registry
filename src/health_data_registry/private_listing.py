@@ -20,7 +20,8 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   person. The one way a year is complete with pages lacking (#161): listed pages the
   publisher says are gone (404, 410) don't hold the rest back. The year's manifest records the listing's total
   (``listing_total``) and their addresses (``missing_pages``), answers from that year say how many are missing,
-  and each later run asks for just those pages. A complete year's
+  and each later run checks the listing's total and asks for just those pages. When the total has changed the
+  listing is walked again, and the stored copy stands until that walk is done. A complete year's
   manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't as "nothing
   presented": it says how much of it was searched, or that it wasn't.
 - **Downstream of the crawl.** Rows are read from the saved pages (listing.saved_pages), and built again from
@@ -60,6 +61,7 @@ from health_data_registry.source_config import HtmlTableConfig, ListingConfig
 if TYPE_CHECKING:
     from health_data_registry.access import RequestBudget
     from health_data_registry.adapters import Page
+    from health_data_registry.listing import Checkpoint
 
 CRAWL_DIR: Final = "_crawl"
 # Metadata the runner adds to every record (beside the page's own fields and its provenance).
@@ -364,9 +366,14 @@ def _whole(lake: Path, ds: Dataset, year: int) -> bool:
 
 
 def _blanked(
-    lake: Path, members: list[Dataset], year: int, staged: dict[str, list[dict[str, Any]]]
+    lake: Path,
+    members: list[Dataset],
+    year: int,
+    staged: dict[str, list[dict[str, Any]]],
+    withdrawn: set[str],
 ) -> list[str]:
-    """The pages whose stored row holds something read from the page that the new rows would leave empty or drop."""
+    """The pages whose stored row holds something read from the page that the new rows would leave empty or drop,
+    except pages the publisher's listing no longer lists (``withdrawn``)."""
     from health_data_registry import research_tags
     from health_data_registry.adapters.html_table import PARSE_PROBLEMS
 
@@ -381,8 +388,8 @@ def _blanked(
         new = {tuple(str(r[k]) for k in keys): r for r in staged[d.id]}
         whole = _whole(lake, d, year)
         for key, row in old.items():
-            if key not in new and not whole:
-                continue  # a year so far may hold a page the listing has since dropped
+            if key not in new and (not whole or withdrawn.intersection(key)):
+                continue  # the listing has since dropped the page
             now = new.get(key, {})
             if any(v not in (None, "") and now.get(c) in (None, "") for c, v in row.items() if c not in ours):
                 lost.add("/".join(key))
@@ -390,13 +397,13 @@ def _blanked(
 
 
 def _store(lake: Path, members: list[Dataset], records: list[dict[str, Any]], year: int, yr: YearRun,
-           *, complete: bool = True) -> None:  # fmt: skip
+           *, complete: bool = True, withdrawn: Iterable[str] = ()) -> None:  # fmt: skip
     """Write the year's rows to every member, unless that would empty what a stored row holds: the stored rows then
     stand and the year isn't complete. The pages are saved, so a fixed parser reads them again. A year so far
     (``complete`` False) is written whole the same way, marked as not complete."""
     try:
         staged = _rows_of(members, records)
-        lost = _blanked(lake, members, year, staged)
+        lost = _blanked(lake, members, year, staged, set(withdrawn))
         if lost:
             more = f"; and {len(lost) - NAMED_PAGES} more" if len(lost) > NAMED_PAGES else ""
             yr.complete, yr.skipped, yr.code = False, False, "layout_changed"
@@ -427,7 +434,7 @@ def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path
         records, whole = _saved(entry, root, year)
         _check(yr, records, number_field)
         if whole and records and _changed(lake, members, year, _rows_of(members, records)):
-            _store(lake, members, records, year, yr)
+            _store(lake, members, records, year, yr, withdrawn=_withdrawn(root, entry.id, year))
     except (LayoutError, RowLevelRefused, private.PrivateRefused) as e:
         yr.skipped, yr.complete = False, False
         yr.stopped, yr.code = str(e), "row_refused"
@@ -496,6 +503,8 @@ def _read_year(
 def _record_listing(lake: Path, members: list[Dataset], root: Path, year: int, yr: YearRun) -> None:
     """The listing's total and the addresses of the pages it lists that are gone, in each member's manifest of the
     stored year (#161). Run after every write and on every later run, so a crash between the two is repaired."""
+    if _reopened(root, members[0].id, year):
+        return  # the stored copy, and what its manifest says, stand until the listing is walked again
     total, _done, gone = _progress(root, members[0].id, year)
     if total is None:
         return
@@ -578,9 +587,9 @@ class _Crawl:
 
 
 def _stored_year(job: _Crawl, year: int, yr: YearRun) -> bool:
-    """A year stored whole: ask for just its missing pages, once a run, and build its rows again from the saved
-    pages. True when the run stops here."""
-    if _progress(job.root, job.owner.id, year)[2]:
+    """A year stored whole: check its listing and ask for just its missing pages, once a run (or carry on the walk
+    a changed listing started), and build its rows again from the saved pages. True when the run stops here."""
+    if _progress(job.root, job.owner.id, year)[2] or _reopened(job.root, job.owner.id, year):
         _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
     asked = yr.code
     entry = one_year(job.owner.entry, year)
@@ -635,16 +644,35 @@ def _flag_year(lake: Path, source_id: str, got: list[Page], yr: YearRun) -> None
         flag_person_level(lake, source_id, str(yr.year), yr.stopped, [p.fetch.sha256 for p in flagged])
 
 
+def _reopened(root: Path, source_id: str, year: int) -> bool:
+    """Whether the year's checkpoint is of a crawl still under way."""
+    ck = _checkpoint(root, source_id, year)
+    return ck is not None and not ck.complete
+
+
+def _withdrawn(root: Path, source_id: str, year: int) -> set[str]:
+    """The saved pages the year's listing, walked to its end, no longer lists."""
+    ck = _checkpoint(root, source_id, year)
+    return set() if ck is None or not ck.complete else set(ck.done) - set(ck.listed_done())
+
+
+def _checkpoint(root: Path, source_id: str, year: int) -> Checkpoint | None:
+    """The year's checkpoint, read only; None when there is none or it can't be read."""
+    from health_data_registry.listing import ListingState
+
+    try:
+        return ListingState(root, source_id).checkpoint(str(year))
+    except ValueError:  # LayoutError: a checkpoint that can't be trusted
+        return None
+
+
 def _progress(root: Path, source_id: str, year: int) -> tuple[int | None, int, list[str]]:
     """The year's listing total, the item pages read so far and the listed pages recorded as gone, from its
     checkpoint, read only (the crawl itself decides whether a checkpoint can be trusted); (None, 0, []) when there
     is none or it can't be read."""
-    from health_data_registry.listing import ListingState, missing_items
+    from health_data_registry.listing import missing_items
 
-    try:
-        ck = ListingState(root, source_id).checkpoint(str(year))
-    except ValueError:  # LayoutError: a checkpoint that can't be trusted
-        return None, 0, []
+    ck = _checkpoint(root, source_id, year)
     if ck is None:
         return None, 0, []
     total = ck.total if isinstance(ck.total, int) else None

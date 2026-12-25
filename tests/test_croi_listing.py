@@ -28,7 +28,7 @@ from health_data_registry import access, checkpoint, listing, private, private_l
 from health_data_registry import crawl as crawl_mod
 from health_data_registry import fetch as fetch_mod
 from health_data_registry.adapters import html, html_table
-from health_data_registry.query import Engine
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from tests.croi_pages import (
     BASE,
@@ -976,9 +976,9 @@ def test_a_gone_page_does_not_hold_its_year_back_and_is_asked_for_again(
     said = eng.held_manifest(INDEX)
     assert said is not None and any("1 of the pages listed for 2025" in n for n in said.notes)
 
-    site.calls.clear()  # still gone: that one page is asked for, once, and nothing else
+    site.calls.clear()  # still gone: the listing's total is checked, that one page is asked for, and nothing else
     assert crawl(catalogue, tmp_path, site).finished
-    assert site.calls == [page_url(1)]
+    assert site.calls == [listing_url(1), page_url(1)]
 
     site.pages[page_url(1)] = 503  # not gone, and the stored year stands
     run = crawl(catalogue, tmp_path, site)
@@ -987,7 +987,10 @@ def test_a_gone_page_does_not_hold_its_year_back_and_is_asked_for_again(
     site.pages[page_url(1)] = held_back
     site.calls.clear()
     run = crawl(catalogue, tmp_path, site)
-    assert site.calls == [page_url(1)] and (run.years[0].stored, run.years[0].missing) == (3, 0)
+    assert site.calls == [listing_url(1), page_url(1)] and (run.years[0].stored, run.years[0].missing) == (
+        3,
+        0,
+    )
     assert stores(tmp_path) == reference[3]
     m = manifest(tmp_path, INDEX)
     assert m is not None and m["missing_pages"] == []
@@ -1205,3 +1208,97 @@ def test_the_total_follows_the_listing_and_a_withdrawn_page_never_holds_completi
     assert (
         page_url(0) not in {r["page_url"] for r in rows(tmp_path, INDEX)} and len(rows(tmp_path, INDEX)) == 13
     )
+
+
+@pytest.fixture
+def stored_with_a_gone_page(tmp_path: Path, catalogue: Registry, clock: Clock) -> Site:
+    """A year of 13 stored whole without its page 1, which answers 404."""
+    site = Site(13)
+    site.pages[page_url(1)] = 404
+    assert crawl(catalogue, tmp_path, site).finished
+    site.calls.clear()
+    return site
+
+
+def missing_and_total(lake: Path) -> tuple[Any, Any, Any]:
+    m = manifest(lake, INDEX)
+    assert m is not None and m["complete"] is True
+    return m["rows"], m["listing_total"], m["missing_pages"]
+
+
+def test_a_gone_page_the_listing_drops_is_no_longer_missing(
+    tmp_path: Path, catalogue: Registry, stored_with_a_gone_page: Site
+) -> None:
+    site = stored_with_a_gone_page
+    assert missing_and_total(tmp_path) == (12, 13, [page_url(1)])
+    site.pages[listing_url(1)] = listing_html([0, *range(2, 11)], 12)
+    site.pages[listing_url(2)] = listing_html([11, 12], 12)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert not [u for u in site.calls if "/abstract/" in u]  # nothing read before is read again
+    assert missing_and_total(tmp_path) == (12, 12, [])
+    out = no_match(catalogue, tmp_path, years=str(YEAR), condition="influenza")
+    assert out.get("refused") != "index_incomplete"
+    site.calls.clear()
+    assert crawl(catalogue, tmp_path, site).finished and site.calls == []
+
+
+def test_a_stored_year_stands_while_its_changed_listing_is_walked_again(
+    tmp_path: Path, catalogue: Registry, stored_with_a_gone_page: Site
+) -> None:
+    """One abstract is withdrawn and two are added, read over several slices."""
+    now = Site(15)
+    now.pages[page_url(1)] = 404
+    now.pages[listing_url(1)] = listing_html(list(range(1, 11)), 14)
+    now.pages[listing_url(2)] = listing_html(list(range(11, 15)), 14)
+    seen = []
+    for _ in range(4):
+        run = crawl(catalogue, tmp_path, now, max_requests=3)
+        assert run.ok
+        seen.append(missing_and_total(tmp_path))
+    before, after = (12, 13, [page_url(1)]), (13, 14, [page_url(1)])
+    assert seen[0] == before and seen[-1] == after and set(map(str, seen)) == {str(before), str(after)}
+    held = {r["page_url"] for r in rows(tmp_path, INDEX)}
+    assert held == {page_url(i) for i in range(2, 15)}
+
+
+def test_a_running_server_reads_a_year_as_it_grows(
+    tmp_path: Path, catalogue: Registry, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = Site(13)
+    one_slice(catalogue, tmp_path, site)
+    eng = engine(catalogue, tmp_path)
+
+    def found() -> list[Any]:
+        out = tools.find_prior_work(catalogue, eng, conference="CROI", years=str(YEAR), fmt="json")
+        held = [eng.select(sid, f"SELECT count(*) FROM {sid}")[1][0][0] for sid in (INDEX, TEXT)]
+        return [*held, SO_FAR in json.dumps(out, default=str)]
+
+    assert found() == [4, 4, True]
+    assert crawl(catalogue, tmp_path, site).finished
+    assert found() == [4, 4, True]  # held as long as a downloaded copy is
+    for sid in (INDEX, TEXT):
+        eng._private_at[sid] -= private.HUB_TTL_S
+    eng._private_at[INDEX] += 60.0  # read a minute apart: both are read again together
+    assert found() == [13, 13, False]
+    assert abs(eng._private_at[INDEX] - eng._private_at[TEXT]) < 30
+
+
+@pytest.mark.parametrize("code", ["private_store_unavailable", "private_store_refused"])
+def test_a_held_copy_answers_while_its_store_cannot_be_reached_but_not_when_it_is_refused(
+    tmp_path: Path, catalogue: Registry, clock: Clock, monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    assert crawl(catalogue, tmp_path, Site(3)).finished
+    eng = engine(catalogue, tmp_path)
+    count = f"SELECT count(*) FROM {INDEX}"
+    assert eng.select(INDEX, count)[1][0][0] == 3
+    eng._private_at[INDEX] -= private.HUB_TTL_S
+
+    def refuse(_ds: Any) -> Any:
+        raise QueryRefused(code, "not now")
+
+    monkeypatch.setattr(eng, "_read_private", refuse)
+    if code == "private_store_unavailable":
+        assert eng.select(INDEX, count)[1][0][0] == 3
+    else:
+        with pytest.raises(QueryRefused, match="not now"):
+            eng.select(INDEX, count)

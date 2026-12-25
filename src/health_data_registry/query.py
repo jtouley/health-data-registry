@@ -2353,16 +2353,44 @@ class Engine:
         self._private[ds.id] = held
         self._private_at[ds.id] = time.monotonic()
 
+    def _one_crawl(self, ds: Dataset) -> list[Dataset]:
+        """The stores one listing crawl fills (an index and the text kept apart from it), or the source alone."""
+        from health_data_registry.private_listing import group
+
+        return group(self.registry, ds) if _listing_store(ds) else [ds]
+
+    def _renew_private(self, ds: Dataset) -> None:
+        """Let go of an outdated private copy, so the store is read again, or this question's places live. A
+        listing's store is read again here, with the other stores of its crawl that are held: an index and its text
+        are searched together, so they are held from the same time. One that can't be reached now leaves the copy
+        held to answer until the next try; one refused for any other reason is let go of, and its own read says
+        why."""
+        if not _listing_store(ds):
+            del self._private[ds.id]
+            self._reconnect()
+            return
+        for d in [d for d in self._one_crawl(ds) if d.id in self._private]:
+            try:
+                self._hold_private(d, self._read_private(d))
+            except QueryRefused as e:
+                if e.code == "private_store_unavailable":
+                    self._private_at[d.id] = time.monotonic()
+                else:
+                    del self._private[d.id]
+        self._reconnect()
+
     def _private_outdated(self, ds: Dataset) -> bool:
-        """Must the private copy held be let go: it lacks a page the question's places need, or it is a dashboard's
-        dated reads, which the fill job adds to, held as long as a downloaded copy is (private.HUB_TTL_S)?"""
+        """Must the private copy held be let go: it lacks a page the question's places need, or its store is one a
+        scheduled job adds to (a dashboard's dated reads, a listing read a slice at a time) and it, or another store
+        of its crawl, has been held as long as a downloaded copy is (private.HUB_TTL_S)?"""
         from health_data_registry.private import HUB_TTL_S
 
         if self._store_lacks_asked(ds):
             return True
-        return (
-            ds.entry.history is not None and time.monotonic() - self._private_at.get(ds.id, 0.0) >= HUB_TTL_S
-        )
+        if ds.entry.history is None and not _listing_store(ds):
+            return False
+        held = [self._private_at.get(d.id, 0.0) for d in self._one_crawl(ds) if d.id in self._private]
+        return time.monotonic() - min(held, default=0.0) >= HUB_TTL_S
 
     def _private_pages_manifest(self, ds: Dataset, got: Any) -> Manifest:
         """The manifest of a private store of the publisher's pages (private.write_records): every stored page's
@@ -2452,8 +2480,7 @@ class Engine:
             ]  # a fallback read of a few places: the private copy answers this question
             self._reconnect()
         elif ds is not None and dataset_id in self._private and self._private_outdated(ds):
-            del self._private[dataset_id]  # read the store again, or this question's places live
-            self._reconnect()
+            self._renew_private(ds)
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:
             raise self._lake_refused[dataset_id]  # never fall back quietly from a copy that failed its checks

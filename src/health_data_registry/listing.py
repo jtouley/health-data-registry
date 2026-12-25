@@ -22,7 +22,7 @@ so it is built to stop and resume without losing or repeating work, and to build
   message and asked for again on the next run, without walking the listing again.
 - **Gone items, private stores (#161).** A private-store partition whose only shortfall is items answered 404 or
   410 is complete with what it has: the gone ones stay on the checkpoint, its runner records them beside the year,
-  and each later run asks for just those pages. A timeout, a 5xx or a refusal is not gone, and a partition with no
+  and each later run checks the listing's total, then asks for just those pages. A timeout, a 5xx or a refusal is not gone, and a partition with no
   item read at all is never complete.
 - **Kept across catalog changes.** A saved page is the publisher's bytes, so no change to how it is read discards
   it. A finished partition checks its listing's total once a run, and opens again when it has changed; a total that
@@ -404,9 +404,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
     def left() -> int | None:
         return None if budget is None else budget - len(ck.done)
 
-    if ck.complete and ck.gone and read.max_rows is None:
-        _ask_gone(read, cfg, state, get, ck, year)  # stored without them: ask for just those pages
-    elif ck.complete and read.max_rows is None:
+    if ck.complete and read.max_rows is None:
         # A finished partition is checked against its listing once a run (one request): items added since, or a
         # changed total, open it again; its items already read are kept.
         first = get(url_of(cfg.first_page))
@@ -416,6 +414,8 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             ck.total = total
             _restart_walk(cfg, ck)
             state.save(ck)
+        elif ck.gone:
+            _ask_gone(read, cfg, state, get, ck, year)  # stored without them: ask for just those pages
     if ck.complete:
         return left(), None
     # The walk found every item; only items that were gone are missing: ask for those again, not the listing.
@@ -493,6 +493,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             left(),
             f"{entry.id}: the {ck.partition} listing shows {expected} results but {found} item pages were read{named}",
         )
+    ck.gone = {url: ck.gone[url] for url in missing_items(ck)}  # one the listing dropped is missing no more
     ck.complete = True
     state.save(ck)
     return left(), None
