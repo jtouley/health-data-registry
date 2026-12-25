@@ -286,7 +286,8 @@ WORKFLOWS: tuple[Workflow, ...] = (
             Step(
                 "Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data "
                 "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI and some pediatric, STI and HIV meetings) and for "
-                "the published case reports it holds (infections of the heart, large vessels and their devices). "
+                "the published case reports it holds (infections of the heart, vessels and their devices, and infections "
+                "with a transplant, pregnancy, travel or immunosuppression). "
                 "List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't "
                 "connected, or a conference or year isn't fully indexed, say so plainly instead of guessing. Say which "
                 "conferences and years find_prior_work searched, as its answer lists them. A search with no match "
