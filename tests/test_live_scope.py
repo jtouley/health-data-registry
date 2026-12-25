@@ -364,3 +364,57 @@ def test_the_catalogs_places_are_the_places_the_contract_checks_each_page_agains
     assert "area_type = 'S' AND area_code = '0' THEN ' by Sex Michigan Residents'" in rule["query"]
     checked[("S", "0")] = "Michigan"
     assert checked == declared
+
+
+def _wayne_then_keweenaw(reg: Registry, pages_by_url: dict[str, bytes]) -> tuple[Engine, Site]:
+    site = Site(pages_by_url)
+    eng = _engine(reg, site)
+    _chlamydia(reg, eng, "Keweenaw County, Michigan")
+    return eng, site
+
+
+def test_a_column_renamed_between_reads_is_never_merged_into_the_held_pages(reg: Registry) -> None:
+    renamed = {
+        u: (b.replace(b"> 2024 </th>", b"> 2024p </th>") if "AreaCode=82" in u else b)
+        for u, b in site_pages().items()
+    }
+    eng, _site = _wayne_then_keweenaw(reg, renamed)
+    got = tools.get_series(
+        reg, eng, condition="Chlamydia", locations=["Wayne County, Michigan"], source_id=DS, fmt="json"
+    )
+    # Wayne's own pages are one table by themselves, but not the table held: they are read again with their places
+    # and refused or checked as one read, never served as an empty cell the publisher printed.
+    assert isinstance(got, dict) and not any("suppressed or not published" in str(n) for n in got["notes"])
+    assert all(r[got["columns"].index("value")] is not None for r in got["rows"])
+
+
+def test_an_extended_read_says_the_oldest_time_and_that_places_were_asked_earlier(reg: Registry) -> None:
+    eng, _site = _wayne_then_keweenaw(reg, site_pages())
+    first = eng.manifest(DS)
+    _chlamydia(reg, eng, "Wayne County, Michigan")
+    both = eng.manifest(DS)
+    assert both.retrieved_at == first.retrieved_at
+    assert any("asked about in the last few minutes" in n for n in both.notes)
+    alone = tools.get_series(
+        reg, _engine(reg, Site(site_pages())), condition="Chlamydia", source_id=DS, fmt="json",
+        locations=["Wayne County, Michigan"],
+    )  # fmt: skip
+    merged = tools.get_series(
+        reg, eng, condition="Chlamydia", locations=["Wayne County, Michigan"], source_id=DS, fmt="json"
+    )
+    assert isinstance(alone, dict) and isinstance(merged, dict)
+    cols = [alone["columns"].index(c) for c in ("location", "year", "value", "flag")]
+    assert [[r[i] for i in cols] for r in merged["rows"]] == [[r[i] for i in cols] for r in alone["rows"]]
+
+
+def test_a_read_about_to_expire_is_not_extended(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+    from health_data_registry import live
+
+    eng, site = _wayne_then_keweenaw(reg, site_pages())
+    held = eng._live[DS]
+    object.__setattr__(held, "fetched", held.fetched - (live.LIVE_TTL_S - 30))  # 30 s left
+    asked = len(site.calls)
+    _chlamydia(reg, eng, "Wayne County, Michigan")
+    assert sorted(site.calls[asked:]) == sorted(
+        url(t, c, s) for t, c in (("S", "0"), ("C", "82")) for s in "NR"
+    )

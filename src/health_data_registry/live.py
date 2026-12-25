@@ -218,7 +218,7 @@ def scope_places(ds: Dataset, scope: Scope | None) -> list[str]:
 SCOPE_NOTE = "This read holds only the publisher's pages for "
 
 
-def scope_note(ds: Dataset, scope: Scope | None) -> list[str]:
+def scope_note(ds: Dataset, scope: Scope | None, *, extended: bool = False) -> list[str]:
     """What a scoped read's manifest says of itself, so no answer over it reads as the whole source."""
     if (narrow := ask_by(ds)) is not None:
         if scope is None:
@@ -233,8 +233,11 @@ def scope_note(ds: Dataset, scope: Scope | None) -> list[str]:
     held = scope_places(ds, scope)
     if not held:
         return []
+    asked = (
+        "places asked about in the last few minutes" if extended else "the places the question asked about"
+    )
     return [
-        f"{SCOPE_NOTE}{', '.join(held)}: the places the question asked about and "
+        f"{SCOPE_NOTE}{', '.join(held)}: {asked} and "
         f"those always read beside them for comparison. {ds.entry.title} has other places, each read when a "
         "question names it."
     ]
@@ -262,6 +265,7 @@ class LiveTable:
     fetches: tuple[RawFetch, ...] = ()
     layouts: Mapping[str, str] = field(default_factory=dict)
     provenance: Mapping[str, str] = field(default_factory=dict)
+    overrides: tuple[str, ...] = ()  # the access policy's notes on its pages (crawl.override_notes)
 
     def fresh(self, now: float | None = None) -> bool:
         ttl = DASHBOARD_TTL_S if self.dashboard else LIVE_TTL_S
@@ -278,8 +282,10 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
 def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTable | None:
     """`held` (a fresh read of some of the source's places) with the pages of `wanted`'s places it lacks read now,
     and nothing it holds read again; None when the two together would be more pages than the catalog's
-    live_max_pages, so the caller reads `wanted` alone. The table returned holds both reads, its manifest names
-    every place and page in it, and it is kept only as long as `held` was (its first page sets the time)."""
+    live_max_pages, when `held` has too little time left to outlast the read, or when the new pages' columns are
+    not the held pages' (one read of them all would check they are one table), so the caller reads `wanted` alone.
+    The table returned holds both reads, its manifest names every place and page in it, and it is kept only as long
+    as `held` was (its first page sets the time and the retrieval time it gives)."""
     tpl, pset = _place_pages(ds)
     if tpl is None or pset is None or held.scope is None or not held.fresh():
         return None
@@ -305,12 +311,15 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
     if not missing:
         return held
     # Every other parameter set (the statistic) is read whole for each place (html_table.template_pages).
-    if (len(have) + len(missing)) * math.prod(len(p.values) for p in tpl.parameters if p is not pset) > (
-        tpl.live_max_pages
-    ):
+    per_place = math.prod(len(p.values) for p in tpl.parameters if p is not pset)
+    if (len(have) + len(missing)) * per_place > tpl.live_max_pages:
+        return None
+    if _seconds_left(held) < _seconds_to_read(ds, get, tpl, len(missing) * per_place):
         return None
     union = scope_of([*have, *missing])
     records, fetches, layouts, provenance = _read_pages(ds, get, scope_of(missing))
+    if {tuple(r) for r in records} - {tuple(r) for r in held.records}:
+        return None
     return _table(
         ds,
         get,
@@ -320,7 +329,24 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
         {**held.provenance, **provenance},
         union,
         fetched=held.fetched,
+        earlier=held.overrides,
     )
+
+
+# Time an extended read leaves over for the rest of the answer before its table expires.
+ANSWER_SPARE_S: Final = 60.0
+
+
+def _seconds_left(held: LiveTable) -> float:
+    ttl = DASHBOARD_TTL_S if held.dashboard else LIVE_TTL_S
+    return ttl - (time.monotonic() - held.fetched)
+
+
+def _seconds_to_read(ds: Dataset, get: Any, tpl: Any, pages: int) -> float:
+    """About how long `pages` more pages and the answer take, at the getter's pace for the host."""
+    pace_for = getattr(get, "pace_for", None)
+    pace = float(pace_for(ds.entry.source.host)) if pace_for is not None else 0.0
+    return pages * (pace + float(tpl.live_seconds_per_page)) + ANSWER_SPARE_S
 
 
 def _read_pages(
@@ -364,11 +390,16 @@ def _table(
     scope: Scope | None,
     *,
     fetched: float,
+    earlier: tuple[str, ...] | None = None,
 ) -> LiveTable:
+    """`earlier` is given for an extended read: the held pages' access-policy notes."""
     from health_data_registry.crawl import override_notes
 
-    retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
+    extended = earlier is not None
     first = min(f.retrieved_at for f in fetches).astimezone(UTC)  # when the reuse time started (fetched)
+    # An extended read gives its oldest page's time: rows held from before are never shown as read later.
+    retrieved = first if extended else max(f.retrieved_at for f in fetches).astimezone(UTC)
+    overrides = tuple(dict.fromkeys([*(earlier or ()), *override_notes(get)]))
     if ds.entry.history is not None:  # one dated read, as the private store would hold it (history.py)
         read = history.Read(retrieved.date().isoformat(), records)
         records = history.serve(ds.entry.history, [read]).rows
@@ -390,15 +421,15 @@ def _table(
         notes=[
             attribution(ds),
             kept_note(ds, first.isoformat()),
-            *scope_note(ds, scope),
-            *override_notes(get),
+            *scope_note(ds, scope, extended=extended),
+            *overrides,
         ],
         layouts=layouts,
         method=method_record(ds.entry, provenance),
     )
     return LiveTable(
         records=records, manifest=m, fetched=fetched, dashboard=ds.entry.source.browser, scope=scope,
-        fetches=tuple(fetches), layouts=dict(layouts), provenance=dict(provenance),
+        fetches=tuple(fetches), layouts=dict(layouts), provenance=dict(provenance), overrides=overrides,
     )  # fmt: skip
 
 

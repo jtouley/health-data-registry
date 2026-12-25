@@ -553,3 +553,25 @@ def test_a_tool_refusal_keeps_the_pages_own_words_and_next_step(
     assert isinstance(out, dict)
     assert out["refused"] == err.code and out["message"] == str(err) and out["next_step"] == err.next_step
     assert "Try again" not in out["message"]
+
+
+def test_a_shared_pace_is_counted_once_in_the_live_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    # HDR_PACE_SCALE=4: the policy already waits 40 s, so a page is budgeted 45 s, not 165.
+    monkeypatch.setenv("HDR_PACE_SCALE", "4")
+    s = policy_site(monkeypatch, b"")
+    with deadline.call_deadline(190.0):
+        assert len(list(pages(entry("html_table", block()), s, live=True, scope=FOUR))) == 4
+
+
+def test_a_read_over_the_page_limit_sends_no_robots_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = policy_site(monkeypatch, b"")
+    with pytest.raises(LiveReadTooLarge):
+        list(
+            pages(
+                entry("html_table", block(pages={**block()["pages"], "live_max_pages": 2})),
+                s,
+                live=True,
+                scope=FOUR,
+            )
+        )
+    assert s.robots_asked == [] and s.calls == []

@@ -15,7 +15,7 @@ Shape ``table`` over several pages (``pages``): the same table on every page a U
 declared, bounded parameter sets; each row carries the values of its page's parameters (metadata). A read may be
 scoped to some of the declared values (``Read.scope``: a clinician's places and years, say), never to a value the
 catalog doesn't list. With ``place_field``, a page naming another place than the catalog lists for its values is
-refused before any of its rows is handed on. A live read is refused before its first request when it needs more pages than the catalog's
+refused before any of its rows is handed on. A live read is refused before its first page when it needs more pages than the catalog's
 ``live_max_pages`` or the hosted call's deadline allows at the host's pace, so it is never cut short.
 
 Section rows (``section_rows``): a body row whose one non-blank cell spans the rest of the table labels the rows
@@ -307,7 +307,7 @@ def live_budget(read: Read, needed: int) -> tuple[int, float]:
     """How many templated pages a live read may fetch, and the seconds budgeted for each: the catalog's
     live_max_pages, cut to what the hosted call's deadline leaves time for at the host's pace plus the catalog's
     live_seconds_per_page. Unlike access.clamp_live there is no floor of one page: with less than one page's time
-    left the answer is 0, so the read is refused before its first request rather than cut short.
+    left the answer is 0, so the read is refused before its first page rather than cut short.
 
     The host's robots.txt is read first, through the getter's access policy (``Read.read_robots``), so its
     Crawl-delay or Request-rate is in the pace before any page is budgeted; that request is the access policy's
@@ -317,7 +317,7 @@ def live_budget(read: Read, needed: int) -> tuple[int, float]:
     import time
 
     from health_data_registry import deadline
-    from health_data_registry.access import pace_s
+    from health_data_registry.access import pace_scale
     from health_data_registry.crawl import MIN_INTERVAL_S
 
     cfg: HtmlTableConfig = read.config
@@ -325,13 +325,14 @@ def live_budget(read: Read, needed: int) -> tuple[int, float]:
         raise ValueError(f"{read.entry.id} has no page template")
     host = read.entry.source.host
     robots_s = 0.0
-    if read.read_robots is not None:
+    # A read over the catalog's page limit can't go ahead whatever robots.txt says, so it sends nothing.
+    if read.read_robots is not None and needed <= cfg.pages.live_max_pages:
         started = time.monotonic()
         if not read.read_robots(host):
             robots_s = max(0.0, time.monotonic() - started)
     policy = read.pace_for(host) if read.pace_for is not None else MIN_INTERVAL_S
-    pace = pace_s(floor=policy, crawl_delay=None, request_rate=None, api_interval=None,
-                  source_min=read.entry.source.min_interval_s)  # fmt: skip
+    # pace_for is already scaled by HDR_PACE_SCALE; only the source's own interval still needs it.
+    pace = max(policy, (read.entry.source.min_interval_s or 0.0) * pace_scale())
     per_page = robots_s + pace + cfg.pages.live_seconds_per_page
     allowed = min(cfg.pages.live_max_pages, needed)
     left = deadline.remaining()

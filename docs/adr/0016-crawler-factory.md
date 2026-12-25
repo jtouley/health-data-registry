@@ -340,8 +340,8 @@ passing. Ordered by risk, lowest first.
      allowed, values are short and URL-safe, and the number of pages is capped when the catalog loads. Every row
      carries its page's parameter values as metadata the contract declares. A read may be scoped to some of the
      listed values (`Read.scope`, the places and years a question asks about) but never to a value the catalog
-     doesn't list, or to part of a set (a place's code without its kind). A live read is refused before its first
-     request when it needs more pages than the catalog's `live_max_pages` or the hosted deadline allows at the
+     doesn't list, or to part of a set (a place's code without its kind). A live read's robots.txt is read first (unless the read is over the page limit), and it is refused before its first
+     page when it needs more pages than the catalog's `live_max_pages` or the hosted deadline allows at the
      host's pace plus the catalog's `live_seconds_per_page` (`LiveReadTooLarge`, in plain words with a next step),
      and it follows no redirect, so a read is never cut short and the pace is never shortened. Every page must
      have the first page's columns, or the read is refused as a layout change.

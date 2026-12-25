@@ -2136,7 +2136,7 @@ class Engine:
                 ) from e
             raise QueryRefused(
                 e.code, str(e), e.next_step
-            ) from e  # refused before any request: its own words
+            ) from e  # refused before any page is read: its own words
         except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
