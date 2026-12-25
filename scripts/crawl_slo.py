@@ -131,7 +131,10 @@ def runs(get: Get, workflow: str, since: datetime, until: datetime) -> list[dict
 
 
 def jobs(get: Get, run: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    return {j["name"]: j for j in _github_api.pages(get, f"actions/runs/{run['id']}/jobs", "jobs")}
+    """The run's jobs by name. A job of a called workflow is shown as "caller / called (<source>)" and is kept as
+    "called <source>", so "Fetch <source>" is found whether or not the run called a workflow for it."""
+    found = _github_api.pages(get, f"actions/runs/{run['id']}/jobs", "jobs")
+    return {re.sub(r"^.* / (.+) \((\w+)\)$", r"\1 \2", j["name"]): j for j in found}
 
 
 def why(get: Get, job: Mapping[str, Any]) -> str:

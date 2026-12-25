@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.3
+    contract_version: 0.2.4
     contract_status: draft
     primary_key: &id001
     - source_id
@@ -123,7 +123,9 @@ models:
           severity: warn
   - name: title
     data_type: varchar
-    description: The abstract's title as Crossref gives it, markup removed.
+    description: The abstract's title as Crossref gives it, markup removed; a superscript is written after ^, as
+      in 10^5, or a footnote mark as in Smith^1 (ordinals and trademark signs have no ^). A title read before each
+      source's latest contract version shows a raised figure after a space (10 5) until its year is read again.
     meta:
       logical_type: string
       physical_type: VARCHAR

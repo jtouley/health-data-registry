@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import duckdb
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -18,6 +19,7 @@ from health_data_registry import cli, doi_harvest, private, research_tags
 from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import RegistryError, Supplement, load_registry
+from health_data_registry.staging import stage_entry
 from health_data_registry.store import RawFetch, read_fetch_log
 from tests.doi_abstracts_helpers import (
     CC_BY,
@@ -78,7 +80,82 @@ def test_plain_removes_markup_and_space() -> None:
     assert doi.plain("<jats:p>A &amp;\n  <b>B</b></jats:p>") == "A & B"
     assert doi.plain("a<br/>b") == "a b"
     assert doi.plain(" <p> </p> ") is None
-    assert doi.plain(None) is None and doi.plain(3) is None
+    assert doi.plain(None) is None
+
+
+@pytest.mark.parametrize(
+    ("marked", "want"),
+    [
+        ("10<jats:sup>5</jats:sup> copies/mL", "10^5 copies/mL"),
+        ("10<sup>-3</sup> and 90 cm<SUP>2</SUP>", "10^-3 and 90 cm^2"),
+        ('10<sup id="a/b" >5</sup >', "10^5"),
+        ("10<jats:sup>&#x2212;3</jats:sup>", "10^\u22123"),
+        ("CO<sub>2</sub>, PaO<jats:sub>2</jats:sub>, H<SUB>2</SUB>O", "CO 2, PaO 2, H 2 O"),
+        ("HIV<sub>1</sub> and bla<sub>NDM-1</sub>, log<sub>10</sub>5.2", "HIV 1 and bla NDM-1, log 10 5.2"),
+        ("<jats:italic>R</jats:italic><jats:sup>2</jats:sup> 0.26", "R^2 0.26"),
+        ("10<b><sup>5</sup></b> <i>I</i> <sup>2</sup>", "10^5 I ^2"),
+        ("10<sup>5</sup>2 weeks, 10<sup>5</sup>copies", "10^5 2 weeks, 10^5copies"),
+        ("x<sup>a<sub>1</sub></sup>", "x^(a 1)"),
+        ("0.03<sup>*</sup> (P&lt;.05)<sup>a</sup> Smith<sup>1,2</sup>", "0.03^* (P<.05)^a Smith^1,2"),
+        ("Smith<sup><italic>a</italic></sup>", "Smith^a"),
+        ("x<sup>n + 1</sup>", "x^(n + 1)"),
+        ("2<sup>x<sup>2</sup></sup>", "2^x^2"),
+        ("10<sup></sup>5<sup/>0<sub />1", "1050 1"),
+        ("day<sup> 1 </sup>of", "day ^1 of"),
+        ("the 1<sup>st</sup> Xpert<sup>&reg;</sup> assay", "the 1st Xpert\u00ae assay"),
+        ("<sup>18</sup>F-FDG", "^18F-FDG"),
+        ("p &amp;lt;0.05, p &lt;0.05, R&amp;amp;D, AT&T; &nosuch;", "p <0.05, p <0.05, R&D, AT&T; &nosuch;"),
+        (
+            "5 &plusmn; 2 &mu;g &beta; &ge;3, 10<sup>&minus;5</sup>",
+            "5 \u00b1 2 \u03bcg \u03b2 \u22653, 10^\u22125",
+        ),
+        ("a&#xD83D;&#0;&#99999999;b, aged 10&#150;20", "a\ufffd\ufffd\ufffdb, aged 10\u201320"),
+        ("&Alpha;&alpha;&apos;&quot;&#39;&#x3B2;", "\u0391\u03b1'\"'\u03b2"),
+        ("values <LOD and p>5 x; <median vs >median", "values <LOD and p>5 x; <median vs >median"),
+        ("age <5 and >65 years; p<0.05, OR>2<br/>", "age <5 and >65 years; p<0.05, OR>2"),
+        ("<supplementary-material>a</supplementary-material><subject>b</subject>", "a b"),
+    ],
+)
+def test_plain_keeps_superscripts_and_leaves_subscripts_apart(marked: str, want: str) -> None:
+    assert doi.plain(marked) == want
+
+
+def test_the_row_keeps_the_text_as_sent_and_staging_reads_it() -> None:
+    """Hard rule 15: what the API sent is stored, markup included. The word rules see the text a reader sees, a row
+    stored before the markup was kept reads as it did, and every other column is untouched."""
+    ds, sup = load_registry(Path.cwd()).get("idweek_abstracts"), SUP
+    title, text = (
+        "7. HIV<sub>1</sub> RNA",
+        "<p>Grew 10<sup>5</sup> CFU/mL,  p &lt;0.05 &amp; bla<sub>NDM-1</sub>.</p>",
+    )
+    page = doi.parse_crossref(crossref_body([cr_item(1, title=[title], abstract=text)]), sup)
+    [a] = doi.merge(page.records).values()
+    assert (a.title, a.abstract, a.abstract_number) == (title, text, "7")
+    cols = ds.entry.research_columns
+    assert cols is not None
+    prov = doi_harvest.Provenance(
+        url="https://api.crossref.org/x", sha256="0" * 64, retrieved_at="2026-12-25T00:00:00+00:00"
+    )
+    row = doi_harvest.row(a, sup=sup, prov=prov, conference_name="IDWeek", cols=cols)
+    assert (row["title"], row["abstract_text"]) == (title, text) and "hiv" in row["condition_tags"].split(
+        "; "
+    )
+    old = {
+        **row,
+        "doi": "10.1093/ofid/old",
+        "title": "8. Old",
+        "abstract_text": "Grew 10 5 CFU/mL, <LOD and >5",
+    }
+    con = duckdb.connect()
+    con.execute("CREATE TABLE raw (" + ", ".join(f'"{c}" VARCHAR' for c in row) + ")")
+    con.executemany(
+        f"INSERT INTO raw VALUES ({', '.join('?' * len(row))})", [list(r.values()) for r in (row, old)]
+    )
+    stage_entry(con, ds.entry, ds.contract, "raw", table="t", present=set(row))
+    assert con.execute("SELECT title, abstract_text, authors FROM t ORDER BY title").fetchall() == [
+        ("7. HIV 1 RNA", "Grew 10^5 CFU/mL, p <0.05 & bla NDM-1.", row["authors"]),
+        ("8. Old", "Grew 10 5 CFU/mL, <LOD and >5", row["authors"]),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -317,14 +394,14 @@ def test_parse_crossref_keeps_only_the_supplement() -> None:
     assert first == doi.ApiRecord(
         doi="10.1093/ofid/ofaf695.001",
         api="crossref",
-        title="1. Candida auris in a cohort & more",
+        title="1. <i>Candida auris</i> in a cohort &amp; more",
         authors="Ana Ruiz; IDWeek Study Group; Lee",
         journal="Open Forum Infectious Diseases",
         volume="13",
         issue="Supplement_1",
         pages="S1",
         published="2026-01-09",
-        abstract="Background we studied MRSA.",
+        abstract="<jats:p>Background  we studied\nMRSA.</jats:p>",
         licence=CC_BY,
     )
     assert third.title is None and third.abstract is None and third.licence is None
@@ -553,6 +630,16 @@ _records = st.builds(
 )
 
 
+@pytest.mark.parametrize("blank", ["<p>&#160;</p>", "<p>&nbsp;</p>", " <b> </b> "])
+def test_a_blank_title_or_text_never_hides_another_apis(blank: str) -> None:
+    page = doi.parse_crossref(crossref_body([cr_item(1, title=[blank], abstract=blank)]), SUP)
+    other = doi.ApiRecord(
+        doi=page.records[0].doi, api="europepmc", title="T", abstract="Text.", licence="cc by"
+    )
+    [a] = doi.merge([*page.records, other]).values()
+    assert (a.title, a.abstract, a.abstract_api) == ("T", "Text.", "europepmc")
+
+
 @settings(max_examples=150, deadline=None)
 @given(st.lists(_records, max_size=25), st.randoms(use_true_random=False))
 def test_dedupe_across_apis_gives_one_record_per_doi(records: list[doi.ApiRecord], rnd: Any) -> None:
@@ -604,7 +691,10 @@ def test_harvest_reads_every_page_and_writes_one_row_per_doi(registry: Any, tmp_
     rows = {r["doi"]: r for r in private.read_rows(tmp_path, registry.get("idweek_abstracts")).rows}  # type: ignore[union-attr]
     r1 = rows["10.1093/ofid/ofaf695.001"]
     assert r1["conference"] == "IDWeek" and r1["year"] == 2025 and r1["granularity"] == "abstract"
-    assert r1["abstract_number"] == "1" and r1["abstract_text"] == "Background we studied MRSA."
+    assert (
+        r1["abstract_number"] == "1"
+        and r1["abstract_text"] == "<jats:p>Background  we studied\nMRSA.</jats:p>"
+    )
     assert r1["abstract_tier"] == "public" and r1["abstract_licence"] == CC_BY
     assert r1["page_url"] == r1["doi_url"] == "https://doi.org/10.1093/ofid/ofaf695.001"
     assert r1["poster_url"] is None and r1["category"] is None and r1["session_type"] is None

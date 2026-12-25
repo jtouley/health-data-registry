@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_text
 name: CROI conference abstracts (abstract text, private store)
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: research_landscape
 description:
@@ -13,7 +13,10 @@ description:
     CROI Foundation' (the maintainer's decision of 23 Dec 2026), because CROI shows it on its public website and a fellow
     needs the whole abstract to paraphrase, cite and test what it found. The store stays private on Hugging Face
     and is never in a public release.
-  limitations: Text as shown on the page, one paragraph a line; figures and tables are not kept.
+  limitations: Text as shown on the page, one paragraph a line; figures and tables are not kept. A year is
+    complete only once every abstract CROI's listing counts for it has been read, except pages CROI's site no longer
+    has; answers say how many of those are missing. Until then the texts read so far are held and answers say how
+    many of the listed abstracts they are.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/
@@ -76,8 +79,9 @@ schema:
     logicalType: string
     required: false
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph a
-      line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in full
-      with its citation and link (the maintainer's decision of 23 Dec 2026).
+      line, no word changed; a number raised after a number is written with ^ (10^5), since plain text would read
+      105. A raised reference mark after a number is written the same way (123^1), so ^ is not always a power. © CROI Foundation; kept in its private store, never in a public release. Given in full with its citation
+      and link (the maintainer's decision of 23 Dec 2026).
     customProperties:
     - property: role
       value: attribute

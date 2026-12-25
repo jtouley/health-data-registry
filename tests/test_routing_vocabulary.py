@@ -20,6 +20,7 @@ def _raw() -> dict[str, Any]:
         "outlook": {"verbs": list(v.outlook_verbs), "outcomes": list(v.outlook_outcomes)},
         "literature_words": sorted(v.literature_words),
         "search_filler": sorted(v.search_filler),
+        "search_names": [{"names": list(n), "relation": r, "source": s} for n, r, s in v.search_names],
         "literature_connectors": [{"id": i, "name": n} for i, n in v.literature_connectors],
         "not_a_meeting": sorted(v.not_a_meeting),
         "meeting_beside_literature_word": sorted(v.meeting_beside_literature_word),
@@ -62,6 +63,17 @@ def test_a_missing_or_empty_word_list_is_refused(key: str) -> None:
         coverage.parse_vocabulary(raw)
     del raw[key]
     with pytest.raises(coverage.VocabularyError, match=key):
+        coverage.parse_vocabulary(raw)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [None, [], [{"names": ["one"], "relation": "r", "source": "x"}], [{"names": ["a", "b"], "source": "x"}]],
+)
+def test_a_name_group_needs_two_names_and_a_source(bad: Any) -> None:
+    raw = _raw()
+    raw["search_names"] = bad
+    with pytest.raises(coverage.VocabularyError, match="search_names"):
         coverage.parse_vocabulary(raw)
 
 

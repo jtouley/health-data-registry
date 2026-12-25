@@ -6,7 +6,9 @@ dataset: cdc_tb_age_group
 # counts through the age_group breakdown. CDC prints no all-ages rate in this table, so there is no all-ages rate
 # series for the breakdown to split: each age group's rate is its own series, gated on age words, which get_series
 # returns side by side for a question such as "tuberculosis rate by age".
-version: 0.1.0
+# 0.2.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+# 0.3.0 (#882): the all-ages count declares that the race and ethnicity table prints the same figure.
+version: 0.3.0
 dimensions:
   - name: age_group
     column: age_group
@@ -48,6 +50,12 @@ series:
     filters: {age_group: "Total cases"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
+    # An exact structural fact of CDC's two tables (#882).
+    same_figure_as:
+      - dataset: cdc_tb_race_ethnicity
+        series: "Tuberculosis disease, all races and ethnicities (verified cases, CDC national surveillance, United States, 1993-2024)"
+        source: "CDC's age-group and race/ethnicity tables print the same 'Total cases' in every year 1993 to 2024, checked on both pages 2026-12-25: https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html and https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html"
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, ages 0─4 (CDC national surveillance, United States)"
     metric: tb_incidence_rate_by_age
@@ -55,6 +63,7 @@ series:
     filters: {age_group: "0─4"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["age", "ages", "age group", "age groups"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, ages 5─14 (CDC national surveillance, United States)"
@@ -63,6 +72,7 @@ series:
     filters: {age_group: "5─14"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["age", "ages", "age group", "age groups"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, ages 15─24 (CDC national surveillance, United States)"
@@ -71,6 +81,7 @@ series:
     filters: {age_group: "15─24"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["age", "ages", "age group", "age groups"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, ages 25─44 (CDC national surveillance, United States)"
@@ -79,6 +90,7 @@ series:
     filters: {age_group: "25─44"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["age", "ages", "age group", "age groups"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, ages 45─64 (CDC national surveillance, United States)"
@@ -87,6 +99,7 @@ series:
     filters: {age_group: "45─64"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["age", "ages", "age group", "age groups"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, ages ≥65 (CDC national surveillance, United States)"
@@ -95,6 +108,7 @@ series:
     filters: {age_group: "≥65"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["age", "ages", "age group", "age groups"]
 # CDC publishes each year's count again by age group (the table's column groups, read into the age_group column).
 breakdowns:

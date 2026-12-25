@@ -20,8 +20,7 @@ grain: One row is one age group on the COVID-19 or influenza age chart.
 refresh: weekly
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
-    live and never stored
+  name: michigan.gov's terms, which forbid copying without the State's written permission
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
@@ -53,8 +52,7 @@ caveats:
   for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - 'Age groups are kept as labelled: 0 through 4 years, 5 through 17 years, 18 through 49 years, 50 through
   64 years, 65 through 74 years, 75 years and older.'
-- michigan.gov's terms forbid copying its content without the State's written permission, so this source
-  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+- michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
 gbd:
   location_column: null

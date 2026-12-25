@@ -20,7 +20,8 @@ they are served, it also counts, for each dataset a tool read:
 - which dataset it was, by the project's own short name for it, such as cdc_nndss_weekly (the name in our
   catalog, never your words). Some names say which condition or place a dataset covers, such as cdc_lyme_county
   or mdhhs_measles_county, so in an hour with only one or two questions the count can show which dataset was used;
-- roughly how many rows the tool read from it: none, 1 to 50, 51 to 500, 501 to 4,999, or 5,000 or more;
+- roughly how many rows the tool read from it: none, 1 to 50, 51 to 500, 501 to 4,999, or 5,000 or more, or only
+  that reading it failed (it took too long, for example);
 - roughly how long the answer was: under 1,000 characters, 1,000 to 10,000, 10,000 to 50,000, over 50,000, or
   very large.
 

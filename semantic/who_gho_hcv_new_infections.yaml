@@ -1,0 +1,80 @@
+dataset: who_gho_hcv_new_infections
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+- name: data_nature
+  column: dim1
+  type: categorical
+  non_additive: true
+  non_additive_reason: each value is read on its own
+  description: 'Where the figure came from, as WHO codes it: DATANATURE_MODELLED (a WHO modelled estimate, with
+    a range) or DATANATURE_COUNTRYREPORTED (the country''s own report, no range).'
+measures:
+- name: hcv_new_infections
+  column: numeric_value
+  kind: estimate
+  unit: new infections per year
+  description: The number of new and relapse cases of viraemic hepatitis C in the year.
+- name: hcv_new_infections_low
+  column: low
+  kind: lower_bound
+  unit: new infections per year
+  description: Lower bound of WHO's range.
+- name: hcv_new_infections_high
+  column: high
+  kind: upper_bound
+  unit: new infections per year
+  description: Upper bound of WHO's range.
+metrics:
+- name: hcv_new_infections_modelled
+  description: New hepatitis C infections, WHO modelled estimate.
+  measure: hcv_new_infections
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'DATANATURE_MODELLED'
+  uncertainty:
+    lower: hcv_new_infections_low
+    upper: hcv_new_infections_high
+    level_stated: false
+- name: hcv_new_infections_country_reported
+  description: New hepatitis C infections, reported by the country.
+  measure: hcv_new_infections
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'DATANATURE_COUNTRYREPORTED'
+  uncertainty:
+    lower: hcv_new_infections_low
+    upper: hcv_new_infections_high
+    level_stated: false
+series:
+- condition: HEPATITIS_HCV_INFECTIONS_NEW_NUM
+  label: New hepatitis C infections, WHO modelled estimate
+  metric: hcv_new_infections_modelled
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+- condition: HEPATITIS_HCV_INFECTIONS_NEW_NUM
+  label: New hepatitis C infections, reported by the country
+  metric: hcv_new_infections_country_reported
+  measure: estimate
+  location_dimension: place
+  time_dimension: year

@@ -20,6 +20,7 @@ from health_data_registry import (
     derived_marts,
     doi_harvest,
     ingest,
+    listing,
     private,
     private_fill,
     private_listing,
@@ -31,6 +32,7 @@ from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
 from health_data_registry.store import RawFetch
+from tests import croi_pages
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.ingest_helpers import Recording, crawl, response
 
@@ -672,3 +674,38 @@ def test_the_hub_client_carries_the_token(monkeypatch: pytest.MonkeyPatch) -> No
     sent = "made-up-value"
     monkeypatch.setenv("HF_TOKEN", f" {sent}\n")
     assert ingest.client().token == sent
+
+
+@pytest.mark.parametrize("end", ["slice", "time"])
+def test_the_year_so_far_reaches_the_private_datasets(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    monkeypatch.setenv("HDR_CRAWL_LOCKS", str(tmp_path / "locks"))
+    now = [2_000_000.0]  # the 120 s pace passes on a clock of our own
+    monkeypatch.setattr(
+        listing, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+    )
+    site = croi_pages.Site(13)
+
+    def get(url: str) -> RawFetch:
+        if end == "time" and url == croi_pages.page_url(4):
+            raise checkpoint.TimeUp("this run's time is spent")
+        return site(url)
+
+    hub = FakeHub()
+    run = job(
+        catalogue,
+        tmp_path,
+        "croi_abstracts_index",
+        get,
+        years="2025",
+        max_requests=5 if end == "slice" else 50,
+    )
+    assert ingest.ingest(run, api=hub) == (
+        0 if end == "slice" else 1
+    )  # unfinished: the report and exit say so
+    for sid in ("croi-abstracts-index", "croi-abstracts-text"):
+        kept = hub.repos[f"jtouley/health-data-registry-private-{sid}"]
+        held = json.loads(kept["year=2025.manifest.json"])
+        assert (held["complete"], held["rows"], held["listing_total"]) == (False, 4, 13)
+        assert len(kept["year=2025.jsonl"].splitlines()) == 4
