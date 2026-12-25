@@ -541,7 +541,8 @@ def write_rows(
     """Write rows into one partition file of the source's private area. Returns its size.
 
     By default the rows are upserted by primary key. ``replace`` (a complete run) makes the partition exactly
-    these rows, so a DOI that has left the supplement, or text kept under an earlier policy, is removed. Stored
+    these rows, so whatever the caller didn't pass is removed (the DOI harvest passes the stored rows its listing
+    left out: doi_harvest.left_out). Stored
     rows are projected onto the current contract's columns. A key already stored in another partition of the
     source is refused (the primary key is unique across the source). A manifest beside the partition
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
