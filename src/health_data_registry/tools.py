@@ -1882,7 +1882,7 @@ def describe_dataset(
         lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
     lines += [
         "",
-        f"{NAME_LABEL} {info['source_name']}",
+        f"{NAME_LABEL} {info['source_name']} ({ds.id})",
         f"{CITE_LABEL} {info['citation']}",
         f"Licence: {info['licence']}",
         f"Review status: {e.status}",
@@ -2017,12 +2017,23 @@ COVARIATE_ALONE = (
     f"a covariate: it describes places, not a disease, so it is {BESIDE} and never answers on its own; ask about "
     "an infectious disease in the same places"
 )
+COVARIATE_UNPAIRED = (
+    f"a covariate, {BESIDE}: no loaded source for the disease asked about fits these places and years, so there is "
+    "no rate here to set it beside"
+)
 
 
 def _named(ids: Sequence[str], most: int = 3) -> str:
     """Up to `most` source ids, saying how many more were left out."""
     shown = list(ids[:most]) + ([f"{len(ids) - most} more"] if len(ids) > most else [])
     return _listed(shown)
+
+
+def _no_partner(registry: Registry, rows: list[list[Any]]) -> str:
+    """Why a covariate has nothing to sit beside: the question named no disease, or it named one that no loaded
+    source fits (its sources matched the condition and were all ruled out)."""
+    asked = any(d[4][1] < 0 and "infectious_disease" in registry.get(d[0]).entry.research_areas for d in rows)
+    return COVARIATE_UNPAIRED if asked else COVARIATE_ALONE
 
 
 def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> None:
@@ -2050,7 +2061,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
             d for d in candidates if set(registry.get(d[0]).entry.geography) & set(cov.entry.geography)
         ]
         if r[1] == "no":
-            r[2] = "; ".join([*own, COVARIATE_NOTE if candidates else COVARIATE_ALONE])
+            r[2] = "; ".join([*own, COVARIATE_NOTE if candidates else _no_partner(registry, rows)])
             continue
         if not partners:
             r[1] = "no"
@@ -2059,7 +2070,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
                 f"goes down to {_geography_words(cov.entry.geography)}, so there is no rate to set it beside; "
                 f"{COVARIATE_NOTE}"
                 if candidates
-                else COVARIATE_ALONE
+                else _no_partner(registry, rows)
             )
             continue
         years = (cov.entry.years.start, cov.entry.years.end)
@@ -4753,6 +4764,11 @@ def _cant_split(ds: Dataset, s: Series, kind: str) -> str:
     )
 
 
+def _labels_held(ds: Dataset, said: str, shown: Sequence[str]) -> dict[str, str]:
+    """A refusal's list of one source's labels for a kind of subgroup; nothing when its loaded copy has none."""
+    return {f"{ds.id} {said} values": ", ".join(shown[:SUBGROUP_LABELS_SHOWN])} if shown else {}
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -4852,7 +4868,7 @@ def with_breakdowns(
             hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
             if not hits:
                 shown = [b.said(v) for v in values]
-                available[f"{ds.id} {said} values"] = ", ".join(shown[:SUBGROUP_LABELS_SHOWN])
+                available |= _labels_held(ds, said, shown)
                 if (ds.id, kind, s.label) not in unmatched:
                     unmatched.add((ds.id, kind, s.label))
                     notes.append(
@@ -4863,7 +4879,7 @@ def with_breakdowns(
                         if values
                         else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
                         f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
-                        "rows for everyone."
+                        "figures; each label says whom they cover."
                     )
                 bound = []
                 break

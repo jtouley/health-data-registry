@@ -113,3 +113,14 @@ def test_crawl_delay_never_sleeps_past_a_hosted_call_deadline(monkeypatch: pytes
     with call_deadline(60.0):
         rb.wait_turn("https://data.cdc.gov/resource/y.json")
     assert clock.slept == [5.0]
+
+
+def test_a_shared_pace_never_spends_the_budget_on_our_own_floor(monkeypatch: pytest.MonkeyPatch) -> None:
+    # HDR_PACE_SCALE: parallel jobs each wait longer; a crawl one job could finish still finishes.
+    fake(monkeypatch, {"data.cdc.gov": ""})
+    monkeypatch.setenv("HDR_PACE_SCALE", "4")
+    clock = Clock()
+    rb = crawl.Robots(HOSTS, paced_hosts=HOSTS, sleep=clock.sleep, clock=clock, budget_s=240)
+    for _ in range(20):
+        rb.wait_turn("https://data.cdc.gov/a")
+    assert set(clock.slept) == {40.0} and rb.waited == 0.0
