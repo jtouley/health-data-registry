@@ -76,8 +76,6 @@ from health_data_registry.adapters.pdf_tables import (
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.isolation import (
     KILL_MARGIN_S,
-    MIB,
-    NOT_STARTED,
     Isolation,
     IsolationRefused,
     Job,
@@ -354,24 +352,6 @@ def records_of(
     return read_document(cfg, content, uses=uses, url=url).records
 
 
-class _ReportChild(Isolation):
-    """isolation.py's killable child (its start method, deadline kill and reaping), parsing one report instead of
-    running a query. A page with a huge content stream runs inside one PDF library call, which read_pdf's own time
-    limit can't stop and nothing there bounds in memory."""
-
-    def _start(self, job: Job) -> tuple[Any, Any, Any]:
-        try:
-            ctx = self.context()
-            reader, writer = ctx.Pipe(duplex=False)
-            args = (job, writer, self.memory_mb * MIB)
-            proc = ctx.Process(target=_report_child, args=args, daemon=True, name="hdr-pdf")
-            proc.start()
-        except Exception:  # noqa: BLE001 - out of descriptors, memory or processes: one plain refusal
-            raise IsolationRefused("engine_failed", NOT_STARTED) from None
-        writer.close()
-        return reader, writer, proc
-
-
 def _out_of_memory(e: BaseException | None) -> bool:
     """Whether a MemoryError is behind this refusal; the PDF library wraps one in an exception of its own."""
     while e is not None and not isinstance(e, MemoryError):
@@ -380,8 +360,10 @@ def _out_of_memory(e: BaseException | None) -> bool:
     return e is not None
 
 
-def _report_child(job: Job, conn: Any, memory_bytes: int) -> None:
-    """The child's whole life: isolation's limits and a CPU limit, one report read, one reply (JSON, never pickle)."""
+def _report_child(job: Job, conn: Any, memory_bytes: int | None) -> None:
+    """What isolation.py's killable child runs to parse one report instead of a query: its limits and a CPU limit,
+    one report read, one reply (JSON, never pickle). A page with a huge content stream runs inside one PDF library
+    call, which read_pdf's own time limit can't stop and nothing there bounds in memory."""
     scrub_environment()
     quiet_output()
     limit_arenas()
@@ -409,9 +391,9 @@ def _report_child(job: Job, conn: Any, memory_bytes: int) -> None:
 
 
 @functools.cache
-def _reports() -> _ReportChild:
+def _reports() -> Isolation:
     """One per process, so a child that won't die is remembered and no further report is started beside it."""
-    return _ReportChild()
+    return Isolation(child=_report_child)
 
 
 _REFUSALS = {

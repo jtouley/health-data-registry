@@ -9,6 +9,7 @@ import pytest
 
 from health_data_registry.adapters import pages, pdf_table
 from health_data_registry.adapters.pdf_tables import PdfLayoutError
+from health_data_registry.isolation import Isolation
 from health_data_registry.source_config import PdfTableConfig
 from tests.adapters.helpers import HOST, Site, entry
 from tests.adapters.pdf_fixture import Ruled, Table, render, render_ruled
@@ -65,15 +66,15 @@ def test_a_layout_refusal_comes_back_in_its_own_words() -> None:
         read_live(render(Table(("2025",), (("g", "x", ("1",)),), label_header="Other", group_header="Else")))
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory limit is enforced on Linux only")
 def test_a_content_stream_that_expands_hugely_is_refused_and_this_process_survives(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bomb = stream_pdf(b" " * 2**20, 1100)
     assert len(bomb) < 2_000_000
-    small = pdf_table._ReportChild(memory_mb=1024)
+    small = Isolation(memory_mb=1024, child=pdf_table._report_child)
     monkeypatch.setattr(pdf_table, "_reports", lambda: small)
-    with pytest.raises(PdfLayoutError, match="more memory"):
+    # The memory limit is enforced on Linux (the hosted server) only; elsewhere the read is refused another way.
+    with pytest.raises(PdfLayoutError, match="more memory" if sys.platform.startswith("linux") else ""):
         read_live(bomb)
     assert read_live(REPORT).records and not small.poisoned()
 

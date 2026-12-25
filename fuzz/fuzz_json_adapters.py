@@ -60,13 +60,13 @@ def TestOneInput(data: bytes) -> None:
     def fetch(_url: str) -> RawFetch:
         return raw
 
-    runs: tuple[Callable[[], object], ...] = (
-        lambda: _check(socrata.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
-        lambda: socrata.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
-        lambda: _check(who_gho.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
-        lambda: who_gho.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
-    )
-    for run in runs:
+    runs: dict[str, Callable[[], object]] = {
+        "socrata.pages": lambda: _check(socrata.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
+        "socrata.publisher_fields": lambda: socrata.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
+        "who_gho.pages": lambda: _check(who_gho.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
+        "who_gho.publisher_fields": lambda: who_gho.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
+    }
+    for run in runs.values():
         try:
             run()
         except ValueError:
