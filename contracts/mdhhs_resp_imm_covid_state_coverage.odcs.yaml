@@ -32,14 +32,16 @@ schema:
   description: One row is one week of statewide COVID-19 immunization coverage; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
   dataGranularityDescription: One row is one week of statewide COVID-19 immunization coverage; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
   context:
-    instructions: "Read one week ending date. Coverage is the percent reached by that week, on a 0 to 100 scale."
+    instructions: "Read one week ending date. Coverage is the percent reached by that week, on a 0 to 100 scale. It is the running figure for the row's season and starts again from near zero in the next. doses is a running count, not the week's doses. No column numbers the week within a season, so when you compare seasons, state which week-ending dates you paired."
     constraints:
       - id: coverage-not-added
         constraint: "Do not add coverage across weeks or vaccines without saying that the sum is not coverage. Each week's figure is already cumulative."
+      - id: running-count-not-added
+        constraint: "Do not add doses across weeks without saying that it is a running count, so the sum counts doses again."
       - id: marked-is-not-zero
         constraint: "Do not read a figure the dashboard marks in place of a number as 0."
       - id: doses-or-people
-        constraint: "Do not call the cumulative count doses or people without saying that the dashboard words it both ways."
+        constraint: "Do not call the running count in the doses column doses or people without saying that the dashboard words it both ways."
       - id: counts-can-rise
         constraint: "Do not call a week's figure final without saying that dose counts may increase later, when doses are reported late."
       - id: residence-unstated
