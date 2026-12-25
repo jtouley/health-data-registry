@@ -1,0 +1,511 @@
+id: cdc_nndss_weekly_2014_2021
+title: NNDSS Weekly Tables, 2014 to 2021
+summary: "NNDSS weekly provisional counts of notifiable infectious diseases as each week's table printed them, 2014 to 2021."
+agency: CDC
+publisher: Centers for Disease Control and Prevention, Office of Public Health Data, Surveillance, and Technology (National Notifiable Diseases Surveillance System)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [stis, tb, hais_amr, respiratory]
+years: {start: 2014, end: 2021}
+geography: [nation, region, state, city]
+shape: surveillance_series
+grain: "One row is one reporting area by MMWR year, MMWR week and condition as that week's table named it, with the week's count, the previous 52-week maximum (and median, 2014-2018) and the year-to-date counts for that year and the year before."
+refresh: irregular
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS weekly tables, 2014-2021 (one dataset per table and year). https://data.cdc.gov (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  portal: socrata
+  host: data.cdc.gov
+  dataset: nndss-weekly-tables-2014-2021
+  landing_url: https://data.cdc.gov/browse?q=NNDSS+TABLE
+  # One listed dataset: the others are in scope by their own exact paths (socrata.tables), and nothing else is.
+  api_url: https://data.cdc.gov/resource/qz8t-eu2e.json
+  socrata:
+    # CDC publishes each weekly table as one dataset per year and group of conditions, each with its own columns.
+    # Listed from the catalog search (api.us.socrata.com, domains=data.cdc.gov, q=NNDSS TABLE), read 2026-12-25.
+    # Left out, and why: the 42 tables of 2019 that run only to week 21 (the same rows are in the 52-week tables,
+    # whose values match except Q fever's; see the contract's openQuestions), except the one with no 52-week
+    # copy (5nfe-wsjn); "Table I" of infrequently reported diseases (another layout); the quarterly tuberculosis
+    # tables; the 2022 tables, which cdc_nndss_weekly covers; and the 2020 week 1 rows of fc5f-ixvg, a 2019
+    # table, which the 2020 tables also hold with other figures.
+    tables:
+      - {id: qz8t-eu2e}  # 2014: Table II. Babesiosis to Coccidioidomycosis
+      - {id: b36e-ru3r}  # 2014: Table II. Cryptosporidiosis to Dengue Hemorrhagic Fever
+      - {id: edtz-vibe}  # 2014: Table II. Ehrlichiosis/Anaplasmosis
+      - {id: 9ix3-ryt6}  # 2014: Table II. Giardiasis to Haemophilus influenza
+      - {id: rg4j-6mcc}  # 2014: Table II. Hepatitis (viral, acute)
+      - {id: 23gt-ssfe}  # 2014: Table II. Invasive Pneumococcal to Legionellosis
+      - {id: y6uv-t34t}  # 2014: Table II. Lyme disease to Meningococcal
+      - {id: 8rkx-vimh}  # 2014: Table II. Mumps to Rabies, animal
+      - {id: 52cr-rw4k}  # 2014: Table II. Salmonellosis to Shigellosis
+      - {id: fqve-8wzt}  # 2014: Table II. Spotted Fever Rickettsiosis to Syphilis
+      - {id: ig4m-ub43}  # 2014: Table II. Varicella to West Nile virus disease
+      - {id: s5s8-d82d}  # 2015: Table II. Babesiosis to Campylobacteriosis
+      - {id: 97tt-n3j3}  # 2015: Table II. Chlamydia to Coccidioidomycosis
+      - {id: 9n3x-apcd}  # 2015: Table II. Cryptosporidiosis to Dengue
+      - {id: j9id-xrm6}  # 2015: Table II. Ehrlichiosis/Anaplasmosis
+      - {id: mpdg-hf57}  # 2015: Table II. Giardiasis to Haemophilus influenza
+      - {id: 65xe-6neq}  # 2015: Table II. Hepatitis (viral, acute)
+      - {id: ydsy-yh5w}  # 2015: Table II. Invasive Pneumococcal to Legionellosis
+      - {id: 7pb7-w9us}  # 2015: Table II. Lyme disease to Meningococcal
+      - {id: d69q-iyrb}  # 2015: Table II. Mumps to Rabies, animal
+      - {id: d6kj-devz}  # 2015: Table II. Rubella to Salmonellosis
+      - {id: n3wf-wtep}  # 2015: Table II. Shiga toxin to Shigellosis
+      - {id: ekd3-qu3w}  # 2015: Table II. Spotted Fever Rickettsiosis to Syphilis
+      - {id: nf22-99pv}  # 2015: Table II. Tetanus to Vibriosis
+      - {id: r7hc-32zu}  # 2015: Table II. West Nile virus disease
+      - {id: 4y34-2pku}  # 2016: Table II. Babesiosis to Campylobacteriosis
+      - {id: n835-hpyp}  # 2016: Table II. Chlamydia to Coccidioidomycosis
+      - {id: kikd-77zw}  # 2016: Table II. Cryptosporidiosis to Dengue
+      - {id: keia-pvvn}  # 2016: Table II. Ehrlichiosis/Anaplasmosis
+      - {id: afja-b25e}  # 2016: Table II. Giardiasis to Haemophilus influenza
+      - {id: 7vnz-2mjz}  # 2016: Table II. Hepatitis (viral, acute)
+      - {id: yqwx-bvu7}  # 2016: Table II. Invasive Pneumococcal to Legionellosis
+      - {id: 93k9-hy54}  # 2016: Table II. Lyme disease to Meningococcal
+      - {id: bfe6-2gyq}  # 2016: Table II. Mumps to Rabies, animal
+      - {id: 4qb4-rsd8}  # 2016: Table II. Rubella to Salmonellosis
+      - {id: xv7k-8e7s}  # 2016: Table II. Shiga toxin to Shigellosis
+      - {id: 6jgb-zrsp}  # 2016: Table II. Spotted Fever Rickettsiosis to Syphilis
+      - {id: tj26-bdgd}  # 2016: Table II. Tetanus to Vibriosis
+      - {id: sd5c-m3g5}  # 2016: Table II. West Nile virus disease
+      - {id: xuah-ug7z}  # 2017: Table II. Babesiosis to Campylobacteriosis
+      - {id: 7mbm-jety}  # 2017: Table II. Chlamydia to Coccidioidomycosis
+      - {id: yakh-mjxn}  # 2017: Table II. Cryptosporidiosis to Dengue
+      - {id: gz3p-wzwf}  # 2017: Table II. Ehrlichiosis and Anaplasmosis
+      - {id: irpc-yf8f}  # 2017: Table II. Giardiasis to Haemophilus influenza
+      - {id: vxsn-2csw}  # 2017: Table II. Hepatitis (viral, acute) A & B
+      - {id: swv3-ghj7}  # 2017: Table II. Hepatitis (viral, acute) C
+      - {id: 9yc3-yir3}  # 2017: Table II. Invasive Pneumococcal Diseases, Age <5
+      - {id: mbsb-z5f8}  # 2017: Table II. Invasive Pneumococcal Diseases, All Ages
+      - {id: 33kn-dpz2}  # 2017: Table II. Legionellosis to Malaria
+      - {id: hatw-7gqy}  # 2017: Table II. Meningococcal to Pertussis
+      - {id: scxv-4u4u}  # 2017: Table II. Rabies, animal to Rubella, congenital syndrome
+      - {id: hwyq-75wu}  # 2017: Table II. Salmonellosis to Shigellosis
+      - {id: 75b3-73qi}  # 2017: Table II. Spotted Fever Rickettsiosis to Syphilis
+      - {id: jz7r-jrma}  # 2017: Table II. Tetanus to Varicella
+      - {id: m5zs-rf6r}  # 2017: Table II. West Nile virus disease
+      - {id: 8n2k-mkiw}  # 2018: Table II. Babesiosis to Campylobacteriosis
+      - {id: 6tk5-h85s}  # 2018: Table II. Carbapenemase-producing carbapenem-resistant Enterobacteriac
+      - {id: 5egk-p6rd}  # 2018: Table II. Chlamydia trachomatis infection to Coccidioidomycosis
+      - {id: fhc9-h3em}  # 2018: Table II. Cryptosporidiosis to Dengue virus infection
+      - {id: 5pe9-px25}  # 2018: Table II. Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum inf
+      - {id: cucp-zsht}  # 2018: Table II. Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection t
+      - {id: m6gf-vfkz}  # 2018: Table II. Giardiasis to Haemophilus influenza
+      - {id: btcp-84tv}  # 2018: Table II. Hepatitis (viral, acute, by type) A & B
+      - {id: x2iq-5477}  # 2018: Table II. Hepatitis (viral, acute, by type) C
+      - {id: mk6z-83q2}  # 2018: Table II. Invasive pneumococcal disease, age <5
+      - {id: n24i-76tn}  # 2018: Table II. Invasive pneumococcal disease, all ages
+      - {id: acdz-tk8j}  # 2018: Table II. Legionellosis to Malaria
+      - {id: 9qys-crt2}  # 2018: Table II. Meningococcal disease to Pertussis
+      - {id: qvvb-s7gu}  # 2018: Table II. Rabies, animal to Rubella, congenital syndrome
+      - {id: 6rpz-c2y5}  # 2018: Table II. Salmonellosis (excluding typhoid fever and paratyphoid fever
+      - {id: efpc-rr7b}  # 2018: Table II. Spotted fever rickettsiosis to Syphilis, primary and seconda
+      - {id: i42d-szcv}  # 2018: Table II. Tetanus to Varicella
+      - {id: ttj2-zsyk}  # 2018: Table II. Vibriosis
+      - {id: rxmp-xjpc}  # 2018: Table II. West Nile to Zika
+      - {id: ttjk-6u2v}  # 2019: TABLE 1A. Anthrax to Arboviral diseases, Eastern equine encephalitis v
+      - {id: q9sm-44y3}  # 2019: TABLE 1AA.  Poliovirus infection, nonparalytic to Psittacosis
+      - {id: ygrm-jkkz}  # 2019: TABLE 1BB. Q fever, Total to Q fever, Chronic
+      - {id: 7kht-czfj}  # 2019: TABLE 1C. Arboviral diseases, St. Louis encephalitis virus to Western
+      - {id: usyq-s7ip}  # 2019: TABLE 1CC. Rabies, Animal to Rabies, Human
+      - {id: fc5f-ixvg, mmwr_year: 2019}  # 2019: TABLE 1D. Arboviral diseases, West Nile virus to Babesiosis
+      - {id: 2khz-k7sv}  # 2019: TABLE 1DD. Rubella to Rubella, congenital syndrome
+      - {id: qwf3-87ny}  # 2019: TABLE 1E. Botulism, Foodborne to Botulism, Other
+      - {id: fuzh-wm4c}  # 2019: TABLE 1EE. Salmonella Paratyphi infection to Salmonellosis (excluding
+      - {id: 8rsa-pnhx}  # 2019: TABLE 1F. Brucellosis to Candida auris, clinical
+      - {id: mvsw-zuaf}  # 2019: TABLE 1FF. Severe acute respiratory syndrome-associated coronavirus di
+      - {id: kx9y-asbg}  # 2019: TABLE 1G. Carbapenemase-producing carbapenem-resistant Enterobacteriac
+      - {id: mv87-mh7a}  # 2019: TABLE 1GG. Spotted fever rickettsiosis, Confirmed to Smallpox
+      - {id: xsi2-33p5}  # 2019: TABLE 1H. Cholera to Coccidioidomycosis
+      - {id: b6np-zdqj}  # 2019: TABLE 1HH. Streptococcal toxic shock syndrome to Syphilis, Primary and
+      - {id: p8ia-4jqj}  # 2019: TABLE 1I. Cryptosporidiosis to Cyclosporiasis
+      - {id: 6yz5-ufy2}  # 2019: TABLE 1II. Tetanus to Trichinellosis
+      - {id: w7ew-4aqz}  # 2019: TABLE 1J. Dengue virus infections, Dengue to Severe dengue
+      - {id: mik5-by93}  # 2019: TABLE 1JJ. Tularemia to  Vancomycin-intermediate Staphylococcus aureus
+      - {id: 6dep-qtzm}  # 2019: TABLE 1K. Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum inf
+      - {id: dy4n-fbwg}  # 2019: TABLE 1KK. Vancomycin-resistant Staphylococcus aureus to Varicella mor
+      - {id: qpq4-k3td}  # 2019: TABLE 1L. Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection t
+      - {id: u92k-ms37}  # 2019: TABLE 1LL. Vibriosis, Confirmed to Vibriosis, Probable
+      - {id: h4wb-nae4}  # 2019: TABLE 1M. Gonorrhea to Haemophilus influenzae, invasive disease (age <
+      - {id: 2i8i-dz8i}  # 2019: TABLE 1MM. Viral hemorrhagic fevers, Crimean-Congo hemorrhagic fever v
+      - {id: cvcu-witw}  # 2019: TABLE 1N. Haemophilus influenzae, invasive disease, (age <5 years), No
+      - {id: r8hr-3jkm}  # 2019: TABLE 1NN. Viral hemorrhagic fevers, Junin virus to Viral hemorrhagic
+      - {id: azpx-5hzx}  # 2019: TABLE 1O.  Hansen's disease to Hantavirus pulmonary syndrome
+      - {id: 5nfe-wsjn}  # 2019: TABLE 1OO. Viral hemorrhagic fevers, Machupo virus to Viral hemorrhagi
+      - {id: wgyw-mswy}  # 2019: TABLE 1P.  Hemolytic uremic syndrome post-diarrheal to Hepatitis (vira
+      - {id: qz67-9a9h}  # 2019: TABLE 1PP. Yellow fever to Zika virus disease, non-congenital
+      - {id: 8ezu-y38w}  # 2019: TABLE 1Q. Hepatitis B, perinatal infection to Hepatitis C (viral, acut
+      - {id: tv5g-74as}  # 2019: TABLE 1R. Hepatitis C, perinatal infection to Influenza-associated ped
+      - {id: rwap-xbst}  # 2019: TABLE 1S. Invasive pneumococcal disease, all ages, Confirmed to Invasi
+      - {id: gui6-i83p}  # 2019: TABLE 1T. Invasive pneumococcal disease, age<5 , Confirmed to Invasive
+      - {id: 484g-ihkb}  # 2019: TABLE 1U. Legionellosis to Listeriosis
+      - {id: jf8m-mtc3}  # 2019: TABLE 1V. Malaria to Measles, Imported
+      - {id: bkwy-pyv3}  # 2019: TABLE 1W. Meningococcal disease, All serogroups to Meningococcal disea
+      - {id: d7xj-2da2}  # 2019: TABLE 1X. Meningococcal disease,  Other serogroups to Meningococcal di
+      - {id: cjin-8pa3}  # 2019: TABLE 1Y. Mumps to Novel influenza A virus infections
+      - {id: cqcc-kwwr}  # 2019: TABLE 1Z. Pertussis to Poliomyelitis, paralytic
+      - {id: 9gny-cbhc}  # 2019: Table 1B. Arboviral diseases, neuroinvasive and non-neuroinvasive, Jam
+      - {id: v2mh-3yzr}  # 2020: TABLE 1A. Anthrax to Arboviral diseases, Eastern equine encephalitis v
+      - {id: 52kh-2h7i}  # 2020: TABLE 1AA. Poliovirus infection, nonparalytic to Psittacosis
+      - {id: j6gu-p9yd}  # 2020: TABLE 1BB. Q fever, Total to Q fever, Chronic
+      - {id: 6kf3-4udg}  # 2020: TABLE 1CC. Rabies, Animal to Rabies, Human
+      - {id: smic-9bf9}  # 2020: TABLE 1DD. Rubella to Rubella, congenital syndrome
+      - {id: mvaf-qxac}  # 2020: TABLE 1EE. Salmonella Paratyphi infection to Salmonellosis (excluding
+      - {id: x8jf-txib}  # 2020: TABLE 1FF. Severe acute respiratory syndrome-associated coronavirus di
+      - {id: 56mi-d4wu}  # 2020: TABLE 1GG. Smallpox to Streptococcal toxic shock syndrome
+      - {id: paqx-33a8}  # 2020: TABLE 1HH. Syphilis, Congenital to Syphilis, Primary and Secondary
+      - {id: qbrk-85z2}  # 2020: TABLE 1II. Tetanus to Trichinellosis
+      - {id: 7jik-jwvu}  # 2020: TABLE 1J. Dengue virus infections, Dengue to Severe dengue
+      - {id: efb8-zbb7}  # 2020: TABLE 1JJ. Tuberculosis to Tularemia
+      - {id: gepg-djaz}  # 2020: TABLE 1K. Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum inf
+      - {id: 29xv-7ajw}  # 2020: TABLE 1KK. Vancomycin-intermediate Staphylococcus aureus to Varicella
+      - {id: vzfn-ifh5}  # 2020: TABLE 1L. Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection t
+      - {id: kyph-4i8d}  # 2020: TABLE 1LL. Vibriosis, Confirmed to Vibriosis, Probable
+      - {id: u7e4-s8zi}  # 2020: TABLE 1M. Gonorrhea to Haemophilus influenzae, invasive disease, Age <
+      - {id: a93x-tfzm}  # 2020: TABLE 1MM. Viral hemorrhagic fevers, Crimean-Congo hemorrhagic fever v
+      - {id: d2zt-4m8y}  # 2020: TABLE 1N. Haemophilus influenzae, invasive disease, Age <5 years, Non-
+      - {id: axsa-zcg5}  # 2020: TABLE 1NN. Viral hemorrhagic fevers, Junin virus to Viral hemorrhagic
+      - {id: a9xa-yrhn}  # 2020: TABLE 1O. Hansen's disease to Hantavirus pulmonary syndrome
+      - {id: g3g2-srtq}  # 2020: TABLE 1OO. Viral hemorrhagic fevers, Machupo virus to Viral hemorrhagi
+      - {id: uu9i-eu7y}  # 2020: TABLE 1P. Hemolytic uremic syndrome post-diarrheal to Hepatitis B, acu
+      - {id: bk9t-cq4b}  # 2020: TABLE 1PP. Yellow fever to Zika virus disease, non-congenital
+      - {id: y4ut-ybj7}  # 2020: TABLE 1Q. Hepatitis B, perinatal infection to Hepatitis C, acute, Prob
+      - {id: ctu5-k6yz}  # 2020: TABLE 1R. Hepatitis C, perinatal infection to Influenza-associated ped
+      - {id: r9mz-pvtk}  # 2020: TABLE 1S. Invasive pneumococcal disease, all ages, Confirmed to Invasi
+      - {id: 5hvx-krph}  # 2020: TABLE 1T. Invasive pneumococcal disease, Age<5 years, Confirmed to Leg
+      - {id: dwmy-m9r6}  # 2020: TABLE 1U. Leptospirosis to Listeriosis, Probable
+      - {id: 7xhe-mv2e}  # 2020: TABLE 1V. Malaria to Measles, Indigenous
+      - {id: 4jje-6vv6}  # 2020: TABLE 1W. Meningococcal disease, All serogroups to Meningococcal disea
+      - {id: m8jv-u92i}  # 2020: TABLE 1X. Meningococcal disease, Other serogroups to Meningococcal dis
+      - {id: espg-acwi}  # 2020: TABLE 1Y. Mumps to Novel influenza A virus infections
+      - {id: 247v-f7n9}  # 2020: TABLE 1Z. Pertussis to Poliomyelitis, paralytic
+      - {id: pjtk-n43k}  # 2020: Table 1B. Arboviral diseases, Jamestown Canyon virus disease to Powass
+      - {id: 4ynm-6jgm}  # 2020: Table 1C. Arboviral diseases, St. Louis encephalitis virus disease to
+      - {id: rezz-ypcg}  # 2020: Table 1D. Arboviral diseases, Western equine encephalitis virus diseas
+      - {id: 4bft-6yws}  # 2020: Table 1E. Botulism, Foodborne to Botulism, Other (wound & unspecified)
+      - {id: i43m-djm6}  # 2020: Table 1F. Brucellosis to Candida auris, clinical
+      - {id: cds4-6y7t}  # 2020: Table 1G. Carbapenemase-producing carbapenem-resistant Enterobacteriac
+      - {id: bqmb-vyka}  # 2020: Table 1H.  Cholera to Coccidioidomycosis
+      - {id: n83i-w4cq}  # 2020: Table 1I. Cryptosporidiosis to Cyclosporiasis
+      - {id: ju63-2fep}  # 2021: TABLE 1A. Anthrax to Arboviral diseases, Eastern equine encephalitis v
+      - {id: mcdp-77g7}  # 2021: TABLE 1AA. Poliovirus infection, nonparalytic to Psittacosis
+      - {id: tdge-ieq8}  # 2021: TABLE 1BB. Q fever, Total to Q fever, Chronic
+      - {id: 9976-4iqj}  # 2021: TABLE 1CC. Rabies, Animal to Rabies, Human
+      - {id: iu3b-5ngj}  # 2021: TABLE 1DD. Rubella to Rubella, congenital syndrome
+      - {id: 2vtj-68zm}  # 2021: TABLE 1EE. Salmonella Paratyphi infection to Salmonellosis (excluding
+      - {id: cw4r-vcr3}  # 2021: TABLE 1FF. Severe acute respiratory syndrome-associated coronavirus di
+      - {id: 7rci-qmm9}  # 2021: TABLE 1GG. Smallpox to Streptococcal toxic shock syndrome
+      - {id: 6ie8-bpiy}  # 2021: TABLE 1HH. Syphilis, Congenital to Syphilis, Primary and Secondary
+      - {id: 9x7v-wy9u}  # 2021: TABLE 1II. Tetanus to Trichinellosis
+      - {id: 9axm-gjt8}  # 2021: TABLE 1J. Dengue virus infections, Dengue to Severe dengue
+      - {id: rbrz-y4zd}  # 2021: TABLE 1JJ. Tuberculosis to Tularemia
+      - {id: 9d9z-vf8f}  # 2021: TABLE 1K. Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum inf
+      - {id: rtjs-ain8}  # 2021: TABLE 1KK. Vancomycin-intermediate Staphylococcus aureus to Varicella
+      - {id: 8cyw-fici}  # 2021: TABLE 1L. Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection t
+      - {id: vq7a-fvin}  # 2021: TABLE 1LL. Vibriosis, Confirmed to Vibriosis, Probable
+      - {id: dp9i-idru}  # 2021: TABLE 1M. Gonorrhea to Haemophilus influenzae, invasive disease, Age <
+      - {id: ppmd-3u54}  # 2021: TABLE 1MM. Viral hemorrhagic fevers, Crimean-Congo hemorrhagic fever v
+      - {id: ekcb-r85s}  # 2021: TABLE 1N. Haemophilus influenzae, invasive disease, Age <5 years, Non-
+      - {id: x8ni-jytx}  # 2021: TABLE 1NN. Viral hemorrhagic fevers, Junin virus to Viral hemorrhagic
+      - {id: chmz-4uae}  # 2021: TABLE 1O. Hansen's disease to Hantavirus pulmonary syndrome
+      - {id: snev-n7vb}  # 2021: TABLE 1OO. Viral hemorrhagic fevers, Machupo virus to Viral hemorrhagi
+      - {id: rsk8-spa7}  # 2021: TABLE 1PP. Yellow fever to Zika virus disease, non-congenital
+      - {id: w79a-dgrh}  # 2021: TABLE 1P. Hemolytic uremic syndrome post-diarrheal to Hepatitis B, acu
+      - {id: mwkk-wzmy}  # 2021: TABLE 1Q. Hepatitis B, perinatal infection to Hepatitis C, acute, Prob
+      - {id: 2qxe-cmv4}  # 2021: TABLE 1R. Hepatitis C, perinatal infection to Influenza-associated ped
+      - {id: mrip-2k2a}  # 2021: TABLE 1S. Invasive pneumococcal disease, all ages, Confirmed to Invasi
+      - {id: wff4-m3q3}  # 2021: TABLE 1T. Invasive pneumococcal disease, Age<5 years, Confirmed to Leg
+      - {id: 7gnu-j6js}  # 2021: TABLE 1U. Leptospirosis to Listeriosis, Probable
+      - {id: 9k8a-cbgx}  # 2021: TABLE 1V. Malaria to Measles, Indigenous
+      - {id: hbbg-vj7f}  # 2021: TABLE 1W. Meningococcal disease, All serogroups to Meningococcal disea
+      - {id: jr4g-zdpg}  # 2021: TABLE 1X. Meningococcal disease, Other serogroups to Meningococcal dis
+      - {id: q2dj-esu7}  # 2021: TABLE 1Y. Mumps to Novel influenza A virus infections
+      - {id: kebt-3t25}  # 2021: TABLE 1Z. Pertussis to Poliomyelitis, paralytic
+      - {id: w46e-8kr3}  # 2021: Table 1B. Arboviral diseases, Jamestown Canyon virus disease to Powass
+      - {id: h4pd-hu6x}  # 2021: Table 1C. Arboviral diseases, St. Louis encephalitis virus disease to
+      - {id: hkr7-mcee}  # 2021: Table 1D. Arboviral diseases, Western equine encephalitis virus diseas
+      - {id: ngaa-n8ir}  # 2021: Table 1E. Botulism, Foodborne to Botulism, Other (wound & unspecified)
+      - {id: 9kbf-icdi}  # 2021: Table 1F. Brucellosis to Candida auris, clinical
+      - {id: hwyy-s2tt}  # 2021: Table 1G. Carbapenemase-producing carbapenem-resistant Enterobacteriac
+      - {id: 68sm-zh95}  # 2021: Table 1H. Cholera to Coccidioidomycosis
+      - {id: 986w-8kut}  # 2021: Table 1I. Cryptosporidiosis to Cyclosporiasis
+  extensions:
+    - name: weekly_table_rows
+      hook: staging
+      args:
+        current: {into: current_week, pattern: "Current\\s+week"}
+        measures:
+          - {into: previous_52_week_median, pattern: "(?:Previous\\s+)?52\\s+weeks?\\s+Med"}
+          - {into: previous_52_week_max, pattern: "(?:Previous\\s+)?52\\s+weeks?(?:\\s+Max)?"}
+        optional: [previous_52_week_median]
+        cumulative: {into: cumulative_ytd, pattern: "Cum\\s+([0-9]{4})"}
+        keys:
+          reporting_area: [reporting_area]
+          mmwr_year: [mmwr_year, mmwryear]
+          mmwr_week: [mmwr_week, mmwrweek]
+        ignore_fields: "reporting_area_sort|location_[0-9](?:_state|_city)?|geocod.*|tableone.*"
+        flag_suffix: "flag"
+        status_suffixes: ["Confirmed", "Probable", "Total"]
+        footnote_marks: "§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰"
+codebook_url: https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf
+caveats:
+  - "Counts are provisional, as each week's table printed them; CDC revises them in later weeks (dataset notes). Figures for 2022 on are in cdc_nndss_weekly, a separate source: nothing here says the two count the same way, so do not join them into one series."
+  - "Flags, from the dataset notes: '-' no reported cases, U unavailable, N not reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated (defined in the 2020 and 2021 notes; 2019 tables print it without defining it). A count with a '-' has no number and is never counted as 0."
+  - "Condition names are the ones each year's table printed (footnote marks removed), so one condition appears under several spellings across years (for example 'Syphilis, primary and secondary' to 2018 and 'Syphilis, Primary and secondary' from 2020). They are kept apart and never joined or added."
+  - "2014 to 2018: the UNITED STATES row is the 50 states, DC and New York City, without the territories (dataset notes to 2017; for 2018 the sums show it). 2019 to 2021: US RESIDENTS excludes territories and TOTAL adds US residents, territories and non-US residents."
+  - "Case status is not a column, but some condition names carry it: 15 names end in 'Confirmed' and 15 end in 'Probable' (spellings of one condition counted apart), each its own series, and 1 names end in 'Total' ('Q fever, Total', beside 'Q fever, Acute' and 'Q fever, Chronic', so it totals subtypes; that it holds them is read from the name, not checked against the counts). The other names don't say which case statuses they include: read their counts as reported cases."
+  - "New York (state) excludes New York City, which is reported as its own area."
+  - "From 2019 the table notes say the previous 52-week maximum and the year-to-date counts cover only the weeks when the condition was reportable in that area."
+  - "These are weekly running totals, so they are provisional. CDC's final counts for a year are in its annual notifiable-disease tables (for 2015, the summary in MMWR 64(53)), not here, and can differ."
+  - "Some of CDC's tables print an area's week more than once. Copies that agree are counted once; where they differ no figure is chosen or added, and the answer gives each."
+  - "CDC's notice on its 2021 tables: data 'may be incomplete for week 7' for Alaska, Arizona, California, Connecticut, Delaware, Florida, Hawaii, Louisiana, Maryland, Michigan, Missouri, North Dakota, New Hampshire, New York City, Oregon, Pennsylvania and Rhode Island."
+  - "CDC's notice on its 2020 tables: California's week 29 of 2019 and of 2020 was incomplete when first published and was replaced with U (unavailable)."
+  - "Year-to-date counts are cumulative: read the latest week of a year, never add weeks."
+  - "Some of CDC's own tables hold errors, kept as published: the 2015 hepatitis table puts type C's current-week numbers in the flag column, and the 2015 giardiasis table puts its 52-week maximum in the median's flag column, so those cells are empty here and the numbers are not read as figures."
+  - "The National Notifiable Diseases tables count a case in the reporting jurisdiction that sends it to CDC."
+condition_caveats:
+  Candida auris, clinical:
+  - To 2022 CDC published confirmed and probable clinical cases together; from 2023 confirmed only (CDC WONDER's NNDSS notes).
+  - 'CDC''s table footnote: there is a delay in reporting case notifications for this condition to CDC.'
+  Measles, Imported:
+  - 'CDC''s notice on its 2019 table: counts for imported and indigenous measles in weeks 1-51 of 2019 are incorrect (totals are correct) and week 52 holds the right split. But week 52 gives US residents 1,205 imported and 82 indigenous, while the 2020 table gives 2019 as 83 imported and 1,192 indigenous, so the two may be reversed. Say so with any 2019 figure; neither is swapped here.'
+  Measles, Indigenous:
+  - 'CDC''s notice on its 2019 table: counts for imported and indigenous measles in weeks 1-51 of 2019 are incorrect (totals are correct) and week 52 holds the right split. But week 52 gives US residents 1,205 imported and 82 indigenous, while the 2020 table gives 2019 as 83 imported and 1,192 indigenous, so the two may be reversed. Say so with any 2019 figure; neither is swapped here.'
+  Tuberculosis:
+  - 'CDC''s notice on its 2020 table: tuberculosis data for weeks 4-31 are incorrect for New York City, the Middle Atlantic total, US residents and the total, and for weeks 32-33 for US residents and the total (New York City''s year to date goes from 4 at week 31 to 261 at week 32). Do not read its ''-'' in those weeks as no cases.'
+  Gonorrhea:
+  - CDC's 2014 table prints week 53 twice with different year-to-date figures for the United States (331,411 and 327,035), Arkansas (8,915 and 4,539) and West South Central (53,809 and 49,433). Neither is chosen.
+  Invasive Pneumococcal Disease, all ages, Probable:
+  - CDC's 2018 table prints some weeks of invasive pneumococcal disease (all ages) more than once; in week 22 one copy for the United States equals the under-5 table's figures (7 that week, against 107 in the other copies). No figure is chosen where copies differ.
+  Invasive Pneumococcal Disease, all ages, Confirmed:
+  - CDC's 2018 table prints some weeks of invasive pneumococcal disease (all ages) more than once; in week 22 one copy for the United States equals the under-5 table's figures (7 that week, against 107 in the other copies). No figure is chosen where copies differ.
+  Rabies, animal:
+  - 'Animal rabies in the annual summary is counted from another system and a later date: for 2015 MMWR''s summary gives 5,491 rabid animals in the United States (National Rabies Surveillance System, reported as of 31 December 2016; Michigan 38), while these weekly tables reach 3,447 at week 52 of 2015 (Michigan 30) and print 3,906 (Michigan 36) for 2015 in the 2016 table.'
+  Rabies, Animal:
+  - 'Animal rabies in the annual summary is counted from another system and a later date: for 2015 MMWR''s summary gives 5,491 rabid animals in the United States (National Rabies Surveillance System, reported as of 31 December 2016; Michigan 38), while these weekly tables reach 3,447 at week 52 of 2015 (Michigan 30) and print 3,906 (Michigan 36) for 2015 in the 2016 table.'
+  Carbapenemase-producing Carbapenem-resistant enterobacteriaceae:
+  - 'CDC''s table footnote: there is a delay in reporting case notifications for this condition to CDC.'
+gbd:
+  location_column: reporting_area
+  causes:
+    - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp."}
+    - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
+    - {condition: "Measles, Imported", cause: "Measles", pathogen: null}
+    - {condition: "Measles, Indigenous", cause: "Measles", pathogen: null}
+    - {condition: "Syphilis, primary and secondary", cause: "Syphilis", pathogen: null}
+    - {condition: "Syphilis, Primary and Secondary", cause: "Syphilis", pathogen: null}
+    - {condition: "Syphilis, Primary and secondary", cause: "Syphilis", pathogen: null}
+    - {condition: "Syphilis, Congenital", cause: "Syphilis", pathogen: null}
+    - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
+conditions:
+  dimension: condition
+  source: "CDC's own condition names, as each year's table printed them in its column names, footnote marks removed (data.cdc.gov, read 2026-12-25). Case definitions: https://ndc.services.cdc.gov/."
+  labels:
+    - "Anthrax"
+    - "Arboviral diseases, Chikungunya virus disease"
+    - "Arboviral diseases, Eastern equine encephalitis virus disease"
+    - "Arboviral diseases, Jamestown Canyon virus disease"
+    - "Arboviral diseases, La Crosse virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, Chikungunya virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, Eastern equine encephalitis virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, Jamestown Canyon virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, La Crosse virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, Powassan virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, St. Louis encephalitis virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, West Nile virus disease"
+    - "Arboviral diseases, neuroinvasive and non-neuroinvasive, Western equine encephalitis virus disease"
+    - "Arboviral diseases, Powassan virus disease"
+    - "Arboviral diseases, St. Louis encephalitis virus disease"
+    - "Arboviral diseases, West Nile virus disease"
+    - "Arboviral diseases, Western equine encephalitis virus disease"
+    - "Arboviral diseases,La Crosse virus disease"
+    - "Babesiosis"
+    - "Botulism, Foodborne"
+    - "Botulism, Infant"
+    - "Botulism, Other (wound and unspecified)"
+    - "Brucellosis"
+    - "Campylobacteriosis"
+    - "Candida auris, clinical"
+    - "Carbapenemase-producing Carbapenem-resistant enterobacteriaceae"
+    - "Carbapenemase-producing carbapenem-resistant Enterobacteriaceae, Enterobacter spp."
+    - "Carbapenemase-producing carbapenem-resistant Enterobacteriaceae, Escherichia coli"
+    - "Carbapenemase-producing carbapenem-resistant Enterobacteriaceae, Klebsiella spp."
+    - "Chancroid"
+    - "Chlamydia trachomatis infection"
+    - "Cholera"
+    - "Coccidioidomycosis"
+    - "Cryptosporidiosis"
+    - "Cyclosporiasis"
+    - "Dengue"
+    - "Dengue Fever"
+    - "Dengue Hemorrhagic Fever"
+    - "Dengue Severe"
+    - "Dengue Virus Infection, Dengue"
+    - "Dengue Virus Infection, Severe Dengue"
+    - "Dengue virus infections s, Dengue-like illness"
+    - "Dengue virus infections, Dengue"
+    - "Dengue Virus Infections, Dengue"
+    - "Dengue virus infections, Dengue-like illness"
+    - "Dengue virus infections, Severe dengue"
+    - "Dengue Virus Infections, Severe Dengue"
+    - "Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum"
+    - "Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum infection"
+    - "Ehrlichiosis and Anaplasmosis, Ehrlichia chaffeensis"
+    - "Ehrlichiosis and Anaplasmosis, Ehrlichia chaffeensis infection"
+    - "Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection"
+    - "Ehrlichiosis and Anaplasmosis, Undetermined"
+    - "Ehrlichiosis and Anaplasmosis, Undetermined ehrlichiosis/anaplasmosis"
+    - "Ehrlichiosis and Anaplasmosis, Undetermined Ehrlichiosis/Anaplasmosis"
+    - "Ehrlichiosis/Anaplasmosis, Anaplasma phagocytophilum"
+    - "Ehrlichiosis/Anaplasmosis, Ehrlichia chaffeensis"
+    - "Ehrlichiosis/Anaplasmosis, Undetermined"
+    - "Giardiasis"
+    - "Gonorrhea"
+    - "Haemophilus influenza, invasive disease (age <5 years), Non-b serotype"
+    - "Haemophilus influenza, invasive disease (age <5 years), Nontypeable"
+    - "Haemophilus influenza, invasive disease (age <5 years), Serotype b"
+    - "Haemophilus influenza, invasive disease (age <5 years), Unknown serotype"
+    - "Haemophilus influenza, invasive disease, (all ages, all serotypes), All ages, all serotypes"
+    - "Haemophilus influenza, invasive disease, Age <5 years, Non-b serotype"
+    - "Haemophilus influenza, invasive disease, Age <5 years, Nontypeable"
+    - "Haemophilus influenza, invasive disease, Age <5 years, Serotype b"
+    - "Haemophilus influenza, invasive disease, Age <5 years, Unknown serotype"
+    - "Haemophilus influenza, invasive disease, All ages, all serotypes"
+    - "Haemophilus influenzae invasive, All ages, all serotypes"
+    - "Haemophilus influenzae, invasive disease (all ages, all serotypes)"
+    - "Haemophilus influenzae, invasive, All ages, all serotypes"
+    - "Hansen's Disease"
+    - "Hantavirus infection, non-hantavirus pulmonary syndrome"
+    - "Hantavirus pulmonary syndrome"
+    - "Hemolytic uremic snydrome post-diarrheal"
+    - "Hemolytic uremic snydrome, post-diarrheal"
+    - "Hepatitis (viral, acute), type A"
+    - "Hepatitis (viral, acute), type B"
+    - "Hepatitis (viral, acute), type C"
+    - "Hepatitis (viral, acute, by type) A"
+    - "Hepatitis (viral, acute, by type) B"
+    - "Hepatitis (viral, acute, by type), A"
+    - "Hepatitis (viral, acute, by type), B"
+    - "Hepatitis (viral, acute, by type), C, Confirmed"
+    - "Hepatitis (viral, acute, by type), C, Probable"
+    - "Hepatitis A, acute"
+    - "Hepatitis B, acute"
+    - "Hepatitis B, perinatal infection"
+    - "Hepatitis C (viral, acute), Confirmed"
+    - "Hepatitis C (viral, acute), Probable"
+    - "Hepatitis C, acute, Confirmed"
+    - "Hepatitis C, acute, Probable"
+    - "Hepatitis C, perinatal infection"
+    - "Influenza-associated pediatric mortality"
+    - "Invasive pneumococcal disease, age < 5 years, Confirmed"
+    - "Invasive pneumococcal disease, age < 5 years, Probable"
+    - "Invasive pneumococcal disease, age < 5, Confirmed"
+    - "Invasive pneumococcal disease, age < 5, Probable"
+    - "Invasive Pneumococcal disease, Age LT 5"
+    - "Invasive Pneumococcal Disease, Age LT 5, Confirmed"
+    - "Invasive Pneumococcal Disease, Age LT 5, Probable"
+    - "Invasive Pneumococcal disease, All ages"
+    - "Invasive pneumococcal disease, all ages, Confirmed"
+    - "Invasive Pneumococcal Disease, All ages, Confirmed"
+    - "Invasive Pneumococcal Disease, all ages, Confirmed"
+    - "Invasive Pneumococcal Disease, All ages, Probable"
+    - "Invasive Pneumococcal Disease, all ages, Probable"
+    - "Invasive pneumococcal disease, all ages, Probable"
+    - "Legionellosis"
+    - "Leptospirosis"
+    - "Listeriosis"
+    - "Listeriosis, Confirmed"
+    - "Listeriosis, Probable"
+    - "Lyme disease"
+    - "Malaria"
+    - "Measles, Imported"
+    - "Measles, Indigenous"
+    - "Meningococcal disease, all serogroups"
+    - "Meningococcal disease, All serogroups"
+    - "Meningococcal disease, invasive (Neisseria meningitidis), All serogroups"
+    - "Meningococcal disease, invasive, All serogroups"
+    - "Meningococcal disease, Other serogroups"
+    - "Meningococcal disease, Serogroup B"
+    - "Meningococcal disease, Serogroups ACWY"
+    - "Meningococcal disease, Unknown serogroup"
+    - "Mumps"
+    - "Novel influenza A virus infections"
+    - "Pertussis"
+    - "Plague"
+    - "Poliomyelitis, paralytic"
+    - "Poliovirus infection, nonparalytic"
+    - "Psittacosis"
+    - "Q fever, Acute"
+    - "Q fever, Chronic"
+    - "Q fever, Total"
+    - "Rabies, animal"
+    - "Rabies, Animal"
+    - "Rabies, Human"
+    - "Rubella"
+    - "Rubella, congenital syndrome"
+    - "Salmonella Paratyphi infection"
+    - "Salmonella Typhi infection"
+    - "Salmonellosis"
+    - "Salmonellosis (excluding Paratyphoid fever andTyphoid fever)"
+    - "Salmonellosis (excluding Salmonella Paratyphi infection and Salmonella Typhoid infection)"
+    - "Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection)"
+    - "Severe acute respiratory syndrome-associated coronavirus desease"
+    - "Shiga toxin-producing E. coli (STEC)"
+    - "Shiga toxin-producing Escherichia coli"
+    - "Shiga toxin-producing Escherichia coli(STEC)"
+    - "Shigellosis"
+    - "Smallpox"
+    - "Spotted Fever Rickettsiosis (including RMSF), Confirmed"
+    - "Spotted Fever Rickettsiosis (including RMSF), Probable"
+    - "Spotted fever rickettsiosis, Confirmed"
+    - "Spotted Fever Rickettsiosis, Confirmed"
+    - "Spotted fever rickettsiosis, Probable"
+    - "Spotted Fever Rickettsiosis, Probable"
+    - "Streptococcal toxic shock syndrome"
+    - "Syphilis, Congenital"
+    - "Syphilis, Primary and Secondary"
+    - "Syphilis, primary and secondary"
+    - "Syphilis, Primary and secondary"
+    - "Tetanus"
+    - "Toxic shock snydrome (other than Streptococcal)"
+    - "Toxic shock snydrome (other than streptococcal)"
+    - "Trichinellosis"
+    - "Tuberculosis"
+    - "Tularemia"
+    - "Vancomycin-intermediate Staphylococcus aureus"
+    - "Vancomycin-resistant Staphylococcus aureus"
+    - "Varicella (chickenpox)"
+    - "Varicella morbidity"
+    - "Vibriosis"
+    - "Vibriosis (Any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed"
+    - "Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed"
+    - "Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable"
+    - "Vibriosis (Any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable"
+    - "Viral hemorrhagic fevers, Crimean-Congo hemorrhagic fever virus"
+    - "Viral hemorrhagic fevers, Ebola virus"
+    - "Viral hemorrhagic fevers, Guanarito virus"
+    - "Viral hemorrhagic fevers, Junin virus"
+    - "Viral hemorrhagic fevers, Lassa virus"
+    - "Viral hemorrhagic fevers, Lujo virus"
+    - "Viral hemorrhagic fevers, Machupo virus"
+    - "Viral hemorrhagic fevers, Marburg virus"
+    - "Viral hemorrhagic fevers, Sabia virus"
+    - "West Nile virus disease, Neuroinvasive"
+    - "West Nile virus disease, Nonneuroinvasive"
+    - "West Nile virus disease, Nonneuroinvasiveś"
+    - "Yellow fever"
+    - "Zika virus disease, non-congenital"
+  not_a_human_case_count:
+    "Rabies, Animal": "rabid animals, not people"
+    "Rabies, animal": "rabid animals, not people"
+contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
+semantic_model: semantic/cdc_nndss_weekly_2014_2021.yaml
+status: draft
+hosting: public

@@ -1,0 +1,45 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added and no percent is computed.
+# A detection is a positive laboratory test, not a case (catalog not_a_human_case_count); the series measure is
+# "cases" because it is the count measure the models have, as CDC BEAM's isolate counts are declared. The number of
+# tests is not a count of anything a series measure names, so it is a metric without a series.
+dataset: cdc_nrevss_rsv_2010_2020
+version: 0.1.0
+dimensions:
+  - {name: test_type, column: test_type, type: categorical, non_additive: true, non_additive_reason: "antigen and PCR are different kinds of test, and CDC doesn't say whether one specimen can be in both", description: "Antigen or PCR."}
+  - {name: region, column: region, type: categorical, non_additive: false, description: "HHS region, 1 to 10, shown as Region 1 to Region 10."}
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: false, description: "The Saturday that ends the reporting week."}
+measures:
+  - {name: rsv_detections, column: detections, kind: count, unit: "positive laboratory tests", description: "Positive RSV tests reported that week (tests, not people or cases)."}
+  - {name: rsv_tests, column: tests, kind: count, unit: "laboratory tests", description: "RSV tests reported that week."}
+metrics:
+  - name: weekly_rsv_detections
+    description: "Number of positive RSV tests (detections) one HHS region's participating laboratories reported for one week by one test type, as published: tests, not people or cases."
+    measure: rsv_detections
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count of the tests reported; CDC publishes no interval for it."
+  - name: weekly_rsv_tests
+    description: "Number of RSV tests one HHS region's participating laboratories reported for one week by one test type, as published."
+    measure: rsv_tests
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count of the tests reported; CDC publishes no interval for it."
+series:
+  - condition: "RSV"
+    label: "RSV PCR detections (positive laboratory tests, not cases), NREVSS, by HHS region and week, 2010 to 2020"
+    metric: weekly_rsv_detections
+    measure: cases
+    filters: {test_type: "PCR"}
+    location_dimension: region
+    time_dimension: week_ending
+    asked_with: &words ["detection", "detections", "NREVSS", "HHS region", "laboratory", "tests", "testing"]
+  - condition: "RSV"
+    label: "RSV antigen detections (positive laboratory tests, not cases), NREVSS, by HHS region and week, 2010 to 2020"
+    metric: weekly_rsv_detections
+    measure: cases
+    filters: {test_type: "Antigen"}
+    location_dimension: region
+    time_dimension: week_ending
+    asked_with: *words

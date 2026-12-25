@@ -22,7 +22,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import deadline, derived_marts
+from health_data_registry import deadline, derived_marts, stats
 from health_data_registry.period_status import (
     PART_YEAR,
     PART_YEARS,
@@ -462,6 +462,33 @@ def _never_added(unit: str | None, dim: Dimension) -> str:
     )
 
 
+# How a flag starts where the publisher printed one row more than once with different figures (repeated_rows).
+PRINTED_TWICE = "printed more than once with different figures"
+
+
+def _relation(ds: Dataset, columns: Sequence[str]) -> str:
+    """The table a metric reads. Where the semantic model says the publisher repeats rows (repeated_rows): one row
+    per combination of its dimensions, with each value column read on its own. Copies that agree are one figure;
+    copies that differ give no figure, and the column's flag says each one printed. Nothing is added or picked."""
+    sem = ds.semantic
+    if sem.repeated_rows is None:
+        return _q(ds.id)
+    dims = list(dict.fromkeys(_q(d.column) for d in sem.dimensions))
+    sel = list(dims)
+    for column in dict.fromkeys(columns):
+        flag = ds.contract.flag_column(column)
+        v = _q(column)
+        f = _q(flag.name) if flag else "NULL"
+        cell = f"coalesce(CAST({v} AS VARCHAR), '') || '|' || coalesce({f}, '')"
+        same = f"count(DISTINCT {cell}) = 1"
+        sel.append(f"CASE WHEN {same} THEN any_value({v}) END AS {v}")
+        if flag:
+            shown = f"coalesce(CAST({v} AS VARCHAR), {f}, 'empty')"
+            differ = f"'{PRINTED_TWICE} (' || string_agg(DISTINCT {shown}, ' and ' ORDER BY {shown}) || ')'"
+            sel.append(f"CASE WHEN {same} THEN any_value({f}) ELSE {differ} END AS {f}")
+    return f"({_select(sel, _q(ds.id))} GROUP BY {', '.join(dims)}) AS as_printed_once"
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -648,8 +675,10 @@ def compile_metric(
             ("lower", sem.measure(metric.uncertainty.lower).column),
             ("upper", sem.measure(metric.uncertainty.upper).column),
         ]
+    beside_total = _running_total_beside(ds, measure.column if measure.kind == "running_count" else None)
+    read = [measure.column, *([beside_total] if across_within and beside_total else [])]
     table = multi_valued_from(
-        _q(ds.id), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
+        _relation(ds, read), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
     )
     flag = measure_flag(ds, measure)
     # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
@@ -774,7 +803,7 @@ def compile_metric(
         if multi_grouped:
             method += " " + multi_valued_note([dims[g] for g in multi_grouped])
         if across_within:
-            ytd = _running_total_beside(ds, measure.column if measure.kind == "running_count" else None)
+            ytd = beside_total
             method += " " + _across_weeks_note(ds, measure.kind == "running_count", ytd is not None)
             if ytd is not None:
                 sql = _with_running_total(ds, ytd, where_sql, select_dims, group_by, group_cols, sel)
@@ -1007,7 +1036,7 @@ def _with_running_total(
     # NULL-safe, so a group whose key is empty still meets its own running total.
     on = " AND ".join(f"agg.{n} IS NOT DISTINCT FROM beside.{n}" for n in names)
     join = f"LEFT JOIN beside ON {on}" if names else "CROSS JOIN beside"
-    ctes = f"WITH base AS ({_select(['*'], _q(ds.id), where_sql)}), agg AS ({agg}), beside AS ({beside}) "
+    ctes = f"WITH base AS ({_select(['*'], _relation(ds, [ytd]), where_sql)}), agg AS ({agg}), beside AS ({beside}) "
     out = [f"beside.{_q(c)}" for c in (RUNNING_TOTAL_BESIDE, RUNNING_TOTAL_WEEK, RUNNING_TOTAL_EMPTY)]
     return ctes + _select(["agg.*", *out], f"agg {join}") + " ORDER BY ALL"
 
@@ -1289,6 +1318,53 @@ def _with_table_status(status: str, contract: Contract) -> str:
     return f"{status} || '; ' || {wide}" if wide else status
 
 
+def _mmwr_weeks_sql(ds: Dataset, year_sql: str) -> str:
+    """SQL for the number of MMWR weeks in a year: 53 in the years that have them, from the source's first year."""
+    first = ds.entry.years.start
+    long_years = ", ".join(
+        str(y) for y in range(first, first + 40) if stats.mmwr_week(date(y, 12, 28))[1] == 53
+    )
+    return f"CASE WHEN {year_sql} IN ({long_years}) THEN 53 ELSE 52 END"
+
+
+def _printed_twice_status(ds: Dataset, unit: str, total: str, span: str) -> str:
+    """The period status where the publisher printed the period's last row twice with different figures: the figure
+    shown is from before it, and both are said. Empty for a source that repeats no rows."""
+    if ds.semantic.repeated_rows is None:
+        return ""
+    return (
+        f" WHEN c.v_at < c.last_at AND starts_with(c.last_flag, '{PRINTED_TWICE}') THEN 'incomplete: at {unit} '"
+        f" || c.last_at || ' the figure is ' || c.last_flag || ', none chosen; the {total} shown is the one at"
+        f" {unit} ' || c.v_at || ', so this is not the {span} total'"
+    )
+
+
+def _period_ended_sql(ds: Dataset, span: str, order_by: str, tname: str, t: str) -> tuple[str, str]:
+    """For a running total printed again the next year: SQL for whether a group's period has ended, and for what
+    stands in for the restated figure where the next period's table has no row for the group.
+
+    In a source whose years have ended, a year of MMWR weeks has ended once the group's own rows reach the
+    calendar's last week, whether or not a later year's table names it: the last year held, or a condition renamed
+    the next year. A source still being published is left to its next year's table."""
+    ended, missing = "n.last_at IS NOT NULL", f"'no next-{span} table yet'"
+    last_year = ds.entry.years.end
+    if last_year is None or (span, ds.semantic.dimension(order_by).grain) != ("year", "week"):
+        return ended, missing
+    year = f"c.{_q(tname)}"
+    ended += f" OR ({year} <= {int(last_year)} AND c.last_at >= {_mmwr_weeks_sql(ds, year)})"
+    missing = (
+        f"CASE WHEN {year} + 1 IN ({_select([t], _q(ds.id))}) THEN 'not found under this name in next {span}''s"
+        f" table' ELSE {missing} END"
+    )
+    return ended, missing
+
+
+def _running_columns(ds: Dataset, metric: Metric) -> list[str]:
+    """The columns a running total reads: its own, and the next period's restatement where it has one."""
+    measures = [metric.measure, *([metric.restated_by.measure] if metric.restated_by else [])]
+    return [ds.semantic.measure(m).column for m in measures]
+
+
 def _compile_cumulative(
     ds: Dataset,
     metric: Metric,
@@ -1403,7 +1479,8 @@ def _compile_cumulative(
         f"CASE WHEN c.v IS NULL THEN 'no number published through {unit} ' || c.last_at"
         f" || CASE WHEN c.last_flag <> '' THEN ' (flag: ' || {_flag_text(m_flag, 'c.last_flag')} || ')' ELSE '' END"
         f"{not_zero}"
-        f" WHEN c.v_at < c.last_at THEN 'incomplete: {total} last published at {unit} ' || c.v_at"
+        + _printed_twice_status(ds, unit, total, span)
+        + f" WHEN c.v_at < c.last_at THEN 'incomplete: {total} last published at {unit} ' || c.v_at"
         f" || ' of ' || c.last_at || {gap} || ', so this is not the {span} total'"
         f" WHEN {{ended}} THEN 'provisional: as published at {span} end (through {unit} ' || c.v_at || ')'"
         f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
@@ -1411,7 +1488,8 @@ def _compile_cumulative(
     )
     status = _with_table_status(status, ds.contract)
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
-    ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
+    base = _select(["*"], _relation(ds, _running_columns(ds, metric)), where_sql)
+    ctes = f"WITH base AS ({base}), cur AS ({running(m_col, t)})"
     sel = [*(f"c.{_q(g)}" for g in group_by), f"c.v AS {_q(metric.name)}"]
     columns = [*group_by, metric.name, "period_status", "flag"]
     join = ""
@@ -1420,11 +1498,12 @@ def _compile_cumulative(
         r_flag = ds.contract.flag_column(r_col)
         ctes += f", nxt AS ({running(r_col, f'{t} - 1')})"
         join = " LEFT JOIN nxt n USING (" + ", ".join(_q(g) for g in [*others, tname]) + ")"
-        status = status.replace("{ended}", "n.last_at IS NOT NULL")
+        ended, missing = _period_ended_sql(ds, span, order_by, tname, t)
+        status = status.replace("{ended}", ended)
         # Until a domain reviewer approves the two as the same count (resolution_policy), the next table's figure
         # is an unverified restatement: never a final disease count, never in place of the year's own total.
         r_status = (
-            f"CASE WHEN n.last_at IS NULL THEN 'no next-{span} table yet'"
+            f"CASE WHEN n.last_at IS NULL THEN {missing}"
             f" WHEN n.v IS NULL THEN 'unverified_restatement: next {span}''s table has no number for this {span}'"
             f" || CASE WHEN n.last_flag <> '' THEN ' (flag: ' || {_flag_text(r_flag, 'n.last_flag')} || ')' ELSE '' END"
             f" ELSE 'unverified_restatement: as published in next {span}''s table (through {unit} ' || n.v_at || ')'"

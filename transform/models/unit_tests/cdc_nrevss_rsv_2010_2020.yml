@@ -1,0 +1,30 @@
+# Hand-written dbt unit tests of cdc_nrevss_rsv_2010_2020: staging reads CDC's 10JUL2010 week date and keeps the rest
+# as sent; the fact keeps every row, adds the MMWR year and week of its Saturday, and computes no percent. All values
+# are made up.
+version: 2
+unit_tests:
+- name: stg_cdc_nrevss_rsv_2010_2020_reads_the_month_abbreviation
+  model: stg_cdc_nrevss_rsv_2010_2020
+  given:
+  - input: source('raw', 'cdc_nrevss_rsv_2010_2020')
+    format: sql
+    rows: |
+      select 'PCR' as testtype, '1112' as season, '1201' as repweekcode, '07JAN2012' as repweekdate, '10' as hhs_region,
+        cast(null as varchar) as rsvpos, '25' as rsvtest, '1' as outlier, 's1' as _snapshot_id, 'h1' as _raw_sha256
+  expect:
+    rows:
+    - {test_type: PCR, season: '1112', week_code: '1201', week_end: 2012-01-07, hhs_region: '10', region: Region 10, detections: null, tests: 25, outlier: '1', _snapshot_id: s1, _raw_sha256: h1}
+- name: fct_cdc_nrevss_rsv_2010_2020_adds_the_mmwr_week_and_keeps_every_row
+  model: fct_cdc_nrevss_rsv_2010_2020
+  given:
+  - input: ref('int_cdc_nrevss_rsv_2010_2020')
+    rows:
+    - {test_type: PCR, season: '1112', week_code: '1201', week_end: 2012-01-07, hhs_region: '1', region: Region 1, detections: 14, tests: 120, outlier: '0', _snapshot_id: s1, _raw_sha256: h1}
+    - {test_type: Antigen, season: '1112', week_code: '1201', week_end: 2012-01-07, hhs_region: '1', region: Region 1, detections: null, tests: 40, outlier: '1', _snapshot_id: s1, _raw_sha256: h1}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2012, mmwr_week: 1, week_start: '2012-01-01', week_end: '2012-01-07'}
+  expect:
+    rows:
+    - {week_end: 2012-01-07, mmwr_year: 2012, mmwr_week: 1, period_start: 2012-01-01, hhs_region: '1', region: Region 1, test_type: PCR, season: '1112', rsv_detections: 14, rsv_tests: 120, outlier: '0', snapshot_id: s1, raw_sha256: h1}
+    - {week_end: 2012-01-07, mmwr_year: 2012, mmwr_week: 1, period_start: 2012-01-01, hhs_region: '1', region: Region 1, test_type: Antigen, season: '1112', rsv_detections: null, rsv_tests: 40, outlier: '1', snapshot_id: s1, raw_sha256: h1}

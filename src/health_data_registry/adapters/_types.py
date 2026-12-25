@@ -16,10 +16,20 @@ from health_data_registry.source_config import CONFIG_MODELS
 def _socrata(read: Read) -> Iterator[Page]:
     from health_data_registry.adapters import socrata
 
+    if read.config.tables:
+        return socrata.table_pages(read.entry, read.get, read.config.tables, max_rows=read.max_rows,
+                                   page_size=read.config.page_size, max_pages=read.config.max_pages)  # fmt: skip
     where = socrata.scope_where(read.scope, read.config.ask_by.date_field) if read.scope else None
     return socrata.pages(read.entry, read.get, max_rows=read.max_rows, fields=read.fields,
                          page_size=read.config.page_size, select=read.config.select,
                          max_pages=read.config.max_pages, where=where)  # fmt: skip
+
+
+def _socrata_paths(entry: Any) -> list[str]:
+    tables = entry.source.config().tables
+    if tables:
+        return [p for t in tables for p in (f"/api/views/{t.id}.json", f"/resource/{t.id}.json")]
+    return [f"/api/views/{entry.source.dataset}.json"]
 
 
 def _odata(read: Read) -> Iterator[Page]:
@@ -54,7 +64,7 @@ def _lazy(module: str, name: str) -> Callable[..., Any]:
 register(
     AdapterType(
         "socrata", CONFIG_MODELS["socrata"], _socrata, _lazy("socrata", "publisher_fields"),
-        own_paths=lambda entry: [f"/api/views/{entry.source.dataset}.json"],
+        own_paths=_socrata_paths,
         scoped_pages=True,  # the states and years a question names, where the catalog declares ask_by
     )
 )  # fmt: skip

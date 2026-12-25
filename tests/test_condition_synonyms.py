@@ -129,10 +129,10 @@ def test_a_misspelling_is_offered_back(catalogue: Registry, asked: str, offered:
 def test_several_matching_labels_are_all_listed(catalogue: Registry) -> None:
     """DEV q26: 'meningococal' was offered Serogroup B only, a fraction of the cases. Every label is listed."""
     out = _json(tools.unknown_condition(catalogue, "meningococal disease", "json"))
-    assert out["did_you_mean"] == [
-        x for x in catalogue.get("cdc_nndss_weekly").condition_labels if x.startswith("Meningococcal disease")
-    ]
-    assert len(out["did_you_mean"]) == 5
+    both = ("cdc_nndss_weekly", "cdc_nndss_weekly_2014_2021")  # the two spell them differently
+    labels = [x for source in both for x in catalogue.get(source).condition_labels]
+    named = set(filter(lambda x: x.startswith("Meningococcal disease"), labels))
+    assert set(out["did_you_mean"]) == named and len(out["did_you_mean"]) == len(named)
 
 
 def test_did_you_mean_never_repeats_the_words_asked(catalogue: Registry) -> None:

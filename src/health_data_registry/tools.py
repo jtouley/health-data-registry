@@ -3324,6 +3324,14 @@ def _level_gap(
     return only, ""
 
 
+def _closed_provisional(ds: Dataset) -> bool:
+    """Whether the source's years have ended and its figures are declared provisional (publication_stage): weekly
+    tables as printed at the time, which CDC's later tables and final counts follow."""
+    return ds.entry.years.end is not None and any(
+        m.publication_stage == "provisional" for m in ds.semantic.metrics
+    )
+
+
 def suggest_datasets(
     registry: Registry, question: str, *, engine: Engine | None = None, fmt: Fmt = "csv"
 ) -> Out:
@@ -3670,6 +3678,8 @@ def suggest_datasets(
             other_ages,
             context,
             years_held,
+            # A finished run of provisional tables never leads over a source that matches as well.
+            _closed_provisional(registry.get(r[0])),
             rank[r[1]] if named else 0,
             r[0],
         )

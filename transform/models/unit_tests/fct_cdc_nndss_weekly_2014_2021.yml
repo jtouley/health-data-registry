@@ -1,0 +1,41 @@
+# Hand-written dbt unit tests of the fact fct_cdc_nndss_weekly_2014_2021: what a row's place is comes from its name,
+# never from row order; a '-' beside an empty count is "not reported", never a zero.
+version: 2
+unit_tests:
+- name: fct_cdc_nndss_weekly_2014_2021_reads_the_place_by_name_and_never_dash_as_zero
+  model: fct_cdc_nndss_weekly_2014_2021
+  given:
+  - input: ref('int_cdc_nndss_weekly_2014_2021_place_keys')
+    rows: []
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2015, mmwr_week: 10, week_start: '2015-03-08', week_end: '2015-03-14'}
+  - input: ref('int_cdc_nndss_weekly_2014_2021')
+    rows:
+    - {reporting_area: UNITED STATES, reporting_area_key: UNITED STATES, is_total_row: true, mmwr_year: 2015, mmwr_week: 10, condition: Legionellosis, week_cases: 6, week_cases_flag: null, week_cases_flag_not_reported: false}
+    - {reporting_area: C.N.M.I., reporting_area_key: CNMI, is_total_row: false, mmwr_year: 2015, mmwr_week: 10, condition: Legionellosis, week_cases: null, week_cases_flag: '-', week_cases_flag_meaning: no reported cases, week_cases_flag_not_reported: true}
+    - {reporting_area: MID. ATLANTIC, reporting_area_key: MID ATLANTIC, is_total_row: true, mmwr_year: 2015, mmwr_week: 10, condition: Legionellosis, week_cases: 3, week_cases_flag: null, week_cases_flag_not_reported: false}
+    - {reporting_area: MICHIGAN, reporting_area_key: MICHIGAN, is_total_row: false, mmwr_year: 2015, mmwr_week: 10, condition: Influenza-associated pediatric mortality, week_cases: 1, week_cases_flag: null, week_cases_flag_not_reported: false}
+  expect:
+    rows:
+    - {reporting_area: UNITED STATES, place_level: nation, counts_what: cases, week_cases_status: published, week_cases_not_reported: false}
+    - {reporting_area: C.N.M.I., place_level: territory, counts_what: cases, week_cases_status: 'not reported (the publisher''s ''-''), never a zero', week_cases_not_reported: true}
+    - {reporting_area: MID. ATLANTIC, place_level: census division, counts_what: cases, week_cases_status: published, week_cases_not_reported: false}
+    - {reporting_area: MICHIGAN, place_level: state, counts_what: deaths, week_cases_status: published, week_cases_not_reported: false}
+# The two figures of a pair come from two datasets, read in different responses: the pair cites both (hard rule 8).
+- name: int_cdc_nndss_weekly_2014_2021_publication_pairs_cites_both_tables_responses
+  model: int_cdc_nndss_weekly_2014_2021_publication_pairs
+  given:
+  - input: ref('int_cdc_nndss_weekly_2014_2021')
+    rows:
+    - {reporting_area: MICHIGAN, reporting_area_key: MICHIGAN, is_total_row: false, condition: Legionellosis, mmwr_year: 2015, mmwr_week: 10, ytd_cases: 30, _snapshot_id: s1, _raw_sha256: columns_2015 page_2015}
+    - {reporting_area: MICHIGAN, reporting_area_key: MICHIGAN, is_total_row: false, condition: Legionellosis, mmwr_year: 2016, mmwr_week: 10, ytd_cases: 20, prior_year_ytd_cases: 31, _snapshot_id: s1, _raw_sha256: columns_2016 page_2016}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2015, mmwr_week: 10}
+    - {mmwr_year: 2016, mmwr_week: 10}
+    - {mmwr_year: 2017, mmwr_week: 10}
+  expect:
+    rows:
+    - {mmwr_year: 2015, pair_status: matched, raw_sha256: columns_2015 columns_2016 page_2015 page_2016}
+    - {mmwr_year: 2016, pair_status: no_later_table, raw_sha256: columns_2016 page_2016}

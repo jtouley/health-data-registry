@@ -32,7 +32,10 @@ def entry(
         "host": HOST,
         "dataset": "toy",
         "landing_url": f"https://{HOST}/toy/",
-        "api_url": f"https://{HOST}/toy/data",
+        # A Socrata source's api_url names one dataset.
+        "api_url": f"https://{HOST}/resource/toy0-data.json"
+        if kind == "socrata"
+        else f"https://{HOST}/toy/data",
         **({kind: dict(block)} if block is not None else {}),
         **source,
     }

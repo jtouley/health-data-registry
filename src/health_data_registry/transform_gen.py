@@ -276,6 +276,11 @@ def _staging_steps(ds: Dataset) -> list[tuple[Any, Any]]:
     return resolved(ds.entry.source.extensions, "staging")
 
 
+def _added_by_step(ds: Dataset, f: str) -> str | None:
+    """What a raw field holds where a staging step's load adds it (Extension.added_fields); else None."""
+    return next((ext.added_fields[f] for ext, _a in _staging_steps(ds) if f in ext.added_fields), None)
+
+
 def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) -> str:
     """What one raw field holds: the adapter's own metadata as such; a publisher field and the contract column it
     is read into, or, for a field a staging step reads, which value it holds and the column it lands in."""
@@ -288,6 +293,8 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
         )
     if f in ADDED_DOCS:
         return ADDED_DOCS[f] + into
+    if added := _added_by_step(ds, f):
+        return f"Added by the load, not sent by the publisher, as text: {added}{into}"
     if into:
         return f"Publisher field {f}, as text{into}"
     for ext, args in _staging_steps(ds):
@@ -506,12 +513,69 @@ def control_plane_sources(root: Path) -> str:
     return _dump(HEADER.format(src=f"{CONTROL_PLANE_CONTRACTS.as_posix()}/"), doc)
 
 
+def _with_row_sha256(ds: Dataset, raw: str) -> str:
+    """``raw``, with each row's _raw_sha256 naming its own responses where a staging step says which field does
+    (the whole load's list is then too long to carry on every row)."""
+    for ext, args in _staging_steps(ds):
+        own = ext.run(args, raw, list(ext.input_fields(args))).raw_sha256_field
+        if own:
+            raw = f'(SELECT * REPLACE ("{own}" AS "_raw_sha256") FROM {raw})'  # noqa: S608 - a registered name
+    return raw
+
+
+def _row_hashes(ds: Dataset) -> bool:
+    """Whether each row names its own responses' hashes (a staging step's raw_sha256_field), so rows read together
+    can cite different ones."""
+    return any(
+        ext.run(args, "r", list(ext.input_fields(args))).raw_sha256_field for ext, args in _staging_steps(ds)
+    )
+
+
+def _all_hashes(listed: str) -> str:
+    """Every sha256 in a list of space-separated hash lists, once each, in order, as one space-separated list."""
+    return f"array_to_string(list_sort(list_distinct(flatten(list_transform({listed}, lambda x: string_split(x, ' '))))), ' ')"
+
+
+def _hashes_of_rows(ds: Dataset) -> str:
+    """The raw_sha256 of a group of rows: every hash its rows cite where each cites its own (hard rule 8), else the
+    load's one list, which every row carries."""
+    return _all_hashes("list(_raw_sha256)") if _row_hashes(ds) else "max(_raw_sha256)"
+
+
+def _next_hashes(ds: Dataset) -> str:
+    """The extra column a next-period read carries where each row cites its own responses."""
+    return f", {_hashes_of_rows(ds)} as raw_sha256" if _row_hashes(ds) else ""
+
+
+def _hashes_of_sides(ds: Dataset, first: str, second: str, one_list: str) -> str:
+    """The raw_sha256 of a row read from two sides: every hash either cites where each row cites its own, else
+    ``one_list``, the expression for a load whose rows all carry the same list."""
+    if not _row_hashes(ds):
+        return one_list
+    return _all_hashes(f"list_filter([{first}, {second}], lambda x: x is not null)")
+
+
+def _period_hashes(ds: Dataset, restating: str | None) -> str:
+    """The period model's raw_sha256: the restated figure is from the next period's rows, so their responses are
+    cited with the period's own."""
+    own = "cur.raw_sha256"
+    both = _hashes_of_sides(ds, own, "nxt.raw_sha256", own) if restating else own
+    return own if both == own else f"{both} as raw_sha256"
+
+
+def _rows_sentence(rows_per_row: int | None, where: str | None) -> str:
+    if rows_per_row is None:
+        return " (each raw row makes the rows the load's own column list says).\n"
+    return f" (one {'such ' if where else ''}raw row makes {rows_per_row} row{'' if rows_per_row == 1 else 's'}).\n"
+
+
 def staging_sql(ds: Dataset) -> str:
     provenance = ",\n  ".join(f'"{p}"' for p in PROVENANCE)
     # The source's staging extensions (if any) wrap the raw relation: the same SQL the lake and the live read run.
     raw = f"{{{{ source('{PRIVATE_SOURCE if is_private(ds) else 'raw'}', '{ds.id}') }}}}"
-    sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
+    raw = _with_row_sha256(ds, raw)
+    sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     checked = (
         " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
         if is_live_only(ds)
@@ -527,7 +591,7 @@ def staging_sql(ds: Dataset) -> str:
     reshape = (
         "-- Staging steps: "
         + ", ".join(ext.name for ext, _a in steps)
-        + f" (one {'such ' if where else ''}raw row makes {rows_per_row} row{'' if rows_per_row == 1 else 's'}).\n"
+        + _rows_sentence(rows_per_row, where)
         + picked
         + checked
         if steps
@@ -3709,7 +3773,7 @@ def _period_columns(
         + _select(
             f"{group}, {t} as p, {', '.join(shown)}, bool_or(is_total_row) as is_total_row, {cur_sql}, "
             f"max(_rows_at_order) as {_q(rows_per)}, max(_snapshot_id) as snapshot_id, "
-            "max(_raw_sha256) as raw_sha256",
+            f"{_hashes_of_rows(ds)} as raw_sha256",
             "base",
             " group by ALL",
         )
@@ -3759,7 +3823,9 @@ def _period_columns(
         rmeas = sem.measure(restating)
         r_sql, r_cols = running(rmeas.column, restating)
         sql_parts.append(
-            "nxt as (" + _select(f"{group}, {t} - 1 as p, {r_sql}", "base", " group by ALL") + ")"
+            "nxt as ("
+            + _select(f"{group}, {t} - 1 as p, {r_sql}{_next_hashes(ds)}", "base", " group by ALL")
+            + ")"
         )
         joins += " left join nxt on " + " and ".join(f"nxt.{_q(n)} = cur.{_q(n)}" for n in [*gnames, "p"])
         sel += [f"nxt.{_q(c[0])}" for c in r_cols]
@@ -3794,7 +3860,7 @@ def _period_columns(
                 "place.",
             )
         )
-    sel += ["cur.snapshot_id", "cur.raw_sha256"]
+    sel += ["cur.snapshot_id", _period_hashes(ds, restating)]
     cols += [
         ("snapshot_id", "varchar", PROVENANCE_DOCS["_snapshot_id"]),
         ("raw_sha256", "varchar", PROVENANCE_DOCS["_raw_sha256"]),
@@ -4026,7 +4092,7 @@ def publication_pairs(
             + (f"case when count(*) = 1 then any_value({_q(f.name + '_meaning')}) end as fm, " if f and meaning
                else "cast(NULL as varchar) as fm, ")
             + f"string_agg({trace}, '; ' order by {by}) as trace, arg_min({pick}, {by}) as r, "
-            "max(_snapshot_id) as snapshot_id, max(_raw_sha256) as raw_sha256",
+            f"max(_snapshot_id) as snapshot_id, {_hashes_of_rows(ds)} as raw_sha256",
             "base",
             " group by ALL",
         )  # fmt: skip
@@ -4112,7 +4178,7 @@ def publication_pairs(
         " when lab.p is null then 'label_not_printed' else 'later_missing' end"
         " else 'matched' end",
         "snapshot_id": "coalesce(o.snapshot_id, l.snapshot_id)",
-        "raw_sha256": "coalesce(o.raw_sha256, l.raw_sha256)",
+        "raw_sha256": _hashes_of_sides(ds, "o.raw_sha256", "l.raw_sha256", "coalesce(o.raw_sha256, l.raw_sha256)"),
     })  # fmt: skip
     sel = [f"{expr[n]} as {_q(n)}" for n, _t, _d in cols]
     sel += [f"{picked(x)} as {_q(x)}" for x in carry]

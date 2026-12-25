@@ -27,3 +27,16 @@
 # so the split_*.py files import it from a helper module, not a test module; it still skips only under mutmut,
 # where tests/ splits mutmut's trampolined copy of the package sources and the real split can't be checked.
 tests/mutate_changed_helpers.py :: reads_real_sources = pytest.mark.skipif(
+
+# cdc_nndss_weekly_2014_2021: the weekly_table_rows staging step and the per-row sha256 are built as SQL text, as every
+# staging step is. S608 is off only where the text holds quoted identifiers, quoted literals, patterns the catalog
+# model validates, a relation the caller built, or a field name a registered extension declares: never publisher data.
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: )"""  # noqa: S608 - quoted literals and validated patterns
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: )"""  # noqa: S608 - quoted literals
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: f"SELECT table_id, grp, {same.format('condition')} AS own FROM ({_groups_sql(args, relation)}) "  # noqa: S608
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: ON x.table_id = g.table_id AND x.own = {same.format("g.condition")}"""  # noqa: S608 - quoted literals
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: GROUP BY table_id, grp"""  # noqa: S608 - quoted identifiers and literals
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: FROM {relation} WHERE record_kind = 'row'"""  # noqa: S608 - a relation the caller built
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: sql = f"(SELECT {select} FROM ({_data_sql(args, relation)}) d JOIN ({blocks}) b USING (table_id))"  # noqa: S608
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: f"SELECT sum(coalesce(b.n, 1)) FROM ({_data_sql(args, relation)}) d LEFT JOIN "  # noqa: S608
+src/health_data_registry/transform_gen.py :: raw = f'(SELECT * REPLACE ("{own}" AS "_raw_sha256") FROM {raw})'  # noqa: S608 - a registered name

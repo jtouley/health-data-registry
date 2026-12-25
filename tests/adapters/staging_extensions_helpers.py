@@ -8,6 +8,7 @@ import duckdb
 import pytest
 
 from health_data_registry.adapters.extensions.pubmed_record import INPUTS as PUBMED_INPUTS
+from health_data_registry.adapters.extensions.weekly_table_rows import INPUTS as WEEKLY_INPUTS
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import Contract
 from health_data_registry.staging import stage_entry
@@ -33,6 +34,20 @@ def row_level_staging_is_refused(name: str) -> None:
                           {"Age", "Sex"}),
         # Every raw column is handed on, so a load holding person-level columns beside PubMed's is caught.
         "pubmed_record": ({}, {*PUBMED_INPUTS, "Patient Name", "Age", "Sex"}),
+        # A dataset's column names are inside its records: the step's own output fields are what this guard reads
+        # (each row's table goes to the page guard, adapters.socrata.table_pages).
+        "weekly_table_rows": (
+            {
+                "current": {"into": "onset_date", "pattern": "Onset"},
+                "measures": [{"into": "age", "pattern": "Age"}],
+                "cumulative": {"into": "sex", "pattern": "Sex ([0-9]{4})"},
+                "keys": {"patient_name": ["patient"]},
+                "ignore_fields": "x",
+                "flag_suffix": "flag",
+                "footnote_marks": "*",
+            },
+            set(WEEKLY_INPUTS),
+        ),
     }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):

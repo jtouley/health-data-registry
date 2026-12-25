@@ -90,9 +90,9 @@ _IDENTIFIERS: Final = re.compile(
     r"record_id|individual_id|client_id)($|_)"
 )
 _AGGREGATE_WORDS: Final = re.compile(r"(^|_)(group|groups|range|band|bands|bracket|category|cat|grp)($|_)")
-# An age bound ("Age <5 years", "age >= 65") or every age ("All ages"): a group of ages, as a group word makes
+# An age bound ("Age <5 years", "age >= 65", CDC's "Age LT 5") or every age ("All ages"): a group of ages, as a group word makes
 # one, never one person's age. Read on the field as written, before _norm drops the comparison sign.
-_AGE_BOUND: Final = re.compile(r"\bages?\s*(?:<|>|<=|>=|\u2264|\u2265)\s*\d|\ball\s+ages\b", re.I)
+_AGE_BOUND: Final = re.compile(r"\bages?\s*(?:<|>|<=|>=|\u2264|\u2265|LT\b)\s*\d|\ball\s+ages\b", re.I)
 # Each kind of person-level field, matched on whole words anywhere in the name. Age is checked before the date
 # words, so "Age at Onset" is an age.
 _AGE: Final = re.compile(r"(^|_)(age|ages)($|_)")
@@ -134,6 +134,11 @@ _AGGREGATED: Final = re.compile(r"^\s*(sum|cnt|cntd|agg|avg|count|countd|attr\s*
 def is_identifier(field: str) -> bool:
     """A field that names, locates or uniquely numbers one person."""
     return bool(_IDENTIFIERS.search(_norm(field)))
+
+
+def is_age_group(field: str) -> bool:
+    """A field that names an age bound or every age ("Age <5 years", "All ages"): a group, not one person's age."""
+    return _AGE_BOUND.search(unwrap(field)) is not None
 
 
 def person_kind(field: str) -> str | None:

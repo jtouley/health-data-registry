@@ -161,10 +161,20 @@ from {{ ref('int_cdc_nndss_weekly_place_keys') }} as src
 where src."states" is not null and src.place_key is null and src."states_partial_note" is null
 group by src."states"
 union all
+select 'cdc_nndss_weekly_2014_2021' as dataset, cast(src."reporting_area" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nndss_weekly_2014_2021_place_keys') }} as src
+where src."reporting_area" is not null and src.place_key is null and src."reporting_area_partial_note" is null
+group by src."reporting_area"
+union all
 select 'cdc_nors_outbreaks' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nors_outbreaks_place_keys') }} as src
 where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(regexp_replace(CAST(src."state" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
 group by src."state"
+union all
+select 'cdc_nrevss_rsv_2010_2020' as dataset, cast(src."hhs_region" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_rsv_2010_2020_place_keys') }} as src
+where src."hhs_region" is not null and src.place_key is null
+group by src."hhs_region"
 union all
 select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as src

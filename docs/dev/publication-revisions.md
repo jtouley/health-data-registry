@@ -24,7 +24,7 @@ in; for part of a year, the tool doesn't show it.
 ## Step 1: the network check
 
 ```bash
-uv run pytest tests/integration/test_live_nndss_table2d_reconcile.py -m network -s -p no:randomly -n0
+uv run pytest tests/integration/test_live_table_id2d_reconcile.py -m network -s -p no:randomly -n0
 ```
 
 It fetches the two weekly tables from data.cdc.gov and Table 2d from CDC Stacks (through the crawler's polite

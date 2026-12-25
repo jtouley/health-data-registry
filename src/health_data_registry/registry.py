@@ -57,8 +57,9 @@ _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # is a name, not SQL. A double quote, brace, backtick or backslash still cannot be carried safely.
 _UNSAFE_FIELD = re.compile(r"[{}\\\"`\x00-\x1f\x7f]")
 _UNSAFE_STATEMENT = re.compile(r"[{}\x00-\x1f\x7f]")
-# A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
-_DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
+# A dateFormat: strptime's year, month, day and time fields, and the English month abbreviation (%b, as in NREVSS's
+# 10JUL2010), with plain separators between them.
+_DATE_FORMAT = re.compile(r"(%[YmbdHMS]|[-/.: T])+")
 
 DUCKDB_TYPES = frozenset({"VARCHAR", "BIGINT", "INTEGER", "DOUBLE", "DATE", "BOOLEAN", "TIMESTAMP"})
 # The ODCS logicalType each physical type may carry: the two must say the same thing about a column.
@@ -634,6 +635,20 @@ class Source(_Strict):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _one_socrata_dataset(self) -> Source:
+        # Everything under api_url is in the source's fetch scope (access.in_scope), so a Socrata one names one
+        # dataset, never the portal's whole /resource (hard rule 6).
+        if (self.type or PORTAL_TYPES.get(str(self.portal))) != "socrata":
+            return self
+        named = re.fullmatch(r"/resource/([a-z0-9]{4}-[a-z0-9]{4})\.json", urlsplit(self.api_url).path)
+        if named is None:
+            raise ValueError("a Socrata api_url is one dataset's: https://<host>/resource/<id>.json")
+        tables = self.socrata.tables if self.socrata is not None else ()
+        if tables and named[1] not in {t.id for t in tables}:
+            raise ValueError("a source with socrata.tables points its api_url at one of the listed datasets")
         return self
 
 
@@ -1508,6 +1523,21 @@ class RawLoad:
     key: tuple[str, ...] = ()
     updated_field: str | None = None
     declared: bool = False
+    # loadMetadata: (field, type) of what the load adds to the raw records and a staging step reads there, which
+    # therefore is no column of its own (hard rule 15).
+    metadata: tuple[tuple[str, str], ...] = ()
+
+
+def _load_metadata(value: Any, where: str) -> tuple[tuple[str, str], ...]:
+    items = value or []
+    keys = ("field", "physicalType", "description")
+    if not isinstance(items, list) or any(
+        not isinstance(i, Mapping) or any(not str(i.get(k) or "").strip() for k in keys) for i in items
+    ):
+        raise RegistryError(
+            f"{where}: rawLoad loadMetadata lists each field with its physicalType and description"
+        )
+    return tuple((str(i["field"]), str(i["physicalType"]).upper()) for i in items)
 
 
 def _raw_load(value: Any, where: str, columns: frozenset[str], required: frozenset[str]) -> RawLoad:
@@ -1518,7 +1548,7 @@ def _raw_load(value: Any, where: str, columns: frozenset[str], required: frozens
     if value["mode"] == "snapshot":
         if value.get("key") or value.get("updatedField"):
             raise RegistryError(f"{where}: a snapshot load takes no key or updatedField")
-        return RawLoad(declared=True)
+        return RawLoad(declared=True, metadata=_load_metadata(value.get("loadMetadata"), where))
     key = tuple(str(k) for k in value.get("key") or ())
     updated = str(value.get("updatedField") or "").strip()
     if not key or not updated:
@@ -2685,7 +2715,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         ):
             raise RegistryError(
                 f"{expected_id}.{name}: dateFormat goes on a DATE or TIMESTAMP column and is a strptime format of "
-                "%Y, %m, %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them (e.g. '%m/%d/%Y')"
+                "%Y, %m, %b (Jan to Dec), %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them "
+                "(e.g. '%m/%d/%Y' or '%d%b%Y')"
             )
         printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
         excerpt = _excerpt(cp.get("excerpt"), ptype, f"{expected_id}.{name}")
@@ -3864,6 +3895,15 @@ class ConditionSynonym(_Strict):
         return self
 
 
+class RepeatedRows(_Strict):
+    """The publisher prints some rows of the model's dimensions more than once. A metric then reads each combination
+    once; where its copies hold different figures none is chosen or added, and the flag gives them all."""
+
+    # The contract columns that may differ between two copies of a row. Every other column is a dimension, a
+    # measure or a measure's flag.
+    may_differ: list[str] = Field(default_factory=list)
+
+
 class SemanticModel(_Strict):
     dataset: str
     version: str
@@ -3883,6 +3923,8 @@ class SemanticModel(_Strict):
     series_labels: dict[str, str] = Field(default_factory=dict)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
+    # Rows the publisher prints more than once (RepeatedRows); None: every row is its own.
+    repeated_rows: RepeatedRows | None = None
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
     # The keys this model shares with other models (Entity): at most one primary entity, its own.
@@ -4743,6 +4785,63 @@ def _check_additive_needs_totals_excluded(
             )
 
 
+def _repeated_unreadable(contract: Contract, semantic: SemanticModel) -> str | None:
+    """Why some metric or measure reads more than a dimension, a value and its flag; None when none does."""
+    if any(d.separator is not None for d in semantic.dimensions):
+        return "a dimension holds several values a row"
+    for m in semantic.metrics:
+        if isinstance(m.uncertainty, Uncertainty) or m.newest_release is not None:
+            return f"metric {m.name} reads bounds or a release beside its value"
+    for measure in semantic.measures:
+        column = measure.column
+        beside = (
+            contract.display_column(column),
+            contract.margin_column(column),
+            *contract.note_columns(column),
+        )
+        if measure.entity is not None or measure.suppressed is not None or any(beside):
+            return f"measure {measure.name} reads more than its value and its flag"
+        if contract.flag_column(column) is None:
+            return f"measure {measure.name} has no flag column to give differing figures in"
+    return None
+
+
+def _check_repeated_rows(dataset_id: str, contract: Contract, semantic: SemanticModel) -> None:
+    """repeated_rows only on a model it can serve (query._relation reads the dimensions, a value and its flag, and
+    merges rows that match on the dimensions): every column a metric reads is one of those, each value has a flag to
+    say its differing copies in, and every other contract column is declared as one that may differ."""
+    if semantic.repeated_rows is None:
+        return
+    import sqlglot
+    from sqlglot import exp
+
+    from health_data_registry.period_status import period_status_sql
+
+    def refuse(why: str) -> RegistryError:
+        return RegistryError(f"{dataset_id}: repeated_rows can't be used: {why}")
+
+    if why := _repeated_unreadable(contract, semantic):
+        raise refuse(why)
+    dims = {d.column for d in semantic.dimensions}
+    flags = {f.name for m in semantic.measures if (f := contract.flag_column(m.column)) is not None}
+    values = {m.column for m in semantic.measures} | flags
+    predicates = [*(f for m in semantic.metrics for f in m.filters), contract.total_rows or "TRUE"]
+    for predicate in predicates:
+        tree = sqlglot.parse_one(predicate, dialect="duckdb", into=exp.Condition)
+        if outside := sorted({c.name for c in tree.find_all(exp.Column)} - dims):
+            raise refuse(f"a filter or totalRows reads {', '.join(outside)}, which is no dimension")
+    if period_status_sql(contract) is not None:
+        raise refuse("the contract's period status reads other columns")
+    declared = set(semantic.repeated_rows.may_differ)
+    others = contract.column_names - dims - values
+    if wrong := sorted(declared - others):
+        raise refuse(
+            f"may_differ names {', '.join(wrong)}: not a contract column, or one that is merged on or read"
+        )
+    if undeclared := sorted(others - declared):
+        raise refuse(f"may_differ doesn't say whether copies may differ in {', '.join(undeclared)}")
+
+
 def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
     """A reviewed predicate (totalRows, metric filters) may only compare contract columns with literals.
 
@@ -5092,6 +5191,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 "overlap or count different things; filter each to one value"
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
+    _check_repeated_rows(entry.id, contract, semantic)
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
     _check_constraint_notes(entry.id, entry, contract, semantic)
@@ -5428,6 +5528,29 @@ def _check_added_fields_declared(
             )
 
 
+def _check_step_fields_declared(
+    entry: CatalogEntry, contract: Contract, by_field: dict[str, list[Column]]
+) -> None:
+    """Each field a staging step says the load adds (Extension.added_fields, all text) is declared with its type: a
+    contract column reading it, or an entry of rawLoad.loadMetadata, which lists nothing else."""
+    from health_data_registry.adapters.extensions import resolved
+
+    added = {f for ext, _args in resolved(entry.source.extensions, "staging") for f in ext.added_fields}
+    listed = dict(contract.raw_load.metadata)
+    columns = {f: {c.physical_type.upper() for c in cs} for f, cs in by_field.items()}
+    if missing := sorted(added - set(listed) - set(columns)):
+        raise RegistryError(
+            f"{entry.id}: the load adds {', '.join(missing)}; its contract declares each, with its type, in a column "
+            "reading it or in rawLoad loadMetadata"
+        )
+    if extra := sorted(set(listed) - added):
+        raise RegistryError(
+            f"{entry.id}: rawLoad loadMetadata lists {', '.join(extra)}, which the load doesn't add"
+        )
+    if wrong := sorted(f for f in added if ({listed[f]} if f in listed else columns[f]) != {"VARCHAR"}):
+        raise RegistryError(f"{entry.id}: the load adds {', '.join(wrong)} as text, so its type is VARCHAR")
+
+
 def _check_staging_step(
     entry: CatalogEntry,
     i: int,
@@ -5488,6 +5611,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     catalog_added = _catalog_added_fields(entry.source.config())
     added = [*_adapter_added_fields(entry), *catalog_added]
     _check_added_fields_declared(entry, added, by_field)
+    _check_step_fields_declared(entry, contract, by_field)
     schema = (contract.raw.get("schema") or [{}])[0]
     keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
     _check_staging_steps(entry, by_field, keyed, catalog_added)

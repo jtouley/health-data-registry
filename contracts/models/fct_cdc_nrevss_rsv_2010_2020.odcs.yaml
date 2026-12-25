@@ -1,0 +1,124 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nrevss_rsv_2010_2020
+name: Fact - NREVSS RSV tests and detections by HHS region, 2010 to 2020
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of CDC's NREVSS RSV table (cdc_nrevss_rsv_2010_2020) as one fact per week, HHS region and test type."
+  usage: "Read one region, week and test type. Counts of laboratory tests, not of people; no percent positive. Built by transform/models/marts/fct_cdc_nrevss_rsv_2010_2020.sql from int_cdc_nrevss_rsv_2010_2020."
+  limitations: "The same limits as the source contract: tests not people; HHS regions only; voluntary reporting; ends June 2020."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: contracts/cdc_nrevss_rsv_2010_2020.odcs.yaml, description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_nrevss_rsv_2010_2020
+    physicalName: fct_cdc_nrevss_rsv_2010_2020
+    physicalType: table
+    logicalType: object
+    description: "One row per week, HHS region and test type: every row of int_cdc_nrevss_rsv_2010_2020, none removed. CDC publishes no total row."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {none: "Each row is an HHS region, which dim_place does not key; the table has no state or national row."}
+          condition: {none: "The whole table is RSV; there is no condition column."}
+          time: {column: week_end, grain: week}
+      - property: calendar
+        value: {model: mmwr_calendar, joinOn: {week_end: week_end}}
+        description: "The MMWR calendar gives each row's MMWR year, week and start date, matched on the published Saturday."
+      - {property: source, value: cdc_nrevss_rsv_2010_2020}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: surveillance_series}
+    properties:
+      - name: week_end
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The Saturday that ends the reporting week."
+        customProperties: [{property: role, value: dimension}]
+      - name: mmwr_year
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The MMWR year of the week (the MMWR calendar, matched on week_end); empty only outside the calendar's years."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: calendar.mmwr_year}]
+      - name: mmwr_week
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The MMWR week number (1 to 52, or 53), from the MMWR calendar."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: calendar.mmwr_week}]
+      - name: period_start
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "The Sunday that starts the week (the MMWR calendar)."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: calendar.week_start}]
+      - name: hhs_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The HHS region number as CDC sends it, 1 to 10. It is a region, never a state."
+        customProperties: [{property: role, value: dimension}]
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The HHS region as Region 1 to Region 10. It is a region, never a state."
+        customProperties: [{property: role, value: attribute}]
+      - name: test_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "Antigen or PCR, as CDC labels the kind of test."
+        customProperties: [{property: role, value: dimension}]
+      - name: season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's surveillance year, July to June, as two 2-digit years (1819 is July 2018 to June 2019)."
+        customProperties: [{property: role, value: attribute}]
+      - name: rsv_detections
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Positive RSV tests reported that week: tests, not people or cases. Empty stays empty."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "laboratory tests"}, {property: sourceField, value: detections}]
+      - name: rsv_tests
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "RSV tests reported that week by participating laboratories. Empty stays empty."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "laboratory tests"}, {property: sourceField, value: tests}]
+      - name: outlier
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's outlier mark as sent: 1 where the week's tests or detections exceed three standard deviations for the test type, region and season; 0 otherwise. It qualifies the row and removes nothing."
+        customProperties: [{property: role, value: attribute}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval time and dataset version (hard rule 8)."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order (hard rule 8)."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - property: unreliableRule
+    value: {kind: none, description: "None stated by CDC; the outlier mark is shown beside each row."}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_nrevss_rsv_2010_2020.odcs.yaml applies here."

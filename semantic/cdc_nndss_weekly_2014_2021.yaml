@@ -1,0 +1,110 @@
+dataset: cdc_nndss_weekly_2014_2021
+version: 0.1.0
+# Weeks are non-additive (late reports reach only the year-to-date count), and running totals are read at one week,
+# as in cdc_nndss_weekly. Condition names differ between years and are never added together.
+dimensions:
+  - {name: reporting_area, column: reporting_area, type: categorical, non_additive: false, description: "State, New York City, territory, census division or US summary area: the reporting jurisdiction that sent the case to CDC."}
+  - {name: mmwr_year, column: mmwr_year, type: time, grain: year, non_additive: false, description: "MMWR (epidemiological) year."}
+  - {name: mmwr_week, column: mmwr_week, type: time, grain: week, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
+  - name: condition
+    column: condition
+    type: categorical
+    non_additive: true
+    non_additive_reason: "the names overlap and differ between years: some are confirmed and probable series side by side, and some are not cases in people, such as animal rabies"
+    description: "Notifiable condition as that year's table named it, e.g. Legionellosis or Pertussis."
+# CDC prints some weeks of some tables two or three times (rows_per_mmwr_week, one_row_per_area_week_condition):
+# each area, week and condition is read once, and where the copies differ none is chosen.
+repeated_rows:
+  may_differ: [median_52_week, median_52_week_flag, cumulative_year, table_id, column_name]
+measures:
+  - {name: cases_this_week, column: week_cases, kind: count, unit: "cases", description: "Cases reported in the MMWR week."}
+  - {name: max_weekly_cases_prior_52_weeks, column: max_52_week, kind: maximum, unit: "cases", description: "Highest weekly count in the previous 52 weeks; a maximum, never added up."}
+  - {name: cases_year_to_date, column: ytd_cases, kind: running_count, unit: "cases", description: "Cumulative cases in the MMWR year up to the week; a running total, read at one week."}
+  - {name: cases_prior_year_to_date, column: prior_year_ytd_cases, kind: running_count, unit: "cases", description: "Cumulative cases in the previous MMWR year up to the same week; a running total, read at one week."}
+metrics:
+  - name: weekly_cases
+    description: "Cases of one condition reported in a given week, added across the chosen places (total rows left out)."
+    measure: cases_this_week
+    aggregation: sum
+    exclude_total_rows: true
+    filters: []
+  - name: year_to_date_cases
+    description: "Cases so far this year as of one MMWR week, normally the latest."
+    measure: cases_year_to_date
+    aggregation: sum
+    exclude_total_rows: true
+    single_value_of: [mmwr_week]
+    filters: []
+  - name: prior_year_to_date_cases
+    description: "Cases in the previous year up to the same week, as printed in that week's table."
+    measure: cases_prior_year_to_date
+    aggregation: sum
+    exclude_total_rows: true
+    single_value_of: [mmwr_week]
+    filters: []
+  - name: annual_cases
+    description: "Cases in an MMWR year, as two separate observations: year_end_ytd, the year's own year-to-date count at its last week with a number (provisional); and subsequent_year_restatement, the next year's table's figure for it (unverified)."
+    measure: cases_year_to_date
+    aggregation: cumulative_latest
+    order_by: mmwr_week
+    restated_by: {measure: cases_prior_year_to_date, resolution_policy: require_domain_review}
+    exclude_total_rows: true
+    filters: []
+    publication_stage: provisional
+  - name: us_resident_annual_cases
+    description: "Annual cases from the printed US total row (UNITED STATES to 2018, US RESIDENTS from 2019), read as annual_cases is."
+    measure: cases_year_to_date
+    aggregation: cumulative_latest
+    order_by: mmwr_week
+    restated_by: {measure: cases_prior_year_to_date, resolution_policy: require_domain_review}
+    exclude_total_rows: false
+    filters: ["upper(reporting_area) IN ('UNITED STATES', 'US RESIDENTS')"]
+    publication_stage: provisional
+  # Two metrics, one per name of the printed US total row, so each reads one row a week.
+  - name: us_resident_weekly_cases
+    description: "Cases in a given week from the printed US total row of the 2019 to 2021 tables (US RESIDENTS); one row per week."
+    measure: cases_this_week
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["upper(reporting_area) = 'US RESIDENTS'"]
+  - name: united_states_weekly_cases
+    description: "Cases in a given week from the printed US total row of the 2014 to 2018 tables (UNITED STATES); one row per week."
+    measure: cases_this_week
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["upper(reporting_area) = 'UNITED STATES'"]
+  - name: max_weekly_cases_prior_52_weeks
+    description: "Highest weekly count in the previous 52 weeks for one place and condition, as published."
+    measure: max_weekly_cases_prior_52_weeks
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+generic_series:
+  - metric: annual_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    case_status: "as the table's condition name says (no separate case-status column)"
+  - metric: us_resident_annual_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    case_status: "as the table's condition name says (no separate case-status column)"
+  - metric: weekly_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    week_dimension: mmwr_week
+    case_status: "as the table's condition name says (no separate case-status column)"
+  - metric: us_resident_weekly_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    week_dimension: mmwr_week
+    case_status: "as the table's condition name says (no separate case-status column)"
+  - metric: united_states_weekly_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    week_dimension: mmwr_week
+    case_status: "as the table's condition name says (no separate case-status column)"

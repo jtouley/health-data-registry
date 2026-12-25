@@ -33,8 +33,8 @@ hold no source's values: those are their arguments, in the catalog.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from health_data_registry.adapters.errors import LayoutError
@@ -71,7 +71,13 @@ class StagingStep:
 
     sql: str
     fields: tuple[str, ...]
-    rows_per_row: int
+    rows_per_row: int | None
+    # With rows_per_row None (rows made from what the load itself lists): a query over the raw relation giving the
+    # number of rows the step must make, which the core checks as it does rows_per_row.
+    expected_rows: str | None = None
+    # A raw field naming the sha256 of the responses each row was read from; the dbt staging model reads it as the
+    # row's _raw_sha256 in place of the whole load's list (the snapshot's manifest still names every response).
+    raw_sha256_field: str | None = None
     # Fields the step adds to the grain (wide_to_long's key_field): the contract's primary key must include each,
     # or the staged model's one-row-per-key test would fail on good data (registry checks it at load).
     key_fields: tuple[str, ...] = ()
@@ -97,6 +103,9 @@ class Extension:
     # staging only: what one raw field it reads holds, in plain words, for the generated raw-source docs
     # ("POP for YEAR 2023"), as (the staged field it lands in, the sentence); None when it is copied as it is.
     explain_input: Callable[[Any, str], tuple[str, str] | None] | None = None
+    # staging only: the input fields the load adds itself (hard rule 15: never described as the publisher's), each
+    # with what it holds. All are text.
+    added_fields: Mapping[str, str] = field(default_factory=dict)
     version: str = "1"  # bumped when a change to the extension changes its output (snapshot identity)
 
 
@@ -163,6 +172,7 @@ def _load() -> None:
         pubmed_record,
         sidebar_fields,
         text_parts,
+        weekly_table_rows,
         wide_to_long,
     )
 
@@ -179,5 +189,6 @@ def _load() -> None:
         pubmed_record,
         sidebar_fields,
         text_parts,
+        weekly_table_rows,
         wide_to_long,
     )  # imported only so each registers itself

@@ -6666,6 +6666,66 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nndss_weekly_2014_2021
+    description: 'Raw records of NNDSS Weekly Tables, 2014 to 2021 as the adapter hands them on, every value as
+      text: the file exactly as the publisher laid it out; staging reshapes it (weekly_table_rows). Only the full
+      load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - column_name
+      - data_type
+      - field
+      - position
+      - publisher_row
+      - record_kind
+      - row_sha256
+      - table_id
+      live_only: false
+    columns:
+    - name: column_name
+      data_type: varchar
+      description: Publisher field column_name, as text; read into column_name (The publisher's own column name
+        of the week's count, with its footnote marks, from which the condition was read.)
+    - name: data_type
+      data_type: varchar
+      description: Publisher field data_type, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: field
+      data_type: varchar
+      description: Publisher field field, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: position
+      data_type: varchar
+      description: 'Added by the load, not sent by the publisher, as text: The column''s position in the dataset''s
+        column list, from 0'
+    - name: publisher_row
+      data_type: varchar
+      description: 'Added by the load, not sent by the publisher, as text: The publisher''s row whole, as JSON text,
+        every value as sent'
+    - name: record_kind
+      data_type: varchar
+      description: 'Added by the load, not sent by the publisher, as text: ''column'' for one entry of a dataset''s
+        column list, ''row'' for one of its rows'
+    - name: row_sha256
+      data_type: varchar
+      description: 'Added by the load, not sent by the publisher, as text: The sha256 of the two responses the row
+        was read from, separated by a space: the dataset''s column list, then the page of rows'
+    - name: table_id
+      data_type: varchar
+      description: 'Added by the load, not sent by the publisher, as text: The publisher''s id of the dataset the
+        record was read from; read into table_id (The data.cdc.gov dataset id the row came from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nors_outbreaks
     description: 'Raw records of National Outbreak Reporting System (NORS) as the adapter hands them on, every value
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
@@ -6837,6 +6897,72 @@ sources:
         (column description: ''Date of Saturday of the MMWR week''). For COVID-19 and RSV, the week the tests were
         performed (dataset description: laboratories report ''the total number of SARS-CoV-2 and RSV tests performed
         that week''); which date puts an influenza test in a week is not stated (see openQuestions).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_nrevss_rsv_2010_2020
+    description: 'Raw records of RSV Laboratory Tests and Detections by HHS Region (NREVSS), July 2010 to June 2020
+      as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (label_columns). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nrevss_rsv_2010_2020.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - hhs_region
+      - outlier
+      - repweekcode
+      - repweekdate
+      - rsvpos
+      - rsvtest
+      - season
+      - testtype
+      live_only: false
+    columns:
+    - name: hhs_region
+      data_type: varchar
+      description: 'Publisher field hhs_region, as text; read into hhs_region (The HHS region, 1 to 10 (column description:
+        the 10 regional groupings of states and territories designated by Health and Human Services). The column
+        region names it Region 1 to Region 10. Which states are in each region is not in this table.)'
+    - name: outlier
+      data_type: varchar
+      description: 'Publisher field outlier, as text; read into outlier (CDC''s outlier mark for the row (column
+        description): 1 where RSV tests or detections in the week exceed three standard deviations, calculated by
+        test type, HHS region and surveillance year; 0 otherwise. Which of the two figures is the outlier is not
+        stated. The figures are kept as published.)'
+    - name: repweekcode
+      data_type: varchar
+      description: 'Publisher field repweekcode, as text; read into week_code (CDC''s week code (column description):
+        the 2-digit year then the 2-digit week number, so 9625 is week 25 of 1996. Kept as sent.)'
+    - name: repweekdate
+      data_type: varchar
+      description: Publisher field repweekdate, as text; read into week_end (The Saturday that ends the reporting
+        week, Sunday to Saturday (column description). CDC writes it as 10JUL2010.)
+    - name: rsvpos
+      data_type: varchar
+      description: Publisher field rsvpos, as text; read into detections (The number of positive RSV detections
+        reported by participating laboratories in the week, by this test type (column description). Tests, not people.)
+    - name: rsvtest
+      data_type: varchar
+      description: Publisher field rsvtest, as text; read into tests (The number of RSV tests reported by participating
+        laboratories in the week, by this test type (column description).)
+    - name: season
+      data_type: varchar
+      description: 'Publisher field season, as text; read into season (The surveillance year (column description):
+        two 2-digit years, July of the first to June of the second, so 1819 is July 2018 to June 2019. Kept as sent.)'
+    - name: testtype
+      data_type: varchar
+      description: 'Publisher field testtype, as text; read into test_type (The kind of diagnostic test (column
+        description): Antigen, described there as detecting a pathogen by direct or indirect immunofluorescence,
+        or PCR, amplification of its nucleic acids.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
