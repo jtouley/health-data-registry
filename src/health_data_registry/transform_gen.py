@@ -866,7 +866,8 @@ def model_layer(contract: Contract) -> str:
 #                                                         stored source's mart that reads int_<source>
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
-# one of a list of text values), below (c < value), at_most (c <= value), matches (c,
+# one of a list of text values, written here or declared by the source contract as
+# {sourceContract: <property>}), below (c < value), at_most (c <= value), matches (c,
 # exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
 # can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
@@ -961,9 +962,15 @@ def _check_binding(model: str, dim: str, binding: Mapping[str, Any], columns: se
         raise ValueError(f"{where} grain is named in words")
 
 
-def _fact(value: Any, path: str, owner: str) -> Any:
+def _declared(value: Any, path: str) -> Any:
+    """What sits at a dotted path of declared properties, or None."""
     for key in [k for k in path.split(".") if k]:
         value = value.get(key) if isinstance(value, Mapping) else None
+    return value
+
+
+def _fact(value: Any, path: str, owner: str) -> Any:
+    value = _declared(value, path)
     if isinstance(value, list) and len(value) == 1:
         value = value[0]
     if value is None or isinstance(value, Mapping | list):
@@ -996,6 +1003,20 @@ def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> 
     )
 
 
+def _one_of_sql(col: str, cond: Mapping[str, Any], ds: Dataset) -> str:
+    """Text compared trimmed, as equals: the row's value is one of a list the model contract quotes, or one its
+    source contract declares, so a publisher's list is written once."""
+    value = cond["oneOf"]
+    if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
+        value = _declared(_custom_props(ds.contract.raw), str(value["sourceContract"]))
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        raise ValueError(
+            "a derivedBy oneOf lists the text values it matches, or names a non-empty list of texts the source "
+            f"contract declares, as {{sourceContract: <property>}}: {dict(cond)!r}"
+        )
+    return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
+
+
 # The numeric tests: below leaves the cut point itself out, at_most takes it in.
 _CUT_POINTS = {"below": "<", "at_most": "<="}
 
@@ -1022,10 +1043,7 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
         return f"{target} = {_value_sql(value, ds)}"
     if test == "oneOf":
-        # Text compared trimmed, as equals: the row's value is one of the listed values the contract quotes.
-        if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
-            raise ValueError(f"a derivedBy oneOf lists the text values it matches: {dict(cond)!r}")
-        return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
+        return _one_of_sql(col, cond, ds)
     if test in _CUT_POINTS:
         return f"{col} {_CUT_POINTS[test]} {_value_sql(value, ds)}"
     if test == "matches":

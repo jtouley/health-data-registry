@@ -800,12 +800,12 @@ customProperties:
 """
 
 
-def _toy_mart(tmp_path: Path, text: str = TOY_MART, threshold: str = "20") -> Path:
-    root = write_registry(
-        tmp_path / "reg",
-        contract=CONTRACT.replace('{kind: none, description: "None stated (toy)."}',
-                                  f'{{kind: publisher_suppressed, threshold: {threshold}, description: "Toy."}}'),
-    )  # fmt: skip
+def _toy_mart(tmp_path: Path, text: str = TOY_MART, threshold: str = "20", declared: str = "") -> Path:
+    contract = CONTRACT.replace(
+        '{kind: none, description: "None stated (toy)."}',
+        f'{{kind: publisher_suppressed, threshold: {threshold}, description: "Toy."}}',
+    ).replace("customProperties:\n", "customProperties:\n" + declared, 1)
+    root = write_registry(tmp_path / "reg", contract=contract)
     (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
     (root / tg.MODEL_CONTRACTS / "fct_toy.odcs.yaml").write_text(text, encoding="utf-8")
     return root
@@ -931,6 +931,22 @@ def test_one_of_matches_a_listed_value_trimmed_and_refuses_anything_but_text(tmp
         broken = TOY_MART.replace("{column: condition, equals: X}", f"{{column: condition, oneOf: {bad}}}")
         with pytest.raises(ValueError, match="oneOf lists the text values"):
             tg.generate(load_registry(_toy_mart(tmp_path / f"bad{len(bad)}", broken)))
+
+
+def test_one_of_reads_a_list_the_source_contract_declares(tmp_path: Path) -> None:
+    # A publisher's list is written once, in the source contract, and the mart reads it there (#592).
+    text = TOY_MART.replace(
+        "{column: condition, equals: X}", "{column: condition, oneOf: {sourceContract: footnote.areas}}"
+    )
+    declared = '  - {property: footnote, value: {areas: [X, "Y\'Z"]}}\n'
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text, declared=declared)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert "when trim(cast(\"condition\" as varchar)) in ('X', 'Y''Z') then" in sql
+    lists = [f"  - {{property: footnote, value: {{areas: {v}}}}}\n" for v in ("[]", "[1]", "X")]
+    for number, bad in enumerate(["", *lists]):
+        with pytest.raises(ValueError, match="non-empty list of texts the source contract declares"):
+            tg.generate(load_registry(_toy_mart(tmp_path / f"bad{number}", text, declared=bad)))
 
 
 PRINTED_UNDER = "{property: printedUnder, value: {heading: condition, orderBy: year, within: [condition]}}"
