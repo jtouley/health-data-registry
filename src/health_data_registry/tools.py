@@ -7610,7 +7610,9 @@ def _follow_up_note(sources: Sequence[Dataset], rows: Sequence[Sequence[Any]]) -
         return []
     return [
         f"To see whether an abstract became a paper, {SEARCH_PUBMED} for its title and first author, from the "
-        "conference year on."
+        "conference year on; papers are often retitled, so try the authors and topic words too. A result with the "
+        "abstract's own DOI, or in a meeting supplement, is the abstract itself, not a later paper. Finding none "
+        "doesn't show it was never published."
     ]
 
 
@@ -8242,7 +8244,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
                 f"That query can't run: {e}",
                 fmt,
                 refused=code,
-                next_step="For now, browse the abstracts at "
+                next_step="Browse the abstracts at "
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )

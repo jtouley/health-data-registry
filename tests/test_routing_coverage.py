@@ -734,10 +734,10 @@ def test_query_sql_on_a_private_source_offers_no_other_tool(catalogue: Registry,
     assert out["refused"] in ("private_store_unavailable", "private_store_refused")
     assert "planned" not in out["message"]
     assert "other tools (get_series" not in out["message"]
-    assert out["next_step"].startswith("For now, browse the abstracts at https://")
+    assert out["next_step"].startswith("Browse the abstracts at https://")
     # A refusal that has nothing to do with the private store keeps the general guidance.
     other = _json(tools.query_sql(eng, "DELETE FROM idweek_abstracts", fmt="json"))
-    assert not other["next_step"].startswith("For now, browse")
+    assert not other["next_step"].startswith("Browse the abstracts")
 
 
 def _rules_ran_clean(staged: Any, con: duckdb.DuckDBPyConnection, table: str, flags: list[str],
