@@ -273,6 +273,15 @@ models:
           rule: fill_rate_totalconfrsvnewadmperchosprep
           contract: contracts/cdc_nhsn_admission_levels.odcs.yaml
           checks: No row has a value for percent of hospitals reporting RSV admissions (column description).
+  - flags_have_meanings:
+      name: int_cdc_nhsn_admission_levels_flags_have_meanings
+      arguments:
+        flags:
+        - totalconfc19newadmper100klevel
+        - totalconfflunewadmper100klevel
+        - totalconfrsvnewadmper100klevel
+      config:
+        severity: warn
   columns:
   - name: jurisdiction
     data_type: varchar

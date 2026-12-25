@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_fluvaxview_coverage.odcs.yaml
     contract_id: fct_cdc_fluvaxview_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - vaccine
@@ -222,11 +222,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluvaxview_coverage_estimate_flag_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: '''published''; ''not published: '' and what CDC''s code means (such as CDC''s footnote that the

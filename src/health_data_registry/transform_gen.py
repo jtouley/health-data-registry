@@ -1295,6 +1295,9 @@ def mart_flag_columns(contract: Contract, registry: Registry) -> frozenset[str]:
     flags = [c for c in registry.get(source).contract.columns if c.flag_for is not None]
     # The intermediate model adds <flag>_meaning only where the contract lists the flag's codes (derived_columns).
     fields = {c.name for c in flags} | {f"{c.name}_meaning" for c in flags if c.flag_codes}
+    # A mart reading a period model names that model's copies of them (period_lineage).
+    lineage = period_lineage(registry.get(source)).get(mart_input(contract), {})
+    fields |= {n for col, read in lineage.items() if read in fields for n in (col, f"{col}_meaning")}
     return _reading(contract, frozenset(fields))
 
 
@@ -3531,6 +3534,23 @@ def dim_gbd_scope_sql(registry: Registry, contract: Contract | None = None) -> s
     return f"-- {HEADER.format(src='contracts/ (gbdScope)')}\n{_values_model(contract, rows, {})}\n"
 
 
+def flag_meaning_tests(ds: Dataset) -> list[dict[str, Any]]:
+    """One warning per intermediate model whose contract lists a flag's codes: no row has a filled flag with an
+    empty <flag>_meaning. A code the publisher now writes differently, or a new one, would show no meaning."""
+    flags = [c.name for c in ds.contract.columns if c.flag_codes]
+    if not flags:
+        return []
+    return [
+        {
+            "flags_have_meanings": {
+                "name": f"int_{ds.id}_flags_have_meanings",
+                "arguments": {"flags": flags},
+                "config": {"severity": "warn"},
+            }
+        }
+    ]
+
+
 def intermediate_yml(ds: Dataset) -> str:
     schema = (ds.contract.raw.get("schema") or [{}])[0]
     columns = [
@@ -3559,7 +3579,7 @@ def intermediate_yml(ds: Dataset) -> str:
             "contract_version": ds.contract.version,
             "contract_status": ds.contract.status,
         },
-        "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate"),
+        "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate") + flag_meaning_tests(ds),
         "columns": _with_column_tests(columns, dq_column_tests(ds, "intermediate")),
     }
     return _dump(HEADER.format(src=ds.entry.contract), {"version": 2, "models": [entry]})

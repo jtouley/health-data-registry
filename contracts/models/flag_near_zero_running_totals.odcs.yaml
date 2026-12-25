@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: flag_near_zero_running_totals
 name: Review queue - NNDSS year-to-date totals near zero after a normal year
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -55,7 +55,7 @@ schema:
         logicalType: string
         required: false
         description: "The publisher's flag on that year-to-date count, as published."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
       - name: prior_year_ytd
         physicalType: BIGINT
         logicalType: integer

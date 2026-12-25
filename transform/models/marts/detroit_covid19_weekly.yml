@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/detroit_covid19_weekly.odcs.yaml
     contract_id: detroit_covid19_weekly
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - measure
@@ -165,11 +165,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: detroit_covid19_weekly_flags_filled
-        config:
-          severity: warn
   - name: latest_read_date
     data_type: date
     description: The newest stored read any of the week’s days comes from.

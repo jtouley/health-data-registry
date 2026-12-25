@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/measles_county_read_changes.odcs.yaml
     contract_id: measles_county_read_changes
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - county
@@ -130,11 +130,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: measles_county_read_changes_total_cases_flag_filled
-        config:
-          severity: warn
   - name: previous_total_cases_flag
     data_type: varchar
     description: The dashboard's suppression mark on previous_total_cases, on previous_read_date.
@@ -145,11 +140,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: measles_county_read_changes_previous_total_cases_flag_filled
-        config:
-          severity: warn
   - name: outbreak_cases
     data_type: bigint
     description: Outbreak-associated cases shown on read_date, a subset of total_cases.
@@ -191,11 +181,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: measles_county_read_changes_outbreak_cases_flag_filled
-        config:
-          severity: warn
   - name: previous_outbreak_cases_flag
     data_type: varchar
     description: The dashboard's suppression mark on the outbreak-associated count on previous_read_date.
@@ -206,11 +191,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: measles_county_read_changes_previous_outbreak_cases_flag_filled
-        config:
-          severity: warn
   - name: change_meaning
     data_type: varchar
     description: What the change between the two reads says, in plain words.

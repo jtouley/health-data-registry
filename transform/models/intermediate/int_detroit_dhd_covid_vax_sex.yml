@@ -96,6 +96,14 @@ models:
           rule: no_figure_beside_its_mark
           contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
           checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - flags_have_meanings:
+      name: int_detroit_dhd_covid_vax_sex_flags_have_meanings
+      arguments:
+        flags:
+        - initiation_share_flag
+        - completion_share_flag
+      config:
+        severity: warn
   columns:
   - name: view
     data_type: varchar

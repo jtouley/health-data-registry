@@ -119,6 +119,13 @@ models:
           rule: fill_rate_rate
           contract: contracts/detroit_dhd_epi_annual.odcs.yaml
           checks: No row has a value for the case rate the chart plots for the place and year.
+  - flags_have_meanings:
+      name: int_detroit_dhd_epi_annual_flags_have_meanings
+      arguments:
+        flags:
+        - cases_flag
+      config:
+        severity: warn
   columns:
   - name: view
     data_type: varchar

@@ -201,6 +201,13 @@ models:
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact of the generated intermediate model, a view with no join, filter
             or aggregation).'
+  - flags_have_meanings:
+      name: int_cdc_sti_state_rates_flags_have_meanings
+      arguments:
+        flags:
+        - rate_flag
+      config:
+        severity: warn
   columns:
   - name: condition
     data_type: varchar

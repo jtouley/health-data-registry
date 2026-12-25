@@ -232,6 +232,13 @@ models:
           contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
           checks: No row has a value for upper bound of the 95% confidence interval for the estimate (ESTIMATE_UCI),
             in percent; empty where the estimate is.
+  - flags_have_meanings:
+      name: int_cdc_nhanes_id_prevalence_flags_have_meanings
+      arguments:
+        flags:
+        - flag
+      config:
+        severity: warn
   columns:
   - name: infection
     data_type: varchar

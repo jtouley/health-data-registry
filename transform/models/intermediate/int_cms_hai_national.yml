@@ -69,6 +69,13 @@ models:
           check: row_count_matches
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact).'
+  - flags_have_meanings:
+      name: int_cms_hai_national_flags_have_meanings
+      arguments:
+        flags:
+        - footnote
+      config:
+        severity: warn
   columns:
   - name: measure_id
     data_type: varchar

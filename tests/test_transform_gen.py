@@ -324,7 +324,7 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     # No fill-rate test on staging: int_toy_cases checks the same values with the contract's fill-rate rule (#456).
     assert "data_tests" not in cols["cases"]
     int_tests = yaml.safe_load(tg.intermediate_yml(ds))["models"][0]["data_tests"]
-    assert "toy_cases_fill_rate_cases" in [t["odcs_check"]["name"] for t in int_tests]
+    assert "toy_cases_fill_rate_cases" in [t["odcs_check"]["name"] for t in int_tests if "odcs_check" in t]
     assert cols["cases_flag"]["description"] == (
         "Why the count is empty. Codes (publisher's codebook): - = no reported cases; U = unavailable."
     )
@@ -1922,3 +1922,34 @@ def test_every_fill_rate_test_left_to_intermediate_is_covered_by_an_int_rule() -
     assert lost
     for model, column in lost:
         _int_rule_covering(reg, contracts, files, model, column)
+
+
+def test_a_flag_with_codes_is_checked_once_per_intermediate_model_for_a_missing_meaning(
+    tmp_path: Path,
+) -> None:
+    # #731: the accepted-values test can't see a code the meaning's CASE no longer matches.
+    ds = load_registry(write_registry(tmp_path / "reg", contract=FLAGGED)).get("toy_cases")
+    (model,) = yaml.safe_load(tg.intermediate_yml(ds))["models"]
+    (test,) = [t["flags_have_meanings"] for t in model["data_tests"] if "flags_have_meanings" in t]
+    assert test == {
+        "name": "int_toy_cases_flags_have_meanings",
+        "arguments": {"flags": ["cases_flag"]},
+        "config": {"severity": "warn"},
+    }
+    assert not rg.structural(test["name"], "flags_have_meanings")
+
+
+@pytest.mark.parametrize(
+    ("model", "column"),
+    [
+        ("marts/fct_cdc_fluvaxview_coverage", "estimate_flag"),
+        ("marts/measles_county_read_changes", "previous_outbreak_cases_flag"),
+        ("marts/detroit_covid19_weekly", "flags"),
+        ("flag/flag_near_zero_running_totals", "ytd_flag"),
+    ],
+)
+def test_a_hand_written_models_flag_column_takes_no_fill_rate_test(model: str, column: str) -> None:
+    # #730: a publisher's flag is empty wherever it flags nothing, which is a clean release.
+    (doc,) = yaml.safe_load((MODELS / f"{model}.yml").read_text(encoding="utf-8"))["models"]
+    (col,) = [c for c in doc["columns"] if c["name"] == column]
+    assert "not_all_empty" not in str(col.get("data_tests"))

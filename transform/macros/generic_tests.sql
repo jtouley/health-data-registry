@@ -59,3 +59,15 @@ where not exists (
   where {% for c in columns %}t.{{ adapter.quote(to_columns[loop.index0]) }} = m.{{ adapter.quote(c) }}{% if not loop.last %} and {% endif %}{% endfor %}
 )
 {% endtest %}
+
+{#
+  flags_have_meanings: no row has a filled flag with an empty <flag>_meaning, for the flags whose contract lists
+  codes (the intermediate model writes the meaning from that list). One scan per model; a warning that returns the
+  rows, each with its codes, since a publisher may write a mark its codebook doesn't list (hard rule 2).
+#}
+{% test flags_have_meanings(model, flags) %}
+select {% for f in flags %}{{ adapter.quote(f) }}{% if not loop.last %}, {% endif %}{% endfor %}
+from {{ model }}
+where {% for f in flags %}(nullif(trim({{ adapter.quote(f) }}), '') is not null and {{ adapter.quote(f ~ '_meaning') }} is null){% if not loop.last %}
+  or {% endif %}{% endfor %}
+{% endtest %}

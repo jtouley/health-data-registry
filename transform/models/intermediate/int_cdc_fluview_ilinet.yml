@@ -675,6 +675,23 @@ models:
           check: row_count_matches
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact of the generated model).'
+  - flags_have_meanings:
+      name: int_cdc_fluview_ilinet_flags_have_meanings
+      arguments:
+        flags:
+        - weighted_ili_percent_flag
+        - unweighted_ili_percent_flag
+        - ili_visits_age_0_4_flag
+        - ili_visits_age_5_24_flag
+        - ili_visits_age_25_49_flag
+        - ili_visits_age_25_64_flag
+        - ili_visits_age_50_64_flag
+        - ili_visits_age_65_plus_flag
+        - ili_visits_total_flag
+        - providers_reporting_flag
+        - total_patient_visits_flag
+      config:
+        severity: warn
   columns:
   - name: region_type
     data_type: varchar

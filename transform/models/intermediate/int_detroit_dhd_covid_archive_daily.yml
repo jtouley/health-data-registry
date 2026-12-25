@@ -110,6 +110,13 @@ models:
           rule: fill_rate_cases
           contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
           checks: No row has a value for COVID-19 cases in Detroit on the day, as the daily bar carries them.
+  - flags_have_meanings:
+      name: int_detroit_dhd_covid_archive_daily_flags_have_meanings
+      arguments:
+        flags:
+        - cases_flag
+      config:
+        severity: warn
   columns:
   - name: view
     data_type: varchar

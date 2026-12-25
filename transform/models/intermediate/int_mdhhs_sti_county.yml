@@ -228,6 +228,13 @@ models:
           contract: contracts/mdhhs_sti_county.odcs.yaml
           checks: No row has a value for the margin MDHHS prints after each rate on the rate pages (618.2 then 10.7),
             as printed; empty on the case pages and where no rate is printed.
+  - flags_have_meanings:
+      name: int_mdhhs_sti_county_flags_have_meanings
+      arguments:
+        flags:
+        - value_flag
+      config:
+        severity: warn
   columns:
   - name: area_type
     data_type: varchar

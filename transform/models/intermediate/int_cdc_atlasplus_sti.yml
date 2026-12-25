@@ -368,6 +368,13 @@ models:
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact). Staging keeps every data row of the raw load and leaves out
             the codebook''s records, which the load step counts (ADR 0023).'
+  - flags_have_meanings:
+      name: int_cdc_atlasplus_sti_flags_have_meanings
+      arguments:
+        flags:
+        - suppression
+      config:
+        severity: warn
   columns:
   - name: indicator
     data_type: varchar
