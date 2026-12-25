@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
   TRY_CAST(TRY_CAST(NULLIF(trim("WeekEnding Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  TRY_CAST(NULLIF(trim("SUM(Percent)"), '') AS DOUBLE) AS "share_of_ed_visits",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Percent)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Percent)") END AS DOUBLE), 'inf'), '-inf') AS "share_of_ed_visits",
   "SUM(Percent) flag" AS "share_flag",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",

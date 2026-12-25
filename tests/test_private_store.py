@@ -13,6 +13,7 @@ import pytest
 
 from health_data_registry import doi_harvest, naming, private, research_tags, tools
 from health_data_registry.adapters import doi_abstracts as doi
+from health_data_registry.fetch import NotInstalled
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch
@@ -893,6 +894,8 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records", "pubmed_case_reports": "rows",
+        "bashh_abstracts": "rows", "hivglasgow_abstracts": "rows", "ipasc_abstracts": "rows",
+        "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
         **dict.fromkeys(DASHBOARDS, "records"),
@@ -999,3 +1002,32 @@ def test_an_answer_from_a_store_of_rows_names_a_partition_of_the_other_kind(
     assert rows == [] and m.partial
     assert not any("sample harvest" in n for n in m.notes)
     assert sum(n.startswith("Part of the private copy (") for n in m.notes) == 2
+
+
+@pytest.mark.parametrize("writer", ["write_rows", "write_records", "write_history"])
+def test_an_uninstalled_run_stores_nothing(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: str
+) -> None:
+    takes = {
+        "write_rows": lambda d: not d.entry.models_in_memory,
+        "write_records": lambda d: d.entry.models_in_memory,
+        "write_history": lambda d: d.entry.history is not None,
+    }[writer]
+    ds = next(d for d in reg if _is_private(d) and takes(d))
+    empty: dict[str, tuple[Any, ...]] = {
+        "write_rows": ("p", []),
+        "write_records": ("p", [], []),
+        "write_history": ([], []),
+    }
+    monkeypatch.setattr("health_data_registry.fetch.__version__", "0+unknown")
+    with pytest.raises(NotInstalled, match="uv sync"):
+        getattr(private, writer)(tmp_path, ds, *empty[writer])
+    assert list(tmp_path.iterdir()) == []
+
+
+def _is_private(ds: Any) -> bool:
+    try:
+        private.require_private(ds)
+    except private.PrivateRefused:
+        return False
+    return True

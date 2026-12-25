@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_annual_cases
 name: Data product view - NNDSS provisional cases by MMWR year
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -65,8 +65,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
-  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
-  # the description of the column the view's where reads.
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those,
+  # the description of the column the view's where reads, and any viewNote, written after the mart's description.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -141,8 +141,9 @@ schema:
     logicalType: string
     required: true
     description: The condition label the year is read for, exactly as CDC wrote it; a spelling CDC changed is its own series
-      until a maintainer declares the two one condition (the source contract's open question), and dim_condition and the
-      label crosswalk join here once they land.
+      until a maintainer declares the two one condition (the source contract's open question). dim_condition joins here.
+      fct_cdc_nndss_annual_tables' condition_key is instead the printed label without invisible characters (that mart joins
+      dim_condition on condition); the weekly labels hold none, so the two are made alike in effect.
     customProperties:
     - property: role
       value: dimension

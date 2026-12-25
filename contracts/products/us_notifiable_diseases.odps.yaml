@@ -31,7 +31,7 @@ inputPorts:
     version: 0.5.1
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_nndss_annual
-    version: 0.5.1
+    version: 0.5.2
     contractId: fct_cdc_nndss_annual
 # END generated ports
 outputPorts:
@@ -52,7 +52,7 @@ outputPorts:
       restated figure beside it. The US and regional total rows are in the port too, marked by is_total_row and never
       added to their parts. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, the counts are deaths of children under 18, not cases.
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: nndss_annual_cases
 customProperties:
   - property: question

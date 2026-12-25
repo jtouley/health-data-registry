@@ -48,15 +48,15 @@ models:
       name: enteric_nndss_weekly_no_respelt_condition_left_out
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
-        compare_row_condition: lower(trim("condition")) in ('botulism, foodborne', 'campylobacteriosis', 'cholera',
-          'cronobacter invasive infection, infants, confirmed', 'cronobacter invasive infection, infants, probable',
-          'cryptosporidiosis', 'cyclosporiasis', 'giardiasis', 'hemolytic uremic syndrome post-diarrheal', 'listeriosis,
-          confirmed', 'listeriosis, probable', 'salmonella paratyphi infection', 'salmonellaparatyphi infection',
-          'salmonella typhi infection', 'salmonellosis (excluding salmonella typhi infection and salmonella paratyphi
-          infection)', 'shiga toxin-producing escherichia coli (stec)', 'shigellosis', 'trichinellosis', 'vibriosis
-          (any species of the family vibrionaceae, other than toxigenic vibrio cholerae o1 or o139), confirmed',
-          'vibriosis (any species of the family vibrionaceae, other than toxigenic vibrio cholerae o1 or o139),
-          probable')
+        compare_row_condition: lower(trim(regexp_replace("condition", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('botulism, foodborne', 'campylobacteriosis', 'cholera', 'cronobacter invasive infection,
+          infants, confirmed', 'cronobacter invasive infection, infants, probable', 'cryptosporidiosis', 'cyclosporiasis',
+          'giardiasis', 'hemolytic uremic syndrome post-diarrheal', 'listeriosis, confirmed', 'listeriosis, probable',
+          'salmonella paratyphi infection', 'salmonellaparatyphi infection', 'salmonella typhi infection', 'salmonellosis
+          (excluding salmonella typhi infection and salmonella paratyphi infection)', 'shiga toxin-producing escherichia
+          coli (stec)', 'shigellosis', 'trichinellosis', 'vibriosis (any species of the family vibrionaceae, other
+          than toxigenic vibrio cholerae o1 or o139), confirmed', 'vibriosis (any species of the family vibrionaceae,
+          other than toxigenic vibrio cholerae o1 or o139), probable')
       config:
         severity: warn
   columns:

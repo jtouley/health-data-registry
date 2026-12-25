@@ -50,7 +50,8 @@ models:
       name: cauris_nndss_weekly_no_respelt_condition_left_out
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
-        compare_row_condition: lower(trim("condition")) in ('candida auris, clinical', 'candida auris, screening')
+        compare_row_condition: lower(trim(regexp_replace("condition", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('candida auris, clinical', 'candida auris, screening')
       config:
         severity: warn
   columns:

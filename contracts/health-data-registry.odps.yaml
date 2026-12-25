@@ -1013,11 +1013,51 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: who_gho_amr_ecoli_3gc
+    description: 'WHO GLASS: share of E. coli bloodstream infections resistant to third-generation cephalosporins. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_amr_ecoli_3gc
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_amr_mrsa
+    description: 'WHO GLASS: share of S. aureus bloodstream infections that are methicillin-resistant. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_amr_mrsa
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_art_coverage
+    description: WHO estimated share of people with HIV receiving antiretroviral therapy. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_art_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_country
     description: 'WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region'
     type: tables
     version: 0.1.0
     contractId: who_gho_country
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hbsag_under5
+    description: WHO modelled hepatitis B surface antigen prevalence in children under 5. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.2.0
+    contractId: who_gho_hbsag_under5
     customProperties:
     - property: hosted
       value: false
@@ -1033,11 +1073,81 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_malaria_deaths
+    description: WHO estimated number of malaria deaths. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_malaria_deaths
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_malaria_incidence
+    description: WHO estimated malaria incidence per 1000 population at risk. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_malaria_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_mcv1_coverage
+    description: WHO/UNICEF estimates of first-dose measles vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_mcv1_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_mcv2_coverage
+    description: WHO/UNICEF estimates of second-dose measles vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_mcv2_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_measles_cases
+    description: Measles cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_measles_cases
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_tb_deaths
+    description: WHO estimated tuberculosis deaths among HIV-negative people per 100,000. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_tb_deaths
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_tb_incidence
     description: WHO estimated tuberculosis incidence. Listed, not hosted (non-commercial terms).
     type: tables
     version: 0.3.0
     contractId: who_gho_tb_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_tb_treatment_coverage
+    description: Share of estimated tuberculosis cases that were notified and treated. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_tb_treatment_coverage
     customProperties:
     - property: hosted
       value: false
