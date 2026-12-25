@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 536" width="660" height="536" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif">
 <title id="t">Example answer: clinical C. auris cases in Michigan</title>
-<desc id="d">Bar chart of clinical Candida auris cases reported in Michigan, from CDC, checked 25 December 2026. All figures are provisional. Count at year end, then CDC's later count from the next year's table: 2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 244 by week 50 of 2026.</desc>
+<desc id="d">Bar chart of clinical Candida auris cases reported in Michigan, from CDC, checked December 25, 2026. All figures are provisional. Count at year end, then CDC's later count from the next year's table: 2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 244 by week 50 of 2026.</desc>
 <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#163b39"/><rect width="3" height="8" fill="#4fbfb6"/></pattern></defs>
 <text x="0" y="36" font-size="32" font-weight="600" fill="#f0f6fc">Clinical <tspan font-style="italic">C. auris</tspan> cases, Michigan</text>
 <text x="0" y="76" font-size="28" fill="#9198a1">CDC yearly counts, all provisional</text>

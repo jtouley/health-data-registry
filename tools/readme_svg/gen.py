@@ -121,7 +121,7 @@ def hero(t: Theme) -> str:
 
 
 # ---------------------------------------------------------------- 2. chart
-# CDC NNDSS (data.cdc.gov/d/x9gk-5huc), Michigan, "Candida auris, clinical", checked 25 December 2026.
+# CDC NNDSS (data.cdc.gov/d/x9gk-5huc), Michigan, "Candida auris, clinical", checked December 25, 2026.
 # year end: m3 (cumulative YTD) at the year's last MMWR week (2022-2024 week 52, 2025 week 53).
 # later: m4 (previous year's YTD) in the next year's table at its last week; 2025's is 2026 week 50, the newest
 # week published, so it is still rising. Every figure is provisional: CDC calls none of them final.
@@ -178,7 +178,7 @@ def chart(t: Theme) -> str:
     return svg(
         ly + 64,
         "Example answer: clinical C. auris cases in Michigan",
-        "Bar chart of clinical Candida auris cases reported in Michigan, from CDC, checked 25 December 2026. "
+        "Bar chart of clinical Candida auris cases reported in Michigan, from CDC, checked December 25, 2026. "
         "All figures are provisional. Count at year end, then CDC's later count from the next year's table: "
         "2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 244 by week 50 of 2026.",
         body,

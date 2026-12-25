@@ -109,12 +109,12 @@ Claude replies with the yearly counts, drawn here as a chart, and notes like the
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/example-c-auris-michigan-dark.svg">
-  <img src="assets/readme/example-c-auris-michigan-light.svg" width="440" alt="Bar chart of clinical C. auris cases reported in Michigan, from CDC, checked 25 December 2026. All figures are provisional. Count at year end, then CDC's later count: 2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 244 by week 50 of 2026.">
+  <img src="assets/readme/example-c-auris-michigan-light.svg" width="440" alt="Bar chart of clinical C. auris cases reported in Michigan, from CDC, checked December 25, 2026. All figures are provisional. Count at year end, then CDC's later count: 2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 244 by week 50 of 2026.">
 </picture>
 
 - **Source:** CDC's National Notifiable Diseases Surveillance System, with a link and a citation you can paste
   into a paper.
-- **Checked:** 25 December 2026. Each striped bar is the total CDC reported at the end of that year.
+- **Checked:** December 25, 2026. Each striped bar is the total CDC reported at the end of that year.
 - **Still changing:** Every figure here is provisional, and CDC doesn't say why the figure it printed a year later differs. Its
   later count is 33 for 2022, 110 for 2023 and 184 for 2024. For 2025 it is already 244 by week 50 of 2026,
   and still rising. The answer shows both figures for each year and calls neither final.
