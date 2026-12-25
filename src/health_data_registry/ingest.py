@@ -10,6 +10,9 @@ A source's kind is read from its catalog entry, so a new source of an existing k
     fill       a private store of records, read a partition at a time
     dashboard  a dashboard the publisher overwrites (`history`)
 
+`ingest-jobs keep` lists the sources read live, and `ingest` on one saves its intermediate and mart tables
+(kept_live.py), never a raw response, so it uses neither the checkpoint nor the crawl state.
+
 A run restores the source's private stores and its crawl state from private Hugging Face datasets, reads, and sends
 back what it saved, during the run as well as at the end. A publisher error leaves the crawl unfinished: it is tried
 again in the same run after the configured waits, and again by the next run, from where it stopped
@@ -33,6 +36,7 @@ from health_data_registry.registry import Dataset, Registry
 
 KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
+KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
@@ -77,6 +81,10 @@ def dataset(registry: Registry, name: str) -> Dataset:
 
 def jobs(registry: Registry, kind: str, *, scheduled: bool = False) -> list[str]:
     """The catalog's sources of one kind, one per run, by job name. A schedule leaves out a blocked source."""
+    if kind == KEEP:
+        from health_data_registry.kept_live import live_sources
+
+        return live_sources(registry)
     if kind not in KINDS:
         raise IngestRefused(f"{kind!r} is not a kind of ingest; choose one of {', '.join(KINDS)}")
     found = []
@@ -346,6 +354,23 @@ def crawl_of(
 
 def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.sleep) -> int:
     """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished."""
+    if job.ds.entry.tier == "live":
+        from health_data_registry import kept_live
+        from health_data_registry.crawl import fetcher, shared_robots
+
+        # No fetch log: with one, a file type streams the publisher's file to lake/raw/, and no raw response of a
+        # live source is saved. The pace is the access policy's, as on the server.
+        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry))
+        return kept_live.run(
+            job.lake,
+            job.ds,
+            get,
+            api=api,
+            scheduled=job.scheduled,
+            max_age_days=job.cfg.live_copy_max_age_days,
+            retry_waits_s=job.cfg.retry_waits_s,
+            sleep=sleep,
+        )
     kind = kind_of(job.ds)
     if kind is None:
         raise IngestRefused(f"{job.ds.id} is loaded by refresh, not by ingest")

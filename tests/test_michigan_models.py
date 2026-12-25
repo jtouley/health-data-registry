@@ -9,8 +9,10 @@ condition to another; rates and shares are never summed; outbreak measles cases 
 
 from __future__ import annotations
 
+import csv
 import json
 import re
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from health_data_registry import analysis, tools
 from health_data_registry.quality import run_rules
 from health_data_registry.query import QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
+from tests.fixture_lake_helpers import fixture_records
 from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
 
 # --------------------------------------------------------------------------------------------- COVID-19 archive
@@ -332,3 +335,32 @@ def test_an_unread_probable_total_or_case_group_is_a_read_failure(catalogue: Reg
     assert "empty_cases_only_where_flagged" in _checked(catalogue, [*_headline(ARCHIVED), group])
     marked = {**group, fields["total_records_flag"]: "<16"}
     assert "empty_cases_only_where_flagged" not in _checked(catalogue, [*_headline(ARCHIVED), marked])
+
+
+@pytest.mark.parametrize(("virus", "condition"), [("flu", "Influenza"), ("covid", "COVID-19")])
+def test_a_coverage_trend_never_runs_across_the_start_of_a_new_season(
+    tmp_path: Path, virus: str, condition: str
+) -> None:
+    """Coverage counts up within a season and starts again from near zero in the next, so one line through both would
+    call it falling while it rises. Each season is fitted on its own and named, and the label says it restarts."""
+    source = f"mdhhs_resp_imm_{virus}_state_coverage"
+    sent = fixture_records(source)[1]
+
+    def week(start: date, n: int, season: str, percent: float) -> dict[str, Any]:
+        day = start + timedelta(weeks=n)
+        return sent | {
+            "ATTR(Season) (alias)": season,
+            "ATTR(Week End Date) (alias)": f"{day.month}/{day.day}/{day.year}",
+            "SUM(Cumulative Cvg) (alias)": f"{percent:.1f}",
+        }
+
+    old = [week(date(2026, 5, 2), n, "2025-2026", 20 + n / 10) for n in range(9)]
+    new = [week(date(2026, 7, 4), n, "2026-2027", n + 0.1) for n in range(6)]
+    eng = engine(load_registry(ROOT), tmp_path, source, [*old, *new])
+    out = analysis.get_trend(eng.registry, eng, condition=condition, location="Michigan", source_id=source)
+    rows = list(csv.DictReader(line for line in str(out).splitlines() if line and line[0] != "#"))
+    assert [(r["Condition"].split(" [")[1], float(r["Change"])) for r in rows] == [
+        ("season: 2025-2026]", 0.1),
+        ("season: 2026-2027]", 1.0),
+    ]
+    assert all("starts again from near zero when a new season begins" in r["Condition"] for r in rows)
