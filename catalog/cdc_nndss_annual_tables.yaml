@@ -71,6 +71,10 @@ source:
       # reads as one name, comma-joined like the weekly tables' labels.
       header_separator: ", "
       section_rows: "U\\.S\\. Residents, excluding U\\.S\\. Territories|New England|Middle Atlantic|East North Central|West North Central|South Atlantic|East South Central|West South Central|Mountain|Pacific|U\\.S\\. Territories|Non-\u200bU\\.S\\. Residents|Total"
+    # The legend, footnotes and notes printed under each table, kept word for word in the snapshot's manifest
+    # (method.printed_notes_<n>), so the publisher's words about a table can be quoted. No row changes.
+    printed_notes:
+      max_chars: 12000
     reconcile:
       total_rows: "New England|Middle Atlantic|East North Central|West North Central|South Atlantic|East South Central|West South Central|Mountain|Pacific|U\\.S\\. Territories"
       max_failed_rows: 0

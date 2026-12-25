@@ -67,6 +67,7 @@ from health_data_registry.adapters.pdf_tables import (
     MAX_PARSE_S,
     PageGeometry,
     PdfLayoutError,
+    TableRow,
     TableSpec,
     lines,
     parse_ruled,
@@ -216,6 +217,41 @@ class Document:
 
     records: list[dict[str, str | None]]
     table: GuardTable
+    notes: str = ""  # what is printed below the table, when the catalog asks for it (printed_notes)
+
+
+def _text_below(text: str, label: str, values: Collection[str]) -> str:
+    """The lines after the table's last printed row: the last line that starts with its label and holds nothing else
+    but its values. Empty when that row isn't found on a line, so nothing is guessed."""
+    said = text.split("\n")
+    words = {w for v in values for w in v.split()}
+    for n in range(len(said) - 1, -1, -1):
+        rest = said[n].removeprefix(label)
+        if rest != said[n] and (not rest or (rest[0] == " " and set(rest.split()) <= words)):
+            return "\n".join(said[n + 1 :]).strip()
+    return ""
+
+
+def _printed_below(cfg: PdfTableConfig, geometry: Sequence[PageGeometry], rows: Sequence[TableRow]) -> str:
+    if cfg.printed_notes is None:
+        return ""
+    last = rows[-1]
+    return _text_below(document_text(geometry), last.label, [c.raw for c in last.cells if c.raw])
+
+
+def _notes_provenance(
+    cfg: PdfTableConfig, doc: Document, n: int, sha256: str, *, live: bool
+) -> dict[str, str]:
+    """The manifest's record of the n-th document's printed notes, found or not; bounded by max_chars. Nothing for a
+    live read, which keeps no manifest."""
+    if cfg.printed_notes is None or live:
+        return {}
+    cut = len(doc.notes) > cfg.printed_notes.max_chars
+    status = "not found" if not doc.notes else "cut at max_chars" if cut else "found"
+    out = {f"printed_notes_status_{n}": status, f"printed_notes_document_sha256_{n}": sha256}
+    if doc.notes:
+        out[f"printed_notes_{n}"] = doc.notes[: cfg.printed_notes.max_chars]
+    return out
 
 
 def _facts(uses: Sequence[ExtensionUse], geometry: Sequence[PageGeometry], url: str) -> dict[str, str | None]:
@@ -343,7 +379,11 @@ def read_document(
                 {**({group_h: rec[group_h]} if group_h else {}), label_h: row.label, LONG_FIELDS[0]: c.column,
                  LONG_FIELDS[1]: c.raw, **facts, **cell}
             )  # fmt: skip
-    return Document(records=out, table=GuardTable(url or "report", [*labels, *headers], wide))
+    return Document(
+        records=out,
+        table=GuardTable(url or "report", [*labels, *headers], wide),
+        notes=_printed_below(cfg, geometry, rows),
+    )
 
 
 def records_of(
@@ -450,13 +490,14 @@ def pages(read: Read) -> Iterator[Page]:
         urls = ordered[: clamp_live(cfg.live.max_documents, LIVE_SECONDS_PER_DOCUMENT)]
     left = read.max_rows
     reader = _reader(read.live)
-    for url in urls:
+    for n, url in enumerate(urls, 1):
         raw = read.get(url)
         doc = reader(cfg, raw.content, uses=read.entry.source.extensions, url=raw.url)
         recs: list[dict[str, Any]] = list(doc.records)
         if left is not None:
             recs, left = recs[: max(0, left)], max(0, left - len(recs))
-        yield Page(fetch=raw, records=with_document(recs, raw), tables=(doc.table,))
+        said = _notes_provenance(cfg, doc, n, raw.sha256, live=read.live)
+        yield Page(fetch=raw, records=with_document(recs, raw), tables=(doc.table,), provenance=said)
         if left == 0:
             return
 

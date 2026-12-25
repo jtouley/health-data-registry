@@ -372,3 +372,36 @@ def test_a_well_formed_report_never_reaches_the_catch_all_refusal(options: dict[
     direct = _read_pdf(PDF, time.monotonic() + MAX_PARSE_S, time.monotonic, MAX_PDF_PAGES, **options)
     assert direct and direct[0].words
     assert read_pdf(PDF, **options) == direct
+
+
+NOTES = ("—: No reported cases. N: Not reportable. U: Unavailable.", "Total* sums every row above.",
+         "Notes: 1. Made-up note one.", "Total syphilis is a made-up second note.")  # fmt: skip
+
+
+def _notes(below: tuple[str, ...], **declared: Any) -> list[dict[str, str]]:
+    """Each report page's manifest record for two reports, the second printing nothing under its table."""
+    site = {item(1): landing(pdf(1)), pdf(1): render_ruled(Ruled(TABLE.rows, below=below)),
+            item(2): landing(pdf(2)), pdf(2): PDF}  # fmt: skip
+    got = _read({"item_pages": [item(1), item(2)], **declared}, site)
+    return [p.provenance for p in got if p.records]
+
+
+def test_the_notes_printed_under_a_table_are_kept_word_for_word() -> None:
+    first, second = _notes(NOTES, printed_notes={})
+    assert first["printed_notes_status_1"] == "found"
+    assert first["printed_notes_1"] == "\n".join(NOTES)  # a note that starts like the last row is kept
+    assert len(first["printed_notes_document_sha256_1"]) == 64
+    assert second == {"printed_notes_status_2": "not found",
+                      "printed_notes_document_sha256_2": second["printed_notes_document_sha256_2"]}  # fmt: skip
+
+
+def test_notes_longer_than_the_bound_are_cut_and_said_to_be_cut() -> None:
+    first, _second = _notes(NOTES, printed_notes={"max_chars": 20})
+    assert first["printed_notes_status_1"] == "cut at max_chars"
+    assert first["printed_notes_1"] == NOTES[0][:20]
+
+
+def test_a_source_that_does_not_ask_reads_as_before() -> None:
+    assert _notes(NOTES) == [{}, {}]
+    plain = entry("pdf_table", BLOCK, **SCOPE).source.config()
+    assert "printed_notes" not in plain.model_dump(mode="json")  # so its method digest is unchanged

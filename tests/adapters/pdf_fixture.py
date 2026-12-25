@@ -121,6 +121,7 @@ class Ruled:
 
     rows: tuple[tuple[tuple[str, ...], ...], ...]
     title: str = ""  # a line printed above the table
+    below: tuple[str, ...] = ()  # lines printed under the table, one each
 
 
 def _ruled_ops(table: Ruled) -> list[str]:
@@ -140,6 +141,10 @@ def _ruled_ops(table: Ruled) -> list[str]:
                 )
             x += w
         y += height
+    for k, said in enumerate(table.below):
+        ops.append(
+            f"BT /F1 {SIZE:g} Tf {GROUP_X:.2f} {HEIGHT - y - PAD - SIZE - k * LINE:.2f} Td ({_esc(said)}) Tj ET"
+        )
     return ops
 
 
