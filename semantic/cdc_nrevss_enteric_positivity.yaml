@@ -48,13 +48,13 @@ series:
     time_dimension: week_ending
     # A bare "adenovirus" question is usually respiratory: this stool-test figure answers only when gut illness is meant.
     asked_with: ["enteric", "gastroenteritis", "stool"]
-# Any other virus the catalog names: the same published 3-week average, never added. Adenovirus is left to its own
-# series above, which answers only when gut illness is meant.
+# The same published 3-week average by any words for the virus, never added. Adenovirus has its own template, which
+# answers only when gut illness is meant.
 generic_series:
   - metric: percent_tests_positive_3_week_average
     measure: percent
     label_template: "{label} percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States)"
-    except_labels: ["Enteric adenovirus"]
+    labels: ["Norovirus", "Rotavirus"]
     location_dimension: place
     time_dimension: week_ending
   - metric: percent_tests_positive_3_week_average

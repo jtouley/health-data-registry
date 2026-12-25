@@ -61,9 +61,28 @@ TITLES: dict[str, str] = {
 }
 
 
+# The tools that can read a publisher's site while they answer (Engine._fetch_live, for a source whose licence keeps
+# it out of the hub release): openWorldHint is true for these and false for the rest (#717). A test calls every tool
+# and checks this list.
+READS_LIVE: frozenset[str] = frozenset(
+    {
+        "get_series",
+        "get_aligned_with_gbd",
+        "get_rate",
+        "compare_rates",
+        "get_trend",
+        "age_adjust",
+        "check_signal",
+        "get_provenance",
+        "query_sql",
+    }
+)
+
+
 def _annotations(name: str) -> types.ToolAnnotations:
-    """READ_ONLY with the tool's title; a KeyError here means a new tool has no title in TITLES yet."""
-    return READ_ONLY.model_copy(update={"title": TITLES[name]})
+    """READ_ONLY with the tool's title and openWorldHint; a KeyError here means a new tool has no title in TITLES
+    yet."""
+    return READ_ONLY.model_copy(update={"title": TITLES[name], "open_world_hint": name in READS_LIVE})
 
 
 Fmt = Literal["csv", "json"]
@@ -125,7 +144,9 @@ or "Close spellings" (did_you_mean) listing each matching condition with its sou
 then ask for it by that name. Rows of a chosen series are never hidden.
   a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
 get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
-source names its race and ethnicity groups its own way; never treat one source's group as another's).
+source names its race and ethnicity groups its own way; never treat one source's group as another's). For how \
+common it is in one group, pass the same to get_rate; to compare two groups, use compare_rates with group_by, \
+group and other_group.
 
 ━━━ WHEN A TOOL DECLINES ━━━
   Follow its "What to do next:" (next_step in JSON). Each part comes under its own heading (the JSON key in \
@@ -464,6 +485,9 @@ def build_server(
         locations: list[str] | None = None,
         year_end: int | None = None,
         source_id: str | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
+        race_ethnicity: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -474,7 +498,9 @@ def build_server(
         one. Suppressed counts stay empty, never zero; the source's own unreliable-rate rule is applied when its
         contract records one; the measure column says whether a row counts cases, deaths or hospitalized patients.
         year_end: the last year, one row per year from year. source_id: limit the answer to one source (from search_datasets) when several report the
-        condition."""
+        condition. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic"): the publisher's
+        own rate, percent or estimate for that group, under its own label, where it publishes one; no group's rate
+        is worked out from counts here."""
         return safe(
             "get_rate",
             lambda: analysis.get_rate(
@@ -485,6 +511,9 @@ def build_server(
                 year=year,
                 year_end=year_end,
                 source_id=source_id,
+                sex=sex,
+                age_group=age_group,
+                race_ethnicity=race_ethnicity,
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -513,8 +542,12 @@ def build_server(
         difference with 95% intervals, between two places in one year (other_location), one place in two years
         (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
         publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
-        week to compare (default: the latest week both sides have); with other_week, that week against another. Two groups of a published rate: group_by (a
-        dimension describe_dataset lists, e.g. sex), group and other_group.
+        week to compare (default: the latest week both sides have); with other_week, that week against another. Two
+        groups of a published rate: group_by (sex, age_group or race_ethnicity, or a dimension describe_dataset
+        lists), group and other_group (e.g. "women" and "men"), each read as the publisher's own group, under its own
+        label. Where plain words don't match (RESP-NET by race and ethnicity), give the publisher's exact label, such
+        as "Black, NH". To compare one group between two places, years or weeks, give group alone with
+        other_location, other_year or other_week.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
@@ -703,13 +736,21 @@ def build_server(
             fmt,
         )
 
-    @tool
-    def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
+    @paged_tool
+    def list_caveats(
+        source_id: str | None = None,
+        condition: str | None = None,
+        page: int | None = None,
+        pin: str | None = None,
+        fmt: Fmt = "csv",
+    ) -> Out:
         """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
         and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",
-            lambda: tools.list_caveats(reg, source_id=source_id, condition=condition, fmt=fmt),
+            lambda: tools.list_caveats(
+                reg, eng, source_id=source_id, condition=condition, page=page, pin=pin, fmt=fmt
+            ),
             fmt,
         )
 

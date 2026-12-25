@@ -1,10 +1,10 @@
 dataset: mdhhs_resp_imm_flu_state_doses
-version: 0.1.0
+version: 0.1.1
 dimensions:
 - name: chart
   column: worksheet
   type: categorical
-  description: Current-season chart or earlier-seasons chart.
+  description: The chart the row was read from, which holds the weeks of every season shown.
 - name: week_ending
   column: week_ending
   type: time
@@ -32,7 +32,7 @@ metrics:
   aggregation: none
   exclude_total_rows: false
   filters:
-  - worksheet = 'Flu Trend Admin - Current'
+  - worksheet = 'Flu Trend Admin - All'
   uncertainty: none
   uncertainty_reason: The dashboard gives no confidence interval.
 series: []

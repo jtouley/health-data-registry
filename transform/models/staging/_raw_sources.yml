@@ -11015,7 +11015,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -11037,7 +11037,7 @@ sources:
     - name: Measure Values
       data_type: varchar
       description: Publisher field Measure Values, as text; read into coverage (Coverage as the chart's data carry
-        it.)
+        it, in percent (0 to 100).)
     - name: Measure Values flag
       data_type: varchar
       description: Publisher field Measure Values flag, as text; read into coverage_flag (A suppression marker on
@@ -11196,7 +11196,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
       load: snapshot
       load_key: []
@@ -11221,7 +11221,7 @@ sources:
     - name: SUM(Cumulative Cvg)
       data_type: varchar
       description: Publisher field SUM(Cumulative Cvg), as text; read into coverage (Cumulative coverage as the
-        chart's data carry it. Empty on Doses by Week.)
+        chart's data carry it, in percent (0 to 100). Empty on Doses by Week.)
     - name: SUM(Cumulative Cvg) flag
       data_type: varchar
       description: Publisher field SUM(Cumulative Cvg) flag, as text; read into coverage_flag (A suppression marker
@@ -12241,7 +12241,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -12325,7 +12325,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -12389,7 +12389,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -12473,7 +12473,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -14300,6 +14300,266 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: who_gho_dtp3_coverage
+    description: 'Raw records of Diphtheria tetanus toxoid and pertussis third-dose  (DTP3) immunization coverage
+      among 1-year-olds (%) (WUENIC) as the adapter hands them on, every value as text: the publisher''s own fields,
+      or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009):
+      never in the lake. The server reads it from the publisher on each question and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_dtp3_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        WHS4_100.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The percentage of surviving infants
+        given three doses of diphtheria, tetanus and pertussis vaccine (WHO/UNICEF estimates).)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL; World Bank income group codes
+        start WB_.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL, WORLDBANKINCOMEGROUP (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2000 to 2025 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_gonorrhoea_isolates_tested
+    description: 'Raw records of Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in
+      Neisseria gonorrhoea isolates (WHO-GASP) (number) as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only
+      (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
+      in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Dim1
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - TimeDimensionValue
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Dim1
+      data_type: varchar
+      description: 'Publisher field Dim1, as text; read into dim1 (The antibiotic, as WHO codes it: ANTIBIOTIC_CIP
+        ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC
+        extended-spectrum cephalosporins (WHO reports whichever of ceftriaxone or cefixime shows the higher resistance,
+        or the only one tested).)'
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        GASP_ISOLATESTESTED_NUMBER.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The number of Neisseria gonorrhoeae
+        isolates tested against one antibiotic (WHO GASP).)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN).)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY
+        (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2009 to 2022 on 2026-12-25).)
+    - name: TimeDimensionValue
+      data_type: varchar
+      description: 'Publisher field TimeDimensionValue, as text; read into time_period (The years WHO says the row
+        covers: the year itself, or a range such as 2018-2019 filed under the later year.)'
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_gonorrhoea_resistance
+    description: 'Raw records of Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials in
+      Neisseria gonorrhoea isolates (WHO-GASP) (proportion) as the adapter hands them on, every value as text: the
+      publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Dim1
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - TimeDimensionValue
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Dim1
+      data_type: varchar
+      description: 'Publisher field Dim1, as text; read into dim1 (The antibiotic, as WHO codes it: ANTIBIOTIC_CIP
+        ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC
+        extended-spectrum cephalosporins (WHO reports whichever of ceftriaxone or cefixime shows the higher resistance,
+        or the only one tested).)'
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        GASP_ISOLATESDSR_PROPORTION.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The percentage of tested Neisseria
+        gonorrhoeae isolates with decreased susceptibility or resistance to one antibiotic (WHO GASP).)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN).)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY
+        (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2009 to 2022 on 2026-12-25).)
+    - name: TimeDimensionValue
+      data_type: varchar
+      description: 'Publisher field TimeDimensionValue, as text; read into time_period (The years WHO says the row
+        covers: the year itself, or a range such as 2018-2019 filed under the later year.)'
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: who_gho_hbsag_under5
     description: 'Raw records of Hepatitis B surface antigen (HBsAg) prevalence (%) as the adapter hands them on,
       every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -14390,6 +14650,370 @@ sources:
       data_type: varchar
       description: Publisher field Value, as text; read into value_text (WHO's display string for the value and
         its bounds. Kept for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_hbv_new_infections
+    description: 'Raw records of New chronic hepatitis B (HBV) infections (number) as the adapter hands them on,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_hbv_new_infections.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Dim1
+      - High
+      - Id
+      - IndicatorCode
+      - Low
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: 'Publisher field Comments, as text; read into comments (WHO''s note on the row, filled on every
+        row on 2026-12-25: where the figure is from (WHO modelled estimate, country-reported data or ECDC) and,
+        on some rows, the months the data cover.)'
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Dim1
+      data_type: varchar
+      description: 'Publisher field Dim1, as text; read into dim1 (Where the figure came from, as WHO codes it:
+        DATANATURE_MODELLED (a WHO modelled estimate, with a range) or DATANATURE_COUNTRYREPORTED (the country''s
+        own report, no range).)'
+    - name: High
+      data_type: varchar
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
+        page does not say what level it is).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        HEPATITIS_HBV_INFECTIONS_NEW_NUM.)
+    - name: Low
+      data_type: varchar
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
+        page does not say what level it is).)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The number of new chronic hepatitis
+        B infections in the year.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2015 to 2024 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value and
+        its bounds. Kept for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_hcv_new_infections
+    description: 'Raw records of New chronic hepatitis C (HCV) infections (number) as the adapter hands them on,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_hcv_new_infections.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Dim1
+      - High
+      - Id
+      - IndicatorCode
+      - Low
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: 'Publisher field Comments, as text; read into comments (WHO''s note on the row, filled on every
+        row on 2026-12-25: where the figure is from (WHO modelled estimate, country-reported data or ECDC) and,
+        on some rows, the months the data cover.)'
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Dim1
+      data_type: varchar
+      description: 'Publisher field Dim1, as text; read into dim1 (Where the figure came from, as WHO codes it:
+        DATANATURE_MODELLED (a WHO modelled estimate, with a range) or DATANATURE_COUNTRYREPORTED (the country''s
+        own report, no range).)'
+    - name: High
+      data_type: varchar
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
+        page does not say what level it is).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        HEPATITIS_HCV_INFECTIONS_NEW_NUM.)
+    - name: Low
+      data_type: varchar
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
+        page does not say what level it is).)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The number of new and relapse
+        cases of viraemic hepatitis C in the year.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2015 to 2024 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value and
+        its bounds. Kept for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_hepatitis_bc_deaths
+    description: 'Raw records of Hepatitis - Deaths caused by chronic hepatitis B and C as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_hepatitis_bc_deaths.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Dim1
+      - High
+      - Id
+      - IndicatorCode
+      - Low
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: 'Publisher field Comments, as text; read into comments (WHO''s note on the row, filled on every
+        row on 2026-12-25: where the figure is from (WHO modelled estimate, country-reported data or ECDC) and,
+        on some rows, the months the data cover.)'
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Dim1
+      data_type: varchar
+      description: 'Publisher field Dim1, as text; read into dim1 (Where the figure came from, as WHO codes it:
+        DATANATURE_MODELLED (a WHO modelled estimate, with a range) or DATANATURE_COUNTRYREPORTED (the country''s
+        own report, no range).)'
+    - name: High
+      data_type: varchar
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
+        page does not say what level it is).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        HEPATITIS_DEATHS_NUM.)
+    - name: Low
+      data_type: varchar
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
+        page does not say what level it is).)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (Deaths from liver cancer and
+        decompensated cirrhosis attributable to hepatitis B and C combined.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2015 to 2024 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value and
+        its bounds. Kept for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_hepb3_coverage
+    description: 'Raw records of Hepatitis B (HepB3) immunization coverage among 1-year-olds (%) (WUENIC) as the
+      adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
+      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
+      synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_hepb3_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        WHS4_117.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The percentage of one-year-olds
+        given three doses of a hepatitis B vaccine (WHO/UNICEF estimates).)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL; World Bank income group codes
+        start WB_.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL, WORLDBANKINCOMEGROUP (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2000 to 2025 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -14905,6 +15529,250 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: who_gho_rr_tb_incidence
+    description: 'Raw records of Tuberculosis: rifampicin-resistant TB incidence, number as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_rr_tb_incidence.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - High
+      - Id
+      - IndicatorCode
+      - Low
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: High
+      data_type: varchar
+      description: Publisher field High, as text; read into high (Upper bound of WHO's 95% uncertainty interval.)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        TB_e_inc_rr_num.)
+    - name: Low
+      data_type: varchar
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's 95% uncertainty interval.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The estimated number of people
+        who developed rifampicin-resistant tuberculosis in the year.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2015 to 2025 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value and
+        its bounds. Kept for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_rr_tb_testing_new
+    description: 'Raw records of New cases tested for RR-/MDR-TB (%) as the adapter hands them on, every value as
+      text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
+      staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question
+      and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        TB_c_dst_rlt_new_pct.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The percentage of notified new
+        tuberculosis cases with a drug susceptibility result for rifampicin.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL; World Bank income group codes
+        start WB_.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL, WORLDBANKINCOMEGROUP (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (2005 to 2025 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_rr_tb_treatment_success
+    description: 'Raw records of Tuberculosis treatment success rate: RR-TB treatment (%) as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Id
+      - IndicatorCode
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-12-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset).)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        TB_c_mdr_tsr.)
+    - name: NumericValue
+      data_type: varchar
+      description: Publisher field NumericValue, as text; read into numeric_value (The percentage of patients started
+        on rifampicin-resistant tuberculosis treatment in the year who were cured or completed treatment.)
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country;
+        empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country; empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example KEN), WHO region code (for example AFR) or GLOBAL; World Bank income group codes
+        start WB_.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION, GLOBAL, WORLDBANKINCOMEGROUP (the kinds this indicator had on 2026-12-25).)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year (1999 to 2023 on 2026-12-25).)
+    - name: Value
+      data_type: varchar
+      description: Publisher field Value, as text; read into value_text (WHO's display string for the value. Kept
+        for display only; numbers come from the numeric columns.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: who_gho_tb_deaths
     description: 'Raw records of Deaths due to tuberculosis among HIV-negative people (per 100 000 population) as
       the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
@@ -15180,12 +16048,11 @@ sources:
   tables:
   - name: apic_abstracts
     description: 'Raw records of APIC Annual Conference abstracts (AJIC supplement) as its harvester stored them,
-      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15247,8 +16114,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15385,7 +16253,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15403,12 +16272,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: bashh_abstracts
     description: 'Raw records of BASHH annual conference abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/bashh_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15471,8 +16340,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15609,7 +16479,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15823,12 +16694,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: hivglasgow_abstracts
     description: 'Raw records of HIV Glasgow congress abstracts (Journal of the International AIDS Society supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/hivglasgow_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15890,9 +16761,10 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: 'Publisher field abstract_text, as text; read into abstract_text (The abstract''s text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23 Dec 2026);
-        empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract: read that
-        year''s abstracts at their links.)'
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23
+        Dec 2026); empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract:
+        read that year''s abstracts at their links.)'
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16030,7 +16902,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16049,11 +16922,11 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: icid_abstracts
     description: 'Raw records of ICID abstracts (IJID supplement) as its harvester stored them, every value as text:
-      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
-      model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
-      complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
+      the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private tier: never in
+      the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
+      and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16115,8 +16988,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16253,7 +17127,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16271,12 +17146,11 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: idweek_abstracts
     description: 'Raw records of IDWeek abstracts (Open Forum Infectious Diseases supplement) as its harvester stored
-      them, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      them, every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup).
+      Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16338,8 +17212,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16476,7 +17351,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16494,12 +17370,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: ipasc_abstracts
     description: 'Raw records of International Pediatric Antimicrobial Stewardship Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/ipasc_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16562,8 +17438,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16700,7 +17577,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16893,12 +17771,11 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: shea_abstracts
     description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
-      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16960,8 +17837,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17098,7 +17976,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -17116,12 +17995,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stihiv_abstracts
     description: 'Raw records of STI and HIV World Congress abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/stihiv_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17184,8 +18063,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17322,7 +18202,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -17341,12 +18222,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stjude_abstracts
     description: 'Raw records of St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/stjude_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17409,8 +18290,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17547,7 +18429,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
