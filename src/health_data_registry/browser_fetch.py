@@ -15,7 +15,8 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
 - Public addresses only: each host is resolved with ``fetch.public_addresses`` before the page is opened and
   before any request to it goes out, and a host that resolves to a private, loopback, link-local or metadata
   address is refused. Without an egress proxy only the page's own host is pinned to the address checked here
-  (Chromium's ``--host-resolver-rules``). For every other catalogued host the controls are the allowlist and the
+  (Chromium's ``--host-resolver-rules``), and when it is the only host allowed nothing else resolves, so a
+  redirect elsewhere is never requested. With several allowed hosts, every other catalogued host the controls are the allowlist and the
   public-address check before the request; Chromium then resolves the name again itself, so unlike fetch.py a
   host whose DNS answer changes between the check and the connection is not caught. The operator's egress proxy
   is the backstop for that.
@@ -615,9 +616,10 @@ def _pin_rule(host: str, address: str) -> str:
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
 
 
-def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
+def _launch_options(host: str, address: str, only_host: bool, alone: bool) -> dict[str, Any]:
     """How Chromium is started: through the operator's proxy, else with the page's host pinned to the address
-    checked here, and with ``only_host`` no other name resolving at all."""
+    checked here, and with ``only_host``, or when it is the only host allowed (``alone``), no other name or address
+    resolving at all."""
     proxy = _proxy_server()
     if proxy and only_host:
         raise FetchRefused(
@@ -626,7 +628,7 @@ def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
         )
     if proxy:
         return {"proxy": {"server": proxy}}
-    rules = _pin_rule(host, address) + (",MAP * ~NOTFOUND" if only_host else "")
+    rules = _pin_rule(host, address) + (",MAP * ~NOTFOUND" if only_host or alone else "")
     return {"args": [f"--host-resolver-rules={rules}"]}
 
 
@@ -769,7 +771,7 @@ def browser_fetch(
                          resp.headers.get("content-type"))  # fmt: skip
         (documents if is_document else captured).append(result)
 
-    launch = _launch_options(host, main_addresses[0], only_host)
+    launch = _launch_options(host, main_addresses[0], only_host, allowed_hosts <= {host})
     # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
     # is ever in its environment.
     launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}

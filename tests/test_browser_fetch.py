@@ -562,8 +562,20 @@ def test_the_operators_egress_proxy_is_used_when_set(monkeypatch: pytest.MonkeyP
     monkeypatch.delenv("HDR_HTTPS_PROXY")
     rec2: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec2)
-    # without a proxy, Chromium connects to the page's host only at the address checked here
-    assert _but_env(rec2) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
+    # without a proxy, Chromium connects to the page's host only at the address checked here, and with one allowed
+    # host no other name resolves, so a redirect elsewhere is never requested
+    assert _but_env(rec2) == {
+        "args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC},MAP * ~NOTFOUND"]
+    }
+
+
+def test_a_page_allowed_a_second_host_still_resolves_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HDR_HTTPS_PROXY", raising=False)
+    rec: dict[str, Any] = {}
+    hosts = HOSTS | {"data.example.gov"}
+    bf.browser_fetch(VIEW, allowed_hosts=hosts, resolve=resolver(), capture_wait=0.3,
+                     playwright=fake_playwright(Script(responses=[Resp(VIEW)]), rec))  # fmt: skip
+    assert _but_env(rec) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
 
 
 def test_only_host_lets_no_other_name_resolve(monkeypatch: pytest.MonkeyPatch) -> None:
