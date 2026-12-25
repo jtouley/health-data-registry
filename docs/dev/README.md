@@ -784,8 +784,11 @@ live-only sources included, whose models run in memory on each live read:
   entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
-  takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. `{visibleText: <column>}` is the column's text without characters
+  takes it (the row is kept). A `place_level` text that names a level (`nation`, `state`, `HHS region`, ...) must be
+  one the source's catalog `geography` lists, the levels a question can ask by. Where the catalog leaves it out on
+  purpose, the column also declares `{property: levelsNotAsked, value: [<text>], description: <why>}`; a stale
+  exception is refused. A `concat` reads only columns the source contract declares required, since one empty part would
+  empty the whole value. `{visibleText: <column>}` is the column's text without characters
   nobody can see (zero-width spaces and joiners), otherwise unchanged, for a key beside the label as printed; the
   column is a text column the source contract declares required. `{newestOver: {column: release_date, within: [region, ...]}}`
   is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others

@@ -1395,6 +1395,50 @@ def test_fixed_conditions_with_no_catalog_list_are_checked_against_the_sources_s
         tg.check_condition_literals(dataclasses.replace(mart, raw=raw), ds)
 
 
+def _with_place_level(tmp_path: Path, level: str, excused: str = "", why: str = "Toy reason.") -> Path:
+    also = f", {{property: levelsNotAsked, value: {excused}, description: '{why}'}}" if excused else ""
+    column = (
+        "      - {name: place_level, physicalType: VARCHAR, logicalType: string, required: true,"
+        ' description: "Level.",\n'
+        "         customProperties: [{property: role, value: attribute},"
+        f" {{property: derivedBy, value: {{value: {level}}}}}{also}]}}\n"
+    )
+    return _toy_mart(tmp_path, TOY_MART.replace("      - {name: year,", column + "      - {name: year,"))
+
+
+def test_a_literal_place_level_the_catalog_lacks_is_refused(tmp_path: Path) -> None:
+    # #559: the toy catalog's geography is [nation, state].
+    with pytest.raises(
+        ValueError, match=r"fct_toy: .*'HHS region', but catalog/toy_cases\.yaml lists no 'region'"
+    ):
+        tg.generate(load_registry(_with_place_level(tmp_path, "HHS region")))
+
+
+@pytest.mark.parametrize(
+    ("level", "excused"), [("state", ""), ("territory", ""), ("HHS region", "[HHS region]")]
+)
+def test_a_listed_level_no_level_and_an_excused_level_pass(tmp_path: Path, level: str, excused: str) -> None:
+    files = tg.generate(load_registry(_with_place_level(tmp_path, level, excused)))
+    assert f"'{level}' as \"place_level\"" in files[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+
+
+@pytest.mark.parametrize(
+    ("level", "excused", "why", "message"),
+    [
+        ("state", "[HHS region]", "Toy.", "lists 'HHS region', which the column doesn't give"),
+        ("territory", "[territory]", "Toy.", "lists 'territory', which is no catalog level"),
+        ("state", "[state]", "Toy.", r"lists 'state', but catalog/toy_cases\.yaml lists 'state'"),
+        ("HHS region", "[HHS region]", " ", "with a description saying why"),
+        ("HHS region", "HHS region", "Toy.", "is a list of place_level texts"),
+    ],
+)
+def test_a_stale_or_mistaken_level_exception_is_refused(
+    tmp_path: Path, level: str, excused: str, why: str, message: str
+) -> None:
+    with pytest.raises(ValueError, match=f"fct_toy: its place_level column's levelsNotAsked .*{message}"):
+        tg.generate(load_registry(_with_place_level(tmp_path, level, excused, why)))
+
+
 def test_a_unique_column_outside_the_reference_layer_is_refused(tmp_path: Path) -> None:
     name = "      - {name: place, physicalType: VARCHAR,"
     assert name in FLAG_MART

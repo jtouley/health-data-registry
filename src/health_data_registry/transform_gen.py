@@ -923,6 +923,11 @@ def model_layer(contract: Contract) -> str:
 # place_key column has a relationships test against dim_place (_model_yml). Where place declares
 # `level`, a generated warning test checks each place is read at one level (one_level_per_place).
 #
+# A place_level column whose derivedBy writes a level the source's catalog `geography` doesn't list is refused
+# (check_level_literals). Where that list leaves the level out on purpose, the column also declares
+# {property: levelsNotAsked, value: [<place_level text>, ...], description: <why>}. It is about the mart and its
+# source, so a view of the mart doesn't carry it.
+#
 # Two more schema properties: `sourceModel`, a generated model of the source to read instead of int_<source> (its
 # period model, int_<source>_by_<period>); and `calendar`, {model: <a reference model>, joinOn: {<its column>: <the
 # source model's column>}}, a left join on the reference model's key whose columns a property reads as
@@ -932,6 +937,7 @@ SOURCE_MODEL = "sourceModel"
 CALENDAR = "calendar"
 DERIVED_BY = "derivedBy"
 OTHERWISE_WARNS = "otherwiseWarns"
+LEVELS_NOT_ASKED = "levelsNotAsked"
 CANDIDATE_KEY = "candidateKey"
 CONFORMED = "conformedDimensions"
 CONFORMED_DIMENSIONS = ("place", "condition", "time")
@@ -1578,6 +1584,68 @@ def check_condition_literals(contract: Contract, ds: Dataset) -> None:
             )
 
 
+# The place_level texts that name a catalog `geography` level, each with the catalog's token for it.
+CATALOG_LEVELS = {
+    "nation": "nation",
+    "state": "state",
+    "county": "county",
+    "city": "city",
+    "hhs_region": "region",
+    "HHS region": "region",
+    "census division": "region",
+    "pooled surveillance sites": "surveillance_sites",
+}
+
+
+def check_level_literals(contract: Contract, ds: Dataset) -> None:
+    """Refuse a mart whose place_level is written with a level its source's catalog `geography` doesn't list: the
+    text restates that list, and nothing else would notice the two drifting apart. That list is the levels a
+    question can ask by. Only a text in CATALOG_LEVELS is compared. Any other (territory, district, municipio, part
+    of a state, not stated, not keyed..., and the mixed 'pooled surveillance sites or the nation (CDC does not say
+    which)') is no catalog level and is left unchecked. A catalog level no text names is fine: a mart may pass the
+    publisher's level through. A text the column's levelsNotAsked lists is skipped."""
+    prop = _mart_prop(contract, "place_level") or {}
+    spec = _custom_props(prop).get(DERIVED_BY) or {}
+    values = [c["then"] for c in spec.get("cases", [])]
+    values += [spec[k] for k in ("value", "otherwise") if k in spec]
+    given = [t for t in (_resolve(v, ds) for v in values) if isinstance(t, str)]
+    skipped = _levels_not_asked(contract, prop, given, ds)
+    for text in given:
+        level = CATALOG_LEVELS.get(text)
+        if level and level not in ds.entry.geography and text not in skipped:
+            raise ValueError(
+                f"{contract.id}: its place_level column gives {text!r}, but catalog/{ds.id}.yaml lists no "
+                f"{level!r} in its geography"
+            )
+
+
+def _levels_not_asked(
+    contract: Contract, prop: Mapping[str, Any], given: list[str], ds: Dataset
+) -> list[str]:
+    """The place_level texts the column's levelsNotAsked excuses. Refuses one with no reason, and one that is stale
+    or mistaken: a text the column doesn't give, one that is no catalog level, or one whose level the catalog
+    lists."""
+    declared = [p for p in prop.get("customProperties") or [] if p.get("property") == LEVELS_NOT_ASKED]
+    if not declared:
+        return []
+    where = f"{contract.id}: its place_level column's {LEVELS_NOT_ASKED}"
+    texts, why = declared[0].get("value"), str(declared[0].get("description") or "")
+    if not (isinstance(texts, list) and texts and why.strip()):
+        raise ValueError(f"{where} is a list of place_level texts, with a description saying why")
+    for text in texts:
+        if text not in given:
+            raise ValueError(f"{where} lists {text!r}, which the column doesn't give")
+        level = CATALOG_LEVELS.get(text)
+        if level is None:
+            raise ValueError(f"{where} lists {text!r}, which is no catalog level, so it needs no exception")
+        if level in ds.entry.geography:
+            raise ValueError(
+                f"{where} lists {text!r}, but catalog/{ds.id}.yaml lists {level!r} in its geography: "
+                "remove the exception"
+            )
+    return texts
+
+
 def gbd_scope_tests(contract: Contract) -> list[dict[str, Any]]:
     """dim_gbd_scope's join, as its contract states it: every (dataset, condition) is a label of that dataset in
     dim_condition. Both are built from our own declarations, so a miss is an error (a rows_match name)."""
@@ -2055,14 +2123,15 @@ def _view_candidate_key(contract: Contract, mart: Contract) -> list[str] | None:
 
 def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, describe: bool) -> str | None:
     """The first part of a mart column's declaration a view's column doesn't carry unchanged, or None. The name,
-    the sourceField and the mart's own derivedBy (how the mart made the column) are the view's to differ in."""
+    the sourceField, and the mart's own derivedBy and levelsNotAsked (how the mart made the column and checks it)
+    are the view's to differ in."""
     skip = {"name", "customProperties"} | ({"description"} if describe else set())
     note = _custom_props(view).get(COLUMN_NOTE)
     for key in sorted((set(view) | set(mart)) - skip):
         carried = _noted(mart.get(key), note) if key == "description" else mart.get(key)
         if view.get(key) != carried:
             return key
-    own = {"sourceField", DERIVED_BY, COLUMN_NOTE}
+    own = {"sourceField", DERIVED_BY, COLUMN_NOTE, LEVELS_NOT_ASKED}
     view_custom = {k: v for k, v in _custom_props(view).items() if k not in own}
     mart_custom = {k: v for k, v in _custom_props(mart).items() if k not in own}
     for key in sorted(set(view_custom) | set(mart_custom)):
@@ -2110,7 +2179,9 @@ def view_contract_text(path: str, text: str, contract: Contract, mart: Contract)
     for prop in _mart_properties(mart):
         field = str(prop["name"])
         kept = [
-            c for c in prop.get("customProperties") or [] if c["property"] not in ("sourceField", DERIVED_BY)
+            c
+            for c in prop.get("customProperties") or []
+            if c["property"] not in ("sourceField", DERIVED_BY, LEVELS_NOT_ASKED)
         ]
         column = {
             **prop,
@@ -4972,7 +5043,9 @@ def generate(registry: Registry) -> dict[Path, str]:
                 out[MODELS_DIR / layer / "int_observed_places.sql"] = observed_places_sql(registry)
             continue
         tests, column_tests = mart_tests(contract)
-        check_condition_literals(contract, registry.get(str(mart_source(contract))))
+        source = registry.get(str(mart_source(contract)))
+        check_condition_literals(contract, source)
+        check_level_literals(contract, source)
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
         if (
