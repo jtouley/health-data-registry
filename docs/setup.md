@@ -222,8 +222,7 @@ If IHME GBD later shows "Sign-in expired" or a warning icon, open its connector 
 ## PubMed and bioRxiv/medRxiv connectors
 
 PubMed finds published papers; bioRxiv and medRxiv find preprints. These steps come from Anthropic's
-[PubMed connector tutorial](https://claude.com/resources/tutorials/using-the-pubmed-connector-in-claude)
-(**not tested here**).
+[PubMed connector tutorial](https://claude.com/resources/tutorials/using-the-pubmed-connector-in-claude).
 
 1. In Claude, open Settings → Connectors, find **PubMed**, and click Connect. Do the same for bioRxiv and medRxiv
    if you want preprints.
@@ -236,7 +235,7 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. These steps c
 
 OpenAlex searches papers, preprints and meeting abstracts. Use it to look for a paper that followed a conference
 abstract; the abstract itself may show up too. Claude's connector directory lists it, and it asks you to sign in to
-a free OpenAlex account (**not tested here**).
+a free OpenAlex account.
 
 1. In Claude, open Settings → Connectors (or Customize), find **OpenAlex**, click Connect and sign in.
 2. Start a new chat.
