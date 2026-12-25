@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, tools
 from tests.fixture_lake_helpers import built, registry, series, suggested
 
 TB, HEP = "cdc_atlasplus_tb", "cdc_atlasplus_hepatitis"
@@ -55,6 +55,35 @@ def test_a_tuberculosis_question_gets_the_total_and_not_a_birth_status_part(
     tmp_path: Path, asked: str
 ) -> None:
     assert _cases(tmp_path, TB, asked) == [(2022, 150), (2023, 160)]
+
+
+@pytest.mark.parametrize(
+    ("asked", "cases"),
+    [
+        ("US-born tuberculosis", [64]),
+        ("tuberculosis in U.S.-born people", [64]),
+        ("foreign-born tuberculosis", [96]),
+        ("non-US-born TB", [96]),
+        ("non-U.S.-born tuberculosis cases", [96]),
+        ("tuberculosis born outside the US", [96]),
+        ("tuberculosis by country of birth", [64, 96]),
+    ],
+)
+def test_a_birth_status_question_gets_that_group_and_nothing_else(
+    tmp_path: Path, asked: str, cases: list[int]
+) -> None:
+    assert sorted(v for _, v in _cases(tmp_path, TB, asked)) == cases
+
+
+def test_a_birth_status_count_is_never_divided_by_the_whole_population(tmp_path: Path) -> None:
+    engine, _ = built(tmp_path, TB)
+    out = analysis.get_rate(
+        registry(), engine, condition="foreign-born tuberculosis", year=2023, locations=["Michigan"],
+        source_id=TB, fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict), out
+    rows = [dict(zip(out.get("columns", []), r, strict=True)) for r in out.get("rows", [])]
+    assert all(r.get("estimate") is None for r in rows), out
 
 
 def test_a_not_available_row_keeps_its_count_and_a_zero_there_is_warned_of(tmp_path: Path) -> None:

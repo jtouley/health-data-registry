@@ -442,7 +442,8 @@ caveats:
   revisions.'
 - State figures are mostly one split at a time (age group, sex, race/ethnicity or U.S.-born status). Rows CDC marks 'Data
   not available' carry a count but no rate or population.
-- By U.S.-born status CDC gives case counts only, no rates; read them with query_sql (column transmission_category).
+- By U.S.-born status CDC gives case counts only, no rates. Ask for U.S.-born or foreign-born (born outside the U.S.)
+  tuberculosis cases; U.S.-born means born in the United States, a U.S. territory, or elsewhere to a U.S. citizen parent.
 - Where a place's cases aren't broken down by race (as in the territories, which list them under 'Unknown'), a race group
   can read 0 marked 'Data not available'. That 0 does not mean no cases.
 - 'Population denominators are Census estimates: evaluation estimates for 2010 to 2019 and Vintage 2023 for 2020 to 2023

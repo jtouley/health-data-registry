@@ -114,6 +114,45 @@ series:
     transmission: All transmission categories
   location_dimension: place
   time_dimension: year
+- condition: Tuberculosis, born in the U.S.
+  label: Tuberculosis cases, born in the U.S., by state (CDC AtlasPlus, 2000-2023; counts only)
+  metric: tuberculosis_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: U.S.-born
+  location_dimension: place
+  time_dimension: year
+  count_of_group: born in the U.S.
+  named_by:
+  - U.S.-born
+  - US-born
+  - born in the U.S.
+  - born in the US
+  - country of birth
+- condition: Tuberculosis, born outside the U.S.
+  label: Tuberculosis cases, born outside the U.S., by state (CDC AtlasPlus, 2000-2023; counts only)
+  metric: tuberculosis_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: Non-U.S.–born
+  location_dimension: place
+  time_dimension: year
+  count_of_group: born outside the U.S.
+  named_by:
+  - foreign-born
+  - non-U.S.-born
+  - non-US-born
+  - born outside the U.S.
+  - born outside the US
+  - born outside the country
+  - born outside
+  - country of birth
 breakdowns:
 - by: sex
   dimension: sex
@@ -125,7 +164,8 @@ breakdowns:
   source: the contract's age_group column, CDC's own groups
 - by: race_ethnicity
   dimension: race
-  label: '{label}, race/ethnicity: {value} (CDC''s group)'
+  label: '{label}, race/ethnicity: {value} (CDC''s group; each race group is non-Hispanic and Hispanic/Latino people
+    may be of any race)'
   source: the contract's race column, CDC's own groups
   label_groups:
     American Indian/Alaska Native: non-hispanic american indian or alaska native

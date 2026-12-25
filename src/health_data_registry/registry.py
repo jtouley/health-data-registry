@@ -3536,6 +3536,10 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # Phrases that alone name this series, for a split no breakdown reads (born in or outside the U.S.): it answers a
+    # question holding one of them beside its condition, and no other question, pinned to its source or not; that
+    # question gets no other series of the source.
+    named_by: list[str] = Field(default_factory=list)
     # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
     # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
     place_is: str | None = None

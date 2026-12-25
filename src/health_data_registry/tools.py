@@ -725,29 +725,61 @@ def series_for(
     and "childhood vaccination" finds every coverage series of children (#204).
     """
     condition = _as_vaccination(registry, condition)
+    return [
+        (ds, s)
+        for ds in registry
+        if not source_id or ds.id == source_id
+        for s in _series_named(registry, ds, condition, measure, source_id)
+        if _series_kind(s) == kind and (measure is None or s.measure == measure)
+    ]
+
+
+def _series_kind(s: Series) -> str:
+    return "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
+
+
+def _series_named(
+    registry: Registry, ds: Dataset, condition: str, measure: str | None, source_id: str | None
+) -> list[Series]:
+    """The source's series the words name, of any kind and measure."""
+    # A series named by a phrase ("US-born") is the whole answer: its question gets no other series of the source.
+    if by_phrase := _named_by_phrase(registry, ds, condition):
+        return by_phrase
+    # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
+    # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
+    if matched := [
+        s
+        for s in ds.semantic.series
+        if not s.named_by and _names(registry, ds, s, condition, measure, source_id)
+    ]:
+        return matched
+    # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
     want = norm_label(condition)
-    found: list[tuple[Dataset, Series]] = []
+    return [
+        s
+        for label in _generic_labels_asking(registry, ds, condition)
+        for s in ds.condition_series(label)
+        if _gate_open(ds, s, want, measure, source_id)
+    ]
 
-    def asked(s: Series) -> bool:
-        return _gate_open(ds, s, want, measure, source_id)
 
-    def fits(s: Series) -> bool:
-        s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
-        return s_kind == kind and (measure is None or s.measure == measure)
-
-    for ds in registry:
-        if source_id and ds.id != source_id:
-            continue
-        # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
-        # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if _names(registry, ds, s, condition, measure, source_id)]
-        if matched:
-            found += [(ds, s) for s in matched if fits(s)]
-            continue
-        # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in _generic_labels_asking(registry, ds, condition):
-            found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
-    return found
+def _named_by_phrase(registry: Registry, ds: Dataset, condition: str) -> list[Series]:
+    """The series a question names by one of their named_by phrases (Series.named_by), when what is left of the
+    question names a condition of the source. A phrase after "non" is its opposite ("non-U.S.-born"), not a match."""
+    want = f" {norm_label(condition)} "
+    out = []
+    for s in ds.semantic.series:
+        for phrase in sorted(s.named_by, key=len, reverse=True):
+            said = f" {norm_label(phrase)} "
+            at = want.find(said)
+            if at < 0 or f"{want[:at]} ".split()[-1:] == ["non"]:
+                continue
+            filler = ds.matching.connectors | set(ds.matching.general_words) | {s.measure, "rate", "people"}
+            rest = " ".join(w for w in f"{want[:at]} {want[at + len(said) :]}".split() if w not in filler)
+            if rest and catalogued_labels(registry, ds, rest):
+                out.append(s)
+            break
+    return out
 
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
