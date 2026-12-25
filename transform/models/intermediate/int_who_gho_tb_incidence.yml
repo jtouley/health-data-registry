@@ -55,9 +55,8 @@ models:
           dimension: consistency
           rule: bounds_hold_the_estimate
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: WHO's technical appendix (Global tuberculosis report 2026, section 5) defines the low and high
-            bounds as the 2.5th and 97.5th percentiles of the outcome distribution, so the estimate lies between
-            them, or on one where WHO rounds them to the same figure.
+          checks: 'A structural fact of the table: in all 5,299 rows read on 2026-12-25 the estimate lay between
+            its low and high bounds or on one of them. WHO doesn''t state that it must.'
   - odcs_check:
       name: who_gho_tb_incidence_enum_spatial_dim_type
       arguments:

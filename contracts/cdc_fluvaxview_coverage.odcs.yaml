@@ -302,7 +302,7 @@ slaProperties:
   - {property: frequency, value: 1, unit: y, driver: analytics}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
-  - {property: licenceSource, value: "No licence field (read 2026-12-02) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence)."}
+  - {property: licenceSource, value: "No licence field (read 2026-12-02) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence). Read as public domain on that basis; not confirmed for this dataset (see openQuestions)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. (2026). Influenza vaccination coverage for all ages (6+ months) [Data set]. FluVaxView, U.S. Department of Health and Human Services. https://data.cdc.gov/d/vh55-3he6"}
   - {property: refresh, value: annual}
   - property: rawLoad

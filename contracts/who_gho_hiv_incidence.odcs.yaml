@@ -38,8 +38,10 @@ schema:
           constraint: "Do not quote an estimate without saying its uncertainty bounds, and do not call them a 95% interval. WHO does not state the level in what was read."
         - id: per-1000-uninfected
           constraint: "Do not set this beside a rate per 100,000 population without saying it is per 1000 uninfected people."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.who.int/data/gho/indicator-metadata-registry/imr-details/4752"}
         - id: sexes-not-added
-          constraint: "Do not add the female and male rates to make both sexes. WHO publishes its own estimate for both sexes."
+          constraint: "Do not add the female and male rates without saying that the sum is not a rate. WHO publishes its own estimate for both sexes."
         - id: limits-not-exact
           constraint: "Do not give a figure WHO prints with < or > without saying that it is a limit, not an exact value."
         - id: age-not-stated

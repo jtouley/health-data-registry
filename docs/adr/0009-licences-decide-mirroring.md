@@ -70,6 +70,6 @@ is CDC's [Use of Agency Materials](https://www.cdc.gov/other/agencymaterials.htm
 - For public-domain content it asks for attribution to CDC, a clear statement of no endorsement, no change to the
   substantive content, and a statement that the material is otherwise available on the agency website for no charge.
 
-The page speaks of CDC's websites in general and names no dataset. Each contract that relies on it cites it in
-`licenceSource` and evidence, says that its dataset's metadata carries no copyright statement, and keeps what is
-left as an open question.
+The page speaks of CDC's websites in general and names no dataset. A contract that relies on it should cite it in
+`licenceSource` and evidence, say whether its dataset's metadata carries a copyright statement, and keep what is
+left as an open question, as `cdc_fluvaxview_coverage` and `cdc_heptracker` do.

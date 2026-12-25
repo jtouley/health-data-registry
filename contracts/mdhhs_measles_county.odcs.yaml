@@ -33,7 +33,7 @@ schema:
         - id: read-date-not-onset
           constraint: "Do not present a total, or the change between two read dates, as cases by date of illness."
         - id: outbreak-is-a-subset
-          constraint: "Do not add outbreak-associated cases to reported cases. They are part of them."
+          constraint: "Do not add outbreak-associated cases to reported cases without saying that they are part of them, so they are counted twice."
         - id: period-not-stated
           constraint: "Do not name the period a total covers without saying that the data do not state it."
         - id: county-may-not-be-residence

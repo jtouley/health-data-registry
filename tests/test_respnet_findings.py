@@ -123,7 +123,7 @@ def test_a_season_answer_quotes_how_far_the_seasons_run(tmp_path: Path) -> None:
         engine.registry, engine, condition="FluSurv-NET", locations=["Michigan"], source_id="cdc_respnet"
     )
     assert (
-        "Not yet confirmed with the publisher: CDC doesn't say when a RESP-NET season starts or ends"
+        "Not yet confirmed with the publisher: CDC gives October 1 to April 30 as the typical flu season"
         in str(out)
     )
 

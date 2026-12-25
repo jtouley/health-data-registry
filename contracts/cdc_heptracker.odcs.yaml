@@ -300,7 +300,7 @@ schema:
         mustBe: 0
 customProperties:
   - {property: licence, value: public-domain-us-federal}
-  - {property: licenceSource, value: "No licence field (read 2026-11-25; Common Core Public Access Level: public) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence)."}
+  - {property: licenceSource, value: "No licence field (read 2026-11-25; Common Core Public Access Level: public) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence). Read as public domain on that basis; not confirmed for this dataset (see openQuestions)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, Division of Viral Hepatitis. HepTracker Dashboard. https://data.cdc.gov/d/jkcx-ndu8"}
   - {property: refresh, value: annual}
   - property: rawLoad

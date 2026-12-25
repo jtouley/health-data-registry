@@ -577,9 +577,9 @@ def test_real_percents_estimates_and_rates_say_where_their_uncertainty_is() -> N
 def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
-    # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group; 0.6.0 the
+    # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group; 0.5.1 the
     # season's description: how far the published weeks run differs by network and year (#437)
-    assert reg.get("cdc_respnet").semantic.version == "0.6.0"
+    assert reg.get("cdc_respnet").semantic.version == "0.5.1"
     assert (
         reg.get("cdc_haicviz_cdi").semantic.version == "0.6.0"
     )  # 0.4.0: a series per patient group; 0.5.0: grain; 0.6.0: condition synonyms

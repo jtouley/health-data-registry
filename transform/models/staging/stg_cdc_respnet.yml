@@ -103,10 +103,11 @@ models:
         name: stg_cdc_respnet_date_not_null
   - name: age_category
     data_type: varchar
-    description: Age group of hospitalized patients. The all-ages label is Overall on every rate row (Weekly Rate,
-      Cumulative Rate) and on FluSurv-NET's clinical-outcome rows, and All on COVID-NET's and RSV-NET's clinical-outcome
-      rows (ICU admission, mechanical ventilation, in-hospital death, underlying condition), as the published rows
-      show. Labels differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years').
+    description: Age group of hospitalized patients. Rows for one age group are published only for all sites combined.
+      The all-ages label is Overall on every rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome
+      rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation, in-hospital
+      death, underlying condition), as the published rows show. Labels differ between rate rows (e.g. '65+ yr')
+      and clinical rows (e.g. '≥65 years').
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -119,8 +120,8 @@ models:
         name: stg_cdc_respnet_age_category_not_null
   - name: race
     data_type: varchar
-    description: Race and ethnicity group, or All. Labels differ between rate rows (e.g. 'Black, NH') and clinical
-      rows (e.g. 'Non-Hispanic Black').
+    description: Race and ethnicity group, or All. Rows for one group are published only for all sites combined.
+      Labels differ between rate rows (e.g. 'Black, NH') and clinical rows (e.g. 'Non-Hispanic Black').
     meta:
       logical_type: string
       physical_type: VARCHAR

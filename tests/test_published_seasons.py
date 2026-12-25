@@ -110,6 +110,17 @@ def test_a_season_is_its_cumulative_rate_at_the_last_week_never_a_sum(lake: tupl
     assert "999" not in _text(out)  # CDC's estimated rates are never read
 
 
+def test_a_two_year_answer_that_runs_past_one_page_says_so_first(lake: tuple[Registry, Engine]) -> None:
+    """At the default page size the weekly rows fill page 1 and the season rows come after them, so page 1 must say
+    there is more and name the call for it."""
+    reg, eng = lake
+    out = _text(
+        analysis.get_rate(reg, eng, condition="FluSurv-NET", year=2023, year_end=2024, locations=["Overall"])
+    )
+    assert "Page 1 of 2" in out.splitlines()[0]
+    assert "Next" in out and "page=2" in out
+
+
 def test_a_season_whose_later_weeks_have_no_number_is_incomplete(lake: tuple[Registry, Engine]) -> None:
     reg, eng = lake
     out = analysis.get_rate(reg, eng, condition="FluSurv-NET", year=2024, locations=["Overall"])
