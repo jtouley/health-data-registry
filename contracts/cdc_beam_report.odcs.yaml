@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_beam_report
 name: BEAM Dashboard - Report Data
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/jbhn-e8xn", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json", description: "Socrata metadata: the dataset description, licence, suggested citation and each column's description, read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/beam/about/index.html", description: "CDC's About BEAM page: the data sources (SEDRIC, PulseNet, NARMS, NORS) and the pathogens, read 2026-12-02"}
+context:
+  instructions: "Monthly counts of laboratory isolates of five enteric pathogens by state. An isolate is not a person or a case."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,45 @@ schema:
     logicalType: object
     description: "Long table: one row per isolation year and month, state, source type, isolation site, pathogen and serotype or species."
     dataGranularityDescription: "isolation month x state x source type x isolation site x pathogen x serotype or species"
+    context:
+      instructions: "Pick one pathogen and one source type. For a question about people read the Human rows. Add over months, serotypes and isolation sites."
+      constraints:
+        - id: isolates-are-not-cases
+          constraint: "Do not call isolates cases or patients without saying that one patient can give more than one isolate and that only cultured infections sent to a public health laboratory are counted."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: source-types-not-added
+          constraint: "Do not add Human, Food, Animal and Environment isolates, or two pathogens, without saying that they count different things."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: state-outbreaks-not-added
+          constraint: "Do not add new_outbreaks over states, months, sites or serotypes without saying that one outbreak can be counted more than once."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: resistance-column-unsettled
+          constraint: "Do not state the antimicrobial resistance column as a percent or as a count without saying that which one it is remains an open question."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: empty-cell-is-unknown
+          constraint: "Do not read an empty outbreak, NARMS or resistance cell as 0. Whether it means none is not stated."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: no-national-total
+          constraint: "Do not read the rows with state 'US' as national totals. They are single isolates and the table has no national total."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: state-basis-not-stated
+          constraint: "Do not call state the patient's state of residence without saying that CDC does not state whether it is that or the laboratory's state."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+        - id: latest-months-filling-in
+          constraint: "Do not read a fall in the latest months as a real fall without saying that they are still filling in."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+      verifiedStatements:
+        - question: "How many Salmonella isolates from people were reported from Michigan in each year?"
+        - question: "Which Salmonella serotypes were most often isolated from people in Ohio in a year?"
+        - question: "How many STEC isolates from people were associated with an outbreak?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
     customProperties:

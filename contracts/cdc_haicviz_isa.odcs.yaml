@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_isa
 name: HAICViz - iSA
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,21 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/ssz5-s49e", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ssz5-s49e.json", description: "Socrata metadata (dataset description and interpretation notes; columns have no descriptions), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/invasive-staphylococcus.html", description: "CDC's iSA surveillance page: hospital-onset (HO), healthcare-associated community-onset (HACO) and community-associated (CA) invasive MRSA and MSSA, 7 EIP sites; MRSA-only reports to 2015; read 2026-11-25"}
+context:
+  instructions: "Invasive Staphylococcus aureus in CDC's Emerging Infections Program sites, combined. Data through 2021."
+  constraints:
+    - id: mrsa-or-all-not-stated
+      constraint: "Do not call these MRSA or all S. aureus figures without saying the table does not state which. CDC's reports were MRSA only through 2015 and cover MRSA and MSSA from 2016."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/invasive-staphylococcus.html"}
+    - id: sites-are-not-the-nation
+      constraint: "Do not present a figure as the United States' or a state's. It is for the EIP sites combined."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ssz5-s49e.json"}
+    - id: small-numbers
+      constraint: "Do not read a year-to-year change as real without saying CDC cautions that small numbers for some topics or filters may make it hard to interpret."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ssz5-s49e.json"}
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +40,23 @@ schema:
     logicalType: object
     description: "Long table: one published figure for the Emerging Infections Program sites combined (not a state, not the United States) per year x topic x view x stratum."
     dataGranularityDescription: "yearname x topic x viewby x series (the primary key, unique on the full table, 710 rows, 2026-11-25)"
+    context:
+      instructions: "topic says what value is: a case rate, a death rate, or a share of cases by syndrome or strain type."
+      constraints:
+        - id: unit-not-stated
+          constraint: "Do not quote a rate as per 100,000 without saying that unit is assumed. The table states none."
+        - id: dialysis-other-population
+          constraint: "Do not compare the Dialysis rate with the other rates without saying its population is not stated."
+        - id: shares-of-what
+          constraint: "Do not say what the Syndromes and strain-type values are shares of. The table does not state it."
+        - id: never-added
+          constraint: "Do not add rates, or add across age groups, sexes, races or epidemiologic classes."
+        - id: empty-is-not-zero
+          constraint: "Do not read an empty value as zero."
+      verifiedStatements:
+        - question: "How have invasive S. aureus case and death rates changed over the years?"
+        - question: "How does the hospital-onset rate compare with the community-associated rate?"
+        - question: "Which age group has the highest invasive S. aureus case rate?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ssz5-s49e.json"}
     customProperties:

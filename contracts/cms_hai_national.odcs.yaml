@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_national
 name: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -38,6 +38,9 @@ schema:
       constraints:
         - id: ratios-not-pooled
           constraint: "Do not average or add ratios across measures or periods without saying that the result is not an infection ratio."
+      verifiedStatements:
+        - question: "What national SIR does CMS publish for MRSA bacteremia, and for which period?"
+        - question: "Which healthcare-associated infection measures does CMS report nationally?"
     customProperties:
       - property: totalRows
         value: none

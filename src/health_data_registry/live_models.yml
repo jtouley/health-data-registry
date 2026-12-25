@@ -673,7 +673,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     raw_fields:
     - counties_served
     - county_fips
@@ -885,7 +885,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     raw_fields:
     - counties_served
     - county_fips
@@ -1097,7 +1097,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     raw_fields:
     - counties_served
     - county_fips
