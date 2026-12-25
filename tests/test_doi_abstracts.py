@@ -790,7 +790,10 @@ def test_harvest_link_only_unverified_and_congress_supplements(registry: Any, tm
 
 
 def test_harvest_refusals(registry: Any, tmp_path: Path) -> None:
-    with pytest.raises(doi_harvest.HarvestRefused, match="choose one of apic, icid, idweek, shea"):
+    with pytest.raises(
+        doi_harvest.HarvestRefused,
+        match="choose one of apic, bashh, hivglasgow, icid, idweek, ipasc, shea, stihiv, stjude",
+    ):
         doi_harvest.harvest(registry, tmp_path, "croi", get=FakeApis([]))
     with pytest.raises(
         doi_harvest.HarvestRefused,
@@ -803,9 +806,27 @@ def test_harvest_refusals(registry: Any, tmp_path: Path) -> None:
         doi_harvest.harvest(registry, tmp_path, "idweek", get=FakeApis([b"{}"]))
 
 
+@pytest.mark.parametrize(
+    ("suffix", "kept"),
+    [
+        ("09.041", False), ("09.044", True), ("09.999", True), ("09.1055", True), ("09.1056", False),
+        ("09.1416", True), ("09.1417", False), ("10.001", False), ("11.001", False), ("11.002", True),
+    ],
+)  # fmt: skip
+def test_icid_2020_keeps_the_abstract_ranges_among_the_regular_articles(
+    registry: Any, suffix: str, kept: bool
+) -> None:
+    sup = doi_harvest.supplement(doi_harvest.conference_dataset(registry, "icid"), 2020)
+    assert sup.verified
+    item = {"DOI": f"10.1016/j.ijid.2020.{suffix}", "volume": "101"}
+    assert doi.in_supplement(item, sup) is kept
+
+
 def test_conferences_and_supplements_come_from_the_catalog(registry: Any) -> None:
     confs = doi_harvest.conferences(registry)
-    assert sorted(confs) == ["apic", "icid", "idweek", "shea"]
+    assert sorted(confs) == [
+        "apic", "bashh", "hivglasgow", "icid", "idweek", "ipasc", "shea", "stihiv", "stjude",
+    ]  # fmt: skip
     assert {ds.entry.tier for ds in confs.values()} == {"private"}
     ds = confs["idweek"]
     assert doi_harvest.supplement(ds, None).year == max(s.year for s in ds.entry.source.supplements)

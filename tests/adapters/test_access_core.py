@@ -180,6 +180,20 @@ def test_pace_only_slows() -> None:
     assert pace_s(floor=0, crawl_delay=None, request_rate=None, api_interval=None, source_min=None) == 0
 
 
+def test_the_pace_scale_only_slows(monkeypatch: pytest.MonkeyPatch) -> None:
+    def pace() -> float:
+        return pace_s(floor=10, crawl_delay=None, request_rate=(1, 30), api_interval=None, source_min=None)
+
+    monkeypatch.setenv("HDR_PACE_SCALE", " ")
+    assert pace() == 30
+    monkeypatch.setenv("HDR_PACE_SCALE", "4")
+    assert pace() == 120
+    for bad in ("0.5", "0", "-2", "nan", "inf", "four"):
+        monkeypatch.setenv("HDR_PACE_SCALE", bad)
+        with pytest.raises(ValueError, match="at least 1"):
+            pace()
+
+
 @pytest.mark.parametrize("bad", [0, -1, 3_601, float("nan"), float("inf")])
 def test_min_interval_is_bounded(bad: float) -> None:
     with pytest.raises(ValidationError):

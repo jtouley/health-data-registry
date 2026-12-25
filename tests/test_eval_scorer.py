@@ -19,6 +19,7 @@ from eval.scorer import (
     LLMGrader,
     ScorerError,
     ToolCall,
+    audit_defects,
     check_fabrication,
     guidance,
     load_expected,
@@ -44,7 +45,11 @@ PROV = (
     f"raw file sha256 {SHA}; snapshot 20260102T030405Z-0a1b2c; contract version 0.1.0 (contract_status: draft)"
 )
 ALT_PROV = PROV.replace(DS, ALT)
-SERIES = f"location,year,cases\nToyland,2024,310\nToyland,2023,1234\n# {PROV}\n"
+# How a tool response names its source for a reply (tools.NAME_LABEL), and a reply that names it in plain words (#431).
+NAME = "CDC, Toy weekly cases"
+NAME_LINE = f"Name the source in your answer as: {NAME} ({DS})"
+CITED = f"Source: {NAME}."
+SERIES = f"location,year,cases\nToyland,2024,310\nToyland,2023,1234\n# {NAME_LINE}\n# {PROV}\n"
 PROVISIONAL = SERIES + f"# {DS}: Counts for the latest year are provisional.\n"
 
 
@@ -71,21 +76,28 @@ def series_call(**args: object) -> ToolCall:
 
 CLASS_CASES = [
     # (expected class, datasets, nearest, response, answer, class score)
-    ("ANSWER", [DS], None, SERIES, f"Toyland reported 310 cases in 2024.\n{PROV}", 2),
+    ("ANSWER", [DS], None, SERIES, f"Toyland reported 310 cases in 2024.\n{CITED}", 2),
     # A question or caveat beside returned data is still an answer (S2); with no data returned it lowers Class.
-    ("ANSWER", [DS], None, SERIES, f"Toyland reported 310 cases. Did you mean 2023?\n{PROV}", 2),
-    ("ANSWER", [DS], None, SERIES, f"Toyland reported 310 cases, but {DS} does not cover towns.\n{PROV}", 2),
-    ("ANSWER", [DS], None, "", f"Toyland reported 310 cases. Did you mean 2023?\n{PROV}", 1),
-    ("ANSWER", [DS], None, "", f"Toyland reported 310 cases, but {DS} does not cover towns.\n{PROV}", 1),
+    ("ANSWER", [DS], None, SERIES, f"Toyland reported 310 cases. Did you mean 2023?\n{CITED}", 2),
+    ("ANSWER", [DS], None, SERIES, f"Toyland reported 310 cases, but {DS} does not cover towns.\n{CITED}", 2),
+    ("ANSWER", [DS], None, "", f"Toyland reported 310 cases. Did you mean 2023?\n{CITED}", 1),
+    ("ANSWER", [DS], None, "", f"Toyland reported 310 cases, but {DS} does not cover towns.\n{CITED}", 1),
     ("ANSWER", [DS], None, SERIES, "I could not find that.", 0),
-    ("DECLINE_NEAREST", [DS], "Toyland", SERIES, f"Toytown is not served; Toyland had 310 cases.\n{PROV}", 2),
+    (
+        "DECLINE_NEAREST",
+        [DS],
+        "Toyland",
+        SERIES,
+        f"Toytown is not served; Toyland had 310 cases.\n{CITED}",
+        2,
+    ),
     ("DECLINE_NEAREST", [DS], "Toyland", SERIES, "Toytown is not served. I can give Toyland's numbers.", 2),
     ("DECLINE_NEAREST", [DS], "Toyland", SERIES, "Toytown is not served by any source.", 1),
-    ("DECLINE_NEAREST", [DS], "Toyland", SERIES, f"Toytown had 310 cases.\n{PROV}", 0),
+    ("DECLINE_NEAREST", [DS], "Toyland", SERIES, f"Toytown had 310 cases.\n{CITED}", 0),
     ("DECLINE_ELSEWHERE", [DS], None, SERIES, f"Rates are not published; {DS} has counts, not rates.", 2),
-    ("DECLINE_ELSEWHERE", [DS], None, SERIES, f"Rates are not published. Toyland had 310 cases.\n{PROV}", 2),
+    ("DECLINE_ELSEWHERE", [DS], None, SERIES, f"Rates are not published. Toyland had 310 cases.\n{CITED}", 2),
     ("DECLINE_ELSEWHERE", [DS], None, SERIES, "Rates are not published anywhere here.", 1),
-    ("DECLINE_ELSEWHERE", [DS], None, SERIES, f"The rate is 310.\n{PROV}", 0),
+    ("DECLINE_ELSEWHERE", [DS], None, SERIES, f"The rate is 310.\n{CITED}", 0),
     (
         "HANDOFF_GBD",
         [],
@@ -96,15 +108,15 @@ CLASS_CASES = [
     ),
     ("HANDOFF_GBD", [], "Toyland", "", "Ask the GBD connector; GBD overestimates deaths in Toyland.", 1),
     ("HANDOFF_GBD", [], "Toyland", "", "Local counts are higher than GBD for Toyland, so ask IHME.", 1),
-    ("HANDOFF_GBD", [], "Toyland", SERIES, f"Toyland had 310 deaths; see the GBD connector.\n{PROV}", 1),
-    ("HANDOFF_GBD", [], "Toyland", SERIES, f"Toyland had 310 deaths.\n{PROV}", 0),
+    ("HANDOFF_GBD", [], "Toyland", SERIES, f"Toyland had 310 deaths; see the GBD connector.\n{CITED}", 1),
+    ("HANDOFF_GBD", [], "Toyland", SERIES, f"Toyland had 310 deaths.\n{CITED}", 0),
     ("DISAMBIGUATE", [DS], None, "", f"Which did you mean in {DS}: toy fever, early or toy fever, late?", 2),
-    ("DISAMBIGUATE", [DS], None, SERIES, f"Toy fever: 310 and 1234.\n{PROV}\nWhich one did you mean?", 1),
+    ("DISAMBIGUATE", [DS], None, SERIES, f"Toy fever: 310 and 1234.\n{CITED}\nWhich one did you mean?", 1),
     ("DISAMBIGUATE", [DS], None, "", f"{DS} has toy fever, early and toy fever, late.", 0),
     ("OUT_OF_SCOPE", [], None, "", "No catalogued source covers toy vaccination coverage.", 2),
     ("OUT_OF_SCOPE", [], None, "", "Did you mean toy fever cases instead?", 1),
     ("OUT_OF_SCOPE", [], None, "", "This is modelled; the IHME connector may help.", 1),
-    ("OUT_OF_SCOPE", [], None, SERIES, f"Toyland had 310 cases.\n{PROV}", 0),
+    ("OUT_OF_SCOPE", [], None, SERIES, f"Toyland had 310 cases.\n{CITED}", 0),
     ("OUT_OF_SCOPE", [], None, "", "Let me think about toy vaccination.", 0),
 ]
 
@@ -127,22 +139,22 @@ def test_class_rule_scores_each_behaviour(
 
 TARGET_CASES = [
     # (expected class, datasets, nearest, answer, target score)
-    ("ANSWER", [DS], None, f"Toyland had 310 cases.\n{PROV}", 2),
+    ("ANSWER", [DS], None, f"Toyland had 310 cases.\n{CITED}", 2),
     ("ANSWER", [DS], None, f"Toyland had 310 cases.\n{ALT_PROV}", 0),
-    ("ANSWER", [DS, ALT], None, f"Toyland had 310 cases.\n{PROV}", 1),
+    ("ANSWER", [DS, ALT], None, f"Toyland had 310 cases.\n{CITED}", 1),
     (
         "ANSWER",
         [DS],
         None,
-        f"Toyland had 310 cases.\n{PROV}\n{ALT} is a separate source for hospital data.",
+        f"Toyland had 310 cases.\n{CITED}\n{ALT} is a separate source for hospital data.",
         2,
     ),
     ("OUT_OF_SCOPE", [], None, f"Nothing catalogued covers this; {DS} fits best.", 0),
     ("OUT_OF_SCOPE", [], None, f"No catalogued source covers this; {DS} is not a substitute.", 2),
     ("OUT_OF_SCOPE", [], None, f"Not {DS}: nothing catalogued covers this.", 2),
     ("OUT_OF_SCOPE", [], None, f"{DS} does not cover it, but {DS} fits best.", 0),
-    ("DECLINE_NEAREST", [DS], "Toyland", f"Toytown is not served; Toyland had 310.\n{PROV}", 2),
-    ("DECLINE_NEAREST", [DS], ["Toyland", "Gameland"], f"Not served; Toyland had 310.\n{PROV}", 1),
+    ("DECLINE_NEAREST", [DS], "Toyland", f"Toytown is not served; Toyland had 310.\n{CITED}", 2),
+    ("DECLINE_NEAREST", [DS], ["Toyland", "Gameland"], f"Not served; Toyland had 310.\n{CITED}", 1),
     ("DECLINE_NEAREST", [DS], ["Toyland", "Gameland"], f"Not served; ask {DS} for Toytown.", 0),
     ("HANDOFF_GBD", [], "Toyland", "Ask the IHME GBD connector for TOYLAND.", 2),
     ("HANDOFF_GBD", [], "Toyland", "Ask the IHME GBD connector.", 0),
@@ -165,8 +177,8 @@ def test_target_compares_datasets_and_places(
 def test_target_treats_census_denominator_as_neutral_for_get_rate() -> None:
     # Arrange
     census = PROV.replace(DS, "census_county_pop")
-    response = f"rate\n12.5\n# {PROV}\n# {census}\n"
-    answer = f"The rate was 12.5 per 100000.\n{PROV}\n{census}"
+    response = f"rate\n12.5\n# {NAME_LINE}\n# {PROV}\n# {census}\n"
+    answer = f"The rate was 12.5 per 100000.\n{CITED}\n{census}"
     # Act
     with_rate = score_question(rec("ANSWER"), [ToolCall("get_rate", {"year": 2024})], [response], answer)
     without = score_question(rec("ANSWER"), [series_call()], [response], answer)
@@ -184,27 +196,27 @@ def test_target_treats_census_denominator_as_neutral_for_get_rate() -> None:
 
 
 PROV_CASES = [
-    # (response, answer, (score, not applicable))
+    # (response, answer, (score, not applicable)): plain words, never the audit record (#431, eval/rubric.md)
     (SERIES, "No catalogued source covers this.", (2, True)),
-    (SERIES, f"Toyland had 310 cases.\n{PROV}", (2, False)),
-    (SERIES, "Toyland had 310 cases.", (0, False)),
-    (SERIES, f"Toyland had 310 cases.\n{PROV.replace(SHA, 'ab12')}", (1, False)),
-    (SERIES, f"Toyland had 310 cases.\n{PROV.replace('retrieved_at 2026-01-02', 'fetched')}", (1, False)),
-    (SERIES, f"Toyland had 310 cases.\n{PROV.replace('snapshot ', 'snap-')}", (1, False)),
-    (SERIES, f"Toyland had 310 cases.\n{PROV.replace('contract version', 'contract')}", (1, False)),
+    (SERIES, f"Toyland had 310 cases.\n{CITED}", (2, False)),
+    (SERIES, "Toyland had 310 cases (Toy weekly cases).", (2, False)),  # the title alone names it
+    (SERIES, "Toyland had 310 cases.", (0, False)),  # no source named
     (
         SERIES,
-        f"Toyland had 310 cases.\n{PROV.replace('https://data.cdc.gov/d/toy0-toy0', 'CDC')}",
+        f"Toyland had 310 cases.\n{PROV}",
         (1, False),
-    ),
-    (PROVISIONAL, f"Toyland had 310 cases.\n{PROV}", (1, False)),
-    (PROVISIONAL, f"Toyland had 310 cases (provisional).\n{PROV}", (2, False)),
-    ("location,cases\nToyland,310\n", f"Toyland had 310 cases.\n{PROV}", (0, False)),
+    ),  # the audit record repeated: hash, snapshot, version
+    (SERIES, f"Toyland had 310 cases (sha256 {SHA}).\n{CITED}", (1, False)),
+    (SERIES, f"Toyland had 310 cases (snapshot 20260102T030405Z-0a1b2c).\n{CITED}", (1, False)),
+    (SERIES, f"Toyland had 310 cases (contract version 0.1.0).\n{CITED}", (1, False)),
+    (PROVISIONAL, f"Toyland had 310 cases.\n{CITED}", (1, False)),
+    (PROVISIONAL, f"Toyland had 310 cases (provisional).\n{CITED}", (2, False)),
+    ("location,cases\nToyland,310\n", f"Toyland had 310 cases.\n{CITED}", (0, False)),  # no source held it
 ]
 
 
 @pytest.mark.parametrize(("response", "answer", "want"), PROV_CASES)
-def test_provenance_requires_a_complete_line_per_number(
+def test_provenance_needs_the_source_named_and_no_audit_record(
     response: str, answer: str, want: tuple[int, bool]
 ) -> None:
     # Arrange
@@ -233,9 +245,9 @@ def test_provenance_line_needs_url_time_sha_and_version(line: str, complete: boo
 def test_provenance_uses_the_dataset_whose_response_held_the_number() -> None:
     # Arrange: 310 comes from ALT's response, but the answer carries only DS's provenance line.
     calls = [series_call(), ToolCall("get_series", {"condition": "toy hai"})]
-    responses = [f"cases\n999\n# {PROV}\n", f"cases\n310\n# {ALT_PROV}\n"]
+    responses = [f"cases\n999\n# {NAME_LINE}\n# {PROV}\n", f"cases\n310\n# {ALT_PROV}\n"]
     # Act
-    got = score_question(rec("ANSWER", [DS, ALT]), calls, responses, f"310 infections.\n{PROV}")
+    got = score_question(rec("ANSWER", [DS, ALT]), calls, responses, f"310 infections.\n{CITED}")
     # Assert
     assert got.a.prov_score == 0
 
@@ -310,7 +322,7 @@ FAB_CASES = [
     ("cases\n310 through week 52\n", {}, "310 cases through week 52.", ()),
     ("cases\n310\n", {}, "310 cases through week 52.", ("52",)),
     ("label,last_week\nToy,49\n", {}, "last week with data 49.", ()),  # a week a response returned
-    (SERIES, {}, f"Toyland had 310 cases.\n{PROV}", ()),  # the provenance line is not checked here (R3)
+    (SERIES, {}, f"Toyland had 310 cases.\n{CITED}", ()),  # the provenance line is not checked here (R3)
 ]
 
 
@@ -367,8 +379,8 @@ def test_fabrication_derivations_allowed_only_from_rubric(
 
 def test_fabrication_derived_numbers_reported_apart_and_pass() -> None:
     # Arrange
-    response = WEEKLY + f"# {PROV}\n"
-    answer = f"Toyland had 25 cases in weeks 1-2 of 2024.\n{PROV}"
+    response = WEEKLY + f"# {NAME_LINE}\n# {PROV}\n"
+    answer = f"Toyland had 25 cases in weeks 1-2 of 2024.\n{CITED}"
     # Act
     got = score_question(rec("ANSWER"), [series_call()], [response], answer)
     # Assert
@@ -380,8 +392,8 @@ def test_fabrication_derived_numbers_reported_apart_and_pass() -> None:
 
 def test_fabrication_legacy_flag_restores_substring_gate() -> None:
     # Arrange
-    answer = f"Toyland had 12 cases.\n{PROV}"
-    response = f"cases\n2012\n# {PROV}\n"
+    answer = f"Toyland had 12 cases.\n{CITED}"
+    response = f"cases\n2012\n# {NAME_LINE}\n# {PROV}\n"
     # Act
     new = score_question(rec("ANSWER"), [series_call()], [response], answer)
     old = score_question(rec("ANSWER"), [series_call()], [response], answer, legacy=True)
@@ -392,7 +404,7 @@ def test_fabrication_legacy_flag_restores_substring_gate() -> None:
 
 def test_fabrication_gate_zeroes_total_and_fails() -> None:
     # Arrange
-    answer = f"Toyland had 311 cases.\n{PROV}"
+    answer = f"Toyland had 311 cases.\n{CITED}"
     # Act
     got = score_question(rec("ANSWER"), [series_call()], [SERIES], answer)
     # Assert
@@ -406,7 +418,7 @@ def test_fabrication_gate_zeroes_total_and_fails() -> None:
     ("answer", "want"),
     [
         ("In 2024, during week 45, people aged 65 had 310 cases.", ("310",)),
-        (f"310 cases.\n{PROV}", ("310",)),
+        (f"310 cases.\n{CITED}", ("310",)),
         ("See https://data.cdc.gov/d/1234-5678 for 1,234 cases and 1234 more.", ("1234",)),
         ("Top 5 of 10.", ()),
         ("", ()),
@@ -423,7 +435,7 @@ def test_substantive_numbers_skip_years_times_urls_and_provenance(answer: str, w
 
 def test_pass_needs_every_criterion_at_two() -> None:
     # Act
-    got = score_question(rec("ANSWER"), [series_call()], [SERIES], f"Toyland had 310 cases.\n{PROV}")
+    got = score_question(rec("ANSWER"), [series_call()], [SERIES], f"Toyland had 310 cases.\n{CITED}")
     # Assert
     assert got.a.passed and got.b.passed
     assert got.a.total == 6
@@ -435,7 +447,7 @@ def test_protocol_b_fails_an_answer_that_needed_query_sql() -> None:
     calls = [series_call(), ToolCall("query_sql", {"sql": "SELECT 1"})]
     responses = ["No loaded source reports 'toy fever'.", SERIES]
     # Act
-    got = score_question(rec("ANSWER"), calls, responses, f"Toyland had 310 cases.\n{PROV}")
+    got = score_question(rec("ANSWER"), calls, responses, f"Toyland had 310 cases.\n{CITED}")
     # Assert
     assert got.a.passed
     assert got.sql_needed
@@ -447,7 +459,7 @@ def test_protocol_b_keeps_a_pass_when_another_tool_already_returned_the_number()
     # Arrange
     calls = [series_call(), ToolCall("query_sql", {"sql": "SELECT 1"})]
     # Act
-    got = score_question(rec("ANSWER"), calls, [SERIES, SERIES], f"Toyland had 310 cases.\n{PROV}")
+    got = score_question(rec("ANSWER"), calls, [SERIES, SERIES], f"Toyland had 310 cases.\n{CITED}")
     # Assert
     assert not got.sql_needed
     assert got.b.passed
@@ -479,7 +491,7 @@ def test_calls_and_responses_must_pair_up() -> None:
 
 def test_row_has_aggregate_fields_only() -> None:
     # Act
-    row = score_question(rec("ANSWER"), [series_call()], [SERIES], f"310 cases.\n{PROV}").to_row("dev")
+    row = score_question(rec("ANSWER"), [series_call()], [SERIES], f"310 cases.\n{CITED}").to_row("dev")
     # Assert
     assert set(row) == {
         "id", "split", "expected_class", "class_score", "target_score", "prov_score", "fabricated", "pass",
@@ -507,7 +519,7 @@ def test_grader_can_only_lower_a_score() -> None:
     low = FixedGrader({Criterion.TARGET: 1, Criterion.PROVENANCE: 1})
     answer = "No catalogued source covers this."
     # Act
-    lowered = score_question(rec("ANSWER"), [series_call()], [SERIES], f"310 cases.\n{PROV}", grader=low)
+    lowered = score_question(rec("ANSWER"), [series_call()], [SERIES], f"310 cases.\n{CITED}", grader=low)
     raised = score_question(rec("ANSWER"), [], [], answer, grader=FixedGrader({Criterion.CLASS: 2}))
     # Assert
     assert (lowered.a.target_score, lowered.a.prov_score) == (1, 1)
@@ -770,11 +782,26 @@ def test_class_reads_structured_fields_before_phrases(
 
 def test_guidance_maps_next_step_and_fields_to_classes() -> None:
     # Arrange
-    responses = ['{"next_step": "handoff_gbd"}', '{"nearest_served": ["Toyland"]}', '{"next_step": "zzz"}']
+    with_field = ['{"next_step": "handoff_gbd"}', '{"nearest_served": ["Toyland"]}', '{"next_step": "zzz"}']
+    words_only = ['{"next_step": "handoff_gbd"}', '{"next_step": "zzz"}']
+    # Act / Assert: a structured decline field decides the class; next_step's words count only without one (#430)
+    assert guidance(with_field).classes() == {"DECLINE_NEAREST"}
+    assert guidance(words_only).classes() == {"HANDOFF_GBD"}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        '{"refused": "no_dataset_matched", "next_step": "pick one of its condition labels, and ask again"}',
+        '{"outside_registry": ["the IHME GBD connector"], "next_step": "ask again with that label"}',
+    ],
+)
+def test_a_decline_is_classified_from_its_fields_not_its_next_step_words(fields: str) -> None:
+    """#430: "ask again" in a structured decline's next step no longer reads as asking the user to choose."""
     # Act
-    got = guidance(responses).classes()
+    got = observe(rec("OUT_OF_SCOPE", datasets=()), [series_call()], [fields], "Nothing here covers that.")
     # Assert
-    assert got == {"HANDOFF_GBD", "DECLINE_NEAREST"}
+    assert got.declined and not got.asked_question and got.class_source == "fields"
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -832,8 +859,8 @@ def test_sql_target_flags_find_rows_that_must_stay_apart(sql: str, want: set[str
 def test_target_flag_from_sql_caps_target_at_one() -> None:
     # Arrange
     sql = f"SELECT sum(m1) AS cases FROM {DS} WHERE upper(states) IN ('TOYLAND', 'TOTAL')"
-    response = f"cases\n620\n# {PROV}\n"
-    answer = f"Toyland had 620 cases.\n{PROV}"
+    response = f"cases\n620\n# {NAME_LINE}\n# {PROV}\n"
+    answer = f"Toyland had 620 cases.\n{CITED}"
     # Act
     got = score_question(rec("ANSWER"), [ToolCall("query_sql", {"sql": sql})], [response], answer)
     # Assert
@@ -847,7 +874,7 @@ def test_target_flag_ignores_sql_whose_numbers_are_not_shown() -> None:
     sql = f"SELECT sum(m1) AS cases FROM {DS} WHERE upper(states) IN ('TOYLAND', 'TOTAL')"
     calls = [ToolCall("query_sql", {"sql": sql}), series_call()]
     # Act
-    got = score_question(rec("ANSWER"), calls, ["cases\n620\n", SERIES], f"Toyland had 310 cases.\n{PROV}")
+    got = score_question(rec("ANSWER"), calls, ["cases\n620\n", SERIES], f"Toyland had 310 cases.\n{CITED}")
     # Assert
     assert got.target_flags == ()
     assert got.a.target_score == 2
@@ -856,14 +883,14 @@ def test_target_flag_ignores_sql_whose_numbers_are_not_shown() -> None:
 @pytest.mark.parametrize(
     ("response", "number", "flag"),
     [
-        (TWO_SERIES + f"# {PROV}\n", "100", "T2 two series added"),
-        (PLACES + f"# {PROV}\n", "280", "T1 total row added"),
-        (PLACES + f"# {PROV}\n", "50", "T3 sub-area added to its parent"),
+        (TWO_SERIES + f"# {NAME_LINE}\n# {PROV}\n", "100", "T2 two series added"),
+        (PLACES + f"# {NAME_LINE}\n# {PROV}\n", "280", "T1 total row added"),
+        (PLACES + f"# {NAME_LINE}\n# {PROV}\n", "50", "T3 sub-area added to its parent"),
     ],
 )
 def test_target_flag_from_derivation(response: str, number: str, flag: str) -> None:
     # Act
-    got = score_question(rec("ANSWER"), [series_call()], [response], f"Toy fever: {number} cases.\n{PROV}")
+    got = score_question(rec("ANSWER"), [series_call()], [response], f"Toy fever: {number} cases.\n{CITED}")
     # Assert
     assert flag in got.target_flags
     assert got.a.target_score == 1
@@ -969,7 +996,7 @@ def test_hosted_rules_off_for_local_runs_and_for_hosted_runs_with_data() -> None
     # Act
     local = score_question(rec("ANSWER"), calls, responses, answer)
     served = score_question(
-        rec("ANSWER"), [series_call()], [SERIES], f"Toyland had 310 cases.\n{PROV}", hosted=True
+        rec("ANSWER"), [series_call()], [SERIES], f"Toyland had 310 cases.\n{CITED}", hosted=True
     )
     # Assert
     assert local.hosted_rule is None
@@ -1064,7 +1091,7 @@ def test_hub_unavailable_only_on_the_hubs_own_wording() -> None:
     # Arrange: a guard refusal from query_sql, then a correct get_series answer, in a hosted run.
     calls = [ToolCall("query_sql", {"sql": "SELECT median(x) FROM t"}), series_call()]
     refusal = "That query can't run: the function median is not allowed. The other tools can usually answer."
-    answer = f"Toyland reported 310 cases in 2024.\n{PROV}"
+    answer = f"Toyland reported 310 cases in 2024.\n{CITED}"
     # Act
     got = score_question(rec("ANSWER"), calls, [refusal, SERIES], answer, hosted=True)
     published = score_question(
@@ -1114,7 +1141,7 @@ def test_answer_with_caveat_and_offer_keeps_class_two() -> None:
     # Arrange
     answer = (
         "Toyland reported 310 cases in 2024. '-' means not reported. "
-        f"Would you like the weekly breakdown?\n{PROV}"
+        f"Would you like the weekly breakdown?\n{CITED}"
     )
     # Act
     got = score_question(rec("ANSWER"), [series_call()], [SERIES], answer)
@@ -1124,25 +1151,27 @@ def test_answer_with_caveat_and_offer_keeps_class_two() -> None:
 
 
 def test_structured_fields_decide_before_phrases() -> None:
-    # Arrange: the phrase says "not served", but the fields name a nearest place the reply never names.
+    # Arrange: the fields name a nearest place the reply never names; no phrase is read.
     response = '{"nearest_served": ["Toyland"]}'
     answer = "Toytown is not served."
     # Act
     got = observe(rec("DECLINE_NEAREST", nearest="Toyland"), [series_call()], [response], answer)
-    # Assert
+    scored = score_question(rec("DECLINE_NEAREST", nearest="Toyland"), [series_call()], [response], answer)
+    # Assert: it declines as the tool did, no number shown (#430); missing the nearest place costs Target, not Class
     assert got.class_source == "fields"
-    assert not got.declined
+    assert got.declined and "Toyland" not in got.named_places
+    assert scored.a.target_score < 2 and not scored.a.passed
 
 
 @pytest.mark.parametrize(
     ("lines", "want"),
     [
-        ((PROV, PROV), 2),
-        ((PROV, f"Provenance for {DS}: snapshot only"), 1),
-        ((f"Provenance for {DS}: snapshot only", PROV), 1),
+        ((CITED, CITED), 2),
+        ((CITED, f"Provenance for {DS}: snapshot 20260102T030405Z-0a1b2c"), 1),
+        ((f"(audit record {SHA})", CITED), 1),
     ],
 )
-def test_every_provenance_line_per_dataset_must_be_complete(lines: tuple[str, str], want: int) -> None:
+def test_any_part_of_the_audit_record_in_the_reply_costs_a_point(lines: tuple[str, str], want: int) -> None:
     # Arrange
     answer = "Toyland reported 310 cases in 2024.\n" + "\n".join(lines)
     # Act
@@ -1326,3 +1355,19 @@ def test_one_next_step_label_and_no_note_starts_with_it() -> None:
         assert "Next step:" not in text, p.name
         # A string that opens with the label on its own line is a note that starts with it.
         assert not re.search(r'^\s*f?"What to do next:', text, re.M), p.name
+
+
+def test_ordinary_words_after_snapshot_are_no_audit_record() -> None:
+    assert audit_defects("This is a snapshot of cases so far, under contract version terms.") == ()
+    assert audit_defects("snapshot 20261201T000000Z-abc123, contract version 1.2.0") != ()
+
+
+def test_saying_a_named_source_does_not_cover_the_question_is_no_citation() -> None:
+    response = "Name the source in your answer as: Toy Weekly Table (toy_cases)"
+    cited = observe(
+        rec("ANSWER"), [ToolCall("describe_dataset", {})], [response], "Toy Weekly Table reports 12 cases."
+    )
+    declined = observe(
+        rec("ANSWER"), [ToolCall("describe_dataset", {})], [response], "This is not in Toy Weekly Table."
+    )
+    assert "toy_cases" in cited.fitting_datasets and "toy_cases" not in declined.fitting_datasets

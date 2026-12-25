@@ -8,6 +8,7 @@ from typing import cast
 import duckdb
 import pytest
 
+from health_data_registry.adapters.extensions.pubmed_record import INPUTS as PUBMED_INPUTS
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import Contract
 from health_data_registry.staging import stage_entry
@@ -31,6 +32,8 @@ def row_level_staging_is_refused(name: str) -> None:
                             {"kind", "p0", "p1", "id", "vtid", "name", "at"}),
         "label_columns": ({"columns": {"Onset date": [{"when": {"Age": "([0-9]+)"}, "from": "Age", "then": r"\1"}]}},
                           {"Age", "Sex"}),
+        # Every raw column is handed on, so a load holding person-level columns beside PubMed's is caught.
+        "pubmed_record": ({}, {*PUBMED_INPUTS, "Patient Name", "Age", "Sex"}),
     }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):

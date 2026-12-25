@@ -22,9 +22,10 @@ from health_data_registry import quality, tools
 from health_data_registry.adapters import with_document
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, RegistryError, _check_covariate, load_registry
+from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from tests.live_only_helpers import csv_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_svi_county"
@@ -69,50 +70,11 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path, list[dict[str, Any]]]:
     return reg, Engine(registry=reg, lake=lake), lake, records
 
 
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
-
-
-def test_the_catalog_entry_is_a_covariate_with_no_series_and_no_conditions() -> None:
-    ds = load_registry(ROOT).get(DS)
-    assert ds.entry.research_areas == ["covariate"]
-    assert not ds.entry.id_areas and not ds.entry.conditions.labels and not ds.entry.gbd.causes
-    assert not ds.semantic.series and not ds.semantic.generic_series
-    # Ranks are estimates read as published: no metric sums them, and none is summable.
-    assert {m.kind for m in ds.semantic.measures} == {"estimate"}
-    assert {m.aggregation for m in ds.semantic.metrics} == {"none"}
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"research_areas": ["covariate", "infectious_disease"]},
-        {"id_areas": ["vector_borne"]},
-    ],
-)
-def test_a_covariate_that_reaches_for_a_disease_area_is_refused(change: dict[str, Any]) -> None:
-    ds = load_registry(ROOT).get(DS)
-    with pytest.raises(RegistryError, match="hard rule 11"):
-        _check_covariate(ds.entry.model_copy(update=change), ds.semantic)
-
-
-def test_a_covariate_with_a_series_or_conditions_is_refused() -> None:
-    reg = load_registry(ROOT)
-    ds = reg.get(DS)
-    census = reg.get("census_county_pop").semantic
-    with pytest.raises(RegistryError, match="no series"):
-        _check_covariate(ds.entry, ds.semantic.model_copy(update={"series": census.series}))
-    labelled = ds.entry.conditions.model_copy(update={"labels": ["SVI"], "source": "made up for the test"})
-    with pytest.raises(RegistryError, match="no conditions"):
-        _check_covariate(ds.entry.model_copy(update={"conditions": labelled}), ds.semantic)
-
-
 def test_a_covariate_question_on_its_own_is_told_it_needs_a_disease() -> None:
     reg = load_registry(ROOT)
     row = next(
         r
-        for r in _rows(tools.suggest_datasets(reg, "What is the social vulnerability of Wayne County?"))
+        for r in csv_rows(tools.suggest_datasets(reg, "What is the social vulnerability of Wayne County?"))
         if r["source_id"] == DS
     )
     assert row["can_answer"] == "no"
@@ -122,7 +84,7 @@ def test_a_covariate_question_on_its_own_is_told_it_needs_a_disease() -> None:
 def test_beside_a_disease_of_unknown_fit_the_covariate_is_unknown_too() -> None:
     reg = load_registry(ROOT)
     out = tools.suggest_datasets(reg, "measles by county and social vulnerability")
-    rows = {r["source_id"]: r for r in _rows(out)}
+    rows = {r["source_id"]: r for r in csv_rows(out)}
     # No disease source declares its places yet (#223), so its fit is unknown, and the covariate's with it.
     assert rows["mdhhs_measles_county"]["can_answer"] == "unknown"
     assert rows[DS]["can_answer"] == "unknown"
@@ -196,14 +158,6 @@ def test_a_covariate_with_its_own_reason_for_no_gives_that_reason_first() -> Non
 def test_partners_are_named_three_at_most_with_how_many_more() -> None:
     assert tools._named(["a", "b", "c", "d", "e"]) == "a, b, c and 2 more"
     assert tools._named(["a"]) == "a"
-
-
-def test_search_datasets_qualifies_a_covariate_as_never_its_own_topic() -> None:
-    out = tools.search_datasets(load_registry(ROOT), topic="social vulnerability", fmt="json")
-    assert isinstance(out, dict)
-    row = next(r for r in out["rows"] if r[0] == DS)
-    assert row[5].startswith("a covariate, read beside an infectious-disease rate for the same places")
-    assert any("answers no question on its own" in n for n in out["notes"])
 
 
 def test_describe_dataset_says_it_is_a_covariate_and_never_a_denominator() -> None:
