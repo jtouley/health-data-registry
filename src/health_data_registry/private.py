@@ -537,6 +537,7 @@ def write_rows(
     complete: bool = False,
     replace: bool = False,
     moving: bool = False,
+    selection: str | None = None,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -545,7 +546,8 @@ def write_rows(
     rows are projected onto the current contract's columns. A key already stored in another partition of the
     source is refused (the primary key is unique across the source). A manifest beside the partition
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
-    contract and harvester versions: its sha256 is the partition's version.
+    contract and harvester versions: its sha256 is the partition's version. ``selection`` names what the source
+    selected when the partition was read whole (selection_of); None keeps the one already recorded.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -592,6 +594,8 @@ def write_rows(
         "harvester_version": __version__,
         "store": "rows",
     }
+    if selected := selection or (before or {}).get("selection"):
+        manifest["selection"] = selected
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)
@@ -601,6 +605,13 @@ def write_rows(
     tmp.replace(target)
     mtmp.replace(_manifest_path(folder, partition))
     return len(current)
+
+
+def selection_of(ds: Dataset) -> str | None:
+    """What a source read by search term selects now, as a digest of the term; None for any other source. A
+    partition whose manifest records another, or none, was read before the term changed: it is not whole."""
+    term = getattr(ds.entry.source.config(), "term", None)
+    return None if term is None else hashlib.sha256(" ".join(term.split()).encode()).hexdigest()[:16]
 
 
 # ------------------------------------------------------------------------------------------------ read

@@ -669,3 +669,20 @@ def test_two_renamed_names_are_both_searched_and_a_name_is_never_split(
     for asked in ("TAVR endocarditis due to Cutibacterium acnes", "TAVI"):
         out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
         assert len(_named(out)) == 1, asked
+
+
+def test_a_year_read_before_the_selection_changed_is_read_in_part(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    ds = catalogue.get(SOURCE)
+    record = private.area(tmp_path, ds.id) / f"year=2024{private.MANIFEST_SUFFIX}"
+    held = json.loads(record.read_text())
+    assert held["selection"] == private.selection_of(ds)
+    engine = _engine(catalogue, tmp_path)
+    engine.manifest(SOURCE)
+    assert engine.private_partitions(SOURCE) == {"year=2024": True}
+    record.write_text(json.dumps({**held, "selection": "an-earlier-term"}))
+    later = _engine(catalogue, tmp_path)
+    later.manifest(SOURCE)
+    assert later.private_partitions(SOURCE) == {"year=2024": False}

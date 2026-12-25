@@ -216,7 +216,8 @@ def harvest(
     summary.complete = summary.missing == 0
     # Written before the older year lets go of a moved record, so a failed write never loses one.
     private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
-                       replace=summary.complete, moving=True)  # fmt: skip
+                       replace=summary.complete, moving=True,
+                       selection=private.selection_of(ds) if summary.complete else None)  # fmt: skip
     _drop_moved(lake, ds, partition, set(rows))
     return summary
 
