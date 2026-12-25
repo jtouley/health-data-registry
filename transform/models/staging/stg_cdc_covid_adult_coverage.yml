@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_covid_adult_coverage.odcs.yaml
     contract_id: cdc_covid_adult_coverage
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - geographic_name
@@ -173,14 +173,13 @@ models:
           severity: warn
   - name: ci_half_width_95pct
     data_type: double
-    description: 'Half the width of the estimate''s 95% confidence interval, in percentage points (column ''95%
-      Confidence Interval Half Width''): the interval is the estimate minus and plus this value. Empty where the
-      estimate is suppressed.'
+    description: The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for
+      it, so no interval is computed from it (open question 'Half width'). Empty where the estimate is suppressed.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: ci_half_width_95pct
-      unit: percentage points
+      unit: null
       codes: []
       missing_codes: []
     data_tests:

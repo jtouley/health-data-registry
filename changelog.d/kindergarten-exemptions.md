@@ -6,3 +6,5 @@
 ### Changed
 
 - Kindergarten vaccination answers no longer word what CDC states for the 2023-24 school year as true of other years.
+- Adult COVID-19 vaccination answers no longer call CDC's interval half width percentage points: CDC states no unit for
+  it, so no interval is computed (#555).

@@ -1782,7 +1782,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_covid_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -1808,9 +1808,9 @@ sources:
     columns:
     - name: ci_half_width_95pct
       data_type: varchar
-      description: 'Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (Half the width
-        of the estimate''s 95% confidence interval, in percentage points (column ''95% Confidence Interval Half
-        Width''): the interval is the estimate minus and plus this value. Empty where the estimate is suppressed.)'
+      description: Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (The column CDC labels
+        '95% Confidence Interval Half Width', as published. CDC states no unit for it, so no interval is computed
+        from it (open question 'Half width'). Empty where the estimate is suppressed.)
     - name: covid_season
       data_type: varchar
       description: Publisher field covid_season, as text; read into covid_season (The vaccination season the week
