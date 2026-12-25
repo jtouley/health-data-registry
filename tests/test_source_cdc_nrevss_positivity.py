@@ -91,6 +91,12 @@ def test_get_series_reads_each_published_percent_and_never_adds(real: tuple[Regi
     got = sorted((str(r[at["year"]]), r[at["value"]]) for r in out["rows"])
     assert got == [("2024-01-06", 7.3), ("2024-01-13", 6.8)]
     assert {r[at["source_id"]] for r in out["rows"]} == {DS}
+    # Issue #191: CDC says of the whole table "All data are provisional and subject to change." and has no per-row
+    # column, so the contract quotes it (idDimensions.datasetStatus) and every row says it, without its URL (hard
+    # rule 17: a URL only when asked).
+    assert {r[at["period_status"]] for r in out["rows"]} == {
+        'provisional: the publisher says of the whole dataset "All data are provisional and subject to change."'
+    }
 
 
 def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry, Engine, Path]) -> None:

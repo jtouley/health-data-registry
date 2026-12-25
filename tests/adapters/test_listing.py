@@ -16,26 +16,8 @@ from health_data_registry.fetch import FetchRefused
 from health_data_registry.listing import CrawlIncomplete, ListingState, crawl_pages, partitions
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HtmlTableConfig
-from tests.adapters.helpers import HOST, Site, config_of, entry, published
-
-LISTING = {
-    "url_template": "https://{host}/search/?yr={year}&page={page}",
-    "years": {"first": 2025, "last": 2025},
-    "page_size": 2,
-    "item_link_selector": "h3.entry-title > a",
-    "item_path_pattern": r"/abstract/[a-z0-9-]+/",
-    "results_count_selector": "p.results-count",
-    "results_count_pattern": r"([\d,]+) Results",
-    "fields": {"title": "h1.entry-title", "body": "div.entry-content"},
-}
-
-
-def listing_entry(**source: Any) -> CatalogEntry:
-    return entry(
-        "html_table", {"shape": "listing", "listing": source.pop("listing", LISTING)},
-        scope_paths=[r"/search/", r"/abstract/[a-z0-9-]+/"],
-        min_interval_s=source.pop("min_interval_s", 120.0), **source,
-    )  # fmt: skip
+from tests.adapters.helpers import HOST, Site, config_of, published
+from tests.adapters.listing_helpers import LISTING, item, item_html, listing_entry
 
 
 def listing_html(total: int, slugs: list[str]) -> bytes:
@@ -43,16 +25,8 @@ def listing_html(total: int, slugs: list[str]) -> bytes:
     return f'<p class="results-count">{total} Results</p>{links}'.encode()
 
 
-def item_html(slug: str) -> bytes:
-    return f'<h1 class="entry-title">{slug.title()}</h1><div class="entry-content">Text of {slug}.</div>'.encode()
-
-
 def search(page: int, year: int = 2025) -> str:
     return f"https://{HOST}/search/?yr={year}&page={page}"
-
-
-def item(slug: str) -> str:
-    return f"https://{HOST}/abstract/{slug}/"
 
 
 def site(total: int = 3, slugs: tuple[str, ...] = ("a", "b", "c")) -> Site:
@@ -118,14 +92,22 @@ def test_a_finished_partition_opens_again_when_its_listing_grows(tmp_path: Path)
     assert grown.calls == [search(1), search(1), search(2), item("d")]  # only the new item page is read
 
 
-def test_a_checkpoint_of_another_method_is_discarded(tmp_path: Path) -> None:
+def test_a_change_to_how_pages_are_read_keeps_the_saved_pages(tmp_path: Path) -> None:
     e, clock = listing_entry(), Clock()
     run(e, site(), tmp_path, clock)
     other = listing_entry(listing={**LISTING, "fields": {"title": "h1.entry-title"}})  # another parse
     s = site()
     got = run(other, s, tmp_path, clock)
     assert [published(p) for p in got] == [[{"title": t}] for t in ("A", "B", "C")]
-    assert s.calls == [search(1), item("a"), item("b"), search(2), item("c")]  # read again, the new way
+    assert s.calls == [search(1)]  # only the listing's total: the records come from the saved bytes
+
+
+def test_a_saved_page_that_has_changed_is_not_reused(tmp_path: Path) -> None:
+    e, clock = listing_entry(), Clock()
+    first = run(e, site(), tmp_path, clock)[0]
+    (tmp_path / "raw" / first.fetch.sha256).write_bytes(b"other bytes")
+    with pytest.raises(LayoutError, match="missing or changed"):
+        run(e, site(), tmp_path, clock)
 
 
 @pytest.mark.parametrize(
@@ -404,7 +386,12 @@ def test_a_year_group_the_pattern_lacks_is_refused() -> None:
 
 NUMBERED = {
     **LISTING,
-    "item_number": {"link_text_pattern": r"(\d+)\. .*", "field": "title", "field_pattern": r"(\d+)\. .*"},
+    "item_number": {
+        "link_text_pattern": r"(\d+)\. .*",
+        "field": "title",
+        "field_pattern": r"(\d+)\. .*",
+        "number_like": r"\d+",
+    },
 }
 
 
@@ -428,26 +415,21 @@ def numbered_site(listed: dict[str, str], printed: dict[str, str]) -> Site:
 
 
 @pytest.mark.parametrize(
-    ("listed_b", "printed_b", "match"),
+    ("listed_b", "printed_b", "problem"),
     [
         ("2. Beta", "2. Beta", None),
-        ("2. Beta", "3. Beta", "numbers .* 2, but the page itself prints 3"),
-        ("Beta", "2. Beta", "not at all, but the page itself prints 2"),
-        ("2. Beta", "Beta", "numbers .* 2, but the page itself prints none"),
-        ("Beta", "Beta", None),  # numbered on neither side: nothing to compare
+        ("2. Beta", "3. Beta", "title: the listing numbers this page differently"),
+        ("Beta", "2. Beta", None),  # the listing prints no number: nothing to compare
+        ("2. Beta", "Beta", "title: missing or not a number"),
     ],
 )
-def test_the_listing_number_is_the_number_the_page_prints(
-    tmp_path: Path, listed_b: str, printed_b: str, match: str | None
+def test_a_number_that_is_missing_or_differs_is_named_never_refused(
+    tmp_path: Path, listed_b: str, printed_b: str, problem: str | None
 ) -> None:
     s = numbered_site({"a": "1. Alpha", "b": listed_b, "c": "3. Gamma"},
                       {"a": "1. Alpha", "b": printed_b, "c": "3. Gamma"})  # fmt: skip
-    e = listing_entry(listing=NUMBERED)
-    if match is None:
-        assert len(run(e, s, tmp_path, Clock())) == 3
-        return
-    with pytest.raises(LayoutError, match=match):
-        run(e, s, tmp_path, Clock())
+    got = run(listing_entry(listing=NUMBERED), s, tmp_path, Clock())
+    assert [p.records[0].get("parse_problems") for p in got] == [None, problem, None]
 
 
 def test_a_listing_page_that_is_gone_leaves_the_crawl_incomplete(tmp_path: Path) -> None:
@@ -533,53 +515,9 @@ def test_parse_extensions_combine_in_declared_order(monkeypatch: pytest.MonkeyPa
     with pytest.raises(LayoutError, match="title, which is already read"):
         item_records(clash, cfg, item_html("a"), item("a"))
     many = listing_entry(extensions=[{"name": "probe_many", "hook": "parse"}])
-    with pytest.raises(LayoutError, match="read 2 records"):
-        item_records(many, cfg, item_html("a"), item("a"))
-
-
-@pytest.mark.parametrize(
-    ("body", "match"), [("2", None), ("9", "numbers .* 2, but the page itself prints 2, 9")]
-)
-def test_a_second_field_that_prints_the_number_must_agree(
-    tmp_path: Path, body: str, match: str | None
-) -> None:
-    also = {**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": {"body": r"(\d+)"}}}
-    s = numbered_site({"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"},
-                      {"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"})  # fmt: skip
-    # Every page prints the number a second time (an `also` field a page lacks refuses it: see below).
-    for key, n, text in (("a", 1, "1"), ("b", 2, body), ("c", 3, "3")):
-        s.pages[item(key)] = (
-            f'<h1 class="entry-title">{n}. X</h1><div class="entry-content">{text}</div>'.encode()
-        )
-    e = listing_entry(listing=also)
-    if match is None:
-        assert len(run(e, s, tmp_path, Clock())) == 3
-        return
-    with pytest.raises(LayoutError, match=match):
-        run(e, s, tmp_path, Clock())
-
-
-@pytest.mark.parametrize("also", [{"bdoy": r"(\d+)"}, {"body": r"No\. (\d+)"}])
-def test_an_also_field_that_is_missing_or_does_not_match_refuses_the_page(
-    tmp_path: Path, also: dict[str, str]
-) -> None:
-    """A misspelled `also` field, or one whose text doesn't match its pattern, fails closed."""
-    cfg = {**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": also}}
-    s = numbered_site({"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"},
-                      {"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"})  # fmt: skip
-    for key, n in (("a", 1), ("b", 2), ("c", 3)):
-        s.pages[item(key)] = (
-            f'<h1 class="entry-title">{n}. X</h1><div class="entry-content">{n}</div>'.encode()
-        )
-    with pytest.raises(LayoutError, match="item_number.also"):
-        run(listing_entry(listing=cfg), s, tmp_path, Clock())
-
-
-def test_an_unused_also_leaves_the_method_digest_as_it_was() -> None:
-    from health_data_registry.adapters import method_digest
-
-    assert method_digest(listing_entry(listing=NUMBERED)) == method_digest(
-        listing_entry(listing={**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": {}}})
+    assert (
+        "probe_many: read 2 records"
+        in item_records(many, cfg, item_html("a"), item("a"))[0]["parse_problems"]
     )
 
 

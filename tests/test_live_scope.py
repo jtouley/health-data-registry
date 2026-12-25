@@ -182,11 +182,11 @@ def test_a_county_question_reads_four_pages_and_the_analyses_reuse_them(reg: Reg
     assert {r[0] for r in got["rows"]} == {"Wayne County, Michigan"}
     cmp = analysis.compare_rates(
         reg, eng, condition="Primary and secondary syphilis", location="Wayne County, Michigan", year=2023,
-        other_location="Michigan", fmt="json",
+        other_location="Michigan", source_id=DS, fmt="json",
     )  # fmt: skip
     trend = analysis.get_trend(
         reg, eng, condition="Primary and secondary syphilis", location="Wayne County, Michigan",
-        year_start=2015, year_end=2024, fmt="json",
+        year_start=2015, year_end=2024, source_id=DS, fmt="json",
     )  # fmt: skip
     assert len(site.calls) == 4  # the same read: nothing fetched again
     text = json.dumps([cmp, trend])

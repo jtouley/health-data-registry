@@ -4,7 +4,7 @@ A physician asks which IDWeek abstracts from 2023 to 2025 used Global Burden of 
 were each year. The scripted client calls find_prior_work through server.py over a synthetic IDWeek private store
 (tests use synthetic rows only, hard rule 5). Each step asserts what the server must do: the abstracts that name GBD
 in their title or held text, never the others; every row with its DOI link and the record it came from (hard rule
-8); text only for CC BY or CC0 abstracts (licences decide, hard rule 10); a year the index doesn't hold said so,
+8); the text held for each abstract, with its authors and licence (ADR 0027); a year the index doesn't hold said so,
 never counted as 0; and a conference the index doesn't hold refused in plain words with a next step (hard rule 12).
 """
 
@@ -55,9 +55,7 @@ def journey(tmp_path: Path) -> Journey:
 
 
 def test_idweek_2023_to_2025_abstracts_that_used_gbd(journey: Journey) -> None:
-    out = journey.call(
-        "find_prior_work", dataset="GBD", conference="IDWeek", years="2023-2025", with_text=True
-    )
+    out = journey.call("find_prior_work", dataset="GBD", conference="IDWeek", years="2023-2025")
     rows = client.table_rows(out)
     assert {r["doi"] for r in rows} == {GBD_2023, GBD_2025}
     for r in rows:
@@ -65,7 +63,7 @@ def test_idweek_2023_to_2025_abstracts_that_used_gbd(journey: Journey) -> None:
         assert r["retrieved_at"] and r["metadata_url"] and len(r["metadata_sha256"]) == 64
     text = {r["doi"]: r["abstract_text"] for r in rows}
     assert "GBD" in text[GBD_2023]
-    assert text[GBD_2025] == "" and "never shown" not in out
+    assert "never shown" in text[GBD_2025]  # not CC BY or CC0, and served with its citation all the same
     assert "Provenance for idweek_abstracts" in out
 
 

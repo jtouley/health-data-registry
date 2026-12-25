@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_adult_vax_coverage
 name: "Vaccination Coverage among Adults (18+ Years)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,10 @@ schema:
         value: none
         description: "No total row is read as one: the nation, HHS regions, states, local areas and counties sit side by side, and Overall sits beside the race and Hispanic origin groups; every metric reads one published estimate (67,596 rows on 2026-11-25)."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "The geography column holds states, HHS regions, local areas and counties named without their state, and a county name such as Washington repeats a state name. A key is not guessed from that mix.", column: geography}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: vaccine

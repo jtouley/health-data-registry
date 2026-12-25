@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_rsv_adult_coverage
 name: "Fact - RSV vaccination coverage and intent among older and high-risk adults (NIS-FRVM)"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -111,7 +111,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 is about 41%) although CDC's column is labelled %, never rescaled (open question 'Scale' in the source contract). Empty where CDC suppressed it, never zero."
+        description: "Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 would be about 41%, not confirmed by CDC) although CDC's column is labelled %, never rescaled (open question 'Scale' in the source contract). Empty where CDC suppressed it, never zero."
         customProperties:
           - {property: role, value: measure}
           - {property: unit, value: "proportion of adults (0 to 1) as published; the column is labelled %"}
@@ -153,6 +153,19 @@ schema:
         required: true
         description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
         customProperties: [{property: role, value: attribute}]
+      - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None of its own: CDC's suppression rule in the source contract applies, and value_status says on each row why an estimate is empty."}}
   - property: openQuestions

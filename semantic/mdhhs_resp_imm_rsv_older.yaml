@@ -1,0 +1,50 @@
+dataset: mdhhs_resp_imm_rsv_older
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: Michigan, or a county plain name.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Statewide trend or county map.
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date on the statewide trend.
+  grain: week
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: "percent (0 to 100), as the dashboard shows it"
+  description: Statewide older-adult RSV coverage.
+- name: map_coverage
+  column: map_coverage
+  kind: percent
+  unit: "percent (0 to 100), as the dashboard shows it"
+  description: County older-adult RSV coverage.
+metrics:
+- name: weekly_coverage
+  description: Statewide older-adult RSV coverage for one week.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Elder Trend - Covg'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: RSV
+  label: Older-adult RSV vaccine coverage in Michigan by week
+  metric: weekly_coverage
+  measure: percent
+  filters: {}
+  place_coverage: Michigan (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

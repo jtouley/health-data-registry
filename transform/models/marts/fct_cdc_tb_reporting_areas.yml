@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_reporting_areas.odcs.yaml
     contract_id: fct_cdc_tb_reporting_areas
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - table_row
@@ -58,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_table_row_not_null
   - name: year
     data_type: bigint
     description: 'The year the reporting area verified and counted the cases: 2023 or 2024.'
@@ -70,12 +71,13 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_year_not_null
   - name: reporting_area
     data_type: varchar
     description: The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New
-      York State2'); empty on the blank spacer rows. Match places on place_key.
+      York State2'); empty on the blank spacer rows. Match places on place_label_key.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -88,7 +90,7 @@ models:
         name: fct_cdc_tb_reporting_areas_reporting_area_filled
         config:
           severity: warn
-  - name: place_key
+  - name: place_label_key
     data_type: varchar
     description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote
       marker (''UNITED STATES'', ''NEW YORK STATE''), the source contract''s renamedLabels. Empty on the spacer
@@ -102,7 +104,7 @@ models:
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_place_key_filled
+        name: fct_cdc_tb_reporting_areas_place_label_key_filled
         config:
           severity: warn
   - name: place_level
@@ -152,9 +154,9 @@ models:
             equals: New York City
           then: city
         otherwise: state
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_place_level_not_null
     - accepted_values:
         name: fct_cdc_tb_reporting_areas_place_level_declared
         arguments:
@@ -211,9 +213,9 @@ models:
             blank: true
           then: 'a blank spacer row in CDC''s table: no place and no figures'
         otherwise: reporting area
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_row_kind_not_null
     - accepted_values:
         name: fct_cdc_tb_reporting_areas_row_kind_declared
         arguments:
@@ -233,8 +235,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_is_total_row_not_null
   - name: cases
     data_type: bigint
     description: Number of verified cases of TB disease the reporting area counted that year, as CDC printed it.
@@ -273,9 +276,9 @@ models:
             blank: true
           then: 'not published: a blank spacer row in CDC''s table'
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_cases_status_not_null
     - accepted_values:
         name: fct_cdc_tb_reporting_areas_cases_status_declared
         arguments:
@@ -321,9 +324,9 @@ models:
             blank: true
           then: 'not published: a blank spacer row in CDC''s table'
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_rate_status_not_null
     - accepted_values:
         name: fct_cdc_tb_reporting_areas_rate_status_declared
         arguments:
@@ -394,8 +397,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_condition_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the year a reporting area verified and counted its cases.'
@@ -408,8 +412,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
@@ -423,8 +428,9 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for this figure
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_interval_note_not_null
   - name: coverage_note
     data_type: varchar
     description: Which places the table covers and what the United States row is, in the source contract's own words
@@ -439,8 +445,9 @@ models:
       derived_by:
         value:
           sourceContract: geographyBasis
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -452,8 +459,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the page the row was read from: the exact bytes CDC sent.'
@@ -464,5 +472,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_reporting_areas_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_tb_reporting_areas_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_tb_reporting_areas_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

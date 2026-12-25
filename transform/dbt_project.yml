@@ -41,7 +41,9 @@ models:
     staging:
       +materialized: table
       +schema: staging
-    # Intermediate models only add columns beside staging, so they are views: no second copy of every source.
+    # Intermediate models only add columns beside staging, so they are views: no second copy of every source. The
+    # running-total models (a period read once, and the publication pairs) group and pair rows, so their own schema
+    # files make them tables: a view would do that work again for every test and model that reads it.
     intermediate:
       +materialized: view
       +schema: intermediate

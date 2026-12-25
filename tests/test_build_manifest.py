@@ -384,7 +384,7 @@ def test_the_owner_decision_export_must_be_the_pinned_one() -> None:
 
 
 def _hub_registry(tmp_path: Path) -> tuple[Registry, Path]:
-    from tests.test_publish import make_lake, write_hub_registry
+    from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     return reg, make_lake(tmp_path / "lake", reg, tmp_path)
@@ -424,6 +424,102 @@ def test_the_release_carries_the_build_that_read_its_snapshots(tmp_path: Path) -
     assert (m.origin, m.build_id, m.build_manifest_sha256) == ("hub", ref["build_id"], ref["sha256"])
     assert engine.provenance("toy_cases")["build_id"] == ref["build_id"]
     assert f"Built by {ref['build_id']}, as the release states." in json.dumps(result)
+    assert "checked that it has that fingerprint" in json.dumps(result)
+
+
+def _release_with_build(tmp_path: Path) -> tuple[Registry, Path]:
+    reg, lake = _hub_registry(tmp_path)
+    found = bm.latest_build(lake)
+    assert found is not None
+    out = tmp_path / "release"
+    export_public(reg, lake, str(out), run_date="2026-11-25", build=found[1]["build_id"])
+    return reg, out
+
+
+def _restate_build(out: Path, data: bytes) -> None:
+    """Write build.json as `data` and restate its sha256 everywhere manifest.json names it, as a release would."""
+    (out / "build.json").write_bytes(data)
+    rel = json.loads((out / "manifest.json").read_text())
+    sha = bm.sha256_file(out / "build.json")
+    rel["build"]["sha256"] = sha
+    rel["files"]["build.json"]["sha256"] = sha
+    for sm in rel["sources"].values():
+        if sm.get("build"):
+            sm["build"]["sha256"] = sha
+    (out / "manifest.json").write_text(json.dumps(rel))
+
+
+def test_the_hub_checks_build_json_itself_once_per_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#365: build.json is downloaded and checked (its sha256, layout and build id) before provenance names it."""
+    from health_data_registry.hub import Hub
+
+    reg, out = _release_with_build(tmp_path)
+    h = Hub(url=str(out), cache=tmp_path / "cache")
+    fetched: list[str] = []
+    real = h.fetch
+
+    def counting(path: str) -> Path:
+        fetched.append(path)
+        return real(path)
+
+    monkeypatch.setattr(h, "fetch", counting)
+    _, m = h.snapshot(reg.get("toy_cases"))
+    _, again = h.snapshot(reg.get("toy_cases"))
+    assert m.build_id and m.build_id == again.build_id
+    assert fetched.count("build.json") == 1  # cached on the Hub: once per release
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "sha256",  # the bytes differ from the sha256 the release lists
+        "not json",
+        "layout",  # not shaped as a build manifest
+        "build id",  # its build id is not the hash of its pinned part
+        "other build",  # a valid build manifest, but not the build the release names
+        "held",  # a build that did not pass the release gate
+    ],
+)
+def test_a_damaged_build_json_is_refused_in_plain_words(tmp_path: Path, damage: str) -> None:
+    from health_data_registry.hub import Hub, HubError
+
+    reg, out = _release_with_build(tmp_path)
+    doc = json.loads((out / "build.json").read_text())
+    if damage == "sha256":
+        (out / "build.json").write_bytes((out / "build.json").read_bytes() + b" ")
+    elif damage == "not json":
+        _restate_build(out, b"{not json")
+    elif damage == "layout":
+        _restate_build(out, bm.render({"build_id": doc["build_id"]}))
+    elif damage == "build id":
+        _restate_build(out, bm.render({**doc, "build_id": "build-" + "0" * 64}))
+    elif damage == "other build":
+        pinned = {**doc["pinned"], "vars": {"other": True}}
+        _restate_build(out, bm.render({**doc, "pinned": pinned, "build_id": bm.build_id_of(pinned)}))
+    else:
+        _restate_build(out, bm.render({**doc, "verdict": {**doc["verdict"], "status": "hold"}}))
+    cache = tmp_path / "cache"
+    with pytest.raises(HubError) as e:
+        Hub(url=str(out), cache=cache).snapshot(reg.get("toy_cases"))
+    assert e.value.code == "hub_bad_build"
+    text = str(e.value)
+    assert text.startswith("The hub release's build record (build.json) is damaged") and "maintainer" in text
+    assert "sha256" not in text and "Error" not in text and str(out) not in text  # hard rule 12
+    assert not list(cache.rglob("build.json"))  # a refused copy is never kept
+
+
+def test_a_release_before_build_manifests_downloads_no_build_json(tmp_path: Path) -> None:
+    from health_data_registry.hub import Hub
+
+    reg, lake = _hub_registry(tmp_path)
+    out = tmp_path / "plain"
+    export_public(reg, lake, str(out), run_date="2026-11-25")
+    h = Hub(url=str(out), cache=tmp_path / "cache")
+    _, m = h.snapshot(reg.get("toy_cases"))
+    assert (m.build_id, m.build_manifest_sha256) == (None, None)
+    assert not list((tmp_path / "cache").rglob("build.json")) and h._build is None
 
 
 def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> None:
@@ -604,3 +700,116 @@ def test_one_synthetic_marker_alone_is_not_a_synthetic_fixture(field: str, value
     m = found[1]
     assert isinstance(m, Manifest) and bm.is_synthetic_fixture(m)
     assert not bm.is_synthetic_fixture(replace(m, **{field: value}))
+
+
+@pytest.mark.parametrize("damage", ["edited", "linked", "missing"])
+def test_a_raw_file_that_no_longer_matches_its_snapshot_fails_the_pin(
+    toy: tuple[Registry, Path], tmp_path: Path, damage: str
+) -> None:
+    """pin-build re-hashes every raw file a snapshot cites (#538): an edited, linked or missing one fails the pin in
+    plain words naming the source and the next step, and the gate, which pins again, holds the build."""
+    reg, lake = toy
+    found = latest_snapshot(lake, "toy_cases")
+    assert found is not None
+    (sha,) = found[1].raw_sha256
+    raw = lake / "raw" / sha
+    if damage == "edited":
+        raw.chmod(0o644)
+        raw.write_bytes(raw.read_bytes() + b"x")
+    elif damage == "linked":
+        copy = tmp_path / "copy"
+        copy.write_bytes(raw.read_bytes())
+        raw.unlink()
+        raw.symlink_to(copy)
+    else:
+        raw.unlink()
+    words = {"edited": "no longer holds the bytes", "linked": "is a link", "missing": "is missing"}[damage]
+    with pytest.raises(
+        bm.BuildManifestError, match=f"toy_cases: snapshot .* can't be built, because .*{words}"
+    ):
+        pin_toy_build(reg, lake)
+
+
+def test_the_synthetic_fixture_lake_pins_without_raw_files() -> None:
+    """CI's fixture lake holds no raw/ (nothing was fetched), and every load in it is a synthetic fixture."""
+    assert not (FIXTURE_LAKE / "raw").exists()
+    pinned = bm.resolve_inputs(load_registry(), FIXTURE_LAKE, live_only_fixtures=True)
+    assert any(entry["raw_sha256"] for entry in pinned.values())
+
+
+def test_the_output_digest_is_equal_for_equal_data_whatever_the_row_order(tmp_path: Path) -> None:
+    """The digest covers every table's rows, not their order; NULL and the text 'NULL' differ; views are left out
+    (#538, #271)."""
+    import duckdb
+
+    def built(name: str, rows: str) -> Path:
+        db = tmp_path / f"{name}.duckdb"
+        with duckdb.connect(str(db)) as con:
+            con.execute("CREATE SCHEMA marts")
+            con.execute(f"CREATE TABLE marts.fct AS SELECT * FROM (VALUES {rows}) v(n, s)")
+            con.execute("CREATE VIEW v AS SELECT 1 AS one")
+        return db
+
+    run = {"build_id": "build-" + "e" * 64, "invocation_id": "inv-1"}
+    a = bm.output_digest(built("a", "(1, 'x'), (2, NULL)"), **run)
+    b = bm.output_digest(built("b", "(2, NULL), (1, 'x')"), **run)
+    c = bm.output_digest(built("c", "(1, 'x'), (2, 'NULL')"), **run)
+    assert a == b and a["sha256"] != c["sha256"]
+    assert list(a["tables"]) == ["marts.fct"] and a["tables"]["marts.fct"]["rows"] == 2
+    path = tmp_path / bm.OUTPUTS_FILE
+    assert bm.write_outputs(path, a) == a["sha256"] and bm.read_outputs(path) == a
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["tables"]["marts.fct"]["rows"] = (
+        3  # edited after it was written: its overall sha256 no longer matches
+    )
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(bm.BuildManifestError, match="not a digest of the build's tables"):
+        bm.read_outputs(path)
+    with pytest.raises(bm.BuildManifestError, match="is missing"):
+        bm.output_digest(tmp_path / "none.duckdb", **run)
+
+
+def test_the_digest_reads_whole_rows_and_column_types_and_refuses_an_empty_database(tmp_path: Path) -> None:
+    """A column named t (the old row alias) no longer hides the rest of the row; INTEGER and BIGINT differ; a
+    database with no tables is not a build's (#1091's review)."""
+    import duckdb
+
+    run = {"build_id": "build-" + "e" * 64, "invocation_id": "inv-1"}
+
+    def built(name: str, sql: str) -> Path:
+        db = tmp_path / f"{name}.duckdb"
+        with duckdb.connect(str(db)) as con:
+            if sql:
+                con.execute(sql)
+        return db
+
+    one = bm.output_digest(built("one", "CREATE TABLE a AS SELECT 1 AS t, 5 AS n"), **run)
+    two = bm.output_digest(built("two", "CREATE TABLE a AS SELECT 1 AS t, 999 AS n"), **run)
+    assert one["sha256"] != two["sha256"]
+    narrow = bm.output_digest(built("int", "CREATE TABLE a AS SELECT 1::INTEGER AS n"), **run)
+    wide = bm.output_digest(built("big", "CREATE TABLE a AS SELECT 1::BIGINT AS n"), **run)
+    assert narrow["tables"]["main.a"]["sha256"] == wide["tables"]["main.a"]["sha256"]
+    assert narrow["sha256"] != wide["sha256"]
+    with pytest.raises(bm.BuildManifestError, match="holds no tables"):
+        bm.output_digest(built("empty", ""), **run)
+    with pytest.raises(bm.BuildManifestError, match="has a column named"):
+        bm.output_digest(built("alias", 'CREATE TABLE a AS SELECT 1 AS "__hdr_digest_row__"'), **run)
+
+
+def test_downgraded_checks_are_pinned_and_so_part_of_the_build_id(
+    toy: tuple[Registry, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg, lake = toy
+    monkeypatch.delenv(bm.QUALIFY_ENV, raising=False)
+    plain = pin_toy_build(reg, lake)
+    monkeypatch.setenv(bm.QUALIFY_ENV, "1")
+    qualified = pin_toy_build(reg, lake)
+    assert qualified["vars"][bm.QUALIFY_ENV] is True and bm.QUALIFY_ENV not in plain["vars"]
+    assert bm.build_id_of(qualified) != bm.build_id_of(plain)
+
+
+@pytest.mark.parametrize("value", ["0", "false", "yes"])
+def test_the_qualify_setting_takes_only_1_or_true(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv(bm.QUALIFY_ENV, value)
+    with pytest.raises(bm.BuildManifestError, match="set it to 1 or true, or leave it unset"):
+        bm.checks_qualify()

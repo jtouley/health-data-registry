@@ -1,5 +1,6 @@
 id: census_state_pop_age
 title: "State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Census Vintage 2025, SC-EST2025-ALLDATA6)"
+summary: "Census Bureau state resident population estimates by single year of age, sex, race and Hispanic origin, the denominator for age-specific and age-adjusted rates."
 agency: US Census Bureau
 publisher: US Census Bureau, Population Division (Population Estimates Program)
 level: federal

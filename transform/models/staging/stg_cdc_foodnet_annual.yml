@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_foodnet_annual.odcs.yaml
     contract_id: cdc_foodnet_annual
-    contract_version: 0.3.0
+    contract_version: 0.4.1
     contract_status: draft
     primary_key: []
   data_tests:
@@ -61,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_summary_table_not_null
   - name: year
     data_type: bigint
     description: The surveillance year the summary is for (the document's Year, added to each of its rows by the
@@ -74,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_year_not_null
   - name: pathogen
     data_type: varchar
     description: The pathogen, as CDC names it. The case-count and site tables write the genus in HTML italics ('<i>Campylobacter</i>'),
@@ -87,8 +89,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_pathogen_not_null
   - name: site_fips
     data_type: bigint
     description: 'Site rows only: the state FIPS code CDC gives the FoodNet site (6 for the California site). The
@@ -167,9 +170,9 @@ models:
       unit: laboratory-diagnosed infections
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_cases_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_foodnet_annual_cases_not_negative
         arguments:
@@ -195,9 +198,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_population_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_foodnet_annual_population_positive
         arguments:
@@ -224,9 +227,9 @@ models:
       unit: per 100,000 persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_incidence_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_foodnet_annual_incidence_not_negative
         arguments:
@@ -340,8 +343,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the document''s raw bytes, as kept
@@ -353,8 +357,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the document was fetched (UTC).'
@@ -365,8 +370,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_foodnet_annual_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

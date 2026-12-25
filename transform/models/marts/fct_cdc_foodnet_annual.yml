@@ -58,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_summary_table_not_null
   - name: year
     data_type: bigint
     description: 'The surveillance year, 1996 to 2024. The key to the time dimension (grain: year).'
@@ -70,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_year_not_null
   - name: pathogen
     data_type: varchar
     description: The pathogen, as CDC names it (genus in HTML italics in the case-count and site tables, plain in
@@ -84,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_pathogen_not_null
   - name: site
     data_type: varchar
     description: 'Site rows only: the FoodNet site, by CDC''s state abbreviation. It is the site''s catchment in
@@ -143,8 +146,9 @@ models:
       unit: laboratory-diagnosed infections
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_cases_not_null
   - name: population
     data_type: bigint
     description: The persons living in the row's FoodNet sites (or site, or age group there) that CDC divides by
@@ -156,8 +160,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_population_not_null
   - name: incidence
     data_type: double
     description: 'Laboratory-diagnosed infections per 100,000 persons, as CDC published it: crude, not age-adjusted,
@@ -169,8 +174,9 @@ models:
       unit: per 100,000 persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_incidence_not_null
   - name: hospitalized
     data_type: bigint
     description: 'All-sites rows only: of the infections, patients hospitalized, as published. Empty on site and
@@ -244,8 +250,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_is_total_row_not_null
   - name: place_scope
     data_type: varchar
     description: 'Where the row''s figures cover, on every row so no answer leaves it out: one FoodNet site (that
@@ -265,9 +272,9 @@ models:
             equals: PathogenBySite
           then: 'one FoodNet site: that state''s FoodNet surveillance catchment, not the whole state'
         otherwise: 'all FoodNet surveillance sites together: not a state or the United States'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_place_scope_not_null
     - accepted_values:
         name: fct_cdc_foodnet_annual_place_scope_declared
         arguments:
@@ -304,9 +311,9 @@ models:
           then: 'not comparable with years before 2024: as of 2024 FoodNet counts only Campylobacter infections
             diagnosed by culture (CDC''s footnote)'
         otherwise: as published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_comparability_note_not_null
     - accepted_values:
         name: fct_cdc_foodnet_annual_comparability_note_declared
         arguments:
@@ -329,8 +336,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figures: none, on every row, so an answer never implies
@@ -344,8 +352,9 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for FoodNet Fast's annual summary figures
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_interval_note_not_null
   - name: document_url
     data_type: varchar
     description: The address of the one yearly FoodNet Fast document this row was read from (added by the adapter,
@@ -357,8 +366,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw bytes of that yearly document, as kept in the lake''s raw store:
@@ -371,8 +381,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_document_sha256_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -384,8 +395,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprints of the raw documents the load was parsed from, one per year, space-separated
@@ -397,5 +409,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_foodnet_annual_raw_sha256_not_null

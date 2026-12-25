@@ -243,8 +243,10 @@ def test_every_type_output_passes_the_row_guard(kind: str, monkeypatch: pytest.M
     page = Page(fetch=fetch_of("https://data.example.gov/toy/data", b"x"), records=ROW_LEVEL)
     monkeypatch.setitem(TYPES, kind, dataclasses.replace(t, pages=lambda read: iter([page])))
     e = _entry_of(kind)
-    with pytest.raises(RowLevelRefused):
-        list(pages(e, lambda u: page.fetch))
+    (flagged,) = pages(e, lambda u: page.fetch)  # ingestion: handed on, flagged
+    assert "Patient Name" in flagged.person_level and flagged.records == ROW_LEVEL
+    with pytest.raises(RowLevelRefused):  # a live read serves the page itself
+        list(pages(e, lambda u: page.fetch, live=True))
 
 
 def _entry_of(kind: str) -> CatalogEntry:
@@ -280,7 +282,7 @@ def test_every_record_producing_extension_passes_the_row_guard(monkeypatch: pyte
     assert producing, "at least wide_to_long produces records"
     probe = Extension("probe_parse", "parse", Strict, lambda args, content, url: ROW_LEVEL, "test only")
     monkeypatch.setitem(EXTENSIONS, "probe_parse", probe)
-    from tests.adapters.test_listing import item_html, listing_entry
+    from tests.adapters.listing_helpers import item_html, listing_entry
 
     e = listing_entry(extensions=[{"name": "probe_parse", "hook": "parse"}])
     from health_data_registry.adapters.html_table import item_records
@@ -289,11 +291,12 @@ def test_every_record_producing_extension_passes_the_row_guard(monkeypatch: pyte
     assert listing is not None
     recs = item_records(e, listing, item_html("a"), "https://data.example.gov/abstract/a/")
     page = Page(fetch=fetch_of("https://data.example.gov/abstract/a/", b""), records=recs)
+    assert "Patient Name" in adapters.guard_page("probe", page).person_level
     with pytest.raises(RowLevelRefused):
-        adapters.guard_page("probe", page)
+        adapters.guard_page("probe", page, live=True)
     for ext in producing:
         if ext.hook == "staging":
-            from tests.adapters.test_staging_extensions import row_level_staging_is_refused
+            from tests.adapters.staging_extensions_helpers import row_level_staging_is_refused
 
             row_level_staging_is_refused(ext.name)
 

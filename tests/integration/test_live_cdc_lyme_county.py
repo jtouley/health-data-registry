@@ -20,6 +20,8 @@ ERA = {
     "cdc_lyme_county_2008_2021": (2008, 2021),
     "cdc_lyme_county_1992_2007": (1992, 2007),
 }
+# Every row of the 1992-2007 table is a confirmed case, so its one metric is the confirmed count.
+EVERY_CASE = {"cdc_lyme_county_1992_2007": "lyme_cases_confirmed"}
 LIMIT = 100_000
 KEY = ("year", "state", "fips", "case_status", "sex", "age_cat_yrs")
 
@@ -73,20 +75,22 @@ def test_labels_are_the_codebooks_or_its_markers(live: Any) -> None:
 
 
 def test_a_states_cases_two_ways(live: Any) -> None:
-    _ds, _cat, con, sem, rows, _ = live
+    ds, _cat, con, sem, rows, _ = live
     counted = [r for r in rows if r.get("frequency") not in (None, "")]
     latest = max(int(r["year"]) for r in counted)
     pa = [r for r in rows if r.get("state") == "PA" and int(r["year"]) == latest]
     assert pa and all(r.get("frequency") not in (None, "") for r in pa), "an empty count would leave no total"
     loop = sum(int(float(r["frequency"])) for r in pa)
-    sql = _live.duckdb_metric(con, sem, rows, "lyme_cases_all", {"state": "PA", "year": latest})
+    sql = _live.duckdb_metric(
+        con, sem, rows, EVERY_CASE.get(ds, "lyme_cases_all"), {"state": "PA", "year": latest}
+    )
     assert sql == loop
 
 
 def test_the_nation_adds_every_row_suppressed_places_included(live: Any) -> None:
-    _ds, _cat, con, sem, rows, _ = live
+    ds, _cat, con, sem, rows, _ = live
     latest = max(int(r["year"]) for r in rows)
     year_rows = [r for r in rows if int(r["year"]) == latest]
     loop = sum(int(float(r["frequency"])) for r in year_rows if r.get("frequency") not in (None, ""))
-    assert _live.duckdb_metric(con, sem, rows, "lyme_cases_all", {"year": latest}) == loop
+    assert _live.duckdb_metric(con, sem, rows, EVERY_CASE.get(ds, "lyme_cases_all"), {"year": latest}) == loop
     assert any(r.get("fips") == "Suppressed" for r in year_rows)

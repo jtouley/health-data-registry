@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import isolation
+from health_data_registry import isolation, live, private, quality, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
 from health_data_registry.isolation import (
     POISONED,
@@ -29,8 +29,11 @@ from health_data_registry.isolation import (
     execute,
 )
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Registry
-from health_data_registry.sql_guard import guard_sql
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.sql_guard import SqlRefused, guard_sql
+from tests.mdhhs_pdf_helpers import ROOT, private_engine
+from tests.michigan_models_helpers import COVID_ROWS, engine
+from tests.private_store_helpers import a_row
 
 LINUX = sys.platform.startswith("linux")
 # One function call DuckDB's interrupt can't stop, and whose 1.5 GB string its memory_limit doesn't count.
@@ -52,6 +55,12 @@ class Recording(Isolation):
 
     procs: list[Any]
     ends: list[tuple[int | None, bool]]
+    started: list[Any]
+
+    def _start(self, job: Job) -> tuple[Any, Any, Any]:
+        reader, writer, proc = super()._start(job)
+        self.__dict__.setdefault("started", []).append(proc)
+        return reader, writer, proc
 
     def _reap(self, proc: Any, target: Any = None) -> tuple[int | None, bool]:
         self.__dict__.setdefault("procs", []).append(proc)
@@ -136,7 +145,7 @@ def test_execute_answers_every_failure_in_plain_words(lake: Path, monkeypatch: p
 
 
 def test_unknown_sources_are_refused(tmp_path: Path) -> None:
-    for s in (Source("ftp", "x", path="/x"), Source("attach", "x"), Source("live", "x")):
+    for s in (Source("ftp", "x", path="/x"), Source("attach", "x"), Source("table", "x")):
         with pytest.raises(ValueError, match="unknown source kind"):
             isolation.build_connection([s])
 
@@ -145,7 +154,7 @@ def test_the_child_sets_its_limits_where_the_platform_has_them(monkeypatch: pyte
     calls: list[tuple[str, tuple[int, int]]] = []
 
     class Resource:
-        RLIMIT_AS, RLIMIT_FSIZE, RLIMIT_CORE = "as", "fsize", "core"
+        RLIMIT_AS, RLIMIT_DATA, RLIMIT_FSIZE, RLIMIT_CORE = "as", "data", "fsize", "core"
 
         @staticmethod
         def setrlimit(which: str, value: tuple[int, int]) -> None:
@@ -157,7 +166,7 @@ def test_the_child_sets_its_limits_where_the_platform_has_them(monkeypatch: pyte
 
     monkeypatch.setitem(sys.modules, "resource", Resource)
     assert isolation.limit_child(1234) is LINUX
-    assert calls == [("fsize", (0, 0)), ("core", (0, 0)), ("as", (1234, 1234))]
+    assert calls == [("fsize", (0, 0)), ("core", (0, 0)), ("as", (1234, 1234)), ("data", (1234, 1234))]
     calls.clear()
     assert isolation.limit_child(None) is False and [c[0] for c in calls] == ["fsize", "core"]
 
@@ -176,6 +185,17 @@ def test_the_child_sets_its_limits_where_the_platform_has_them(monkeypatch: pyte
 
     monkeypatch.setitem(sys.modules, "resource", Refuses)
     assert isolation.limit_child(1234) is False
+
+    class DataRefused(Resource):  # RLIMIT_AS took but RLIMIT_DATA didn't: not enforced as asked
+        @staticmethod
+        def setrlimit(which: str, value: tuple[int, int]) -> None:
+            if which == "data":
+                raise OSError("over the container's hard limit")
+            calls.append((which, value))
+
+    calls.clear()
+    monkeypatch.setitem(sys.modules, "resource", DataRefused)
+    assert isolation.limit_child(1234) is False and ("as", (1234, 1234)) in calls
     monkeypatch.setitem(sys.modules, "resource", None)  # Windows: no resource module
     assert isolation.limit_child(1234) is False
 
@@ -198,10 +218,72 @@ def test_limits_come_from_the_environment_and_bad_ones_refuse_to_start(
     assert isolation.start_method() == ("forkserver" if LINUX or sys.platform == "darwin" else "spawn")
     status = iso.status()
     assert status == {"poisoned": False, "memory_limit_mb": 4096, "memory_limit_enforced": None,
-                      "start_method": isolation.start_method()}  # fmt: skip
+                      "start_method": isolation.start_method(),
+                      "runs_as_root": isolation.running_as_root()}  # fmt: skip
     # Measured by a child, not assumed from the platform: the warm start runs one tiny query, once.
     assert iso.measure() is LINUX and iso.status()["memory_limit_enforced"] is LINUX
     assert iso.measure() is LINUX
+
+
+def test_the_child_reports_its_address_space_and_data_limit(lake: Path) -> None:
+    """Issue #93 item 2: a probe from the child, not an assumption from the host's core count."""
+    iso = Isolation()
+    assert iso.last_probe is None
+    iso.run(Job(sources(lake), sql="SELECT count(*) AS n FROM toy_cases"))
+    probe = iso.last_probe
+    assert probe is not None and set(probe) == {"vm_size_kb", "vm_peak_kb", "data_limit_bytes"}
+    limit = iso.memory_mb * isolation.MIB
+    measured = probe["vm_size_kb"] or 0, probe["vm_peak_kb"] or 0
+    # On Linux the child read /proc/self/status and set RLIMIT_DATA to the same bound as RLIMIT_AS; elsewhere the
+    # probe reports nothing it couldn't read.
+    assert (0 < measured[0] <= measured[1] and measured[1] * 1024 <= limit) is LINUX
+    assert (probe["data_limit_bytes"] == limit) is LINUX
+
+
+def test_the_probe_reads_proc_status_and_says_nothing_where_there_is_none(tmp_path: Path) -> None:
+    status = tmp_path / "status"
+    status.write_text(
+        "Name:\tpython\nVmPeak:\t  2048 kB\nVmSize:\t  1024 kB\nVmRSS:\t 10 kB\n", encoding="ascii"
+    )
+    got = isolation.probe_child(str(status))
+    assert (got["vm_size_kb"], got["vm_peak_kb"]) == (1024, 2048)
+    missing = isolation.probe_child(str(tmp_path / "no-proc"))  # macOS, Windows: no /proc
+    assert (missing["vm_size_kb"], missing["vm_peak_kb"]) == (None, None)
+    status.write_text("VmSize:\n", encoding="ascii")  # a line it can't read is left out, never an error
+    assert isolation.probe_child(str(status))["vm_size_kb"] is None
+
+
+def test_a_probe_travels_with_the_reply_and_a_bad_one_is_refused() -> None:
+    probe = {"vm_size_kb": 5, "vm_peak_kb": 6, "data_limit_bytes": None}
+    reply, enforced, got = isolation.decode_full(encode(("ok", ["c"], [[1]]), None, probe))
+    assert (reply, enforced, got) == (("ok", ["c"], [[1]]), None, probe)
+    assert isolation.decode_full(encode(("ok", [], []), True)) == (("ok", [], []), True, None)
+    for bad in (
+        b'["ok",[],[],true,{"vm_size_kb":"big"}]',
+        b'["ok",[],[],true,[1]]',
+        b'["ok",[],[],true,{"a":true}]',
+    ):
+        with pytest.raises(ValueError, match="probe"):
+            isolation.decode_full(bad)
+
+
+def test_running_as_root_is_logged_once_without_request_content(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Issue #93 item 3: root ignores the hub cache's 0444, and DuckDB opens files by path, so say so."""
+    caplog.set_level("WARNING", logger="health_data_registry.isolation")
+    monkeypatch.setattr(isolation.os, "geteuid", lambda: 0, raising=False)
+    iso = Isolation()
+    iso.context()
+    iso.context()  # once per Isolation, not per query
+    warned = [r for r in caplog.records if "running as root" in r.getMessage()]
+    assert len(warned) == 1 and iso.status()["runs_as_root"] is True
+    caplog.clear()
+    monkeypatch.setattr(isolation.os, "geteuid", lambda: 1000, raising=False)
+    Isolation().context()
+    assert not caplog.records and isolation.running_as_root() is False
+    monkeypatch.delattr(isolation.os, "geteuid")  # Windows: no effective user id
+    assert isolation.running_as_root() is False
 
 
 # ------------------------------------------------------------------------------- the child process
@@ -299,7 +381,14 @@ def test_a_timed_out_worker_cant_change_shared_state_after_the_next_request(
     eng = Engine(registry=registry, lake=lake, isolation=iso)
     with call_deadline(0.3), pytest.raises(DeadlineExceeded):
         eng._run(HUGE)
-    assert iso.ends[0][0] == -9  # gone (killed and reaped) before the next request starts
+    # Gone (killed and reaped) before the next request starts. Under heavy CPU load the deadline can run out
+    # before a child is even started (#309); then there is no child to leave behind, so every child that was
+    # started, if any, must have been reaped and killed, and none may be left unreaped.
+    started, ends = iso.__dict__.get("started", []), iso.__dict__.get("ends", [])
+    assert len(ends) == len(started), (started, ends)
+    assert iso.__dict__.get("procs", []) == started
+    assert all(code == -9 for code, _ in ends), ends
+    assert not iso._unreaped
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis", "year": 2023})
     assert out["rows"] == [[710, 0]]
     assert hashlib.sha256(db.read_bytes()).hexdigest() == before
@@ -485,7 +574,13 @@ def test_a_reply_that_cant_be_decoded_is_refused_in_plain_words(reply: bytes) ->
 def test_the_child_keeps_no_secret_and_writes_nothing_to_a_log_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake = {"HOME": "/home/x", "PATH": "/bin", "HF_TOKEN": "secret", "HDR_SIGNING_KEY": "secret"}
+    fake = {
+        "HOME": "/home/x",
+        "PATH": "/bin",
+        "HF_TOKEN": "secret",
+        "HDR_SIGNING_KEY": "secret",
+        "SPACE_SIGNING_SECRET": "secret",
+    }
     monkeypatch.setattr(isolation.os, "environ", fake)
     isolation.scrub_environment()
     assert fake == {"HOME": "/home/x", "PATH": "/bin"}
@@ -529,10 +624,12 @@ def test_only_the_tables_a_query_reads_go_to_the_child(lake: Path, registry: Reg
 
     eng = Engine(registry=registry, lake=lake, isolation=Watching())
     eng.connect()
-    eng._sources.append(Source("live", "broken_elsewhere"))  # would fail build_connection if it were sent
+    eng._sources.append(Source("table", "broken_elsewhere"))  # would fail build_connection if it were sent
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis", "year": 2023})
     assert out["rows"] == [[710, 0]]
-    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [[6]]
+    assert eng.query_sql("SELECT count(*) AS n FROM toy_cases")["rows"] == [
+        [6, 5]
+    ]  # and without the total row
     assert eng.distinct_values("toy_cases", "year") == [2022, 2023, 2024]
     assert eng.loaded_values("toy_cases", "year") == [2022, 2023, 2024]
     assert [[s.dataset_id for s in j.sources] for j in jobs] == [["toy_cases"]] * 4
@@ -551,7 +648,16 @@ def test_the_child_opens_duckdb_with_its_thread_and_memory_limits(monkeypatch: p
 
     monkeypatch.setattr(duckdb, "connect", connect)
     con = isolation.build_connection((), "1GB")
-    assert seen == [{"threads": "2", "memory_limit": "1GB"}]
+    assert seen == [
+        {
+            "threads": "2",
+            "memory_limit": "1GB",
+            "autoinstall_known_extensions": "false",
+            "autoload_known_extensions": "false",
+            "allow_community_extensions": "false",
+            "allow_unsigned_extensions": "false",
+        }
+    ]
     assert con.execute("SELECT current_setting('threads')").fetchone() == (2,)
 
 
@@ -598,10 +704,7 @@ def test_overhead_of_a_child_per_query_is_small(lake: Path, registry: Registry) 
 
 
 def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: Path) -> None:
-    """A live source (never stored) reaches the child as records over the pipe, never as a file."""
-    from health_data_registry.registry import load_registry
-    from tests.test_michigan_models import COVID_ROWS, ROOT, engine
-
+    """A live source (never stored) reaches the child as its finished table over the pipe, never as a file."""
     reg = load_registry(ROOT)
     dataset = "detroit_dhd_covid_archive_daily"
     inproc = engine(reg, tmp_path, dataset, COVID_ROWS)
@@ -610,4 +713,235 @@ def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: P
     args: dict[str, Any] = {"period": {"start": "2021-01-03", "end": "2021-01-12"}}
     want = inproc.query_metric(dataset, "daily_covid19_cases", **args)
     assert iso.query_metric(dataset, "daily_covid19_cases", **args) == want and want["rows"]
-    assert [s.kind for s in iso._sources] == ["live"] and iso._sources[0].path is None
+    assert [s.kind for s in iso._sources] == ["table"] and iso._sources[0].path is None
+
+
+def test_env_mb_rejects_non_ascii_digits_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_TEST_MB", "²")
+    with pytest.raises(ValueError, match="whole number"):
+        isolation._env_mb("HDR_TEST_MB", 512, 64)
+
+
+def test_parent_reply_read_cap_matches_child_memory_limit() -> None:
+    assert not hasattr(isolation, "MAX_REPLY_BYTES")
+    seen: list[int] = []
+
+    class Capturing(Isolation):
+        @staticmethod
+        def _read(reader: Any, wait: float, killed: Any, max_bytes: int) -> bytes | None:
+            seen.append(max_bytes)
+            return Isolation._read(reader, wait, killed, max_bytes)
+
+    Capturing(memory_mb=4096).run(Job((), sql="SELECT 1"))
+    assert seen == [4096 * isolation.MIB]
+
+
+def test_running_as_root_warning_passes_through_privacy_filter(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import logging
+
+    from health_data_registry import hosted
+
+    monkeypatch.setattr(isolation, "running_as_root", lambda: True)
+    buf = io.StringIO()
+    handler = hosted.configure_logging(buf)
+    try:
+        Isolation().context()
+    finally:
+        logging.getLogger().removeHandler(handler)
+    logged = buf.getvalue()
+    assert "running as root" in logged and "details withheld" not in logged
+
+
+# ------------------------------------------------------- private and restricted tables reach the child finished
+
+
+PUBLIC_DOI, PRIVATE_DOI = "10.1093/ofid/ofad500.001", "10.1093/ofid/ofaf695.003"
+
+
+def abstract_store(lake: Path) -> Engine:
+    """A private store without models (synthetic abstracts), on the hosted server."""
+    reg = load_registry(ROOT)
+    rows = [
+        a_row(PUBLIC_DOI, title="C. auris in Michigan", condition_tags="candida_auris",
+              geography_tags="michigan", abstract_tier="public", abstract_text="Open text."),
+        a_row(PRIVATE_DOI, title="HIV care", abstract_tier="private", abstract_text="Private words."),
+    ]  # fmt: skip
+    private.write_rows(lake, reg.get("idweek_abstracts"), "year=2025", rows, complete=True)
+    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False, hosted=True)
+
+
+def test_a_private_source_without_models_reaches_the_child(tmp_path: Path) -> None:
+    """Its table was never handed over, so find_prior_work and query_sql failed on the hosted server."""
+    eng = abstract_store(tmp_path)
+    eng.isolation = Isolation()
+    reg = eng.registry
+    found = tools.find_prior_work(
+        reg, eng, condition="C. auris", geography="Michigan", conference="IDWeek", fmt="json"
+    )
+    assert isinstance(found, dict) and [r[found["columns"].index("doi")] for r in found["rows"]] == [
+        PUBLIC_DOI
+    ]
+    for name in ("idweek_abstracts", "IDWeek_Abstracts", '"IDWEEK_ABSTRACTS"'):
+        out = eng.query_sql(f"SELECT doi, abstract_text FROM {name} ORDER BY doi")
+        assert out["rows"] == [[PUBLIC_DOI, "Open text."], [PRIVATE_DOI, "Private words."]], name
+    hit = tools.find_prior_work(reg, eng, condition="Private words", fmt="json")  # in the text only
+    assert isinstance(hit, dict) and [r[hit["columns"].index("doi")] for r in hit["rows"]] == [PRIVATE_DOI]
+    assert hit["rows"][0][hit["columns"].index("abstract_text")] == "Private words."
+
+
+def handed_over(tmp_path: Path, kind: str) -> tuple[Engine, str]:
+    """An engine with an Isolation holding one finished table: a private store without and with models, or a live
+    table."""
+    reg = load_registry(ROOT)
+    if kind == "private":
+        eng, dataset = abstract_store(tmp_path), "idweek_abstracts"
+    elif kind == "private_models":
+        eng, dataset = private_engine(tmp_path, "mdhhs_sti_trends"), "mdhhs_sti_trends"
+    else:
+        dataset = "detroit_dhd_covid_archive_daily"
+        eng = engine(reg, tmp_path, dataset, COVID_ROWS)
+    eng.isolation = Isolation()
+    eng.manifest(dataset)
+    return eng, dataset
+
+
+def job_source(eng: Engine, dataset: str) -> Source:
+    (source,) = [s for s in eng._sources if s.dataset_id == dataset]
+    return source
+
+
+def contents(con: Any, name: str) -> tuple[list[Any], str]:
+    """Its columns with their exact types, and every value in order (as text of the Python values, so NaN compares)."""
+    return con.execute(f'DESCRIBE "{name}"').fetchall(), repr(
+        con.execute(f'SELECT * FROM "{name}"').fetchall()
+    )
+
+
+@pytest.mark.parametrize("kind", ["private", "private_models", "live"])
+def test_the_child_holds_the_parents_table_and_reruns_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    eng, dataset = handed_over(tmp_path, kind)
+    source = job_source(eng, dataset)
+    assert source.kind == "table" and source.table is not None
+    ran: list[str] = []
+    for module, name in (
+        (live, "load_live"), (live, "run_models"), (live, "run_rules"), (live, "check_rules"),
+        (live, "stage_compiled"), (live, "stage_checked"), (quality, "run_rules"),
+    ):  # fmt: skip
+        monkeypatch.setattr(module, name, lambda *a, _name=name, **k: ran.append(_name))
+    child = isolation.build_connection((source,))
+    assert ran == []
+    want_columns, want_rows = contents(eng.connect(), dataset)
+    got_columns, got_rows = contents(child, dataset)
+    # A view reports every column as nullable; the names, types and order are the parent's.
+    assert [c[:2] for c in got_columns] == [c[:2] for c in want_columns] and got_rows == want_rows
+    child.close()
+    _, rows = eng._run(f'SELECT * FROM "{dataset}"', tables=(dataset,))  # through a real child
+    assert repr(rows) == repr([list(r) for r in eng.connect().table(dataset).fetchall()])
+
+
+def test_every_private_or_live_table_the_server_holds_is_one_the_child_is_handed(tmp_path: Path) -> None:
+    for kind in ("private", "private_models", "live"):
+        eng, dataset = handed_over(tmp_path / kind, kind)
+        held = {i for i, m in eng.manifests.items() if m.origin in ("private", "publisher")}
+        assert dataset in held and held == {s.dataset_id for s in eng._sources if s.kind == "table"}
+
+
+def test_a_column_with_one_value_is_sent_and_held_once(tmp_path: Path) -> None:
+    """A live read's provenance repeats every page's sha256 on every row, which cost a child gigabytes."""
+    eng, dataset = handed_over(tmp_path, "private_models")
+    source = job_source(eng, dataset)
+    table = source.table
+    assert table is not None
+    names = [c for c, _ in table.columns]
+    at = names.index("raw_sha256")
+    assert at in table.fixed and table.values[at] == []
+    repeated = table.values[names.index("statistic")]
+    assert len({id(v) for v in repeated}) == len(
+        set(repeated)
+    )  # a value repeated down a column is one string
+    child = isolation.build_connection((source,))
+    rows = child.execute(f'SELECT count(*) FROM "{dataset}"').fetchone()[0]
+    stored = child.execute(
+        "SELECT column_name FROM duckdb_columns() WHERE table_name = ?", [f"_rows_{dataset}"]
+    ).fetchall()
+    child.close()
+    assert rows > 1 and ("raw_sha256",) not in stored and len(stored) == len(names) - len(table.fixed)
+
+
+@pytest.mark.parametrize("rows", [0, 1, 3])
+def test_every_type_and_value_survives_the_hand_over(rows: int) -> None:
+    import duckdb
+
+    declared = (
+        "i INTEGER, b BIGINT, f BOOLEAN, x DOUBLE, d DATE, ts TIMESTAMP, m DECIMAL(38, 6), s VARCHAR, "
+        "empty VARCHAR, same VARCHAR, nul VARCHAR"
+    )
+    values = [
+        (1, 2**62, True, float("nan"), "2024-02-29", "2024-01-02 03:04:05.000007", "1.100000", "a'b\n\u00e9",
+         None, "it's", "a\x00b"),
+        (None, -(2**62), False, -0.0, None, None, None, "", None, "it's", "a\x00b"),
+        (3, None, None, 0.1 + 0.2, "1999-12-31", "1999-12-31 23:59:59", "-0.000001", None, None, "it's", "a\x00b"),
+    ]  # fmt: skip
+    parent = duckdb.connect(":memory:")
+    parent.execute(f"CREATE TABLE t ({declared})")
+    for row in values[:rows]:
+        parent.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(row))})", list(row))
+    child = duckdb.connect(":memory:")
+    isolation.load_table(child, "t", isolation.read_table(parent, "t"))
+    assert [c[:2] for c in contents(child, "t")[0]] == [c[:2] for c in contents(parent, "t")[0]]
+    assert contents(child, "t")[1] == contents(parent, "t")[1]
+
+
+def found(eng: Engine, words: str) -> tuple[list[str], str]:
+    """The DOIs find_prior_work lists for these words, and its notes."""
+    out = tools.find_prior_work(eng.registry, eng, condition=words, fmt="json")
+    assert isinstance(out, dict), out
+    dois = [r[out["columns"].index("doi")] for r in out.get("rows", [])]
+    return dois, " ".join(out["notes"])
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM _rows_idweek_abstracts",
+        "SELECT * FROM _ROWS_IDWEEK_ABSTRACTS",
+        'SELECT * FROM "_rows_idweek_abstracts"',
+        "SELECT * FROM temp.main._rows_idweek_abstracts",
+        "WITH _rows_idweek_abstracts AS (SELECT * FROM _rows_idweek_abstracts) SELECT * FROM _rows_idweek_abstracts",
+        "SELECT * FROM idweek_abstracts WHERE doi IN (SELECT doi FROM _rows_idweek_abstracts)",
+    ],
+)
+def test_query_sql_never_reads_the_table_behind_a_handed_over_one(tmp_path: Path, sql: str) -> None:
+    eng = abstract_store(tmp_path)
+    eng.isolation = Isolation()
+    eng.manifest("idweek_abstracts")
+    assert eng.connect().execute("SELECT count(*) FROM _rows_idweek_abstracts").fetchone() == (
+        2,
+    )  # it exists
+    with pytest.raises(SqlRefused):
+        eng.query_sql(sql)
+
+
+def test_loading_another_source_builds_neither_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    built: list[str] = []
+    load = live.load_live
+
+    def counting(con: Any, ds: Any, *args: Any, **kwargs: Any) -> Any:
+        built.append(ds.id)
+        return load(con, ds, *args, **kwargs)
+
+    monkeypatch.setattr(live, "load_live", counting)
+    eng = private_engine(tmp_path, "mdhhs_sti_trends", "mdhhs_hiv_trends")
+    eng.manifest("mdhhs_sti_trends")
+    before = contents(eng.connect(), "mdhhs_sti_trends")
+    notes = eng.manifest("mdhhs_sti_trends").notes
+    eng.manifest("mdhhs_hiv_trends")  # reconnects
+    assert built == ["mdhhs_sti_trends", "mdhhs_hiv_trends"]
+    assert contents(eng.connect(), "mdhhs_sti_trends")[1] == before[1]
+    assert eng.manifest("mdhhs_sti_trends").notes == notes
+    eng._private["mdhhs_sti_trends"] = eng._read_private(eng.registry.get("mdhhs_sti_trends"))  # read again
+    eng._reconnect()
+    assert built.count("mdhhs_sti_trends") == 2

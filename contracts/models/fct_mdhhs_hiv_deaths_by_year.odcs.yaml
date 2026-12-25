@@ -1,0 +1,177 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_hiv_deaths_by_year
+name: Fact - Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard)
+version: 0.2.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of mdhhs_hiv_deaths_by_year as the publisher sent it, each measure with a status saying
+    whether it was published.
+  usage: 'The table every answer about mdhhs_hiv_deaths_by_year reads. The source is read live and never stored
+    (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds
+    it from int_mdhhs_hiv_deaths_by_year only on CI''s synthetic fixtures.'
+  limitations: The same limits as the source contract (contracts/mdhhs_hiv_deaths_by_year.odcs.yaml).
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
+    description: The source dataset's contract
+schema:
+- name: fct_mdhhs_hiv_deaths_by_year
+  physicalName: fct_mdhhs_hiv_deaths_by_year
+  physicalType: table
+  logicalType: object
+  description: 'One row per row the publisher sent for mdhhs_hiv_deaths_by_year: every row of int_mdhhs_hiv_deaths_by_year,
+    none removed, added up or filled.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        none: The condition is named by the chart and the semantic model, with no condition column.
+      time:
+        column: year
+        grain: year
+  - property: source
+    value: mdhhs_hiv_deaths_by_year
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard view the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Year of death.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: category
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: All-cause, HIV-related or non-HIV-related deaths.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: total_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: All deaths among persons with HIV in the year, from every cause. The chart carries the same
+      number on all three category rows, so it is never the number for one category.
+    customProperties:
+    - property: role
+      value: measure
+  - name: line_value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it
+      is the age-adjusted mortality rate, and per how many people, is not stated.
+    customProperties:
+    - property: role
+      value: measure
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: the contract declares no total rows.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: total_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published total_deaths in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: total_deaths
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: line_value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published line_value in this row: ''published'', or why it was not.
+      Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: line_value
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated
+      in fetch order.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the preview charts hide no figure.'

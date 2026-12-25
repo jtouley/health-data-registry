@@ -23,6 +23,8 @@ select
   "animal_type" as "animal_type",
   case when "hospitalizations" is not null then 'published' else 'not reported' end as "hospitalized_status",
   case when "deaths" is not null then 'published' else 'not reported' end as "deaths_status",
+  "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_nors_outbreaks') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nors_outbreaks') }} as src left join {{ ref('int_cdc_nors_outbreaks_place_keys') }} as pk on pk."state" = src."state") as base

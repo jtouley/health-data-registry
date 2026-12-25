@@ -81,6 +81,8 @@ unit_tests:
 - name: fct_nchs_resp_deaths_pct_keeps_every_row_and_says_why_a_value_is_empty
   model: fct_nchs_resp_deaths_pct
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: USA}]
   - input: ref('int_nchs_resp_deaths_pct')
     rows:
     - state: United States
@@ -273,7 +275,7 @@ unit_tests:
       value_status: not published
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - place_key: 'not keyed: jurisdiction Michigan is not the nation'
+    - place_key: null
       week_end: 2026-01-03
       week_start: 2025-12-28
       cause: Influenza
@@ -288,3 +290,20 @@ unit_tests:
       value_status: suppressed by NCHS (a count from 1 to 9)
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
+# period_status (#387, dbt review of #1030): a row the publisher marks keeps its mark; an empty, blank or missing
+# mark is unmarked, never called final. The SQL is period_status.period_status_sql, the read path's own text.
+- name: int_nchs_resp_deaths_pct_period_status_keeps_the_mark_and_never_calls_an_unmarked_row_final
+  model: int_nchs_resp_deaths_pct
+  given:
+  - input: ref('stg_nchs_resp_deaths_pct')
+    rows:
+    - {demographic_values: a, provisional: (provisional)}
+    - {demographic_values: b, provisional: ''}
+    - {demographic_values: c, provisional: '   '}
+    - {demographic_values: d, provisional: null}
+  expect:
+    rows:
+    - {demographic_values: a, period_status: 'provisional: the publisher marks this row "(provisional)"'}
+    - {demographic_values: b, period_status: 'not marked provisional: the publisher marks its provisional rows, and doesn''t say an unmarked row is final'}
+    - {demographic_values: c, period_status: 'not marked provisional: the publisher marks its provisional rows, and doesn''t say an unmarked row is final'}
+    - {demographic_values: d, period_status: 'not marked provisional: the publisher marks its provisional rows, and doesn''t say an unmarked row is final'}

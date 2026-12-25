@@ -7,6 +7,7 @@ to a particular writer's output.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 WIDTH, HEIGHT = 612.0, 792.0
@@ -59,7 +60,35 @@ def _ops(table: Table) -> list[str]:
 
 def render(table: Table) -> bytes:
     """A one-page PDF of ``table``, with a correct cross-reference table."""
-    content = "\n".join(_ops(table)).encode("latin-1")
+    return _pdf(_ops(table))
+
+
+# Helvetica's widths, in thousandths of the type size, of what a printed number is made of.
+_WIDTHS = {",": 278, ".": 278, "%": 889}
+
+
+def render_words(
+    words: Sequence[tuple[float, float, str]],
+    *,
+    ends: Sequence[tuple[float, float, str]],
+    raw: Sequence[str] = (),
+) -> bytes:
+    """A one-page PDF of texts at (x, y down from the top): ``words`` start at x, the numbers of ``ends`` end at it.
+    ``raw`` adds page operators as written, for what a plain word can't say (its colour, its character spacing)."""
+    placed = [*words, *((x - sum(_WIDTHS.get(c, 556) for c in t) * SIZE / 1000, y, t) for x, y, t in ends)]
+    return _pdf(
+        [
+            *(
+                f"BT /F1 {SIZE:g} Tf {x:.2f} {HEIGHT - y - SIZE:.2f} Td ({_esc(t)}) Tj ET"
+                for x, y, t in placed
+            ),
+            *raw,
+        ]
+    )
+
+
+def _pdf(ops: Sequence[str]) -> bytes:
+    content = "\n".join(ops).encode("latin-1")
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -91,11 +120,14 @@ class Ruled:
     the lines printed in its box (a wrapped header is several lines); the first row is the header."""
 
     rows: tuple[tuple[tuple[str, ...], ...], ...]
+    title: str = ""  # a line printed above the table
 
 
 def _ruled_ops(table: Ruled) -> list[str]:
     ops: list[str] = []
     y = 60.0
+    if table.title:
+        ops.append(f"BT /F1 {SIZE:g} Tf {GROUP_X:.2f} {HEIGHT - 40:.2f} Td ({_esc(table.title)}) Tj ET")
     for row in table.rows:
         height = 2 * PAD + LINE * max(len(c) for c in row)
         x = GROUP_X

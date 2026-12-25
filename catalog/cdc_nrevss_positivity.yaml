@@ -1,5 +1,6 @@
 id: cdc_nrevss_positivity
 title: Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS)
+summary: "NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System (NREVSS), with influenza collaborating laboratories for influenza"
 level: federal

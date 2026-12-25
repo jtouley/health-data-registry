@@ -1,0 +1,32 @@
+dataset: mdhhs_hiv_mortality_demographics
+version: 0.1.0
+dimensions:
+- name: group_label
+  column: group_label
+  type: categorical
+  description: Group.
+- name: category
+  column: category
+  type: categorical
+  description: Category of death.
+- name: year
+  column: year
+  type: time
+  grain: year
+  description: Year.
+measures:
+- name: rate
+  column: rate
+  kind: rate
+  unit: as published
+  description: Rate as plotted.
+metrics:
+- name: group_rate
+  description: The published rate for one category and group, never added.
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series: []

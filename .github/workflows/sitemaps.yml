@@ -1,23 +1,32 @@
 # Weekly sitemap snapshots: `health-data-registry sitemaps snapshot` takes this week's copy of each seed sitemap
-# (michigan.gov /mdhhs/ and /emergingdiseases/, kentcountymi.gov) and uploads it, with its diff against last
-# week, to the PRIVATE dataset <owner>/health-data-registry-ops-sitemaps (named by naming.py). The dataset is
-# created private by the command on its first run if it is missing; an existing public one is refused.
+# and uploads it, with its diff against last week, to the PRIVATE dataset <owner>/health-data-registry-ops-sitemaps
+# (named by naming.py). The dataset is created private by the command on its first run if it is missing; an
+# existing public one is refused. Which sitemaps is a private setting, read by the same command from the ops
+# source-index dataset (private_settings.py), so the token must be able to read that dataset too.
 #
 # Fetcher: headless Chromium (browser_fetch.py, Playwright) with the repo's honest user agent, because
-# michigan.gov's edge network (Akamai) refuses plain HTTPS from cloud IPs and serves the same public sitemap to a
+# some government sites' edge network refuses plain HTTPS from cloud IPs and serves the same public sitemap to a
 # browser. The maintainer allowed the browser fetcher on government hosts under stop conditions, recorded in
 # docs/adr/0013-browser-fetcher-on-government-hosts.md: honest user agent, at least 10 s between requests to a
-# host, robots.txt obeyed, no evasion. The seed hosts are catalogued hosts or ADR 0013's recorded exceptions.
-# browser_fetch.py arrives with the Michigan adapters (PR feat/michigan-tableau); until it is on main this job
-# falls back to `--fetcher http` with a notice, and the Michigan seeds are expected to be refused.
+# host, robots.txt obeyed, no evasion. Only government hosts are fetched, whatever the settings name.
+# Where the browser fetcher isn't in the install, the job falls back to `--fetcher http` with a notice.
+#
+# This log, the step's stderr, the artifact and the issue are public: the command names a sitemap only by its
+# position in the settings, with a plain reason, and puts names, addresses and the refusals' own text in runs/ of the
+# private dataset.
 #
 # A refusal is final (ADR 0013): a challenge or access-denied page, a CAPTCHA, a 401, 403 or 429, or a robots.txt
 # that disallows the path or that the host refuses to show. The seed is not taken and report-blocked opens, or
-# comments on, the "Sitemap refresh blocked" issue. Nothing is retried another way, and nothing is written to
+# comments on, the "Sitemap refresh blocked" issue. Settings that can't be used (exit 3) get their own issue,
+# "Sitemap settings can't be used": no publisher was asked. Nothing is retried another way, and nothing is written to
 # git: the job has a read-only token and never pushes.
 #
-# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it with a token limited to the ops dataset). It is set only
-# on the step that uploads, never on the dependency or browser installs.
+# Browser: the job runs in Playwright's own container image, pinned by digest, for the Playwright version uv.lock
+# pins; its Chromium and system libraries come with the image, so no browser is downloaded outside the lockfile and
+# the digest (tests/test_playwright_image.py keeps the tag equal to uv.lock's Playwright).
+#
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it; it must reach both ops datasets above). It is set only
+# on the step that uploads, never on the dependency installs.
 name: Weekly sitemap snapshots
 
 on:
@@ -37,8 +46,15 @@ jobs:
   snapshot:
     name: Snapshot the seed sitemaps
     runs-on: ubuntu-latest
-    # 10 s between requests to a host (ADR 0013): up to 3 x 201 sitemaps fit inside two hours.
+    # 10 s between requests to a host (ADR 0013). The command stops asking at sitemaps.RUN_MINUTES, well inside this
+    # timeout, and uploads what it has (tests/test_sitemaps.py checks the margin).
     timeout-minutes: 120
+    outputs:
+      code: ${{ steps.take.outputs.code }}
+    # Playwright's image for the version uv.lock pins, by digest (as in drift-check.yml).
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
     steps:
@@ -47,6 +63,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -58,32 +75,34 @@ jobs:
           if uv run --no-sync python -c "import health_data_registry.browser_fetch" 2>/dev/null; then
             echo "kind=browser" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::The browser fetcher (browser_fetch.py) is not on main yet; it comes with the Michigan adapters PR (feat/michigan-tableau). Using plain HTTPS, which michigan.gov refuses from cloud servers."
+            echo "::notice::The browser fetcher (browser_fetch.py) isn't in this install. Using plain HTTPS, which some hosts refuse from cloud servers."
             echo "kind=http" >> "$GITHUB_OUTPUT"
           fi
 
-      # The `browser` extra pins Playwright; Chromium comes from Playwright's own download for that version.
-      - name: Install Playwright and Chromium
+      # The `browser` extra pins Playwright in uv.lock; Chromium is the container image's own (above).
+      - name: Install Playwright
         if: steps.fetcher.outputs.kind == 'browser'
-        run: |
-          uv sync --locked --no-dev --extra browser
-          uv run --no-sync playwright install --with-deps chromium
+        run: uv sync --locked --no-dev --extra browser
 
       - name: Take and upload the snapshots
+        id: take
         env:
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"  # a progress bar names the file it uploads
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
           FETCHER: ${{ steps.fetcher.outputs.kind }}
         run: |
           if [ -z "$HF_TOKEN" ]; then
             echo "No HF_TOKEN secret: nothing can be uploaded, so nothing was taken." | tee not-taken.txt
-            exit 1
+            echo "code=3" >> "$GITHUB_OUTPUT"
+            exit 3
           fi
           repo=$(uv run --no-sync python -m health_data_registry.naming ops sitemaps)
           set +e
           uv run --no-sync health-data-registry sitemaps snapshot --repo "$repo" --fetcher "$FETCHER" 2> not-taken.txt
           code=$?
           set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           cat not-taken.txt >&2
           exit "$code"
 
@@ -114,21 +133,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "Sitemap refresh blocked"
+          CODE: ${{ needs.snapshot.outputs.code }}
+          LABELS: "type: data,area: data,priority: p2"
         run: |
-          # The reasons can quote a URL from a publisher's sitemap: shown as a code block, backticks and
-          # @ removed, and cut short, so they can't format the issue or mention anyone.
+          # The reasons name no sitemap, host or address (sitemaps.py). Shown as a code block, backticks and @
+          # removed, and cut short, so they can't format the issue or mention anyone.
           reasons=$(tr -d '`@' < reasons/not-taken.txt 2>/dev/null | head -c 4000 || true)
+          if [ "$CODE" = "3" ]; then
+            TITLE="Sitemap settings can't be used"
+            INTRO="This week's sitemap snapshot could not use its settings or token, so no publisher was asked"
+          else
+            TITLE="Sitemap refresh blocked"
+            INTRO="This week's sitemap snapshot did not take every seed"
+          fi
           {
-            echo "This week's sitemap snapshot did not take every seed: $RUN_URL"
+            echo "$INTRO: $RUN_URL"
             echo
             echo '```text'
             echo "${reasons:-(no reasons recorded; see the run log)}"
             echo '```'
-            echo
-            echo "A refusal is not worked around. If a publisher refuses automated access, a maintainer can"
-            echo "download the sitemap in their own browser and upload it with"
-            echo "health-data-registry sitemaps snapshot --from-file NAME=PATH."
+            if [ "$CODE" != "3" ]; then
+              echo
+              echo "Which sitemap each position is, and why it wasn't taken, is under runs/ of the private sitemap"
+              echo "dataset. A refusal is not worked around. If a publisher refuses automated access, a maintainer"
+              echo "can download the sitemap in their own browser and upload it with"
+              echo "health-data-registry sitemaps snapshot --from-file NAME=PATH."
+            fi
           } > body.md
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search "\"$TITLE\" in:title" --json number,title \
@@ -136,5 +166,5 @@ jobs:
           if [ -n "$number" ]; then
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md --label "$LABELS"
           fi

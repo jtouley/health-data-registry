@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import study_manifest as sm
-from tests.test_study_manifest import _doc
+from tests.study_manifest_helpers import _doc
 
 CODES = set(sm.REPLAY_FINDINGS)
 

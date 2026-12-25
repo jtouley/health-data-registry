@@ -1,0 +1,71 @@
+id: detroit_dhd_covid_deaths_daily
+title: Daily COVID-19 deaths in Detroit by date of death, March 2020 to February 2026 (Detroit Health Department COVID-19 Archived Dashboard)
+summary: "Detroit Health Department COVID-19 Archived Dashboard, daily deaths by date of death, 2020-2026. Private copy, never published (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years: {start: 2020, end: 2026}
+geography: [city]
+shape: surveillance_series
+grain: "One row is one day (the date of death), with the COVID-19 deaths the archived dashboard's timeline chart shows for Detroit that day, on the bars it labels 'Confirmed' (whether probable deaths are included is not stated); days the dashboard shows as '<16' are kept as that marker, never as a number."
+refresh: irregular
+licence:
+  # Neither the dashboard nor detroitmi.gov's dashboard pages state terms for reuse of the data (checked
+  # 2026-11-24 on the dashboard). With no terms, nothing is published; the maintainer decided on 23 Dec 2026
+  # to keep dated reads in this source's own private store (private_store below).
+  id: no-terms-stated
+  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard
+citation: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Timeline Deaths. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard (accessed <retrieved_at>)."
+apa:
+  author: "City of Detroit Health Department"
+  publisher: "City of Detroit"
+source:
+  type: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  # The city's own Tableau Server: a government host under the maintainer's access policy (robots.txt was 404
+  # on 2026-11-24 in any case). Tableau Server builds the data session in JavaScript, so a browser reads it.
+  government_host: true
+  browser: true
+  tableau:
+    views:
+      - view: TimelineCasesDashboard
+        worksheets:
+          "Epi Curve Deaths by Combined": 37e183ae9e0bed426618756a0daee7ba9c41ccf904dd6f42a3a2a7900c499d83
+        # The chart's tooltip shows a day's count as "<16" while the bar's data carry the number: that day is
+        # read as suppressed (an exact structural fact of the published chart: the marker is on the same mark).
+        suppression_words: ["<16"]
+        suppressed_by:
+          "AGG(Confirmed & Probable Death Count ZN)": "AGG(Tooltip Number of Records)"
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes
+caveats:
+  - "Almost every day is suppressed: on 2026-12-22, 2,121 of the 2,158 days were shown as '<16' and only 37 had a number (36 from 2020-03-27 to 2020-05-07, and 2022-01-11). A total over a period adds those days only, so it is far below the true number of deaths, and the answer says how many days had no number."
+  - "For the number of deaths, use the same dashboard's all-time total and its breakdown by age, sex and race (detroit_dhd_covid_demographics): 3,855 confirmed deaths on 2026-12-22."
+  - "A day with no deaths is also shown as '<16', so the marker never says whether anyone died that day."
+  - "The dashboard says 23 deaths have no date of death (read 2026-12-22), so they are on no day."
+  - "An archived dashboard: its deaths end on 2026-02-12 and its timestamp reads 'Wednesday, May 27'."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+gbd:
+  location_column: null
+  causes:
+    - {condition: covid19, cause: "COVID-19", pathogen: null}
+# The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
+# dated reads: each read that found something different is kept and never rewritten (history.py). Read
+# once a week by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key: ["view", "worksheet", "Confirmed & Probable Date of Death", "Confirmed & Probably Case Status (alias)"]
+  keep: latest_of_each
+contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_deaths_daily.yaml
+status: draft

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_ar_hai
 name: National Healthcare Safety Network - Antimicrobial Resistance (2011-2025)
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,16 @@ schema:
         value: "source IN ('national', 'region') OR event_type = 'All Infectious Event Type Data' OR age_category = 'All Ages Data' OR sex = 'All Sexes (total)' OR teaching_hospital = 'All Teaching Hospitals Data' OR hospital_size = 'All Hospital Size Data' OR facility = 'All Facility Data' OR procedure = 'All Procedure Data' OR location = 'All Location within Hospital Data'"
         description: "Margin values observed in the live data (SoQL group-by, 2026-11-24). Every state row carries at least one margin, so state numbers are read from margin rows with all stratifiers pinned, never summed."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: geography
+            places:
+              'United States': {key: USA, level: nation}
+          time: {year: year}
+        description: "United States, a state, DC or Puerto Rico. Census division names are queued."
       - property: idDimensions
         value:
           condition: event_type

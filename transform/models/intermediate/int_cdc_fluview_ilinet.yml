@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
-    contract_version: 0.1.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -1089,66 +1089,74 @@ models:
   - name: weighted_ili_percent_flag_meaning
     data_type: varchar
     description: What the publisher's weighted_ili_percent_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: unweighted_ili_percent_flag_meaning
     data_type: varchar
     description: What the publisher's unweighted_ili_percent_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_age_0_4_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_age_0_4_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_age_5_24_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_age_5_24_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_age_25_49_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_age_25_49_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_age_25_64_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_age_25_64_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_age_50_64_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_age_50_64_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_age_65_plus_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_age_65_plus_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: ili_visits_total_flag_meaning
     data_type: varchar
     description: What the publisher's ili_visits_total_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: providers_reporting_flag_meaning
     data_type: varchar
     description: What the publisher's providers_reporting_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: total_patient_visits_flag_meaning
     data_type: varchar
     description: What the publisher's total_patient_visits_flag code means, quoted from its codebook (the contract's
-      flagCodes); empty when there is no code or the code is not listed.
+      codes); empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
+  - name: period_status
+    data_type: varchar
+    description: 'How final the publisher says this row is: its statement for the whole dataset, quoted (where it
+      says so is in the contract and provenance).'
+    meta:
+      derived_from_contract: true
+    data_tests:
+    - not_null

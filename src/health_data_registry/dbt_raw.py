@@ -13,6 +13,11 @@ released. Every field comes as published text. Every row also carries its snapsh
 id and the sha256 of the raw bytes it was parsed from (hard rule 8), so marts and metrics built on staging can
 name their source. Older loads are never read.
 
+Each source is loaded once per dbt run. dbt-duckdb asks the plugin for a source again every time it compiles a
+model or test whose SQL has `source(...)`, so this module wraps its `LocalEnvironment.load_source` (load_once): the
+first caller loads, others wait for it, and later ones use the table it made. The record of what is loaded is in
+this process's plugin, never in the database file, so another run loads again; a load that raised isn't recorded.
+
 The control_plane sources are the owner-decision exports (decisions.py, ADR 0017): `source('control_plane',
 'owner_decisions')` reads the export every other reader reads (decisions.export_dir beside the registry, or under
 HDR_CONTROL_PLANE), with the same checks the server runs, and with a pin only when its sha256 is the pinned one (decisions.validate_export: the sha256 its manifest names,
@@ -54,13 +59,16 @@ import hashlib
 import shutil
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import duckdb
+from dbt.adapters.duckdb.environments.local import LocalEnvironment
 from dbt.adapters.duckdb.plugins import BasePlugin
 from dbt.adapters.duckdb.utils import SourceConfig
+from dbt_common.invocation import get_invocation_id
 
 from health_data_registry.build_manifest import (
     BUILD_ID_ENV,
@@ -428,6 +436,9 @@ class Plugin(BasePlugin):
     `source('private_raw', <id>)` to the source's private store (module docstring)."""
 
     def initialize(self, plugin_config: dict[str, Any]) -> None:
+        # What load_once has loaded, as (dbt invocation id, table), and one lock for each.
+        self.loaded: set[tuple[str, str]] = set()
+        self.load_locks: dict[tuple[str, str], threading.Lock] = {}
         self.lake = Path(str(plugin_config.get("lake") or "../lake"))
         # The registry root, as the server and the release gate find it (HDR_REGISTRY, else the checkout): the
         # export is resolved from it the one way decisions.export_dir does, so all three read the same export.
@@ -529,3 +540,30 @@ class Plugin(BasePlugin):
         if warning:
             print(f"WARNING: {warning}", file=sys.stderr)
         return self._con.cursor().sql(sql)
+
+
+def load_once(
+    load: Callable[[LocalEnvironment, str, SourceConfig], None],
+) -> Callable[[LocalEnvironment, str, SourceConfig], None]:
+    """dbt-duckdb's `load_source`, run once per source and dbt run for this module's plugin; other plugins' sources
+    are loaded as before. Its `save_mode: ignore` would not do: two threads can both find no table, and a database
+    file kept from an earlier run would keep that run's load."""
+
+    def load_source(env: LocalEnvironment, plugin_name: str, source_config: SourceConfig) -> None:
+        plugin = env._plugins.get(plugin_name)
+        if not isinstance(plugin, Plugin):
+            load(env, plugin_name, source_config)
+            return
+        key = (get_invocation_id(), source_config.table_name())
+        with plugin.load_locks.setdefault(key, threading.Lock()):
+            if key not in plugin.loaded:
+                load(env, plugin_name, source_config)
+                plugin.loaded.add(key)
+
+    return load_source
+
+
+# dbt-duckdb has no hook for this, so its own method is replaced, once: dbt imports this module when it builds the
+# environment's plugins, before it loads a source. tests/test_dbt_raw_load_once.py fails if the method moves.
+_REPLACED = "load_source"  # by name: mypy refuses an assignment to a method
+setattr(LocalEnvironment, _REPLACED, load_once(getattr(LocalEnvironment, _REPLACED)))

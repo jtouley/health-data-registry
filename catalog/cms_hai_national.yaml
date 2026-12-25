@@ -1,5 +1,6 @@
 id: cms_hai_national
 title: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
+summary: "CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published)."
 agency: CMS
 publisher: Centers for Medicare & Medicaid Services (CMS), Provider Data Catalog (Care Compare); measures developed by CDC and collected through the National Healthcare Safety Network (NHSN)
 level: federal

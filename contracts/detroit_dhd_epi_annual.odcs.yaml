@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_epi_annual
 name: Detroit and Michigan annual cases and rates (Detroit Health Department Epidemiology Dashboard)
-version: 0.2.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "Annual case counts and rates for Detroit and for Michigan, as the Detroit Health Department's Epidemiology Dashboard charts them, for tuberculosis, chlamydia, hepatitis C and syphilis (primary and secondary, late and late latent, congenital)."
-  usage: "Read one condition, place and year; compare Detroit with Michigan side by side; never add rates, and never add Detroit to Michigan. Read live from the city; never stored."
+  usage: "Read one condition, place and year; compare Detroit with Michigan side by side; never add rates, and never add Detroit to Michigan. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
   limitations: "A dashboard, not a dataset: the rate's denominator and the case definitions are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu", description: "Dashboard read (fetched 2026-11-24)"}
@@ -30,6 +30,16 @@ schema:
         value: none
         description: "The yearly worksheets have no total row: one row per place and year (12 or 14 rows per worksheet on 2026-11-24)."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        description: "The chart's legend names the place with the words 'Case Rate' after it: Detroit is the city (US-26163/detroit in dim_place) and Michigan the whole state, Detroit included."
+        value:
+          place:
+            match: label
+            column: location_label
+            places:
+              Detroit Case Rate: {key: US-26163/detroit, level: city}
+              Michigan Case Rate: {key: US-26, level: state}
+          time: {year: year}
       - property: idDimensions
         value:
           condition: worksheet
@@ -102,7 +112,24 @@ schema:
           - {property: sourceField, value: "SUM(Cases) flag"}
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: cases}
-          - {property: flagCodes, value: {"<6": "fewer than 6 cases: the marker the same dashboard's age charts show for a small count (AGG(Count Suppressed)); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<6": "fewer than 6 cases: the marker the same dashboard's age charts show for a small count (AGG(Count Suppressed)); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
     quality:
       - id: some_counts_present
         dimension: completeness
@@ -142,6 +169,9 @@ schema:
 customProperties:
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
   - {property: citation, value: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu"}
   - {property: refresh, value: annual}
   - {property: rateDenominator, value: "unresolved: not stated in the dashboard's data; see openQuestions"}
@@ -169,7 +199,6 @@ customProperties:
       - "Case definitions and status (confirmed only, or confirmed and probable; hepatitis C acute, chronic or both; late syphilis stage names) are not in the data; the Notes/Resources tab was fetched but its text has not been reviewed."
       - "Is a case counted by the person's residence in Detroit, or by the reporting provider? (geographyBasis is unresolved until then.)"
       - "Years: the STI and hepatitis charts end in 2024 and TB in 2025 on 2026-11-24; the dashboard's STI timestamp reads Feb 10, 2026. Is 2024 final?"
-      - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
-      - "Place labels: the legend labels 'Detroit Case Rate' and 'Michigan Case Rate' are not place names, so they do not resolve to geo.py places yet; a reviewed label mapping (Detroit Case Rate -> Detroit, Michigan Case Rate -> Michigan) would let get_series key them. Michigan's figures could then align with GBD Michigan; Detroit has no GBD location."
+      - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
       - "GBD causes: hepatitis C is not mapped (GBD splits acute hepatitis C from cirrhosis and liver cancer due to hepatitis C; which one the dashboard's count matches is not stated)."
       - "Gonorrhea, hepatitis B and HIV yearly charts are on the dashboard but were not read on 2026-11-24 (see evidence); add them after a successful verification read. HIV figures may include Ryan White programme data; if so they must be labelled as programme data."

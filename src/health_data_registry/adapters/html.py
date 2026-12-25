@@ -160,6 +160,9 @@ class _Builder(HTMLParser):
                 return
 
     def handle_data(self, data: str) -> None:
+        self.nodes += 1
+        if self.nodes > MAX_NODES:
+            raise PageTooLarge("the page is too large or too deeply nested to read")
         self.open[-1].children.append(data)
 
 
@@ -234,24 +237,38 @@ def parse_selector(text: str) -> list[Selector]:
     return groups
 
 
-def _matches(el: Element, sel: Selector) -> bool:
-    comb, last = sel[-1]
+def _matches_memo(el: Element, sel: Selector, depth: int, memo: dict[tuple[int, int], bool]) -> bool:
+    key = (id(el), depth)
+    cached = memo.get(key)
+    if cached is not None:
+        return cached
+    comb, last = sel[depth - 1]
     if not last.matches(el):
+        memo[key] = False
         return False
-    if len(sel) == 1:
+    if depth == 1:
+        memo[key] = True
         return True
-    rest = sel[:-1]
     parent = el.parent
     if comb == ">":
-        return parent is not None and _matches(parent, rest)
+        res = parent is not None and _matches_memo(parent, sel, depth - 1, memo)
+        memo[key] = res
+        return res
     while parent is not None:
-        if _matches(parent, rest):
+        if _matches_memo(parent, sel, depth - 1, memo):
+            memo[key] = True
             return True
         parent = parent.parent
+    memo[key] = False
     return False
 
 
 def select(root: Element, selector: str) -> list[Element]:
     """Every element under ``root`` that a selector group matches, in document order, each once."""
     groups = parse_selector(selector)
-    return [el for el in root.iter() if el is not root and any(_matches(el, g) for g in groups)]
+    memos: list[dict[tuple[int, int], bool]] = [{} for _ in groups]
+    return [
+        el
+        for el in root.iter()
+        if el is not root and any(_matches_memo(el, g, len(g), m) for g, m in zip(groups, memos, strict=True))
+    ]

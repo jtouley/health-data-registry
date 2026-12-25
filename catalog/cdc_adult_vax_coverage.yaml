@@ -1,5 +1,6 @@
 id: cdc_adult_vax_coverage
 title: Vaccination Coverage among Adults (18+ Years)
+summary: "AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (AdultVaxView), from the Behavioral Risk Factor Surveillance System (BRFSS)"
 level: federal
@@ -49,7 +50,11 @@ conditions:
     - "Pneumococcal"
     - "Tetanus"
     - "Zoster (Shingles)"
-  aliases: []
+  aliases:
+    - alias: "Td or Tdap"
+      label: "Tetanus"
+      source: "https://data.cdc.gov/resource/aetd-68ew.json (the dose column of the Tetanus rows reads 'Td or Tdap', the tetanus-containing doses counted together; read 2026-12-23)"
+      review: publisher_codebook
 contract: contracts/cdc_adult_vax_coverage.odcs.yaml
 semantic_model: semantic/cdc_adult_vax_coverage.yaml
 status: draft

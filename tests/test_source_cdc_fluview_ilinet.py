@@ -19,7 +19,6 @@ from typing import Any
 import pytest
 
 from health_data_registry import adapters, tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
@@ -286,6 +285,18 @@ def test_check_signal_reads_the_weekly_percent(tmp_path: Path) -> None:
     (row,) = [r for r in out["rows"] if r[at["location"]] == "Michigan"]
     assert row[at["current_4_week_mean"]] == 6.0
     assert str(row[at["signal"]]).startswith("above historical limits")
+    # CDC's advice about comparing seasons, once; and not for a trend over a few weeks of one season.
+    (advice,) = [n for n in out["notes"] if n.startswith("CDC advises against comparing places or years")]
+    assert "between regions and seasons" in advice
+    trend = analysis.get_trend(
+        reg, eng, condition="influenza-like illness", location="Michigan", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict) and trend["rows"]
+    assert not any(n.startswith("CDC advises") for n in trend["notes"])
+    adjusted = analysis.age_adjust(
+        reg, eng, condition="influenza-like illness", location="Michigan", year=2025, source_id=DS, fmt="json"
+    )
+    assert isinstance(adjusted, dict) and any(n.startswith("CDC advises") for n in adjusted["notes"])
 
 
 # ------------------------------------------------------------------------------------------- the contract's rules
@@ -324,11 +335,10 @@ def _percent_sign(r: dict[str, str]) -> dict[str, str]:
         ([_percent_sign(r) for r in RECORDS], "place_percents_present"),
     ],
 )
-def test_a_lost_place_type_or_place_percent_holds_the_load_back(
+def test_a_lost_place_type_or_place_percent_fails_its_check(
     tmp_path: Path, rows: list[dict[str, str]], rule: str
 ) -> None:
-    with pytest.raises(QualityBlocked, match=rule):
-        _quality(tmp_path, rows)
+    assert _quality(tmp_path, rows)[rule] == "fail"
 
 
 def test_a_load_whose_weeks_stopped_warns(tmp_path: Path) -> None:

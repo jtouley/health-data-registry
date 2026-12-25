@@ -24,10 +24,12 @@ import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from health_data_registry import history
 from health_data_registry.access import HostLock, PaceState, PaceStore
 from health_data_registry.registry import Dataset
 from health_data_registry.store import RawFetch
@@ -94,6 +96,9 @@ class PersistedPace:
         host = (urlsplit(url).hostname or "").lower()
         if not host:
             raise ValueError(f"{url!r} names no host")
+        saved = getattr(self.get, "has", None)  # a response a crawl already saved asks the publisher nothing
+        if callable(saved) and saved(url, *args, **kwargs):
+            return self.get(url, *args, **kwargs)
         state = self.store.load(host)
         if state.last_request_at is not None:
             while (left := state.last_request_at + self.seconds - self.clock()) > 0:
@@ -102,6 +107,13 @@ class PersistedPace:
             PaceState(host=host, last_request_at=self.clock(), pace_s=self.seconds)
         )  # before sending
         return self.get(url, *args, **kwargs)
+
+    def for_source(self, source: Any) -> PersistedPace | Callable[..., RawFetch]:
+        """The getter bound to one source (adapters.scoped), still paced: the bound getter is wrapped too."""
+        bind = getattr(self.get, "for_source", None)
+        if not callable(bind):
+            return self
+        return PersistedPace(bind(source), self.store.root, self.seconds, clock=self.clock, sleep=self.sleep)
 
     def __getattr__(self, name: str) -> Any:  # the polite getter's other attributes (its log, its policy)
         return getattr(self.get, name)
@@ -113,7 +125,11 @@ class FillSummary:
     written: list[str] = field(default_factory=list)  # partitions stored by this run, in order
     rows: int = 0
     failed: str | None = None  # the partition that stopped the run, if one did
+    not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
+    warnings: list[str] = field(
+        default_factory=list
+    )  # data checks the read itself failed (reported, still stored), and places flagged person-level
 
 
 def fill(
@@ -123,13 +139,16 @@ def fill(
     *,
     only: Iterable[str] | None = None,
     hold_host: bool = True,
+    if_due: bool = False,
     clock: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
 ) -> FillSummary:
     """Read and store the source's partitions in order (only those named in `only`, when given). Stops at the first
-    partition that can't be read: the ones before it stay stored, and the summary names it and why."""
+    partition that can't be read: the ones before it stay stored, and the summary names it and why.
+
+    A source with `history` is read whole as one dated read (private.write_history); with `if_due`, only when its
+    declared days have passed since the newest read in the lake's private store."""
     from health_data_registry import private
-    from health_data_registry.adapters import pages
     from health_data_registry.crawl import MIN_INTERVAL_S
     from health_data_registry.fetch import FetchRefused
 
@@ -138,6 +157,8 @@ def fill(
         raise private.PrivateRefused(
             "not_modelled", f"{ds.id} has no models that run in memory, so it isn't filled page by page"
         )
+    if if_due and (checked_at := _not_due(lake, ds, clock())) is not None:
+        return FillSummary(ds.id, not_due=checked_at)
     wanted = set(only) if only is not None else None
     todo = [p for p in parts(ds) if wanted is None or p.name in wanted]
     if wanted is not None and (unknown := sorted(wanted - {p.name for p in todo})):
@@ -148,13 +169,9 @@ def fill(
     summary = FillSummary(ds.id)
     with HostLock(ds.entry.source.host) if hold_host else _Nothing():
         for part in todo:
-            records: list[dict[str, Any]] = []
-            fetches: list[RawFetch] = []
             try:
-                for page in pages(ds.entry, paced, fields=fields, scope=part.scope):
-                    fetches.append(page.fetch)
-                    records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
-                why = checked(ds, records, fetches)
+                records, fetches, person_level = _read_part(ds, paced, fields, part)
+                why = _judged(ds, records, fetches, person_level, summary)
             # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
             # stored stay, and the summary says where it stopped.
             except (FetchRefused, OSError, ValueError, RuntimeError) as e:
@@ -163,25 +180,118 @@ def fill(
             if why is not None:  # the stored copy of this place stays as it was
                 summary.failed, summary.reason = part.name, why
                 return summary
-            summary.rows += private.write_records(lake, ds, part.name, records, fetches)
-            summary.written.append(part.name)
+            _keep(lake, ds, part.name, records, fetches, person_level, summary)
     return summary
 
 
-def checked(ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch]) -> str | None:
+def _judged(
+    ds: Dataset,
+    records: list[dict[str, Any]],
+    fetches: list[RawFetch],
+    person_level: str,
+    summary: FillSummary,
+) -> str | None:
+    """Why the partition's checks keep the stored copy, or None. A flagged partition is stored nowhere it could be
+    served from (_keep), so its rows aren't checked."""
+    return None if person_level else checked(ds, records, fetches, summary.warnings)
+
+
+def _keep(
+    lake: Path,
+    ds: Dataset,
+    partition: str,
+    records: list[dict[str, Any]],
+    fetches: list[RawFetch],
+    person_level: str,
+    summary: FillSummary,
+) -> None:
+    """Store one partition that passed its checks, and count it in the summary. One flagged person-level is kept
+    and flagged, and not built into the rows the source is served from."""
+    from health_data_registry import private
+
+    if person_level:
+        _flag(lake, ds, partition, person_level, fetches, summary)
+        return
+    if ds.entry.history is None:
+        summary.rows += private.write_records(lake, ds, partition, records, fetches)
+    elif stored := private.write_history(lake, ds, records, fetches):
+        summary.rows += stored
+    else:
+        return  # unchanged since the newest stored read: recorded as checked, no new copy
+    summary.written.append(partition)
+
+
+def _not_due(lake: Path, ds: Dataset, now: float) -> str | None:
+    """The date of the newest stored read of a source with `history`, when its next read isn't due yet."""
+    from health_data_registry import private
+
+    if (rule := ds.entry.history) is None:
+        return None
+    reads, _, _ = private.history_reads(private.area(lake, ds.id), ds)
+    checked_at = history.last_checked(reads)
+    return None if history.is_due(rule, checked_at, datetime.fromtimestamp(now, UTC).date()) else checked_at
+
+
+def _read_part(
+    ds: Dataset, get: Any, fields: list[str], part: Any
+) -> tuple[list[dict[str, Any]], list[RawFetch], str]:
+    """One partition's records as read, the pages they came from, and why the row guard reads them as one row per
+    person ("" when it doesn't)."""
+    from health_data_registry.adapters import pages
+
+    records: list[dict[str, Any]] = []
+    fetches: list[RawFetch] = []
+    person_level = ""
+    for page in pages(ds.entry, get, fields=fields, scope=part.scope):
+        fetches.append(page.fetch)
+        person_level = person_level or page.person_level
+        records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
+    if ds.entry.history is not None:  # a dashboard's typed values, as text, exactly as a live read keeps them
+        records = [{k: None if v is None else str(v) for k, v in r.items()} for r in records]
+    return records, fetches, person_level
+
+
+def _flag(
+    lake: Path, ds: Dataset, partition: str, reason: str, fetches: list[RawFetch], summary: FillSummary
+) -> None:
+    """A place that reads as one row per person: its responses are saved (never a dashboard's, keeps_raw) and the
+    flag recorded; its rows are not stored, so what was stored of it before stays."""
+    from health_data_registry import private
+    from health_data_registry.landing import flag_person_level
+
+    if private.keeps_raw(ds):
+        private.write_raw_private(lake, ds, fetches)
+    flag_person_level(lake, ds.id, partition, reason, [f.sha256 for f in fetches])
+    summary.warnings.append(
+        f"{partition}: reads as one row per person ({reason.rstrip('.')}). It was saved and flagged, and nothing "
+        "was deleted; its rows aren't stored or served until masking on read is built."
+    )
+
+
+def checked(
+    ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch], failed: list[str] | None = None
+) -> str | None:
     """Run the source's models over one partition's records in memory, as an answer would, before they replace the
     stored copy: why they can't be stored (a check that didn't run), or None. A layout the staging refuses raises its
-    own refusal. Nothing is kept: the connection is in memory and closed."""
+    own refusal. Nothing is kept: the connection is in memory and closed.
+
+    For a source with `history` the checks see this read alone, before answers add the earlier reads to it, and
+    what failed is added to `failed`: a shrunken dashboard is stored and said, not hidden by the earlier rows."""
     import duckdb
 
     from health_data_registry.live import LiveProvenance, load_live
     from health_data_registry.quality import expected_ids, unchecked_message
 
+    if ds.entry.history is not None:
+        today = max(f.retrieved_at for f in fetches).astimezone(UTC).date().isoformat()
+        records = history.serve(ds.entry.history, [history.Read(today, records)]).rows
     con = duckdb.connect(":memory:")
     try:
         staged = load_live(
             con, ds, records, provenance=LiveProvenance("fill-check", tuple(f.sha256 for f in fetches))
         )
+        if failed is not None and ds.entry.history is not None:
+            failed.extend(staged.quality.caveats())
         return unchecked_message(
             ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract), publisher=ds.entry.publisher
         )

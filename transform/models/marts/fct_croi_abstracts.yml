@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: fct_croi_abstracts
-  description: 'One row per CROI abstract number and meeting year: every row of the private store''s complete years,
-    none removed, none added. Grain: abstract_number x year, the source contract''s primary key.'
+  description: 'One row per CROI abstract page: every row of the private store''s complete years, none removed,
+    none added. Grain: page_url, the source contract''s primary key.'
   config:
     materialized: table
     contract:
@@ -14,11 +14,10 @@ models:
   meta:
     contract: contracts/models/fct_croi_abstracts.odcs.yaml
     contract_id: fct_croi_abstracts
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
-    - abstract_number
-    - year
+    - page_url
     conformed_dimensions:
       place:
         none: 'An abstract has no one place: the places it names are a rule-based list (geography_tags), not where
@@ -31,7 +30,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_croi_abstracts_one_row_per_abstract_number_year
+      name: fct_croi_abstracts_one_row_per_page_url
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -41,8 +40,8 @@ models:
   columns:
   - name: abstract_number
     data_type: varchar
-    description: The abstract or electronic poster number CROI gives it, as its page prints it (e.g. 957). Numbers
-      restart each meeting, so it is one abstract only with the year.
+    description: The abstract or electronic poster number CROI gives it, as its page prints it such as 957,. Empty
+      when the page shows none; numbers restart each meeting.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -50,8 +49,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_croi_abstracts_abstract_number_filled
+        config:
+          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at; not the year it was later published.
@@ -62,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_year_not_null
   - name: conference
     data_type: varchar
     description: The conference, as the catalog entry names it (the same on every row).
@@ -74,11 +77,13 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_conference_not_null
   - name: title
     data_type: varchar
-    description: The abstract's title as its page's heading prints it, after the number and dash.
+    description: The abstract's title as its page's heading prints it, without the abstract's own number and dash;
+      empty when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -86,8 +91,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_croi_abstracts_title_filled
+        config:
+          severity: warn
   - name: authors
     data_type: varchar
     description: Authors' names exactly as CROI lists them on the abstract page; cite them with every use of the
@@ -106,7 +114,8 @@ models:
           severity: warn
   - name: session_type
     data_type: varchar
-    description: How the work was presented (e.g. poster or oral-abstract), written as CROI's page writes it.
+    description: How the work was presented (for example poster or oral-abstract), written as CROI's page writes
+      it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -136,7 +145,8 @@ models:
           severity: warn
   - name: category
     data_type: varchar
-    description: The topic CROI filed the abstract under (e.g. hiv-prevention), written as CROI's page writes it.
+    description: The topic CROI filed the abstract under (for example hiv-prevention), written as CROI's page writes
+      it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -159,8 +169,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_page_url_not_null
   - name: poster_url
     data_type: varchar
     description: Link to the poster PDF on CROI's site, when the page links one; the PDF is never fetched or copied.
@@ -237,6 +248,16 @@ models:
         name: fct_croi_abstracts_geography_tags_filled
         config:
           severity: warn
+  - name: parse_problems
+    data_type: varchar
+    description: What couldn't be read from the abstract's page, field by field; empty when everything was read.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: parse_problems
+      unit: null
+      codes: []
+      missing_codes: []
   - name: source_url
     data_type: varchar
     description: 'The page the row was read from: the abstract''s page, the same link as page_url (hard rule 8).'
@@ -247,8 +268,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_source_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of that page as received, kept only in the private area of the maintainer's lake (hard
@@ -260,8 +282,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_raw_sha256_not_null
   - name: retrieved_at
     data_type: timestamp
     description: 'When this registry read the abstract''s page on CROI''s site (UTC): the ''accessed'' date to cite.'
@@ -272,8 +295,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_retrieved_at_not_null
   - name: store_version
     data_type: varchar
     description: 'The version of the private store the row was read from: ''private-'' and a digest of the sha256
@@ -285,8 +309,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_store_version_not_null
   - name: store_sha256
     data_type: varchar
     description: The sha256 of the private partition file the row was read from, checked against its manifest before
@@ -298,5 +323,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstracts_store_sha256_not_null

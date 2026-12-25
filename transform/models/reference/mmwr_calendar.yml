@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: mmwr_calendar_mmwr_year_not_null
   - name: mmwr_week
     data_type: bigint
     description: MMWR week within the year, from 1 to 52, or 53 in a 53-week year.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: mmwr_calendar_mmwr_week_not_null
   - name: week_start
     data_type: date
     description: The Sunday the MMWR week starts.
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: mmwr_calendar_week_start_not_null
   - name: week_end
     data_type: date
     description: The Saturday the MMWR week ends.
@@ -70,5 +73,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: mmwr_calendar_week_end_not_null

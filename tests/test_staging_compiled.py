@@ -19,8 +19,6 @@ import pytest
 from health_data_registry import live, staging
 from health_data_registry.registry import load_registry
 from health_data_registry.staging import (
-    ContractLayoutRefused,
-    PublisherDataRefused,
     StagingReport,
     stage,
     stage_compiled,
@@ -37,20 +35,23 @@ def test_the_ordinary_staging_path_takes_no_sql_of_its_own(fn: Callable[..., obj
     assert "query" not in params and "compiled" not in params
 
 
+def _called(node: ast.AST) -> str | None:
+    """The name a call node calls, or None."""
+    if not isinstance(node, ast.Call):
+        return None
+    return getattr(node.func, "id", getattr(node.func, "attr", None))
+
+
 def _calls(name: str) -> list[tuple[str, str]]:
     """(module file, enclosing function) of every call to `name` in the package's source."""
-    out: list[tuple[str, str]] = []
-    for path in sorted(SRC.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for fn in ast.walk(tree):
-            if not isinstance(fn, ast.FunctionDef):
-                continue
-            for node in ast.walk(fn):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name | ast.Attribute):
-                    called = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
-                    if called == name:
-                        out.append((path.name, fn.name))
-    return out
+    return [
+        (path.name, fn.name)
+        for path in sorted(SRC.rglob("*.py"))
+        for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(fn, ast.FunctionDef)
+        for node in ast.walk(fn)
+        if _called(node) == name
+    ]
 
 
 def test_compiled_staging_sql_is_run_only_by_the_live_read() -> None:
@@ -77,10 +78,14 @@ def test_compiled_staging_runs_every_staging_check(tmp_path: Path) -> None:
     assert report == stage(con, ds.contract, "raw", table="plain", present=fields)
     con.execute("DROP TABLE stg")
 
-    with pytest.raises(ContractLayoutRefused, match="no longer have the field m2"):
-        stage_compiled(con, ds.entry, ds.contract, "raw", compiled, table="stg", present=fields - {"m2"})
-    con.execute("UPDATE raw SET states = NULL WHERE year = '2023' AND m1 = '2'")
-    with pytest.raises(PublisherDataRefused, match="1 empty value in reporting_area"):
-        stage_compiled(con, ds.entry, ds.contract, "raw", compiled, table="stg", present=fields)
-    tables = {r[0] for r in con.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
-    assert tables == {"raw", "plain"}  # a refusal keeps no table
+    # Nothing is refused (ELT): an absent field and an empty required value are reported, as stage reports them.
+    absent = stage_compiled(
+        con, ds.entry, ds.contract, "raw", compiled, table="absent", temp=True, present=fields - {"m2"}
+    )
+    assert absent.absent == ("m2",)
+    con.execute("UPDATE raw SET states = NULL WHERE m1 = '2'")
+    got = stage_compiled(
+        con, ds.entry, ds.contract, "raw", compiled, table="empty", temp=True, present=fields
+    )
+    assert any(p[0] == "reporting_area" and p[2] == 1 for p in got.problems)
+    assert got == stage(con, ds.contract, "raw", table="plain_empty", present=fields)
