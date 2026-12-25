@@ -1497,6 +1497,33 @@ def test_a_hand_written_model_gets_its_derived_by_tests_and_conformed_meta() -> 
     }
 
 
+def test_a_new_respnet_period_kind_trips_its_warning() -> None:
+    """#434: the declared-values test accepts the CASE's own fallback, so a new period kind (CDC's column label also
+    names Year and Month) passed every test. Run the generated mart's expression on one, then the warning's check."""
+    files = tg.generate(load_registry(REPO))
+    sql = files[tg.MODELS_DIR / "marts" / "fct_cdc_respnet.sql"]
+    (case,) = [
+        line.strip().rstrip(",") for line in sql.splitlines() if line.strip().endswith('as "period_grain",')
+    ]
+    db = duckdb.connect()
+    db.execute("CREATE TABLE t (date_type VARCHAR)")
+    db.executemany("INSERT INTO t VALUES (?)", [("Week Ending Date",), ("Season",), ("Month",)])
+    model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_cdc_respnet.yml"])["models"][0]
+    column = next(c for c in model["columns"] if c["name"] == "period_grain")
+    (warning,) = [
+        spec
+        for test in column["data_tests"]
+        for spec in test.values()
+        if spec["name"] == "fct_cdc_respnet_period_grain_never_otherwise"
+    ]
+    assert warning["config"] == {"severity": "warn"}
+    banned = ", ".join(warning["arguments"]["value_set"])
+    caught = db.execute(
+        f"SELECT date_type FROM (SELECT date_type, {case} FROM t) WHERE period_grain IN ({banned})"
+    )
+    assert caught.fetchall() == [("Month",)]
+
+
 def test_a_hand_written_derived_by_reads_no_source() -> None:
     for spec in (
         {"value": {"catalog": "title"}},
