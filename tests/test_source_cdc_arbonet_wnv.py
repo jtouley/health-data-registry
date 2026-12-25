@@ -46,11 +46,12 @@ RECORDS = [
 ]
 # A synthetic Census denominator: one Michigan row a year.
 POP = [{"SUMLEV": "040", "REGION": "2", "DIVISION": "3", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2021, 2026)]  # fmt: skip
+        "CTYNAME": "Michigan", **{f"POPESTIMATE{y}": "1000000" for y in range(2020, 2026)}}]  # fmt: skip
 
 
 @pytest.fixture
 def real(tmp_path: Path) -> tuple[Registry, Engine]:
+    """The real registry over a lake of the made-up arbovirus rows and a made-up Census file."""
     reg = load_registry(ROOT)
     lake = tmp_path / "lake"
     lake.mkdir()

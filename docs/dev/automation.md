@@ -646,7 +646,7 @@ fails until `make fuzz-requirements` is run and its output committed.
 |---|---|---|
 | `fuzz_sql_guard` | `sql_guard.guard_sql` | Refuses with `SqlRefused`, or what it accepts is, by DuckDB's own parse of the generated SQL, one SELECT reading catalogued tables or its CTEs, calling only allowlisted functions, joining only declared pairs, with a LIMIT no larger than the cap |
 | `fuzz_sitemap_parse` | `sitemaps.parse` | Pages or child sitemaps, or `SitemapError` |
-| `fuzz_https_csv` | `adapters/https_csv.records`, with and without the wide-to-long pivot | Text records, or `ValueError` |
+| `fuzz_https_csv` | `adapters/https_csv.records` | Text records, or `ValueError` |
 | `fuzz_json_adapters` | `adapters/socrata` and `adapters/who_gho` pages and field lists | Flat records, no more than `max_rows` in all, or `ValueError` |
 
 Any other exception, a timeout or running out of memory is a finding. File it as an issue with a minimal

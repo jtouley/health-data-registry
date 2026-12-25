@@ -161,16 +161,15 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 # #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too, but moving the flag
 # codes to enum (#1152) is a schema-class change, so no NNDSS release built before it is read any more. The county
 # populations' server type (#301) is metadata, so a release built before it is.
-METADATA = {
-    "census_county_pop": (
-        "0.3.0",
-        "0.3.1",
-        "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
-    ),
-}
+METADATA = {}
 # Release texts no longer read without a rebuilt release: #471's countsDeaths, and #1116's place declarations (both
 # schema-class changes; arln, nssp ed trajectories and the annual tables were read with no decision until #1116).
 REBUILD = {
+    "census_county_pop": (
+        "0.3.0",
+        "0.4.0",
+        "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
+    ),
     "cdc_nndss_weekly": (
         "0.7.0",
         "0.8.1",

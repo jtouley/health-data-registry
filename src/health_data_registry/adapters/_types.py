@@ -31,7 +31,7 @@ def _odata(read: Read) -> Iterator[Page]:
 def _https_csv(read: Read) -> Iterator[Page]:
     from health_data_registry.adapters import https_csv
 
-    return https_csv.pages(read.entry, read.get, max_rows=read.max_rows, fields=read.fields)
+    return https_csv.pages(read.entry, read.get, max_rows=read.max_rows)
 
 
 def _tableau(read: Read) -> Iterator[Page]:

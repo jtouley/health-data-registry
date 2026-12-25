@@ -69,7 +69,7 @@ RECORDS = [
 ]  # fmt: skip
 # A synthetic Census denominator: one state row a year, so the nation's population is that row.
 POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2021, 2025)]  # fmt: skip
+        "CTYNAME": "Michigan", **dict.fromkeys([f"POPESTIMATE{y}" for y in range(2020, 2026)], "1000000")}]  # fmt: skip
 
 
 @pytest.fixture

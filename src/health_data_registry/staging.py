@@ -585,6 +585,21 @@ def _refuse_wrong_cardinality(
         )
 
 
+def _population_rows(
+    con: duckdb.DuckDBPyConnection, relation: str, fields: Sequence[str]
+) -> list[dict[str, Any]]:
+    """The first staged values of the columns named as a population, for the row guard: it takes such a column for a
+    count only where it holds numbers on the rows read. No other value is shown to it."""
+    from health_data_registry.adapters.row_guard import is_population_field
+
+    if not any(is_population_field(f) for f in fields):
+        return []
+    got = con.execute(" ".join(["SELECT * FROM", relation, "LIMIT 1000"]))  # the caller's own relation
+    names = [d[0] for d in got.description]
+    wanted = [(i, n) for i, n in enumerate(names) if is_population_field(n)]
+    return [{n: row[i] for i, n in wanted} for row in got.fetchall()]
+
+
 def stage_entry(
     con: duckdb.DuckDBPyConnection,
     entry: CatalogEntry,
@@ -614,7 +629,8 @@ def stage_entry(
     person_level = ""
     try:
         staged = sorted(fields if fields is not None else made_fields(entry))
-        check_tagged(f"{entry.id} (staged)", staged, tags=PiiTags.of(contract, staged=True))
+        rows = _population_rows(con, sql, staged)
+        check_tagged(f"{entry.id} (staged)", staged, rows, PiiTags.of(contract, staged=True))
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
             raise

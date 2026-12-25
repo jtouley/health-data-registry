@@ -34,8 +34,7 @@ def lake(tmp_path: Path) -> tuple[Registry, Engine]:
     reg, _, lake = _lake(tmp_path, RECORDS)
     pop = [
         {"SUMLEV": "040", "REGION": "2", "DIVISION": "3", "STATE": st, "COUNTY": "000", "STNAME": name,
-         "CTYNAME": name, "YEAR": str(y), "POPESTIMATE": "10000000"}
-        for y in (2020, 2021, 2022, 2023)
+         "CTYNAME": name, **{f"POPESTIMATE{y}": "10000000" for y in range(2020, 2026)}}
         for st, name in (("26", "Michigan"), ("39", "Ohio"))
     ]  # fmt: skip
     f = tmp_path / "census.ndjson"
@@ -139,7 +138,7 @@ def test_a_year_before_the_census_estimates_says_which_years_they_cover(
     [row] = _rows(analysis.get_rate(reg, eng, condition="Lyme disease", locations=["Michigan"], year=2007))
     assert row["rate_per_100k"] == ""
     assert (
-        "no Census population estimate for 2007 (the Census estimates loaded here cover 2020-2023)"
+        "no Census population estimate for 2007 (the Census estimates loaded here cover 2020-2025)"
         in row["flags"]
     )
     # Each computed row names its denominator and its interval method.

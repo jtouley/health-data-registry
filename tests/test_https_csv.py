@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from health_data_registry.adapters import https_csv, pages, publisher_fields
-from health_data_registry.registry import CatalogEntry, SemanticModel, Source, WideToLong
+from health_data_registry.crawl import refresh_dataset
+from health_data_registry.quality import PersonLevelFlagged
+from health_data_registry.registry import CatalogEntry, SemanticModel, Source, load_registry
+from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import RawFetch
 
 URL = "https://www2.census.gov/toy/co-est-toy.csv"
@@ -29,13 +33,6 @@ def entry(**source: object) -> CatalogEntry:
         "landing_url": "https://www.census.gov/toy.html",
         "api_url": URL,
         "encoding": "latin-1",
-        "reshape": {
-            "wide_to_long": {
-                "keep": ["SUMLEV", "STATE", "COUNTY", "STNAME", "CTYNAME"],
-                "stubs": ["POPESTIMATE"],
-                "key_field": "YEAR",
-            }
-        },
     }
     base.update(source)
     return CatalogEntry.model_validate(
@@ -61,37 +58,23 @@ def fetcher(content: bytes = FILE):  # type: ignore[no-untyped-def]
     return get
 
 
-def test_pivot_is_structural_and_keeps_values_and_raw_bytes() -> None:
+def test_every_column_is_kept_as_published_with_the_raw_bytes() -> None:
     get = fetcher()
-    got = list(pages(entry(), get))
+    got = list(pages(entry(), get, fields=["STNAME"]))  # the contract's fields never narrow the records
     assert len(got) == 1 and get.calls == [URL]  # one fetch, no paging
     assert got[0].fetch.content == FILE  # raw bytes kept unchanged
     recs = got[0].records
-    assert len(recs) == 3 * 2
-    assert recs[0] == {"SUMLEV": "040", "STATE": "35", "COUNTY": "000", "STNAME": "New Mexico",
-                       "CTYNAME": "New Mexico", "YEAR": "2020", "POPESTIMATE": "101"}  # fmt: skip
-    assert recs[3]["CTYNAME"] == "Doña Ana County" and recs[3]["YEAR"] == "2021"
-    assert recs[3]["POPESTIMATE"] == "62"
-    # Every published value comes through once, unchanged; nothing else is computed.
-    assert sorted(r["POPESTIMATE"] for r in recs) == sorted(["101", "102", "61", "62", "40", "40"])
-    assert all("ESTIMATESBASE2020" not in r and "BIRTHS2021" not in r for r in recs)
-
-
-def test_fields_and_max_rows_and_no_reshape() -> None:
-    recs = list(pages(entry(), fetcher(), fields=["YEAR", "POPESTIMATE"], max_rows=4))[0].records
-    assert len(recs) == 4 and set(recs[0]) == {"YEAR", "POPESTIMATE"}
-    plain = https_csv.records(entry(reshape=None), FILE)
-    assert len(plain) == 3 and plain[1]["POPESTIMATE2021"] == "62"
-    assert publisher_fields(entry(reshape=None), fetcher()) >= {"POPESTIMATE2020", "SUMLEV"}
+    assert recs == https_csv.records(entry(), FILE) and len(recs) == 3
+    assert set(recs[0]) == {"SUMLEV", "STATE", "COUNTY", "STNAME", "CTYNAME", "ESTIMATESBASE2020",
+                            "POPESTIMATE2020", "POPESTIMATE2021", "BIRTHS2021"}  # fmt: skip
+    assert recs[1]["CTYNAME"] == "Doña Ana County" and recs[1]["POPESTIMATE2021"] == "62"
+    assert len(list(pages(entry(), fetcher(), max_rows=2))[0].records) == 2
 
 
 def test_publisher_fields_report_drift() -> None:
-    assert publisher_fields(entry(), fetcher()) == {"SUMLEV", "STATE", "COUNTY", "STNAME", "CTYNAME", "YEAR",
-                                                     "POPESTIMATE"}  # fmt: skip
+    assert {"STNAME", "POPESTIMATE2020", "BIRTHS2021"} <= publisher_fields(entry(), fetcher())
     renamed = FILE.replace(b"STNAME", b"STATENAME")
     assert "STNAME" not in publisher_fields(entry(), fetcher(renamed))
-    with pytest.raises(ValueError, match="no columns named"):
-        publisher_fields(entry(), fetcher(FILE.replace(b"POPESTIMATE", b"POPEST")))
 
 
 @pytest.mark.parametrize(
@@ -108,30 +91,10 @@ def test_malformed_files_are_refused(content: bytes, match: str) -> None:
         https_csv.read_rows(entry(), content)
 
 
-def test_pivot_refuses_layouts_it_cannot_pivot_exactly() -> None:
-    header = ["ID", "A2020", "A2021", "B2020"]
-    rows = [{"ID": "1", "A2020": "5", "A2021": "6", "B2020": "7"}]
-    ragged = WideToLong(keep=["ID"], stubs=["A", "B"], key_field="YEAR")
-    with pytest.raises(ValueError, match="same keys"):
-        https_csv.wide_to_long(ragged, header, rows)
-    with pytest.raises(ValueError, match="no longer has"):
-        https_csv.wide_to_long(WideToLong(keep=["GONE"], stubs=["A"], key_field="YEAR"), header, rows)
-    with pytest.raises(ValueError, match="overwrite"):
-        https_csv.wide_to_long(WideToLong(keep=["ID"], stubs=["A"], key_field="ID"), header, rows)
-    two = https_csv.wide_to_long(
-        WideToLong(keep=["ID"], stubs=["A", "B"], key_field="Y"),
-        ["ID", "A2020", "B2020", "A2021", "B2021"],
-        [{"ID": "1", "A2020": "5", "B2020": "7", "A2021": "6", "B2021": "8"}],
-    )
-    assert two == [{"ID": "1", "Y": "2020", "A": "5", "B": "7"}, {"ID": "1", "Y": "2021", "A": "6", "B": "8"}]
-
-
 def test_source_rules() -> None:
     with pytest.raises(ValidationError, match="https_csv"):
         Source(portal="socrata", host="data.cdc.gov", dataset="x", landing_url="https://a", api_url="https://a",
                encoding="latin-1")  # fmt: skip
-    with pytest.raises(ValidationError):
-        entry(reshape={"wide_to_long": {"keep": [], "stubs": ["A"], "key_field": "Y", "key_pattern": "("}})
 
 
 def test_weekly_series_rules() -> None:
@@ -151,21 +114,39 @@ def test_weekly_series_rules() -> None:
             SemanticModel.model_validate({**base, "series": [bad]})
 
 
-def test_the_layouts_year_columns_are_required_exactly() -> None:
-    """Outside review: a renamed, missing or extra POPESTIMATE<year> column fails loudly, never pivots."""
-    from health_data_registry.adapters import pages
+@pytest.mark.parametrize(
+    ("years", "match"),
+    [
+        (range(2020, 2027), "for keys its layout doesn't list"),
+        (range(2020, 2025), "no longer has the columns POPESTIMATE2025"),
+    ],
+)
+def test_the_layouts_year_columns_are_required_exactly(tmp_path: Path, years: range, match: str) -> None:
+    """Outside review: a renamed, missing or extra POPESTIMATE<year> column fails the load, never pivots."""
+    ds = load_registry().get("census_county_pop")
+    head = ["SUMLEV", "REGION", "DIVISION", "STATE", "COUNTY", "STNAME", "CTYNAME"]
+    lines = [
+        [*head, *(f"POPESTIMATE{y}" for y in years)],
+        ["040", "3", "5", "26", "000", "Michigan", "Michigan"],
+    ]
+    lines[1] += ["100"] * len(years)
+    body = "".join(",".join(line) + "\n" for line in lines).encode("latin-1")
+    with pytest.raises(ContractLayoutRefused, match=match):
+        refresh_dataset(ds, tmp_path, fetcher(body))
 
-    def with_years(years: list[str]) -> CatalogEntry:
-        e = entry()
-        assert e.source.reshape is not None
-        wtl = e.source.reshape.wide_to_long.model_copy(update={"expected_keys": years})
-        reshape = e.source.reshape.model_copy(update={"wide_to_long": wtl})
-        return e.model_copy(update={"source": e.source.model_copy(update={"reshape": reshape})})
 
-    assert list(pages(with_years(["2020", "2021"]), fetcher(), fields=["YEAR", "POPESTIMATE"]))
-    for years in (["2020", "2021", "2022"], ["2020"]):
-        with pytest.raises(ValueError, match="layout lists exactly"):
-            list(pages(with_years(years), fetcher(), fields=["YEAR", "POPESTIMATE"]))
-    renamed = FILE.replace(b"POPESTIMATE2021", b"POPESTIMATE2O21")
-    with pytest.raises(ValueError, match="layout lists exactly"):
-        list(pages(with_years(["2020", "2021"]), fetcher(renamed), fields=["YEAR", "POPESTIMATE"]))
+@pytest.mark.parametrize(("people", "flagged"), [("100", False), ("x", True)])
+def test_a_population_table_by_age_and_sex_passes_the_staged_check_on_its_numbers(
+    tmp_path: Path, people: str, flagged: bool
+) -> None:
+    """The staged POPESTIMATE column is a count only where it holds numbers, as the page check has it."""
+    ds = load_registry().get("census_state_pop_age")
+    head = ["SUMLEV", "REGION", "DIVISION", "STATE", "NAME", "SEX", "ORIGIN", "RACE", "AGE"]
+    line = ["040", "3", "5", "26", "Michigan", "1", "1", "1", "34", *([people] * 6)]
+    header = [*head, *(f"POPESTIMATE{y}" for y in range(2020, 2026))]
+    body = f"{','.join(header)}\n{','.join(line)}\n".encode("latin-1")
+    if flagged:
+        with pytest.raises(PersonLevelFlagged, match="one row per case"):
+            refresh_dataset(ds, tmp_path, fetcher(body))
+    else:
+        assert refresh_dataset(ds, tmp_path, fetcher(body)).person_level == ""

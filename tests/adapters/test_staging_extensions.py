@@ -557,12 +557,15 @@ def test_a_contract_key_without_the_unpivots_key_field_is_refused(tmp_path: Path
         load_registry(write_registry(tmp_path / "nokey", catalog=WIDE_CATALOG))
 
 
-def test_reshape_and_a_staging_extension_together_are_refused() -> None:
+def test_a_file_has_no_second_way_to_be_reshaped_on_load() -> None:
     from tests.adapters.helpers import entry
 
-    with pytest.raises(ValidationError, match="reshapes its file once"):
-        entry("https_csv", None, reshape={"wide_to_long": {"keep": ["STATE"], "stubs": ["POP"], "key_field": "YEAR"}},
-              extensions=[{"name": "wide_to_long", "hook": "staging", "args": ARGS}])  # fmt: skip
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        entry(
+            "https_csv",
+            None,
+            reshape={"wide_to_long": {"keep": ["STATE"], "stubs": ["POP"], "key_field": "YEAR"}},
+        )
 
 
 def test_an_html_table_row_field_the_contract_does_not_read_is_refused(tmp_path: Path) -> None:

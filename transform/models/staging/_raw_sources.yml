@@ -8913,11 +8913,11 @@ sources:
         the exact bytes the publisher sent.'
   - name: census_county_pop
     description: 'Raw records of County and state resident population estimates, July 1, 2020-2025 (Census Vintage
-      2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the publisher''s own fields,
-      or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
-      the dataset''s LATEST pointer names is read.'
+      2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the file exactly as the publisher
+      laid it out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is
+      read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/census_county_pop.odcs.yaml
       load: snapshot
       load_key: []
@@ -8927,12 +8927,16 @@ sources:
       - COUNTY
       - CTYNAME
       - DIVISION
-      - POPESTIMATE
+      - POPESTIMATE2020
+      - POPESTIMATE2021
+      - POPESTIMATE2022
+      - POPESTIMATE2023
+      - POPESTIMATE2024
+      - POPESTIMATE2025
       - REGION
       - STATE
       - STNAME
       - SUMLEV
-      - YEAR
       live_only: false
     columns:
     - name: COUNTY
@@ -8948,11 +8952,42 @@ sources:
       data_type: varchar
       description: Publisher field DIVISION, as text; read into division (Census division code, 1 New England to
         9 Pacific (publisher key).)
-    - name: POPESTIMATE
+    - name: POPESTIMATE2020
       data_type: varchar
-      description: 'Publisher field POPESTIMATE, as text; read into population (Estimated resident population on
-        July 1 of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state
-        or states within the nation, but never a state row to its own counties.)'
+      description: 'Publisher field POPESTIMATE2020, as text: the value of POPESTIMATE for YEAR = 2020, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2021
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2021, as text: the value of POPESTIMATE for YEAR = 2021, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2022
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2022, as text: the value of POPESTIMATE for YEAR = 2022, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2023
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2023, as text: the value of POPESTIMATE for YEAR = 2023, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2024
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2024, as text: the value of POPESTIMATE for YEAR = 2024, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2025
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2025, as text: the value of POPESTIMATE for YEAR = 2025, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
     - name: REGION
       data_type: varchar
       description: 'Publisher field REGION, as text; read into region (Census region code: 1 Northeast, 2 Midwest,
@@ -8969,10 +9004,6 @@ sources:
       data_type: varchar
       description: 'Publisher field SUMLEV, as text; read into sumlev (Geographic level of the row: 040 a state
         (or DC), 050 a county or county equivalent (publisher''s SUMLEV key). Kept as text so the leading zero stays.)'
-    - name: YEAR
-      data_type: varchar
-      description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on
-        July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -8984,10 +9015,10 @@ sources:
   - name: census_state_pop_age
     description: 'Raw records of State resident population by single year of age, sex, race and Hispanic origin,
       July 1, 2020-2025 (Census Vintage 2025, SC-EST2025-ALLDATA6) as the adapter hands them on, every value as
-      text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
-      staging model). Only the full load the dataset''s LATEST pointer names is read.'
+      text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full load
+      the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/census_state_pop_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -8998,13 +9029,17 @@ sources:
       - DIVISION
       - NAME
       - ORIGIN
-      - POPESTIMATE
+      - POPESTIMATE2020
+      - POPESTIMATE2021
+      - POPESTIMATE2022
+      - POPESTIMATE2023
+      - POPESTIMATE2024
+      - POPESTIMATE2025
       - RACE
       - REGION
       - SEX
       - STATE
       - SUMLEV
-      - YEAR
       live_only: false
     columns:
     - name: AGE
@@ -9026,12 +9061,48 @@ sources:
       description: 'Publisher field ORIGIN, as text; read into origin (Hispanic origin: 0 Total, 1 Not Hispanic,
         2 Hispanic (publisher key). Hispanic origin is an ethnicity, not a race; Hispanics may be of any race. 0
         is the sum of 1 and 2.)'
-    - name: POPESTIMATE
+    - name: POPESTIMATE2020
       data_type: varchar
-      description: 'Publisher field POPESTIMATE, as text; read into population (Estimated resident population on
-        July 1 of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin,
-        race and single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin
-        0) to its parts.)'
+      description: 'Publisher field POPESTIMATE2020, as text: the value of POPESTIMATE for YEAR = 2020, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2021
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2021, as text: the value of POPESTIMATE for YEAR = 2021, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2022
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2022, as text: the value of POPESTIMATE for YEAR = 2022, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2023
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2023, as text: the value of POPESTIMATE for YEAR = 2023, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2024
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2024, as text: the value of POPESTIMATE for YEAR = 2024, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2025
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2025, as text: the value of POPESTIMATE for YEAR = 2025, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
     - name: RACE
       data_type: varchar
       description: 'Publisher field RACE, as text; read into race (Race group (publisher key): 1 White alone, 2
@@ -9054,10 +9125,6 @@ sources:
       data_type: varchar
       description: 'Publisher field SUMLEV, as text; read into sumlev (Geographic level of the row: 040 a state
         or DC (publisher''s SUMLEV key; the only level in this file). Kept as text so the leading zero stays.)'
-    - name: YEAR
-      data_type: varchar
-      description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on
-        July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

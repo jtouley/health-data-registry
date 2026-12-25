@@ -59,7 +59,6 @@ PORTAL_TYPES: Final[dict[str, str]] = {
 # blocks). Set on a source of another type, they are refused: one place for each setting.
 LEGACY_FIELDS: Final[dict[str, str]] = {
     "encoding": "https_csv",
-    "reshape": "https_csv",
     "tableau": "tableau",
     "supplements": "doi",
     "enrich_hosts": "doi",
@@ -256,7 +255,7 @@ class ODataConfig(Strict):
 
 
 class HttpsCsvConfig(Strict):
-    """https_csv keeps its settings (``encoding``, ``reshape``) on the shared block for one release; no block."""
+    """https_csv keeps its setting (``encoding``) on the shared block for one release; no block."""
 
 
 def _member_path(v: str, field: str) -> str:

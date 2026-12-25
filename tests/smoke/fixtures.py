@@ -100,9 +100,9 @@ NNDSS_ROWS: list[dict[str, Any]] = [
 # Census July 1 estimates: the denominator get_rate divides by (state rows, SUMLEV 040). Made-up population.
 CENSUS_ROWS: list[dict[str, Any]] = [
     {"SUMLEV": "040", "REGION": "2", "DIVISION": "3", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-     "CTYNAME": "Michigan", "YEAR": "2024", "POPESTIMATE": "1000000"},
+     "CTYNAME": "Michigan", **{f"POPESTIMATE{y}": "1000000" for y in range(2020, 2026)}},
     {"SUMLEV": "050", "REGION": "2", "DIVISION": "3", "STATE": "26", "COUNTY": "163", "STNAME": "Michigan",
-     "CTYNAME": "Wayne County", "YEAR": "2024", "POPESTIMATE": "250000"},
+     "CTYNAME": "Wayne County", **{f"POPESTIMATE{y}": "250000" for y in range(2020, 2026)}},
 ]  # fmt: skip
 
 

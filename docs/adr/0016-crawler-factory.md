@@ -208,9 +208,9 @@ Each `staging` extension also declares its cardinality: `1:1`, or `1:n` with n t
 equal raw rows times n), beside the one-row-per-key test `transform_gen` already emits, so a reshape that drops or
 duplicates rows stops the load.
 
-The `wide_to_long` pivot shows the ELT boundary. Today `https_csv.wide_to_long` (configured by the catalog's
-`source.reshape`) pivots the Census file before storage, so the raw layer holds our layout (#104 finding 5). As an
-extension it is declared with `hook: staging`: the raw layer keeps the file's own wide columns, and the shared
+The `wide_to_long` pivot shows the ELT boundary. The Census files were once pivoted before storage by a catalog
+`source.reshape` block, so the raw layer held our layout (#104 finding 5). Since #162 the pivot is only this
+extension, declared with `hook: staging`: the raw layer keeps the file's own wide columns, and the shared
 projection applies the pivot as DuckDB `UNPIVOT` SQL built from the extension's arguments (no new dbt package), with
 the same refusals: ragged stubs, keys other than `expected_keys`.
 

@@ -131,6 +131,13 @@ CHECK_TYPES: dict[str, CheckType] = {
         arguments={"compare_model": "{compare}"},
         required=frozenset({"model", "compare"}),
     ),
+    "row_count_times": CheckType(  # a staging step that makes a fixed number of rows from each raw row
+        test="dbt_expectations.expect_table_row_count_to_equal_other_table_times_factor",
+        scope="table",
+        params={"model": "model", "compare": "layer", "factor": "number"},
+        arguments={"compare_model": "{compare}", "factor": "{factor}"},
+        required=frozenset({"model", "compare", "factor"}),
+    ),
     "total_matches": CheckType(
         test="dbt_expectations.expect_table_aggregation_to_equal_other_table",
         scope="column",

@@ -134,7 +134,7 @@ def test_a_refresh_reads_the_contract_fields_up_to_the_row_limit_into_its_lake(
     made = refresh_dataset(ds, tmp_path, get, max_rows=1)
     assert made.partial and lakes == [tmp_path]
     (url,) = get.urls
-    assert "limit=1" in url and all(c.source_field in url for c in ds.contract.columns)
+    assert "limit=1" in url and "select" not in url  # every column is asked for
 
 
 def test_a_load_read_over_robots_txt_says_so_beside_its_records(tmp_path: Path, registry: Registry) -> None:

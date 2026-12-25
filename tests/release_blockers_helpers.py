@@ -20,9 +20,9 @@ SCREEN = "Candida auris, screening"
 LEGIO = "Legionellosis"
 
 
-def census(state: str, fips: str, year: int, pop: str) -> dict[str, Any]:
+def census(state: str, fips: str, pop: str) -> dict[str, Any]:
     return {"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": fips, "COUNTY": "000", "STNAME": state,
-            "CTYNAME": state, "YEAR": str(year), "POPESTIMATE": pop}  # fmt: skip
+            "CTYNAME": state, **{f"POPESTIMATE{y}": pop for y in range(2020, 2026)}}  # fmt: skip
 
 
 def weeks(area: str, label: str, year: int, counts: list[int | None], *, summary: bool = False) -> list[Any]:
@@ -79,11 +79,12 @@ NNDSS_ROWS: list[dict[str, Any]] = [
 ]
 
 
-CENSUS_ROWS = (
-    [census("New Jersey", "34", y, "900000") for y in (2021, 2022, 2023, 2024, 2025)]
-    + [census("Michigan", "26", y, "1000000") for y in (2021, 2022, 2023, 2024)]
-    + [census("Ohio", "39", 2024, "1200000"), census("New York", "36", 2024, "2000000")]
-)
+CENSUS_ROWS = [
+    census("New Jersey", "34", "900000"),
+    census("Michigan", "26", "1000000"),
+    census("Ohio", "39", "1200000"),
+    census("New York", "36", "2000000"),
+]
 
 
 def _lake(tmp_path: Path, reg: Registry, nndss_rows: list[dict[str, Any]]) -> Engine:
