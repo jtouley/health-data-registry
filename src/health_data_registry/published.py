@@ -39,6 +39,7 @@ from health_data_registry.publisher_advice import (
 from health_data_registry.query import BREAKDOWN_PREFIX, PART_PERIODS, Engine, QueryRefused
 from health_data_registry.registry import (
     AdviceUse,
+    Column,
     Dataset,
     Registry,
     Series,
@@ -142,6 +143,12 @@ def period(value: Any, grain: str | None, week_ends: str | None = None) -> Perio
         if stop >= start:
             return Period(text, None, (start + stop) / 2.0)
     return Period(text, None, None)
+
+
+def _period_of(col: Column, value: Any, grain: str | None, week_ends: str | None) -> Period:
+    """The period of a row's time value: one printed with its publisher's mark ("2024*") is read as the period,
+    and the row's status keeps the mark."""
+    return period(col.period_value(value) if col.period_marks else value, grain, week_ends)
 
 
 def incomplete_period(status: str) -> str:
@@ -299,6 +306,7 @@ def read(
     at = {c: i for i, c in enumerate(out["columns"])}
     value_col = metric or s.metric
     time_dim = ds.semantic.dimension(s.time_dimension)
+    time_col = ds.contract.column(time_dim.column)
     grain = time_dim.grain
     breakdown = [c for c in out["columns"] if c.startswith(BREAKDOWN_PREFIX)]
 
@@ -319,7 +327,7 @@ def read(
         else:
             place = s.place_coverage or area or "as published"
         v, lo, hi = get(r, value_col), get(r, "lower"), get(r, "upper")
-        when = period(r[at[s.time_dimension]], grain, time_dim.week_ends)
+        when = _period_of(time_col, r[at[s.time_dimension]], grain, time_dim.week_ends)
         status = row_status(get(r, "period_mark"), get(r, "period_status"))
         points.append(
             Point(
