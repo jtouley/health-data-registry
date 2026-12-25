@@ -95,11 +95,6 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert {r[at["location"]] for r in out["rows"]} == {AREAS}
     # The 2021 row carries CDC's other spelling and is still read.
     assert sorted((r[at["year"]], r[at["value"]]) for r in out["rows"]) == [(2021, 6.5), (2022, 7.5)]
-    declined = tools.get_series(
-        reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
-    )
-    assert isinstance(declined, dict) and declined["refused"] == "no_place_breakdown"
-    assert "rows" not in declined
 
 
 @pytest.mark.parametrize("measure", ["cases", "deaths"])

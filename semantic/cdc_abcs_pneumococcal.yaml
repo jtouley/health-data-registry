@@ -12,7 +12,9 @@ dataset: cdc_abcs_pneumococcal
 # 0.5.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
 # 0.7.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
 # 0.8.0: syndrome and resistance shares are shares of 1; which years' counts are national estimates.
-version: 0.8.0
+# 0.9.0: place_confirmed_years: the years whose case and death counts CDC's reports give as national estimates,
+# so a question for the United States is answered for them.
+version: 0.9.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Streptococcus pneumoniae."}
@@ -137,6 +139,17 @@ series:
     measure: cases
     place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2020 to 2024 figures national estimates; for other years it does not say which)"
     place_unconfirmed: ["United States"]
+    place_confirmed_years:
+      place: "United States"
+      first: 2020
+      last: 2024
+      estimate: "national estimate"
+      sources:
+        2020: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2020.pdf"
+        2021: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2021.pdf"
+        2022: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2022.pdf"
+        2023: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2023.pdf"
+        2024: "https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf"
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Streptococcus pneumoniae"
@@ -145,6 +158,17 @@ series:
     measure: deaths
     place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2020 to 2024 figures national estimates; for other years it does not say which)"
     place_unconfirmed: ["United States"]
+    place_confirmed_years:
+      place: "United States"
+      first: 2020
+      last: 2024
+      estimate: "national estimate"
+      sources:
+        2020: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2020.pdf"
+        2021: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2021.pdf"
+        2022: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2022.pdf"
+        2023: "https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2023.pdf"
+        2024: "https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf"
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

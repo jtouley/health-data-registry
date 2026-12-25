@@ -17,6 +17,7 @@ from tests import source_cdc_abcs_group_a_strep_helpers as gas
 from tests import source_cdc_abcs_meningococcal_helpers as imd
 from tests import source_cdc_abcs_pneumococcal_helpers as ipd
 from tests.conftest import raw_fetch
+from tests.fixture_lake_helpers import without_confirmed_years
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {ipd: "en3s-hzsr", gas: "9y49-tura", imd: "8bda-nhxv"}
@@ -34,6 +35,9 @@ def _place(mod: ModuleType, measure: str = "cases") -> str:
 
 def _engine(tmp_path: Path, mod: ModuleType) -> tuple[Registry, Engine]:
     reg = load_registry(ROOT)
+    # These tests are of a place no year is confirmed for; the years CDC does call national estimates
+    # (place_confirmed_years) are in test_abcs_national_estimates.py.
+    without_confirmed_years(reg, mod.DS)
     lake = tmp_path / "lake"
     lake.mkdir()
     f = tmp_path / "r.ndjson"
@@ -102,11 +106,12 @@ def test_with_no_measure_the_rate_known_not_to_be_the_nations_keeps_nothing_is_s
     """With no measure the surveillance-area rate (not the United States, its coverage says) is matched beside the
     counts, so the answer never says the publisher doesn't say which (review of #770)."""
     reg, eng = _engine(tmp_path, mod)
-    text = _refusal(
-        tools.get_series(
-            reg, eng, condition=mod.BUG, locations=["United States"], source_id=mod.DS, fmt="json"
-        )
+    out = tools.get_series(
+        reg, eng, condition=mod.BUG, locations=["United States"], source_id=mod.DS, fmt="json"
     )
+    # One figure for the whole catchment is never shown as the nation's: a decline that names it, no rows (#424).
+    assert isinstance(out, dict) and "rows" not in out
+    text = _refusal(out)
     assert text.endswith(f"{WHOLE}nothing is shown for the United States."), text
     assert "does not say" not in text, text
 
@@ -158,7 +163,9 @@ def test_the_nation_note_says_only_that_the_figure_is_not_used_as_the_nations() 
     reg = load_registry(ROOT)
     ds = reg.get(ipd.DS)
     s = next(s for s in ds.semantic.series if s.measure == "cases")
-    (note,) = analysis._whole_area_notes([(ds, s)], ["United States"])
+    (note,) = analysis._whole_area_notes(
+        [(ds, s.model_copy(update={"place_confirmed_years": None}))], ["United States"]
+    )
     assert (
         f"is published as one figure for {_place(ipd)}, so it is not used as the figure for the United States, {UNSAID}"
         in note

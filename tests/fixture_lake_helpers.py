@@ -25,6 +25,13 @@ def registry() -> Registry:
     return load_registry(REPO)
 
 
+def without_confirmed_years(reg: Registry, dataset_id: str) -> None:
+    """The source's series as they read with no year confirmed for a place (place_confirmed_years), in this copy of
+    the registry only."""
+    series = reg.get(dataset_id).semantic.series
+    series[:] = [s.model_copy(update={"place_confirmed_years": None}) for s in series]
+
+
 def fixture_records(dataset_id: str) -> list[dict[str, Any]]:
     files = sorted((FIXTURES / dataset_id).glob("*.ndjson"))
     return [json.loads(line) for f in files for line in f.read_text(encoding="utf-8").splitlines()]

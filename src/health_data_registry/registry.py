@@ -3485,6 +3485,32 @@ class PublisherAgeAdjusted(_Strict):
     by: str | None = None
 
 
+class ConfirmedYears(_Strict):
+    """The years for which the publisher does say a series' one figure is for a place its other years leave
+    unconfirmed (place_unconfirmed), what it calls the figure, and where it says so for each year."""
+
+    place: str
+    first: int
+    last: int
+    # The publisher's own name for the figure, e.g. "national estimate": an answer never presents it as a count of
+    # reports.
+    estimate: str = Field(min_length=1)
+    # Each year's source: the publisher's page or report that gives that year's figure under that name.
+    sources: dict[int, str]
+
+    @model_validator(mode="after")
+    def _years_in_order_each_with_its_source(self) -> ConfirmedYears:
+        if self.first > self.last:
+            raise ValueError("place_confirmed_years: first is a year no later than last")
+        if sorted(self.sources) != list(range(self.first, self.last + 1)) or not all(
+            u.startswith("https://") for u in self.sources.values()
+        ):
+            raise ValueError(
+                "place_confirmed_years: sources gives an https address for each year from first to last"
+            )
+        return self
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -3504,6 +3530,8 @@ class Series(_Strict):
     # not say it is, e.g. the United States for ABCs counts that may be CDC's national estimates. A question for one
     # of them is told the figure is not shown as that place's, never that it is not for that place.
     place_unconfirmed: list[str] = Field(default_factory=list)
+    # The years the publisher does say the figure is that place's: a question for the place is answered for them.
+    place_confirmed_years: ConfirmedYears | None = None
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
@@ -3611,6 +3639,21 @@ class Series(_Strict):
         ]
         if unsaid:
             raise ValueError(f"place_unconfirmed names places its place_coverage doesn't mention: {unsaid}")
+        return self
+
+    @model_validator(mode="after")
+    def _confirmed_years_are_of_an_unconfirmed_place(self) -> Series:
+        if (c := self.place_confirmed_years) is None:
+            return self
+        from health_data_registry import geo  # as above
+
+        named = geo.place(c.place)
+        if named is None or named.name not in (self.place_coverage or ""):
+            raise ValueError("place_confirmed_years names a place the series' place_coverage names")
+        if not any(geo.same_place(c.place, p) for p in self.place_unconfirmed):
+            raise ValueError(
+                "place_confirmed_years goes only on a place the series lists in place_unconfirmed"
+            )
         return self
 
     @field_validator("no_gbd_measure")

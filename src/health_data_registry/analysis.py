@@ -58,6 +58,7 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    confirmed_years,
     elsewhere,
     link_notes,
     linked_labels,
@@ -73,6 +74,7 @@ from health_data_registry.tools import (
     synonym_notes,
     unconfirmed_clause,
     unknown_condition,
+    year_span,
 )
 
 PER = 100_000.0
@@ -1165,8 +1167,12 @@ def _whole_area_notes(matches: Sequence[tuple[Dataset, Series]], missing: Sequen
         dict.fromkeys(
             f"{ds.id}: '{s.label}' is published as one figure for {s.place_coverage or "the publisher's whole area"}, "
             + (
+                # The publisher calls some years' figures the place's: never said otherwise; still not used here.
+                f"and {ds.entry.agency}'s {c.estimate}s for the {c.place} ({year_span(c.first, c.last)}) are shown by "
+                "get_series; no rate or comparison is worked out from them here. "
+                if (c := confirmed_years(s, missing)) is not None
                 # The figure may be the nation's, but the publisher doesn't say so: say only that it isn't used as it.
-                f"so {unconfirmed_clause(maybe, 'used')}. "
+                else f"so {unconfirmed_clause(maybe, 'used')}. "
                 if (maybe := split_unconfirmed([s], missing)[1])
                 else f"which this server doesn't yet treat as {', '.join(missing)}, so it is not used for "
                 f"{'it' if len(missing) == 1 else 'them'}. "

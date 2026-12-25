@@ -12,7 +12,9 @@ dataset: cdc_abcs_group_a_strep
 # 0.4.0: CDC's case rates by age and sex, declared as breakdowns, so get_series answers a question about an age group or women from CDC's own rows.
 # 0.6.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
 # 0.7.0: the case and death series and metrics say which years' counts CDC's reports print as national estimates. Other names clinicians use (condition_synonyms).
-version: 0.7.0
+# 0.8.0: place_confirmed_years: the years whose case and death counts CDC's reports give as national estimates,
+# so a question for the United States is answered for them.
+version: 0.8.0
 # Other names clinicians use for the publisher's labels, each with CDC's words for it.
 condition_synonyms:
   - synonym: "group A strep"
@@ -153,6 +155,16 @@ series:
     measure: cases
     place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2021 to 2024 figures national estimates; for other years it does not say which)"
     place_unconfirmed: ["United States"]
+    place_confirmed_years:
+      place: "United States"
+      first: 2021
+      last: 2024
+      estimate: "national estimate"
+      sources:
+        2021: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2021.pdf"
+        2022: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2022.pdf"
+        2023: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2023.pdf"
+        2024: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf"
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "group A Streptococcus"
@@ -161,6 +173,17 @@ series:
     measure: deaths
     place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2020 to 2024 figures national estimates; for other years it does not say which)"
     place_unconfirmed: ["United States"]
+    place_confirmed_years:
+      place: "United States"
+      first: 2020
+      last: 2024
+      estimate: "national estimate"
+      sources:
+        2020: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2020.pdf"
+        2021: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2021.pdf"
+        2022: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2022.pdf"
+        2023: "https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2023.pdf"
+        2024: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf"
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

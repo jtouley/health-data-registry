@@ -61,6 +61,7 @@ from health_data_registry.registry import (
     Breakdown,
     Column,
     ConditionMatching,
+    ConfirmedYears,
     Context,
     Dataset,
     GbdCause,
@@ -4730,9 +4731,115 @@ def elsewhere(s: Series, locations: Sequence[str]) -> list[str]:
     return [p for p in locations if s.place_is is None or not geo.same_place(p, s.place_is)]
 
 
-def not_by_place(s: Series, locations: Sequence[str]) -> bool:
-    """Whether a series has only one figure for a whole area, and that area is none of the places asked."""
-    return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
+def not_by_place(
+    s: Series, locations: Sequence[str], start: int | None = None, end: int | None = None
+) -> bool:
+    """Whether a series has only one figure for a whole area, and that area is none of the places asked, in any of
+    the years asked (confirmed_years)."""
+    return (
+        s.location_dimension is None
+        and bool(locations)
+        and len(elsewhere(s, locations)) == len(locations)
+        and confirmed_years(s, locations, start, end) is None
+    )
+
+
+def confirmed_years(
+    s: Series, locations: Sequence[str], start: int | None = None, end: int | None = None
+) -> ConfirmedYears | None:
+    """The series' declaration that its figure is one of the places asked in some of the years asked, else None."""
+    c = s.place_confirmed_years
+    if c is None or not any(geo.same_place(loc, c.place) for loc in locations):
+        return None
+    if (start is not None and start > c.last) or (end is not None and end < c.first):
+        return None
+    return c
+
+
+def year_span(first: int, last: int) -> str:
+    return str(first) if first == last else f"{first} to {last}"
+
+
+def _unconfirmed_years(c: ConfirmedYears, start: int | None, end: int | None) -> list[str]:
+    """The years asked that the declaration doesn't cover, in words."""
+    out = []
+    if start is None:
+        out.append(f"years before {c.first}")
+    elif start < c.first:
+        out.append(year_span(start, c.first - 1))
+    if end is None:
+        out.append(f"years after {c.last}")
+    elif end > c.last:
+        out.append(year_span(c.last + 1, end))
+    return out
+
+
+def estimate_notes(
+    ds: Dataset,
+    s: Series,
+    locations: Sequence[str],
+    got: Sequence[SeriesRow],
+    start: int | None,
+    end: int | None,
+) -> list[str]:
+    """What an answer says of a figure the publisher calls an estimate for a place in some years: which of the rows'
+    years those are, with the publisher's source for each, and, for a question about that place, which of the years
+    asked are not shown as its figure."""
+    c = s.place_confirmed_years
+    if c is None:
+        return []
+    years = sorted({y for r in got if (y := _year_of(r.year)) is not None and c.first <= y <= c.last})
+    out = []
+    if years:
+        said = ", ".join(f"{y}: {c.sources[y]}" for y in years)
+        out.append(
+            f"{ds.id}: {ds.entry.agency} calls the {year_span(years[0], years[-1])} figures of '{s.label}' "
+            f"{c.estimate}s for the {c.place}: estimates, not reported counts. Source for each year: {said}."
+        )
+    asked = confirmed_years(s, locations, start, end)
+    if asked and (others := [p for p in locations if not geo.same_place(p, c.place)]):
+        out.append(
+            f"{ds.id}: '{s.label}' is one figure, not by place, so nothing is shown for {_listed(others, 'or')}."
+        )
+    if asked and (outside := _unconfirmed_years(c, start, end)):
+        place = f"the {c.place}" if (p := geo.place(c.place)) and p.level == "nation" else c.place
+        out.append(
+            f"{ds.id}: '{s.label}', for {' and '.join(outside)}: {unconfirmed_clause([place])}. Ask again without "
+            "places to see those years."
+        )
+    return out
+
+
+def estimate_left_out(
+    ds: Dataset, s: Series, locations: Sequence[str], start: int | None, end: int | None
+) -> list[str]:
+    """For a series a question about a place got no rows of, only because the years asked aren't ones the publisher
+    calls that place's: said, beside the series that did answer."""
+    c = s.place_confirmed_years
+    if c is None or start is None or confirmed_years(s, locations) is None:
+        return []
+    return [
+        f"{ds.id}: '{s.label}', for {year_span(start, end or start)}: {unconfirmed_clause([f'the {c.place}'])}; "
+        f"{ds.entry.agency} calls the {year_span(c.first, c.last)} figures {c.estimate}s."
+    ]
+
+
+def _confirmed_said(matches: Sequence[tuple[Dataset, Series]], locations: Sequence[str]) -> str:
+    """Sentences for a decline of a place: the years each series' publisher does call its figure that place's."""
+    said = dict.fromkeys(
+        f"{ds.entry.agency} calls the {year_span(c.first, c.last)} {s.measure} figures {c.estimate}s for the {c.place}."
+        for ds, s in matches
+        if (c := confirmed_years(s, locations)) is not None
+    )
+    return "".join(f" {x}" for x in said)
+
+
+def _row_estimate(ds: Dataset, s: Series, year: Any) -> str:
+    """A row's status continued with what the publisher calls its figure, in the years it is declared for."""
+    c = s.place_confirmed_years
+    if c is None or (y := _year_of(year)) is None or not c.first <= y <= c.last:
+        return ""
+    return f"; {ds.entry.agency}'s {c.estimate} for the {c.place}: an estimate, not a reported count"
 
 
 def _fetched_in_a_year(engine: Engine, ds: Dataset, s: Series, rows: Sequence[object]) -> str:
@@ -4804,6 +4911,23 @@ def _code_lines(col: Column) -> list[str]:
     ]
 
 
+def _as_confirmed(
+    s: Series, locations: Sequence[str], unmatched: list[str], start: int | None, end: int | None
+) -> tuple[ConfirmedYears | None, list[str], int | None, int | None]:
+    """A question for a place the publisher calls a one-figure series' own in some years: that declaration, the
+    places left unmatched, and the years to read, held to the declared ones. The other places asked are told so by
+    estimate_notes (one figure, never theirs), not as places the source has no rows for."""
+    c = confirmed_years(s, locations, start, end) if s.location_dimension is None else None
+    if c is None:
+        return None, unmatched, start, end
+    return c, [], max(c.first, start or c.first), min(c.last, end or c.last)
+
+
+def _one_figure_place(s: Series, confirmed: ConfirmedYears | None) -> str:
+    """What a row of a one-figure series says in its place column."""
+    return f"{confirmed.place} ({confirmed.estimate})" if confirmed else s.place_coverage or "as published"
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -4812,7 +4936,7 @@ def series_rows(
     year_start: int | None,
     year_end: int | None,
 ) -> tuple[list[SeriesRow], list[str], str]:
-    if not_by_place(s, locations):
+    if not_by_place(s, locations, year_start, year_end):
         others, maybe = split_unconfirmed([s], locations)
         said = [f"nothing is shown for {_listed(others, 'or')}"] if others else []
         if maybe:
@@ -4830,6 +4954,8 @@ def series_rows(
         )
     places: dict[Any, str] = {}
     unmatched = elsewhere(s, locations)
+    # A place the publisher calls this figure's in some years only: those years, under the place's name.
+    confirmed, unmatched, year_start, year_end = _as_confirmed(s, locations, unmatched, year_start, year_end)
     filters: dict[str, Any] = dict(s.filters)
     group_by = [s.time_dimension]
     if s.location_dimension:
@@ -4868,7 +4994,7 @@ def series_rows(
     # (as the analysis tools mark it). A running total says so itself; a population is one day's estimate.
     fetched = _fetched_in_a_year(engine, ds, s, out["rows"])
     for r, apart in zip(out["rows"], told, strict=True):
-        label, partial = s.place_coverage or "as published", None
+        label, partial = _one_figure_place(s, confirmed), None
         if loc_col is not None:
             raw = str(r[0])
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
@@ -4913,7 +5039,7 @@ def series_rows(
         status = (
             _part_year(status, year, fetched) + apart
         )  # which of two published figures for one place and year this is
-        status += _marks_after(ds, get(r, "flag"))
+        status += _marks_after(ds, get(r, "flag")) + _row_estimate(ds, s, year)
         rows.append(
             SeriesRow(label, year, counted(r[n_keys]), status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -5755,7 +5881,7 @@ def get_series(
         for ds, s in matches:
             if ds.id in failed or ds.id in not_read:
                 continue  # one refusal per source: its other series are never tried again in the same answer
-            if not_by_place(s, locations):
+            if not_by_place(s, locations, year_start, year_end):
                 # one figure for the publisher's whole area: never shown as a place's
                 placeless.append((ds, s))
                 continue
@@ -5789,6 +5915,7 @@ def get_series(
             if got:
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
+                notes += estimate_notes(ds, s, locations, got, year_start, year_end)
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
@@ -5802,7 +5929,7 @@ def get_series(
             clauses.append(unconfirmed_clause(maybe))
         return message(
             f"'{condition}' is served here only as one figure for the publisher's whole area, not by place, so "
-            f"{', and '.join(clauses)}.",
+            f"{', and '.join(clauses)}.{_confirmed_said(placeless, locations)}",
             fmt,
             refused="no_place_breakdown",
             next_step="Ask again without places to see the whole-area figure.",
@@ -5825,6 +5952,7 @@ def get_series(
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
         return nothing_read(columns, notes)
+    notes += [n for ds, s in placeless for n in estimate_left_out(ds, s, locations, year_start, year_end)]
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "
@@ -6427,7 +6555,8 @@ def get_aligned_with_gbd(
             xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
             if ds.id in skipped:
                 continue  # one refusal per source: its other series are never tried again in the same answer
-            if not_by_place(s, locations):
+            if not_by_place(s, locations, year_start, year_end):
+                notes += estimate_left_out(ds, s, locations, year_start, year_end)
                 notes.append(
                     f"Also served, as one figure for a whole area rather than by place (ask again without places to see "
                     f"it): {s.label} ({ds.id})."
@@ -6530,6 +6659,7 @@ def get_aligned_with_gbd(
                      call]
                 )  # fmt: skip
             notes += case_status_change_notes(ds, s, got)
+            notes += estimate_notes(ds, s, locations, got, year_start, year_end)
             if xw is None:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
                 why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"

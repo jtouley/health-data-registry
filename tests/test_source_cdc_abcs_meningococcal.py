@@ -94,11 +94,6 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert by_label == {
         "Invasive meningococcal disease rate, serogroup Y (ABCs surveillance areas, all ages)": [(2019, 0.04)]
     }
-    declined = tools.get_series(
-        reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
-    )
-    assert isinstance(declined, dict) and declined["refused"] == "no_place_breakdown"
-    assert "rows" not in declined
 
 
 @pytest.mark.parametrize("measure", ["cases", "deaths"])
