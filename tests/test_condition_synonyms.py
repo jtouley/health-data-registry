@@ -14,8 +14,18 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools, transform_gen
-from health_data_registry.registry import Registry, RegistryError, load_registry, norm_label, spelling_key
-from tests.conftest import CATALOG, SEMANTIC, write_registry
+from health_data_registry.query import Engine
+from health_data_registry.registry import (
+    ConditionAlias,
+    Registry,
+    RegistryError,
+    load_registry,
+    norm_label,
+    spelling_key,
+)
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import CATALOG, SEMANTIC, raw_fetch, write_registry
+from tests.source_cdc_atlasplus_hiv_historic_helpers import RECORDS as HISTORIC_RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -219,6 +229,44 @@ def test_a_declared_synonym_reads_as_its_labels(tmp_path: Path) -> None:
     assert dim.exact("toy_cases", "Tularemia") == (["Tularemia"], None)
 
 
+GATED = """\
+  - condition: syphilis early-onset
+    label: Early-onset syphilis
+    metric: case_rate
+    measure: rate
+    filters: {condition: Syphilis}
+    location_dimension: state
+    time_dimension: year
+    asked_with: ["early-onset"]
+    offered_when_pinned: true
+"""
+
+
+ALL_LABELS = """\
+generic_series:
+  - {metric: case_count, measure: cases, location_dimension: state, time_dimension: year}
+"""
+
+
+@pytest.mark.parametrize("plain", [True, False])
+def test_a_synonym_gets_an_offered_series_only_where_its_label_would(tmp_path: Path, plain: bool) -> None:
+    """ "group B strep" is the all-ages rate, never the infant early-onset one; "C. difficile" is CMS's ratio, its
+    only series. With the series' own word, the synonym names it either way."""
+    others, own = SEMANTIC.split("  - condition: syphilis\n")
+    model = f"{others}  - condition: Syphilis\n{own}" if plain else others
+    semantic = (
+        model + GATED + ALL_LABELS + SYN.format(synonym="lues", labels="Syphilis", source="https://x.test/cb")
+    )
+    catalog = CATALOG.replace("contract: contracts/", textwrap.dedent(VOCAB) + "contract: contracts/")
+    reg = load_registry(write_registry(tmp_path / "r", catalog=catalog, semantic=semantic))
+
+    def named(asked: str) -> set[str]:
+        return {s.label for _, s in tools.series_for(reg, asked, None, "toy_cases")}
+
+    assert named("lues early-onset") == {"Early-onset syphilis"}
+    assert named("lues") == ({"Syphilis"} if plain else {"Early-onset syphilis"})
+
+
 @pytest.mark.parametrize(
     ("kwargs", "expect"),
     [
@@ -320,10 +368,234 @@ def test_label_crosswalk_is_strict(tmp_path: Path, earlier: str, relation: str, 
         load_registry(write_registry(tmp_path / "r", catalog=catalog, contract=contract))
 
 
-def test_a_catalog_alias_still_reads_as_its_label(catalogue: Registry) -> None:
-    """The catalog's conditions.aliases (kept beside condition_synonyms until they move) are dim_condition names of
-    kind catalog_alias: each reads as its label, with no note of its own."""
-    labels, row = catalogue.conditions.exact("cms_hai_state", "CLABSI")
-    assert labels == ["Central Line Associated Bloodstream Infection (ICU + select Wards)"]
-    assert row is not None and row.name_kind == "catalog_alias" and row.note is None
-    assert catalogue.conditions.exact("cdc_arbonet_wnv", "West Nile")[0] == ["West Nile virus disease"]
+# ------------------------------------------------- names moved from the catalog's conditions.aliases (#781)
+# Each still reads the series and rows it read as a catalog alias, and now brings its note, only when it is asked.
+
+STI, HIV, ILI = "cdc_sti_state_rates", "cdc_hiv_diagnoses_characteristics", "cdc_fluview_ilinet"
+PREVALENCE, HISTORIC, ADULT = (
+    "cdc_hiv_prevalence_characteristics",
+    "cdc_atlasplus_hiv_historic",
+    "cdc_adult_vax_coverage",
+)
+CMS = ("cms_hai_state", "cms_hai_national")
+CLABSI = "Central Line Associated Bloodstream Infection (ICU + select Wards)"
+CAUTI = "Catheter Associated Urinary Tract Infections (ICU + select Wards)"
+CDI = "Clostridium Difficile (C.Diff)"
+CMS_NAMES = [
+    ("CLABSI", CLABSI),
+    ("central line-associated bloodstream infection", CLABSI),
+    ("CAUTI", CAUTI),
+    ("catheter-associated urinary tract infection", CAUTI),
+    ("SSI: Colon", "SSI - Colon Surgery"),
+    ("surgical site infection from colon surgery", "SSI - Colon Surgery"),
+    ("SSI: Hysterectomy", "SSI - Abdominal Hysterectomy"),
+    ("surgical site infection from abdominal hysterectomy", "SSI - Abdominal Hysterectomy"),
+    ("MRSA bloodstream infection", "MRSA Bacteremia"),
+    ("Methicillin-resistant Staphylococcus aureus bacteremia", "MRSA Bacteremia"),
+    ("C. diff", CDI),
+    ("C. difficile", CDI),
+    ("Clostridium difficile", CDI),
+    ("Clostridioides difficile infection", CDI),
+]
+
+# (source, the name moved, the publisher's label it reads as)
+MOVED = [
+    *(
+        (f"cdc_arbonet_{k}", name, f"{virus} virus disease")
+        for k, virus, names in (
+            ("eee", "Eastern equine encephalitis", ["Eastern equine encephalitis"]),
+            ("jcv", "Jamestown Canyon", ["Jamestown Canyon"]),
+            ("lac", "La Crosse", []),
+            ("pow", "Powassan", ["Powassan"]),
+            ("sle", "St. Louis encephalitis", ["St. Louis encephalitis"]),
+            ("wnv", "West Nile", ["West Nile"]),
+        )
+        for name in [f"{virus} virus", *names]
+    ),
+    (ILI, "ILI", "Influenza-like illness"),
+    (STI, "P&S syphilis", "Primary and secondary syphilis"),
+    (STI, "CS", "Congenital syphilis"),
+    (HIV, "HIV infection", "HIV"),
+    (PREVALENCE, "HIV infection", "HIV"),
+    (HISTORIC, "HIV infection", "HIV"),
+    (ADULT, "Td or Tdap", "Tetanus"),
+    *((ds, name, label) for ds in CMS for name, label in CMS_NAMES),
+]
+IDS = [f"{ds}-{name}" for ds, name, _ in MOVED]
+
+
+def _records(ds: str) -> list[dict[str, str]]:
+    doc = {"document_url": "https://www.cdc.gov/x.csv", "document_sha256": "1" * 64,
+           "document_retrieved_at": "2026-12-11T00:00:00+00:00"}  # fmt: skip
+    if ds == ILI:
+        cols = ["REGION TYPE", "REGION", "YEAR", "WEEK", "% WEIGHTED ILI", "%UNWEIGHTED ILI", "AGE 0-4",
+                "AGE 25-49", "AGE 25-64", "AGE 5-24", "AGE 50-64", "AGE 65", "ILITOTAL", "NUM. OF PROVIDERS",
+                "TOTAL PATIENTS"]  # fmt: skip
+        rows = [["States", "Michigan", "2026", "46", "X", "3.9", "X", "X", "X", "X", "X", "X", "150", "60",
+                 "3850"]]  # fmt: skip
+    elif ds == STI:
+        cols = ["STI", "Year", "State Name", "State USPS", "State FIPS", "Rate", "Rate Category"]
+        rows = [[sti, "2023", "Michigan", "MI", "26", rate, "made up"]
+                for sti, rate in (("Primary and secondary syphilis", "1.5"), ("Congenital syphilis", "2.5"))]  # fmt: skip
+    elif ds in CMS:
+        cols = ["State", "Measure ID", "Measure Name", "Score", "Footnote", "Start Date", "End Date"]
+        measures = [
+            CLABSI,
+            CAUTI,
+            "SSI - Colon Surgery",
+            "SSI - Abdominal Hysterectomy",
+            "MRSA Bacteremia",
+            CDI,
+        ]
+        rows = [["MI", f"HAI_{n}_{code}", f"{measure}{suffix}", "0.7", "", "01/01/2025", "12/31/2025"]
+                for n, measure in enumerate(measures, 1)
+                for code, suffix in (("SIR", ""), ("CILOWER", ": Lower Confidence Limit"),
+                                     ("CIUPPER", ": Upper Confidence Limit"))]  # fmt: skip
+        if ds == "cms_hai_national":
+            cols, rows = cols[1:], [r[1:] for r in rows if r[1].endswith("SIR")]
+    elif ds == HISTORIC:
+        return HISTORIC_RECORDS
+    elif ds == ADULT:
+        cols = ["vaccine", "dose", "geography_type", "geography", "fips", "year_season", "dimension_type",
+                "dimension", "coverage_estimate", "_95_ci", "population_sample_size"]  # fmt: skip
+        rows = [["Tetanus", "Td or Tdap", "HHS Regions/National", "United States", "00", "2022", ">=18 Years",
+                 "Overall", "60.0", "59.0 to 61.0", "1000"]]  # fmt: skip
+    elif ds in (HIV, PREVALENCE):
+        years = ["2020 (COVID-19 pandemic)a", "2021", "2022", "2023", "2024"]
+        cells = {f"{y} | {c}": "10" for y in years for c in ("No.", "Rateb")}
+        total = {"sheet_row": "1", "characteristic": "Total" if ds == HIV else "Totalk",
+                 "characteristic_group": "Region of residencej",
+                 "transmission_group": None, "area": "United States"}  # fmt: skip
+        return [total | cells | doc]
+    else:
+        cols = ["Type", "Year", "State", "Reported Cases", "Legend categories"]
+        rows = [[kind, "2025", "MI", n, "1 to 3"]
+                for kind, n in (("All disease cases", "3"), ("Neuroinvasive disease cases", "2"))]  # fmt: skip
+    return [dict(zip(cols, r, strict=True)) | doc for r in rows]
+
+
+@pytest.fixture(scope="module")
+def as_aliases() -> Registry:
+    """The real catalog as it was: each moved name declared as a catalog alias and not as a synonym."""
+    reg = load_registry(ROOT)
+    for ds_id, name, label in MOVED:
+        source = reg.get(ds_id)
+        source.semantic.condition_synonyms[:] = [
+            s for s in source.semantic.condition_synonyms if s.synonym != name
+        ]
+        alias = ConditionAlias(alias=name, label=label, source="as before", review="publisher_codebook")
+        source.entry.conditions.aliases.append(alias)
+    return reg
+
+
+def _engine(registry: Registry, tmp_path: Path, ds: str) -> Engine:
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    records = _records(ds)
+    f = tmp_path / "r.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(lake, registry.get(ds), [raw_fetch("https://www.cdc.gov/x.csv", records)], [f])
+    return Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
+
+
+def _series(registry: Registry, words: str, ds: str | None) -> list[tuple[str, str]]:
+    return [(d.id, s.label) for d, s in tools.series_for(registry, words, None, ds)]
+
+
+def _find(find: Any, registry: Registry, words: str) -> Any:
+    if find is tools.search_datasets:
+        return find(registry, topic=words, fmt="json")
+    return find(registry, words, fmt="json")
+
+
+def _answer(registry: Registry, engine: Engine, words: str, ds: str) -> dict[str, Any]:
+    out = tools.get_series(registry, engine, condition=words, source_id=ds, fmt="json")
+    assert isinstance(out, dict) and out["rows"], out
+    return out
+
+
+@pytest.mark.parametrize(("ds", "name", "label"), MOVED, ids=IDS)
+def test_a_moved_name_gets_the_rows_its_label_gets_and_its_note_once(
+    catalogue: Registry, as_aliases: Registry, tmp_path: Path, ds: str, name: str, label: str
+) -> None:
+    source = catalogue.get(ds)
+    assert name not in {a.alias for a in source.entry.conditions.aliases}
+    (declared,) = [s for s in source.semantic.condition_synonyms if s.synonym == name]
+    assert declared.labels == [label]
+    row = as_aliases.conditions.exact(ds, name)[1]
+    assert row is not None and row.name_kind == "catalog_alias"
+    assert _series(catalogue, name, ds) == _series(as_aliases, name, ds) != []
+    assert _series(catalogue, name, None) == _series(as_aliases, name, None)
+    engine = _engine(catalogue, tmp_path, ds)
+    old = _answer(
+        as_aliases, Engine(registry=as_aliases, lake=engine.lake, hub=None, fetch_at_run_time=False), name, ds
+    )
+    new = _answer(catalogue, engine, name, ds)
+    assert new["columns"] == old["columns"] and new["rows"] == old["rows"]
+    (note,) = tools.synonym_notes(catalogue, name, [source, source])
+    assert declared.note in note and declared.quote in note
+    assert [n for n in new["notes"] if declared.note in n] == [note]
+    assert [n for n in new["notes"] if n != note] == old["notes"]
+    assert not [n for n in _answer(catalogue, engine, label, ds)["notes"] if declared.note in n]
+
+
+@pytest.mark.parametrize(("ds", "name", "label"), MOVED, ids=IDS)
+def test_a_moved_name_is_still_found_by_search_and_suggest(
+    catalogue: Registry, as_aliases: Registry, ds: str, name: str, label: str
+) -> None:
+    """suggest_datasets answers as before. search_datasets now reads the name's own words too (its word list holds
+    synonyms, never catalog aliases), so it may rank more sources; the name's source is found whenever it was."""
+    assert _find(tools.suggest_datasets, catalogue, name) == _find(tools.suggest_datasets, as_aliases, name)
+    found = _find(tools.search_datasets, catalogue, name)
+    assert ds in [row[0] for row in found["rows"]] or ds not in str(
+        _find(tools.search_datasets, as_aliases, name)
+    )
+
+
+@pytest.mark.parametrize("ds", CMS)
+@pytest.mark.parametrize(("name", "label"), CMS_NAMES, ids=[n for n, _ in CMS_NAMES])
+def test_a_moved_cms_name_beside_a_gate_word_reads_the_same_series_with_its_note_once(
+    catalogue: Registry, as_aliases: Registry, ds: str, name: str, label: str
+) -> None:
+    asked = f"{name} SIR"
+    assert _series(catalogue, asked, ds) == _series(as_aliases, asked, ds) != []
+    assert _series(catalogue, asked, None) == _series(as_aliases, asked, None)
+    assert ds in {d for d, _ in _series(catalogue, asked, None)}
+    (declared,) = [s for s in catalogue.get(ds).semantic.condition_synonyms if s.synonym == name]
+    (note,) = tools.synonym_notes(catalogue, asked, [catalogue.get(ds)])
+    assert note.startswith(f"{ds}: '{asked}' is read as") and declared.note in note
+    assert not tools.synonym_notes(catalogue, f"{label} SIR", [catalogue.get(ds)])
+    onset = "hospital-onset, laboratory-identified" in declared.note
+    assert onset == (label in (CDI, "MRSA Bacteremia"))
+
+
+def test_an_sir_answer_carries_its_note_once(catalogue: Registry, tmp_path: Path) -> None:
+    ds = "cms_hai_state"
+    out = _answer(catalogue, _engine(catalogue, tmp_path, ds), "C. difficile SIR", ds)
+    assert len([n for n in out["notes"] if "hospital-onset, laboratory-identified" in n]) == 1
+
+
+@pytest.mark.parametrize(
+    "asked", ["Td or Tdap vaccination", "adult Td or Tdap vaccination", "Td or Tdap coverage in adults"]
+)
+def test_an_age_word_does_not_drop_the_note(catalogue: Registry, asked: str) -> None:
+    ds = "cdc_adult_vax_coverage"
+    assert _series(catalogue, asked, None)
+    (note,) = tools.synonym_notes(catalogue, asked, [catalogue.get(ds)])
+    assert note.startswith(f"{ds}: '{asked}' is read as")
+
+
+@pytest.mark.parametrize("ds", ["cms_hai_state", "cms_hai_national"])
+def test_a_ratio_is_never_called_a_count(catalogue: Registry, ds: str) -> None:
+    for s in catalogue.get(ds).semantic.condition_synonyms:
+        assert "counts" not in s.note, s.synonym
+
+
+def test_names_that_stay_in_the_catalog_still_read_as_their_labels(catalogue: Registry) -> None:
+    for ds, name, label in (
+        (ILI, "flu-like illness", "Influenza-like illness"),
+        ("cdc_arbonet_lac", "La Crosse encephalitis", "La Crosse virus disease"),
+    ):
+        labels, row = catalogue.conditions.exact(ds, name)
+        assert labels == [label]
+        assert row is not None and row.name_kind == "catalog_alias" and row.note is None
