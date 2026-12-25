@@ -37,7 +37,7 @@ from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, objec
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
-from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
+from health_data_registry.store import Manifest, RawFetch, as_sent, method_record, refuse_method_keys
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
 # How long a browser-read dashboard's records stay in memory (never on disk): its read takes minutes, its data
@@ -273,7 +273,7 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
         provenance.update(
             page.provenance
         )  # as crawl._refresh keeps it (e.g. resolved_from, an archive member)
-        records += [{k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records]
+        records += [{k: as_sent(v) for k, v in r.items()} for r in page.records]
     if not fetches:
         raise ValueError(f"{ds.id}: the publisher returned nothing")
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,11 +13,13 @@ import pytest
 import yaml
 
 from health_data_registry import transform_gen as tg
-from health_data_registry.registry import RegistryError, load_registry
+from health_data_registry.adapters import Fetcher, Page, odata, socrata
+from health_data_registry.registry import CatalogEntry, RegistryError, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, keep_raw_records, load_metadata, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
 
 REPO = Path(__file__).resolve().parents[1]
+URL = "https://data.cdc.gov/resource/a.json"
 
 
 def with_load(value: str) -> str:
@@ -133,3 +137,40 @@ def test_a_browser_capture_is_recorded_as_such(tmp_path: Path) -> None:
                  retrieved_at=datetime(2026, 11, 25, tzinfo=UTC), capture_url="https://example.gov/data")  # fmt: skip
     (fetch,) = load_metadata(ds, "s", [f])["fetches"]
     assert (fetch["route"], fetch["capture_url"]) == ("browser", "https://example.gov/data")
+
+
+def _served(body: str) -> RawFetch:
+    content = body.encode()
+    return RawFetch(URL, content, hashlib.sha256(content).hexdigest(), datetime(2026, 11, 24, tzinfo=UTC))
+
+
+@pytest.mark.parametrize(
+    ("dataset", "pages", "body"),
+    [
+        ("cdc_nndss_weekly", socrata.pages, "[{row}]"),
+        ("who_gho_country", odata.pages, '{{"value": [{row}]}}'),
+    ],
+)
+def test_the_raw_layer_holds_a_json_value_as_the_publisher_sent_it(
+    tmp_path: Path,
+    dataset: str,
+    pages: Callable[[CatalogEntry, Fetcher], Iterator[Page]],
+    body: str,
+) -> None:
+    row = (
+        '{"name": "Do\\u00f1a", "yes": true, "no": false, "none": null, "big": 12.50, "tiny": 1e-7, "n": 7, '
+        '"where": {"type": "Point", "coordinates": [-72.50, "é", true, null]}}'
+    )
+    entry = load_registry(REPO).get(dataset).entry
+    (page,) = pages(entry, lambda _url: _served(body.format(row=row)))
+    write_ndjson(tmp_path / "p.ndjson", page.records)
+    assert json.loads((tmp_path / "p.ndjson").read_text(encoding="utf-8")) == {
+        "name": "Doña",
+        "yes": "true",
+        "no": "false",
+        "none": None,
+        "big": "12.50",
+        "tiny": "1e-7",
+        "n": "7",
+        "where": '{"type": "Point", "coordinates": [-72.50, "é", true, null]}',
+    }

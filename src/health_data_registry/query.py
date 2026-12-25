@@ -57,7 +57,7 @@ from health_data_registry.sql_guard import (
     run_guarded,
 )
 from health_data_registry.staging import ContractLayoutRefused
-from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
+from health_data_registry.store import Manifest, ProvenanceClash, as_sent, latest_snapshot, snapshot_dir
 
 _ops_log = logging.getLogger("health_data_registry.ops")  # content passes the hosted privacy filter
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -2088,7 +2088,7 @@ class Engine:
                 f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
                 step,
             )
-        records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
+        records = [{k: as_sent(v) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
         self._private_complete[ds.id] = {

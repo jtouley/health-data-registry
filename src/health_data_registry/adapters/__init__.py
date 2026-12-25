@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from health_data_registry.adapters.errors import LayoutError
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import Strict
-from health_data_registry.store import RawFetch
+from health_data_registry.store import RawFetch, json_text
 
 if TYPE_CHECKING:
     from health_data_registry.access import RequestBudget
@@ -67,7 +67,7 @@ def set_aside(text: str, reason: str) -> dict[str, str]:
 def not_objects(values: list[Any]) -> tuple[dict[str, str], ...]:
     """The entries of a JSON row array that aren't objects, as rejected records."""
     reason = "not a JSON object"
-    return tuple(set_aside(json.dumps(v), reason) for v in values if not isinstance(v, dict))
+    return tuple(set_aside(json_text(v), reason) for v in values if not isinstance(v, dict))
 
 
 @dataclass(frozen=True)

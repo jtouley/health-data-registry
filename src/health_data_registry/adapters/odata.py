@@ -13,6 +13,7 @@ from typing import Any
 
 from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.registry import CatalogEntry
+from health_data_registry.store import as_sent, load_json
 
 MAX_PAGES = 200
 
@@ -26,11 +27,11 @@ def pages(
         if url is None:
             return
         raw = fetcher(url)
-        doc = json.loads(raw.content)
+        doc = load_json(raw.content)
         values = doc.get("value")
         if not isinstance(values, list):
             raise LayoutError(f"{entry.id}: expected an OData 'value' array from {raw.url}")
-        records = [_scalars(v) for v in values if isinstance(v, dict)]
+        records = [_flat(v) for v in values if isinstance(v, dict)]
         if max_rows is not None:
             records = records[: max(0, max_rows - seen)]
         seen += len(records)
@@ -42,8 +43,9 @@ def pages(
     raise LayoutError(f"{entry.id}: more than {max_pages} pages; refusing to continue")
 
 
-def _scalars(record: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in record.items() if not isinstance(v, dict | list)}
+def _flat(record: dict[str, Any]) -> dict[str, Any]:
+    # A nested object or array is kept as JSON text, unchanged.
+    return {k: (as_sent(v) if isinstance(v, dict | list) else v) for k, v in record.items()}
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

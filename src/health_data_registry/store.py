@@ -536,7 +536,7 @@ def build_snapshot(
             notes=[
                 *notes,
                 *_rejected_note(max(unread, len(rejected))),
-                *_changes(lake, ds, report, present),
+                *_changes(lake, ds, report, present, method),
                 *staged.notes(),
             ],
             quality=staged.quality.as_dict(),
@@ -575,9 +575,11 @@ def _rejected_note(unread: int) -> list[str]:
     ]
 
 
-def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
+def _changes(
+    lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None, method: Mapping[str, Any]
+) -> list[str]:
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
-    or a field the publisher didn't send then."""
+    or a field the publisher didn't send then, read the same way (method digest)."""
     from health_data_registry.landing import ingestion
 
     before = latest_snapshot(lake, ds.id)
@@ -592,6 +594,9 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
             "missing."
         )
     fields = old.silver.get("fields")
+    # Only for the same request: after a changed method (more columns asked for) the publisher changed nothing.
+    if old.method.get("digest") != method.get("digest"):
+        fields = None
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes
@@ -731,7 +736,37 @@ def latest_snapshot(lake: Path, dataset_id: str) -> tuple[Path, Manifest] | None
     return path, Manifest.read(path / "manifest.json")
 
 
+class JsonNumber(str):
+    """A number in a publisher's JSON, as the publisher's own characters (``12.50``, ``1e-7``)."""
+
+
+def load_json(content: bytes | str) -> Any:
+    """A publisher's JSON with every number kept as its own characters (JsonNumber)."""
+    return json.loads(content, parse_float=JsonNumber, parse_int=JsonNumber)
+
+
+def json_text(value: Any) -> str:
+    """A value as JSON text: the publisher's key order, its numbers as sent (JsonNumber), nothing escaped to ASCII."""
+    if isinstance(value, JsonNumber):
+        return str(value)
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{json_text(k)}: {json_text(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(map(json_text, value)) + "]"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def as_sent(value: Any) -> str | None:
+    """A record's value as the raw layer's text (hard rule 15): null stays null, text is unchanged, true, false and
+    nested values are written as JSON writes them. The lake, the live read and the private read all use this."""
+    if value is None:
+        return None
+    if isinstance(value, bool | dict | list):
+        return json_text(value)
+    return str(value)
+
+
 def write_ndjson(path: Path, records: Sequence[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8") as fh:
         for r in records:
-            fh.write(json.dumps({k: (None if v is None else str(v)) for k, v in r.items()}) + "\n")
+            fh.write(json.dumps({k: as_sent(v) for k, v in r.items()}) + "\n")

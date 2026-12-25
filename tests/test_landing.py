@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -208,6 +209,22 @@ def test_a_copy_that_lost_most_rows_or_gained_a_field_says_so(tmp_path: Path, re
     notes = " ".join(refresh_dataset(ds, tmp_path, fewer).notes)
     assert f"This copy has 1 rows; the one before it had {len(RECORDS)}" in notes
     assert "The publisher now also sends: extra" in notes
+
+
+def test_a_field_that_appears_because_we_asked_for_more_is_not_put_on_the_publisher(
+    tmp_path: Path, registry: Registry
+) -> None:
+    ds = registry.get("toy_cases")
+    refresh_dataset(ds, tmp_path, serve)
+    source = ds.entry.source.model_copy(
+        update={"socrata": ds.entry.source.config().model_copy(update={"page_size": 100})}
+    )
+    asked = replace(ds, entry=ds.entry.model_copy(update={"source": source}))
+
+    def more(url: str) -> RawFetch:
+        return raw_fetch(url, [{**r, "extra": "1"} for r in RECORDS] if "offset=0" in url else [])
+
+    assert "now also sends" not in " ".join(refresh_dataset(asked, tmp_path, more).notes)
 
 
 def test_a_file_parsed_in_chunks_is_hashed_once_not_once_a_page(

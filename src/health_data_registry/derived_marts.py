@@ -24,6 +24,7 @@ from health_data_registry import private
 from health_data_registry.live import compiled_models_file, load_live
 from health_data_registry.quality import expected_ids, unchecked_message
 from health_data_registry.registry import Registry
+from health_data_registry.store import as_sent
 
 
 def marts() -> Mapping[str, Mapping[str, Any]]:
@@ -58,7 +59,7 @@ def materialize(lake: Path, registry: Registry, dataset_id: str) -> list[str]:
         }
         for m in got.manifests
     ]
-    records = [{k: None if v is None else str(v) for k, v in r.items()} for r in got.rows]
+    records = [{k: as_sent(v) for k, v in r.items()} for r in got.rows]
     con = duckdb.connect(":memory:")
     try:
         staged = load_live(

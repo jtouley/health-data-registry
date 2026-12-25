@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
+from health_data_registry.store import as_sent, load_json
 
 PAGE_SIZE = 50_000
 
@@ -100,7 +101,7 @@ class SocrataPageLimitError(LayoutError):
 
 def _load_json(content: bytes, source_id: str, url: str) -> Any:
     try:
-        return json.loads(content)
+        return load_json(content)
     except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
         raise LayoutError(f"{source_id}: invalid JSON from {url}") from e
 
@@ -141,9 +142,7 @@ def pages(
 
 def _flat(record: dict[str, Any]) -> dict[str, Any]:
     # Socrata returns nested objects for location/url columns; keep them as JSON text, unchanged.
-    return {
-        k: (json.dumps(v, sort_keys=True) if isinstance(v, dict | list) else v) for k, v in record.items()
-    }
+    return {k: (as_sent(v) if isinstance(v, dict | list) else v) for k, v in record.items()}
 
 
 def metadata_path(entry: CatalogEntry) -> str:
