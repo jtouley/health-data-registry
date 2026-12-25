@@ -97,6 +97,7 @@ def test_plain_removes_markup_and_space() -> None:
         ("day<sup> 1 </sup>of", "day ^1 of"),
         ("the 1<sup>st</sup> Xpert<sup>&reg;</sup> assay", "the 1st Xpert\u00ae assay"),
         ("<sup>18</sup>F-FDG", "^18F-FDG"),
+        ("age <5 and >65 years; p<0.05, OR>2<br/>", "age <5 and >65 years; p<0.05, OR>2"),
         ("<supplementary-material>a</supplementary-material><subject>b</subject>", "a b"),
     ],
 )
