@@ -58,3 +58,11 @@ def test_a_hospital_or_city_with_its_state_spelled_out_is_pointed_to(tmp_path: P
         locations=[asked], source_id=DS, fmt="json",
     )  # fmt: skip
     assert "SYNTHETIC GENERAL HOSPITAL, MI" in str(out), out
+
+
+@pytest.mark.parametrize("asked", ["C. difficile SIR", "Clostridioides difficile infection SIR"])
+def test_a_hospital_answer_says_the_ratio_is_of_hospital_onset_events(tmp_path: Path, asked: str) -> None:
+    out = tools.get_series(
+        load_registry(ROOT), passing(tmp_path, DS), condition=asked, source_id=DS, fmt="json"
+    )
+    assert "hospital-onset" in str(out), out
