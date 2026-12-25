@@ -2096,6 +2096,7 @@ _OUTLOOK = re.compile(
 # Words that ask about population itself, which a population denominator answers whatever the condition.
 _POPULATION = coverage.phrase_pattern(_VOCAB.population_words)
 # Words that ask about population ("residents") are never a condition's words.
+_CASE_REPORTS = re.compile(r"\bcase (?:reports?|series)\b", re.IGNORECASE)
 _POPULATION_WORDS = frozenset(w for p in _VOCAB.population_words for w in coverage.words(p))
 # The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
 LITERATURE_CONNECTORS = tuple(cid for cid, _ in _VOCAB.literature_connectors)
@@ -2110,10 +2111,9 @@ SEARCH_PUBMED = f"search your {_CONNECTOR_NAMES[0]} connector" + (
 
 
 def abstract_search(sources: Sequence[Dataset]) -> str:
-    """The one sentence every answer gives for searching conference abstract tables here."""
-    ids = _listed([ds.id for ds in sources], "or")
+    """The one sentence every answer gives for searching the research index's tables here."""
     pages = _listed([ds.entry.source.landing_url for ds in sources], "or")
-    return f"To search these abstracts now, use query_sql on {ids} (titles, DOIs and links), or browse them at {pages}."
+    return f"To search these now, use find_prior_work, or browse them at {pages}."
 
 
 def _places_in(registry: Registry, question: str) -> tuple[list[tuple[str, str]], str, list[str]]:
@@ -2209,6 +2209,7 @@ def _literature_search(question: str, meeting_words: Sequence[str]) -> str:
     and the question's filler words are left out."""
     drop = (
         _STOP
+        | _VOCAB.search_filler
         | _VOCAB.question_words
         | _VOCAB.literature_words
         | {w.lower() for m in meeting_words for w in m.split()}
@@ -2217,7 +2218,18 @@ def _literature_search(question: str, meeting_words: Sequence[str]) -> str:
         r"[A-Za-z]\.(?=\s)|[A-Za-z0-9](?:[\w\-]|\.(?=\w))*", question
     )  # "C. auris" kept as written
     kept = [w for w in found if w.lower() not in drop]
-    return " ".join(w for w in kept if not re.fullmatch(r"(19|20)\d\d", w))
+    # A word that starts with a digit is a year or a fact about a patient ("45-year-old"): never part of the search.
+    return " ".join(w for w in kept if not w[0].isdigit())
+
+
+def _papers_row(ds: Dataset, meetings: Sequence[str], y0: int | None, y1: int | None) -> tuple[str, str, str]:
+    """A published-paper collection's verdict: it holds a named selection, so never a plain "yes"."""
+    supports = f"published case reports, {_years(ds)}: the title, PMID, link and abstract of each"
+    if meetings:
+        return "no", f"holds published case reports, not {_listed(meetings, 'or')} abstracts", supports
+    if y0 is not None and not coverage.declared_coverage(ds).holds_years(y0, y1):
+        return "no", f"holds reports for {_years(ds)} only", supports
+    return "unknown", f"holds only: {ds.entry.summary or ds.entry.title}", supports
 
 
 def _literature_row(
@@ -2227,6 +2239,8 @@ def _literature_row(
     table can hold the answer; a surveillance source holds numbers, never papers or abstracts."""
     e = ds.entry
     meeting = _meeting_of(ds)
+    if _record_type(ds) == "published_paper":
+        return _papers_row(ds, meetings, y0, y1)
     if meeting is None:
         return "no", "holds numbers (counts, rates or populations), not papers or abstracts", ""
     name = e.source.conference_name or meeting
@@ -2236,6 +2250,26 @@ def _literature_row(
     if y0 is not None and not coverage.declared_coverage(ds).holds_years(y0, y1):
         return "no", f"holds {name} abstracts for {_years(ds)} only", supports
     return "yes", "fits", supports
+
+
+def _hand_off_notes(
+    question: str, search: str, meetings: list[str], years: list[int], held: set[str]
+) -> list[str]:
+    """How a literature question was read, the find_prior_work call to run, and the short search for the
+    connectors."""
+    call = [f"condition='{search}'"] if search else []
+    if years:
+        first, last = min(years), max(years)
+        call.append(f"years='{first}'" if first == last else f"years='{first}-{last}'")
+    call += [f"conference='{m}'" for m in meetings if len(meetings) == 1 and m in held]
+    query = f"{search} AND Case Reports[pt]" if search and _CASE_REPORTS.search(question) else search
+    return [
+        f"Read as: a literature question (papers, abstracts or prior work) about '{search or 'no topic named'}', "
+        f"meetings {_listed(meetings) or 'any'}, years {_year_span(years)}.",
+        f"Run find_prior_work({', '.join(call)}): it searches the conference abstracts and published case reports "
+        "held here.",
+        f"For published papers beyond those, {SEARCH_PUBMED}" + (f" for '{query}'" if query else "") + ".",
+    ]
 
 
 def _suggest_literature(
@@ -2253,15 +2287,7 @@ def _suggest_literature(
     rows.sort(key=lambda r: (rank[r[1]], r[0]))
     search = _literature_search(question, meeting_words)
     held = {m for ds in registry if (m := _meeting_of(ds))}
-    notes = [
-        f"Read as: a literature question (papers, abstracts or prior work) about '{search or 'no topic named'}', "
-        f"meetings {_listed(meetings) or 'any'}, years {_year_span(years)}.",
-        f"For published papers, {SEARCH_PUBMED}"
-        + (f" for '{search}'" if search else "")
-        + ". This server lists conference abstracts (title, DOI and link), not papers.",
-    ]
-    if fitting := [registry.get(r[0]) for r in rows if r[1] == "yes"]:
-        notes.append(abstract_search(fitting))
+    notes = _hand_off_notes(question, search, meetings, years, held)
     if outside := [m for m in meetings if m not in held]:
         notes.append(
             f"No abstract table here holds {_listed(outside)}: for its abstracts and papers, {SEARCH_PUBMED}."
@@ -3169,7 +3195,7 @@ def suggest_datasets(
         elif "denominator" in e.research_areas:
             why_not.append(DENOMINATOR_ONLY)
         elif e.shape == "registry":
-            why_not.append("lists conference abstracts, not counts or rates")
+            why_not.append("lists abstracts or published reports, not counts or rates")
         elif not cov.condition_words:
             unknown.append("this source doesn't declare which conditions it covers")
         elif not hits:
@@ -5336,7 +5362,7 @@ def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out |
     e = ds.entry
     if e.shape == "registry":
         return message(
-            f"{e.title} ({source_id}) is a list of conference abstracts, not counts or rates, so get_series has "
+            f"{e.title} ({source_id}) is a list of abstracts or published reports, not counts or rates, so get_series has "
             "no numbers to show from it.",
             fmt,
             refused="source_has_no_series",
