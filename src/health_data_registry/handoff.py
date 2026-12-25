@@ -36,6 +36,7 @@ from health_data_registry import naming
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import default_root
 from health_data_registry.retries import again, hub_passing
+from health_data_registry.store import PAGES_SCRATCH
 
 JOB: Final = "refresh-handoff"
 PULLED: Final = "pulled.json"
@@ -104,11 +105,16 @@ class Bucket:
 
 
 def lake_files(lake: Path) -> list[Path]:
-    """The lake's files: not the temporary ones, and not the release gate's state, which has its own home."""
+    """The lake's files: not the temporary ones (a killed load can leave its pages behind, store.PAGES_SCRATCH), and
+    not the release gate's state, which has its own home."""
     return sorted(
         p
         for p in lake.rglob("*")
-        if p.is_file() and not p.is_symlink() and p.suffix != ".tmp" and p.relative_to(lake).parts[0] != "ops"
+        if p.is_file()
+        and not p.is_symlink()
+        and p.suffix != ".tmp"
+        and p.relative_to(lake).parts[0] != "ops"
+        and not p.relative_to(lake).parts[0].startswith(PAGES_SCRATCH)
     )
 
 
