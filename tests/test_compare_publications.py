@@ -3,12 +3,14 @@ MMWR week. Synthetic rows only (hard rule 5); the CDC figures quoted in the issu
 
 from __future__ import annotations
 
+import re
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import revisions
+from health_data_registry import revisions, transform_gen
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.compare_publications_helpers import (
@@ -16,11 +18,12 @@ from tests.compare_publications_helpers import (
     DIVISION,
     _annual,
     _cauris_2023,
+    _printed,
     _serve,
     _serve_with_annual,
     _table,
 )
-from tests.release_blockers_helpers import CLIN, LEGIO, rows
+from tests.release_blockers_helpers import CLIN, LEGIO, _lake, rows
 from tests.smoke.fixtures import ROOT, nndss
 
 
@@ -480,3 +483,64 @@ def test_a_source_with_no_pair_model_is_not_compared(monkeypatch: pytest.MonkeyP
     assert revisions._matches(reg, LEGIO, None)
     monkeypatch.setattr(transform_gen, "pair_spec", lambda ds: None)
     assert revisions._matches(reg, LEGIO, None) == []
+
+
+TERRITORIES = "US TERRITORIES"
+
+
+def _headed_table(year: int, week: int, *names: str) -> list[dict[str, Any]]:
+    """One printed table in exactly this order; a name in DIVISION or TERRITORIES is a heading row."""
+    return [
+        nndss(n, LEGIO, year, week, m3="5", m4="6", flag="-", summary=n in (DIVISION, TERRITORIES))
+        for n in names
+    ]
+
+
+def test_a_table_printed_out_of_heading_order_takes_each_areas_usual_heading(tmp_path: Path) -> None:
+    for folder in ("catalog", "contracts", "semantic"):
+        shutil.copytree(ROOT / folder, tmp_path / "reg" / folder)
+    path = tmp_path / "reg" / "contracts" / "cdc_nndss_weekly.odcs.yaml"
+    declared = (
+        "value: {heading: location2, orderBy: sort_order, within: [year, week, label], "
+        "outOfOrder: [{year: 2023, week: 12}]}"
+    )
+    text, found = re.subn(r"value: \{heading: location2,.*", declared, path.read_text(encoding="utf-8"))
+    assert found == 1
+    path.write_text(text, encoding="utf-8")
+    reg = load_registry(tmp_path / "reg")
+    cnmi = "Commonwealth of Northern Mariana Islands"
+    ordered = (DIVISION, "MICHIGAN", "OHIO", TERRITORIES, "GUAM", "NORTHERN MARIANA ISLANDS")
+    printed = [
+        # Alphabetical: by position, Michigan and Ohio would sit under US TERRITORIES and Guam under nothing.
+        *_headed_table(2023, 12, cnmi, DIVISION, "GUAM", TERRITORIES, "MICHIGAN", "OHIO", "PALAU"),
+        *_headed_table(2023, 13, *ordered),
+        *_headed_table(2024, 12, *ordered),
+        # Ohio has two headings among the other tables, one of them in a year the comparison never asks about.
+        *_headed_table(2021, 13, TERRITORIES, "OHIO"),
+    ]
+    eng = _lake(tmp_path, reg, _printed(printed))
+    ds = reg.get("cdc_nndss_weekly")
+    model = transform_gen.intermediate_sql(ds).replace("{{ ref('stg_cdc_nndss_weekly') }}", ds.id)
+    columns, got = eng.select(ds.id, model)
+    built = [dict(zip(columns, row, strict=True)) for row in got]
+    assert len(built) == len(printed)
+    assert columns == eng.select(ds.id, f"SELECT * FROM {ds.id}")[0] + [
+        n for n, *_ in transform_gen.derived_columns(ds.contract)
+    ]
+    heading = {(r["year"], r["week"], r["states"]): r["states_printed_under"] for r in built}
+    assert {area: under for (y, w, area), under in heading.items() if (y, w) == (2023, 12)} == {
+        cnmi: TERRITORIES,  # its key is the earlier label it continues
+        DIVISION: DIVISION,  # a heading row stays under itself
+        "GUAM": TERRITORIES,
+        TERRITORIES: TERRITORIES,
+        "MICHIGAN": DIVISION,
+        "OHIO": None,
+        "PALAU": None,
+    }
+    assert heading[2021, 13, "OHIO"] == TERRITORIES  # every other table reads by position, as before
+
+    # compare_publications reads the same headings, though it asks the engine for two years of one condition.
+    got_pairs = _by_area(_ask((reg, eng), condition=LEGIO, year=2023, week=12))
+    levels = {area: row["place_level"] for area, row in got_pairs.items()}
+    assert levels["MICHIGAN"] == "state"
+    assert levels["GUAM"] == "territory" and levels["OHIO"].startswith("not keyed")
