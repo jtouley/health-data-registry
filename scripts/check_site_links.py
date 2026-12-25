@@ -10,6 +10,7 @@ and passes.
 
 from __future__ import annotations
 
+import http.client
 import sys
 import urllib.error
 import urllib.request
@@ -57,7 +58,8 @@ def broken_inside(site: Path) -> list[str]:
                 continue
             target, _, anchor = link.partition("#")
             target = target or name
-            missing = not (site / target).is_file()
+            # Pages serves only the folder's own files: a path out of it works here and 404s there.
+            missing = "/" in target or not (site / target).is_file()
             if missing or (anchor and anchor not in pages.get(target, Page()).ids):
                 out.append(f"{name}: broken link {link!r}")
     return out
@@ -82,9 +84,19 @@ def gone(url: str, site_address: str) -> bool:
     except urllib.error.HTTPError as err:
         print(f"  {err.code} {url}")
         return err.code in GONE
-    except (urllib.error.URLError, TimeoutError) as err:
+    except (
+        OSError,
+        http.client.HTTPException,
+    ) as err:  # URLError, a timeout or a connection dropped part way
         print(f"  no answer ({err}) {url}")
         return False
+
+
+def _report(bad: list[str]) -> int:
+    for line in bad:
+        print(line)
+    print(f"{len(bad)} broken link(s)" if bad else "no broken links")
+    return 1 if bad else 0
 
 
 def main(argv: list[str]) -> int:
@@ -93,11 +105,10 @@ def main(argv: list[str]) -> int:
         # The hosted tool's address answers only Claude's requests, and the preview image is the site's own.
         start = (SITE / "index.html").read_text(encoding="utf-8")
         own = start.partition('property="og:url" content="')[2].partition('"')[0]
+        if not own:  # every address starts with "", so nothing would be checked
+            return _report([*bad, "index.html names no og:url, so the outside links can't be checked"])
         bad += [f"gone: {url}" for url in outside(SITE) if gone(url, own)]
-    for line in bad:
-        print(line)
-    print(f"{len(bad)} broken link(s)" if bad else "no broken links")
-    return 1 if bad else 0
+    return _report(bad)
 
 
 if __name__ == "__main__":

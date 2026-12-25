@@ -130,3 +130,17 @@ def test_the_link_check_finds_a_missing_id_and_file(tmp_path: Path) -> None:
     )
     found = check_site_links.broken_inside(tmp_path)
     assert len(found) == 2 and "'#y'" in found[0] and "'b.html'" in found[1]
+
+
+def test_the_folder_that_is_published_holds_only_the_pages_own_files() -> None:
+    files = sorted((ROOT / "site").iterdir())
+    assert [p.name for p in files] == [
+        "guide.html",
+        "icon.svg",
+        "index.html",
+        "preview.png",
+        "style.css",
+    ]
+    assert not any(p.is_symlink() or p.is_dir() for p in files)
+    icon = (ROOT / "site/icon.svg").read_text(encoding="utf-8")
+    assert not re.search(r"<script|\son\w+=|href=", icon, re.I)

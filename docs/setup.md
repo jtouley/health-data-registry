@@ -24,8 +24,7 @@ Never put patient information in any chat, whichever tools you use.
   [IHME GBD](#ihme-gbd-connector)).
 
 > [!NOTE]
-> This tool is an early version. It answers CDC questions from a public copy of CDC's data that it keeps (for
-> example C. auris in Michigan, checked 25 November 2026), and WHO questions directly from WHO. If you can't add a
+> This tool is an early version. It answers CDC questions from a public copy of CDC's data that it keeps, and WHO questions directly from WHO. If you can't add a
 > custom connector, use the [one-time install](#one-time-install-on-your-computer-for-now) in Claude Desktop or
 > [Claude Code](#claude-code).
 
