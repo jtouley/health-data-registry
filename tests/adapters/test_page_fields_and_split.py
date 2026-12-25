@@ -192,3 +192,27 @@ def test_a_source_without_the_options_stages_as_before() -> None:
 def test_option_refusals(args: dict[str, Any], match: str) -> None:
     with pytest.raises(ValidationError, match=match):
         wtl.Args.model_validate(args)
+
+
+def _templated(**params: Any) -> dict[str, Any]:
+    pset = {"fields": ["area"], "values": [["82"]], **params}
+    return block(pages={"url_template": "https://{host}/t?a={area}", "parameters": [pset]})
+
+
+@pytest.mark.parametrize(
+    ("params", "match"),
+    [
+        ({"place_field": "area_name"}, "declares places too"),
+        ({"place_field": "title", "places": ["Wayne"], "always": ["Wayne"]}, "not one of the page_fields"),
+    ],
+)
+def test_place_field_refusals_at_catalog_load(params: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValidationError, match=match):
+        entry("html_table", _templated(**params))
+
+
+def test_place_field_changes_the_method_digest_only_when_set() -> None:
+    plain = entry("html_table", _templated(places=["Wayne"], always=["Wayne"]))
+    assert "place_field" not in plain.source.config().model_dump(mode="json")["pages"]["parameters"][0]
+    set_ = entry("html_table", _templated(places=["Wayne"], always=["Wayne"], place_field="area_name"))
+    assert method_digest(plain) != method_digest(set_)

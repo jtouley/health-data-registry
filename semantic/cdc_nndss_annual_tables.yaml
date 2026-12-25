@@ -1,4 +1,6 @@
 dataset: cdc_nndss_annual_tables
+# 0.3.0: constraint_notes, the contract's constraint said when these counts are shown beside the weekly tables'. No
+# metric, measure or number changes.
 # 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. CDC's finalized annual counts (NNDSS annual tables, Table 2), read one printed cell at a time.
 # reporting_area is additive only because the contract's totalRows drops the region, US-residents, US-territories and
@@ -7,7 +9,7 @@ dataset: cdc_nndss_annual_tables
 # Probable and Total series of one condition side by side.
 # 0.1.1 (#903): finalized_annual_cases declares its publication stage and the weekly labels it finalizes, for
 # compare_publications. No metric, measure or number changes.
-version: 0.2.0
+version: 0.3.0
 dimensions:
   - {name: reporting_area, column: reporting_area, type: categorical, non_additive: false, description: "State, New York City, District of Columbia, territory, census region, or a US summary row, where the cases were reported."}
   - {name: table_year, column: table_year, type: time, grain: year, non_additive: false, description: "The year the annual table counts."}
@@ -82,3 +84,7 @@ publisher_advice:
     since: 2022
     quote: "In 2022, states with a high incidence of Lyme disease started reporting cases based on laboratory evidence alone without requirement for a clinical investigation, precluding comparison with historical data"
     source: https://data.cdc.gov/api/views/x5j9-wybp.json
+# The contract's constraints said beside this source's figures (context.constraints, by id). The catalog's caveats
+# already say this one, so only an answer without them (a count analysis) says it here.
+constraint_notes:
+  - {constraint: not-the-weekly-tables, beside_source: cdc_nndss_weekly, said_in_caveats: true}

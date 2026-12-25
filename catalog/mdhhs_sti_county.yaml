@@ -43,9 +43,8 @@ source:
     table_selector: "table#TC"
     # One page per place and statistic. AreaType S with AreaCode 0 is Michigan; AreaType C with AreaCode 1 to 83 is a
     # county, in MDHHS's alphabetical order (the order of the counties' FIPS codes, 26001 to 26165). The place each
-    # row belongs to is read from the page's own heading (area_heading), never from this list: a code naming
-    # another county than listed here gives that county's rows under its own name, and a quality rule names it in a
-    # caveat beside the answer (a failed rule on a live read qualifies the answer; it doesn't hold it back).
+    # row belongs to is read from the page's own heading (area_heading), never from this list. A page whose heading
+    # names another place than listed here for its code is not used (place_field): MDHHS's codes have moved.
     # Stat N is the number of cases, R the rate per 100,000.
     pages:
       url_template: "https://{host}/osr/std/STDMasterTrends.asp?AreaCode={area_code}&AreaType={area_type}&ActiveGender=T&Stat={statistic}"
@@ -136,8 +135,10 @@ source:
           - ["C", "81"]  # Washtenaw
           - ["C", "82"]  # Wayne
           - ["C", "83"]  # Wexford
-          # The place each page holds, as its own heading names it (the contract checks each page against it), in
-          # the order of the values above: a question reads only the pages of the places it asks about.
+          # The place each page holds, as its own heading names it (each page read is checked against it,
+          # place_field), in the order of the values above: a question reads only the pages of the places it asks
+          # about.
+          place_field: area_name
           places:
             - "Michigan"
             - "Alcona County, Michigan"

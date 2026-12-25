@@ -44,7 +44,7 @@ outputPorts:
       by state, HHS region, age, sex, race and ethnicity and risk exposure (CDC HepTracker), with CDC's codes and
       what they mean. CDC's death rows are not in this port.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: us_hepatitis_cases
     customProperties:
       - {property: firstPort, value: true}
