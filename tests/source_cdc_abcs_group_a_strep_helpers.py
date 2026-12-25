@@ -7,7 +7,17 @@ BUG = "group A Streptococcus"
 BUG_2019 = "Group A Streptococcus"  # CDC's other spelling, on some rows of 2019 to 2022
 RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
 AREAS = "ABCs surveillance areas (a catchment of selected counties, not the United States)"
-EITHER = "the ABCs surveillance areas or the United States (CDC does not say which)"
+
+
+def either(measure: str) -> str:
+    """The count series' place: the 2020 case count differs from CDC's report, so cases start a year later."""
+    years = "2021 to 2024" if measure == "cases" else "2020 to 2024"
+    return (
+        "the ABCs surveillance areas or the United States "
+        f"(CDC's reports call the {years} figures national estimates; for other years it does not say which)"
+    )
+
+
 RECORDS = [
     {"year": "2021", "value": "6.5", "units": RATE, "bacteria": BUG_2019, "topic": "Case rates", "viewby": "Overall"},
     {"year": "2022", "value": "7.5", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},
@@ -21,7 +31,7 @@ RECORDS = [
      "viewby2": "Female"},
     {"year": "2022", "value": "1.5", "units": RATE, "bacteria": BUG, "topic": "Syndromes",
      "viewby": "Necrotizing fasciitis"},
-    {"year": "2022", "value": "25000", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
+    {"year": "2022", "value": "27400", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
      "viewby": "ALL", "viewby2": "Total cases"},
     {"year": "2022", "value": "2500", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
      "viewby": "ALL", "viewby2": "Number of deaths"},

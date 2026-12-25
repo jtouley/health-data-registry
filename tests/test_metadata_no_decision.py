@@ -178,10 +178,10 @@ REBUILD = {
     ),
     "cdc_nndss_annual_tables": (
         "0.2.0",
-        "0.4.0",
+        "0.5.0",
         "2792dfee45f952f5c6be721b55d10a1e92d0e91ff4b9f29ace6f25321836feba",
     ),
-    "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
+    "cdc_arln_cauris": ("0.1.0", "0.3.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
     "cdc_nssp_ed_trajectories": (
         "0.1.1",
         "0.2.0",

@@ -156,7 +156,7 @@ outputPorts:
   - name: cdc_abcs_group_a_strep
     description: ABCs invasive group A Streptococcus disease, 1997 onward (rates by age, race and sex, syndrome rates, rounded case and death numbers, emm type shares, resistance).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_group_a_strep
     customProperties:
     - property: hosted
@@ -164,7 +164,7 @@ outputPorts:
   - name: cdc_abcs_group_b_strep
     description: ABCs invasive group B Streptococcus disease, 1997 onward (rates in the ABCs surveillance areas, counts, syndromes, serotypes, ALPH groups, resistance).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_group_b_strep
     customProperties:
     - property: hosted
@@ -172,7 +172,7 @@ outputPorts:
   - name: cdc_abcs_haemophilus_influenzae
     description: ABCs invasive Haemophilus influenzae disease, 1997 onward (rates by age, race, sex and serotype, counts, syndromes).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_haemophilus_influenzae
     customProperties:
     - property: hosted
@@ -180,7 +180,7 @@ outputPorts:
   - name: cdc_abcs_meningococcal
     description: ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_meningococcal
     customProperties:
     - property: hosted
@@ -188,7 +188,7 @@ outputPorts:
   - name: cdc_abcs_pneumococcal
     description: ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_pneumococcal
     customProperties:
     - property: hosted
@@ -204,7 +204,7 @@ outputPorts:
   - name: cdc_arbonet_eee
     description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_eee
     customProperties:
     - property: hosted
@@ -212,7 +212,7 @@ outputPorts:
   - name: cdc_arbonet_jcv
     description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_jcv
     customProperties:
     - property: hosted
@@ -220,7 +220,7 @@ outputPorts:
   - name: cdc_arbonet_lac
     description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_lac
     customProperties:
     - property: hosted
@@ -228,7 +228,7 @@ outputPorts:
   - name: cdc_arbonet_pow
     description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_pow
     customProperties:
     - property: hosted
@@ -236,7 +236,7 @@ outputPorts:
   - name: cdc_arbonet_sle
     description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_sle
     customProperties:
     - property: hosted
@@ -244,7 +244,7 @@ outputPorts:
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_wnv
     customProperties:
     - property: hosted
@@ -252,7 +252,7 @@ outputPorts:
   - name: cdc_arln_cauris
     description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_arln_cauris
     customProperties:
     - property: hosted
@@ -276,7 +276,7 @@ outputPorts:
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_beam_report
     customProperties:
     - property: hosted
@@ -324,7 +324,7 @@ outputPorts:
   - name: cdc_foodnet_annual
     description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, with the patients among them who were hospitalized or died (all sites together), from FoodNet Fast's annual summaries (sites only, never a state or the nation).
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: cdc_foodnet_annual
     customProperties:
     - property: hosted
@@ -332,7 +332,7 @@ outputPorts:
   - name: cdc_haicviz_candidemia
     description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_haicviz_candidemia
     customProperties:
     - property: hosted
@@ -340,7 +340,7 @@ outputPorts:
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_haicviz_cdi
     customProperties:
     - property: hosted
@@ -348,7 +348,7 @@ outputPorts:
   - name: cdc_haicviz_isa
     description: HAICViz - iSA (invasive Staphylococcus aureus case and death rates, Emerging Infections Program).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_haicviz_isa
     customProperties:
     - property: hosted
@@ -356,7 +356,7 @@ outputPorts:
   - name: cdc_haicviz_mugsi
     description: HAICViz - MuGSI (carbapenem-resistant Enterobacterales and Acinetobacter baumannii case and death rates, Emerging Infections Program).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_haicviz_mugsi
     customProperties:
     - property: hosted
@@ -396,7 +396,7 @@ outputPorts:
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_lyme_county
     customProperties:
     - property: hosted
@@ -404,7 +404,7 @@ outputPorts:
   - name: cdc_lyme_county_1992_2007
     description: CDC Lyme disease confirmed cases by county of residence, sex and age group, 1992-2007.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_lyme_county_1992_2007
     customProperties:
     - property: hosted
@@ -412,7 +412,7 @@ outputPorts:
   - name: cdc_lyme_county_2008_2021
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2008-2021.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_lyme_county_2008_2021
     customProperties:
     - property: hosted
@@ -436,7 +436,7 @@ outputPorts:
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nhsn_ar_hai
     customProperties:
     - property: hosted
@@ -476,7 +476,7 @@ outputPorts:
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.4.0
+    version: 0.5.0
     contractId: cdc_nndss_annual_tables
     customProperties:
     - property: hosted
@@ -492,7 +492,7 @@ outputPorts:
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nors_outbreaks
     customProperties:
     - property: hosted
@@ -540,7 +540,7 @@ outputPorts:
   - name: cdc_nwss_h5
     description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_h5
     customProperties:
     - property: hosted
@@ -550,7 +550,7 @@ outputPorts:
   - name: cdc_nwss_measles
     description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_measles
     customProperties:
     - property: hosted
@@ -560,7 +560,7 @@ outputPorts:
   - name: cdc_nwss_mpox
     description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_mpox
     customProperties:
     - property: hosted
@@ -570,7 +570,7 @@ outputPorts:
   - name: cdc_nwss_wval
     description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_wval
     customProperties:
     - property: hosted
@@ -708,7 +708,7 @@ outputPorts:
   - name: cms_hai_national
     description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cms_hai_national
     customProperties:
     - property: hosted
@@ -716,7 +716,7 @@ outputPorts:
   - name: cms_hai_state
     description: CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cms_hai_state
     customProperties:
     - property: hosted

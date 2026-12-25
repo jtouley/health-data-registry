@@ -814,8 +814,10 @@ def _nhsn_rules() -> dict[str, str]:
         ([(12.0, 10.0, None)], {"interval_filled_where_percent", EMPTY_BOUND}),
         # One row without an upper bound among filled rows is only counted (the warning).
         ([(12.0, 10.0, 14.0), (30.0, 28.0, None)], {"interval_filled_where_percent"}),
-        # CDC's own pattern (2026-12-02: 66 rows): 100% resistant, a lower bound and no upper bound.
+        # CDC's usual pattern at 100% resistant (66 of 72 rows on 2026-12-25): a lower bound, no upper bound.
         ([(50.0, 32.5, 67.5), (100.0, 86.7, None)], {"interval_filled_where_percent"}),
+        # The other 6 of those 72 carry the upper bound, 100.0, and are not counted.
+        ([(50.0, 32.5, 67.5), (100.0, 86.1, 100.0)], set()),
         ([(None, 1.0, 2.0)], {"interval_only_with_percent"}),
         # No calculated percent at all: nothing for the bound rules to judge.
         ([(None, None, None)], set()),

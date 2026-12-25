@@ -35,12 +35,12 @@ source:
   api_url: https://data.cdc.gov/resource/8bda-nhxv.json
 codebook_url: https://www.cdc.gov/abcs/methodology/index.html
 caveats:
-  - "The table has no place column. The rates are read as the ABCs surveillance areas, a catchment of selected counties in some states; whether they and the case counts are for the areas only or projected to the whole country is not yet confirmed (see the contract's open questions), so nothing here is called a national figure and nothing is keyed to a GBD location."
+  - "The table has no place column. CDC's 2020 to 2024 reports give their rates for the ABCs surveillance areas (without Oregon in 2020 and 2021); no report before 2020 was read, so whether earlier years' rates are for these areas alone is not confirmed. For the counts, the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
   - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
   - "Each topic is its own measure: case and death rates and serogroup rates per 100,000, counts of cases, deaths and survivals, and the share of cases with a syndrome. They are never added to each other."
   - "Rates are never added. Age, race and sex groups sit beside their Overall rows, and the serogroups (B, C, Y and Other) are never added either."
-  - "One count row is labelled NNDSS Total cases (with a dagger before 2019). What place and case definition it covers, and what the dagger means, are not stated in the table; it is shown as CDC labels it and never compared with the ABCs Total cases."
-  - "The Syndromes rows are labelled Percent, but their values lie between 0.05 and 0.58 and add up to less than 1 in each year (checked 2026-12-11), so whether they are fractions or percents is not yet confirmed. They are shown exactly as sent, never rescaled."
+  - "One count row is labelled NNDSS Total cases (with a dagger before 2019). In 2020 to 2024 it is the confirmed and probable cases reported nationally to NNDSS; what it covers in other years, and what the dagger means, are not stated. It is never compared with the ABCs Total cases."
+  - "The Syndromes rows are labelled Percent, but they are shares of 1: 0.38 is 38%, as CDC's annual reports print the same figures. They are shown exactly as sent, never rescaled."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
   - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
 gbd:

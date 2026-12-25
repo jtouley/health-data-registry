@@ -4,8 +4,9 @@ models:
 - name: int_cdc_abcs_pneumococcal
   description: 'Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The
     rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States);
-    whether the rounded counts of cases, deaths and survivals are the areas'' or CDC''s US estimates is not stated
-    (see openQuestions). The table has no place column.'
+    for the rounded counts, the 2020 to 2024 case and death counts are CDC''s national estimates (its annual reports
+    print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance
+    areas or the United States (see openQuestions). The table has no place column.'
   config:
     materialized: view
     contract:
@@ -15,7 +16,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -138,9 +139,49 @@ models:
           dimension: conformity
           rule: percents_between_0_and_100
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
-          checks: A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates
-            not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11,
-            so this bound holds on either reading of the scale; whether 0.25 means 25% is an open question.
+          checks: A value the publisher's units column gives as Percent is a share of 1 (CDC's 2020 to 2024 reports
+            print these shares as percents; see openQuestions). This rule asserts only the label's own bound, 0
+            to 100.
+  - odcs_check:
+      name: cdc_abcs_pneumococcal_percents_still_published_0_to_1
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: percents_still_published_0_to_1
+          contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
+          checks: 'Every value the publisher''s units column gives as Percent lay between 0 and 1 on 2026-12-25
+            (an exact structural fact of the full table: 295 of 300 rows carried one, the largest 0.735), and the
+            notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed
+            the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract
+            version. Nothing is rescaled either way.'
+  - odcs_check:
+      name: cdc_abcs_pneumococcal_national_counts_match_cdcs_reports
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE topic = 'Number of Cases and Deaths' AND ((year = 2020
+          AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 17680) OR (year = 2021 AND viewby2 = 'Total cases'
+          AND value IS DISTINCT FROM 17390) OR (year = 2022 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM
+          27770) OR (year = 2023 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 33220) OR (year = 2024 AND
+          viewby2 = 'Total cases' AND value IS DISTINCT FROM 34350) OR (year = 2020 AND viewby2 = 'Number of deaths'
+          AND value IS DISTINCT FROM 2580) OR (year = 2021 AND viewby2 = 'Number of deaths' AND value IS DISTINCT
+          FROM 2900) OR (year = 2022 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 3230) OR (year
+          = 2023 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 3680) OR (year = 2024 AND viewby2 =
+          'Number of deaths' AND value IS DISTINCT FROM 3430))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: national_counts_match_cdcs_reports
+          contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
+          checks: 'The cells read as CDC''s national figures still hold what its annual ABCs reports printed (read
+            2026-12-25): Total cases 17,680 (2020), 17,390 (2021), 27,770 (2022), 33,220 (2023), 34,350 (2024);
+            Number of deaths 2,580 (2020), 2,900 (2021), 3,230 (2022), 3,680 (2023), 3,430 (2024). A different figure
+            means CDC revised the cell: the answer then says this data check failed, and the national wording is
+            reviewed in a new contract version.'
   - odcs_check:
       name: cdc_abcs_pneumococcal_rates_and_counts_not_negative
       arguments:
@@ -166,10 +207,10 @@ models:
           dimension: conformity
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
-          checks: 'A value the publisher''s units column gives as Counts (cases, deaths, survivals, isolates) is
-            a whole number. A projected count need not be whole, but the published counts of cases, deaths and survivals
-            are rounded to tens, so the rule holds whether they are the surveillance areas'' counts or CDC''s US
-            estimates (open question, #683); it is reviewed with the open questions on crude or projected figures.'
+          checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a
+            whole number. A national estimate need not be whole, but the published counts of cases, deaths and survivals
+            are rounded to tens, so the rule holds for CDC's national estimates and for the other years, whose area
+            is not stated (#683).
   - odcs_check:
       name: cdc_abcs_pneumococcal_percent_values_present
       arguments:
@@ -251,7 +292,8 @@ models:
           rule: fill_rate_value
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit: a rate per 100,000 population,
-            a figure CDC labels Percent (published from 0 to 1; see openQuestions), or a count.'
+            (Syndromes and Antibiotic resistance) a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC''s
+            annual reports print the same figures, or a count.'
   columns:
   - name: year
     data_type: bigint
@@ -323,14 +365,15 @@ models:
       missing_codes: []
   - name: value
     data_type: double
-    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a figure CDC labels Percent
-      (published from 0 to 1; see openQuestions), or a count. Empty in 5 of the 216 antibiotic resistance percents
-      on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.'
+    description: 'The published figure, in the row''s unit: a rate per 100,000 population, (Syndromes and Antibiotic
+      resistance) a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC''s annual reports print the same
+      figures, or a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998
+      to 2002), which are never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, % or count'
+      unit: 'see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count'
       codes: []
       missing_codes: []
   - name: _snapshot_id

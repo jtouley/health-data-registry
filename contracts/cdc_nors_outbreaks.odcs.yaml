@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nors_outbreaks
 name: National Outbreak Reporting System (NORS)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/5xkq-dg7x", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json", description: "Socrata metadata: the dataset description, every column description, the licence (Public Domain U.S. Government), the update frequency (Annual) and rowsUpdatedAt (2024-12-20), read 2026-12-02."}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x/files/7e2e95ba-8049-4dd7-984b-6ae82c564a6c?download=true&filename=NORS%20Data%20Documentation_2023.09.08.pdf", description: "CDC's 'National Outbreak Reporting System Datasets and Related Documentation' (last updated 2023-09-08), attached to the dataset: the outbreak definition, the modes of transmission and the years each was reported, close-out and limitations."}
+context:
+  instructions: "Outbreaks that health departments reported to CDC, one row each. Figures describe outbreaks, not how common a disease is."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,41 @@ schema:
     logicalType: object
     description: "One row per reported outbreak (Socrata row label 'Outbreak'): its onset year and month, state of exposure, mode, etiology, setting and outbreak totals."
     dataGranularityDescription: "one outbreak"
+    context:
+      instructions: "Count outbreaks by counting rows. Add illnesses, hospitalizations or deaths across the rows you pick. One row can name several etiologies, separated by semicolons."
+      constraints:
+        - id: outbreak-illnesses-not-all-cases
+          constraint: "Do not read outbreak illnesses as all cases of a disease. Only illnesses in reported outbreaks are here."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x/files/7e2e95ba-8049-4dd7-984b-6ae82c564a6c?download=true&filename=NORS%20Data%20Documentation_2023.09.08.pdf"}
+        - id: mixed-etiology-outbreaks
+          constraint: "Do not count an outbreak that lists two different pathogens as one pathogen's without saying that it names both. The pathogen series count it under neither."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
+        - id: years-across-reporting-changes
+          constraint: "Do not compare years across 1998 or 2009 without saying that what was reported to CDC changed."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x/files/7e2e95ba-8049-4dd7-984b-6ae82c564a6c?download=true&filename=NORS%20Data%20Documentation_2023.09.08.pdf"}
+        - id: multistate-is-its-own-row
+          constraint: "Do not give a state's figures as including its multistate outbreaks. Each of those is one 'Multistate' row."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
+        - id: state-is-place-of-exposure
+          constraint: "Do not read state as where the patients live. It is where the exposure happened."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
+        - id: empty-is-not-zero
+          constraint: "Do not read an empty hospitalizations or deaths count as 0. It was not reported."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
+        - id: severity-share-needs-its-base
+          constraint: "Do not divide hospitalizations or deaths by illnesses without saying that they are counted only among cases with that information."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
+      verifiedStatements:
+        - question: "How many norovirus outbreaks, and how many illnesses, had exposure in Michigan in 2023?"
+        - question: "Which foods were implicated in Salmonella outbreaks, and how many people became ill?"
+        - question: "How many Legionella outbreaks were reported each year?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
     customProperties:
@@ -40,9 +77,12 @@ schema:
             matchOnly: true
             column: state
             places:
+              Republic of Palau: {key: PLW}
+              Republic of the Marshall Islands: {key: MHL}
+              Virgin Islands: {key: US-78}
               Multistate: {parent: USA, level: catchment, note: "exposure in more than one state"}
           time: {year: year}
-        description: "The state of exposure by full name. Multistate is not one state."
+        description: "The state of exposure by full name. Multistate is not one state. Three labels don't carry the name dim_place has: Virgin Islands is the US Virgin Islands, because CDC's NORS Guidance (version 3.0, updated 7/7/2026, 'International Exposures', https://www.cdc.gov/nors/media/pdfs/2025/12/NORS-5214-Guidance_Cleared_508_updated.pdf, read 2026-12-25) names NORS's places outside the states and DC as 'five US territories (American Samoa, Guam, the Northern Mariana Islands, Puerto Rico, and the US Virgin Islands), and three Freely Associated States (the Republic of the Marshall Islands, Palau, and the Federated States of Micronesia)', so it is never the British Virgin Islands. Republic of Palau and Republic of the Marshall Islands are those countries' formal names in the UN's list of country names (E/CONF.105/13/CRP.13, 17 July 2017), and their codes PLW and MHL are from UN M49 (https://unstats.un.org/unsd/methodology/m49/), both read 2026-12-25."
       - property: idDimensions
         value:
           condition: etiology

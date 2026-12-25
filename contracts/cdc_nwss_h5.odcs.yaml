@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_h5
 name: CDC Wastewater Data for Avian Influenza A (H5)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -23,6 +23,8 @@ description:
     url: https://data.cdc.gov/api/views/mtpu-urpp.json
     description: The attached 'CDC Wastewater Public Datasets Data Dictionary and Changelog v1.4' spreadsheet (column
       descriptions, value sets), read 2026-12-23
+context:
+  instructions: "Single wastewater sample results for avian influenza A(H5) at sampling sites, read live. They are detections and concentrations, not case counts."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -36,6 +38,44 @@ schema:
   logicalType: object
   description: 'Long table: one row per sample result at one site.'
   dataGranularityDescription: sample, site, collection date and PCR target (gene targets apart)
+  context:
+    instructions: "Name a state. Give each sample with its collection date, site, detection result, units and producer (source)."
+    constraints:
+      - id: sample-is-not-a-case
+        constraint: "Do not read a detection or a concentration as a count of infected people or as a rate."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+      - id: sites-not-compared
+        constraint: "Do not compare concentrations across sampling sites without saying that CDC advises against it."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+      - id: units-differ
+        constraint: "Do not compare copies per litre of wastewater with copies per gram of dry sludge without saying that the units differ."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+      - id: samples-not-pooled
+        constraint: "Do not add or average concentrations without saying that the result is not a published figure."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+      - id: detection-rule-differs-by-producer
+        constraint: "Do not compare detections between producers without saying that State_Territory sets 'yes' by a different rule from WastewaterSCAN and CDC_Verily."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp/files/55d8d94e-f75a-4c1b-8a76-07e56a53b8c5?download=true&filename=CDC%20Wastewater%20Public%20Datasets%20Data%20Dictionary%20and%20Changelog%20v1.4.xlsx"}
+      - id: no-rows-is-not-absence
+        constraint: "Do not read a state with no rows as proof that the virus is not there. It has no published sample here."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+      - id: wastewaterscan-terms
+        constraint: "Do not republish or reuse WastewaterSCAN results without saying that they are under CC BY-NC 4.0 and that research use needs agreement with its team."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+      - id: wastewaterscan-experimental
+        constraint: "Do not present a WastewaterSCAN result as a basis for diagnosis or treatment. CDC says they are experimental and not intended for that."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mtpu-urpp.json"}
+    verifiedStatements:
+      - question: "Has avian influenza A(H5) been detected in wastewater in Michigan in the last month?"
+      - question: "Which sampling sites in California detected H5, and on what dates?"
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/mtpu-urpp.json
@@ -295,8 +335,11 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation
-      (column description).'
+    description: "Whether the target was detected in the sample: 'yes' or 'no', calculated after gene target aggregation (column description). The data dictionary sets 'yes' by producer: at or above the limit of detection (lod_sewage) for State_Territory, and at any concentration above 0 for WastewaterSCAN and CDC_Verily."
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: "https://data.cdc.gov/api/views/mtpu-urpp/files/55d8d94e-f75a-4c1b-8a76-07e56a53b8c5?download=true&filename=CDC%20Wastewater%20Public%20Datasets%20Data%20Dictionary%20and%20Changelog%20v1.4.xlsx"
+      description: "CDC Wastewater Public Datasets Data Dictionary and Changelog v1.4, read 2026-12-25: \"Calculated field, if source='State_Territory' and pcr_target_average_conc >= lod_sewage then =='yes'; else if source in ('WastewaterSCAN', 'CDC_Verily') and pcr_target_avg_conc > 0 then =='yes'\""
     customProperties:
     - property: role
       value: dimension

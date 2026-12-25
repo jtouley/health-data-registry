@@ -259,9 +259,22 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
     declared = {ds.id: ds.contract.coverage for ds in catalogue if ds.contract.coverage is not None}
     with_places = {k for k, v in declared.items() if v.places}
     assert with_places == {"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"}
-    for k in ("cdc_haicviz_cdi", "cdc_haicviz_isa", "cdc_haicviz_mugsi", "cdc_respnet"):
+    catchments = (
+        "cdc_haicviz_candidemia",
+        "cdc_haicviz_cdi",
+        "cdc_haicviz_isa",
+        "cdc_haicviz_mugsi",
+        "cdc_respnet",
+    )
+    for k in catchments:
         assert declared[k].kind == "catchment" and not declared[k].places
     assert declared["cdc_respnet"].denominator == "catchment_population"
+    # #798: ABCs collects in areas of 10 states, and CDC doesn't say which area each of its figures is for.
+    abcs = {ds.id for ds in catalogue if ds.id.startswith("cdc_abcs_")}
+    assert len(abcs) == 5
+    for k in abcs:
+        assert declared[k].kind == "catchment" and not declared[k].places
+        assert declared[k].denominator == "not_stated"
     assert {k for k, v in declared.items() if v.kind == "study_reported"} == {
         "apic_abstracts",
         "bashh_abstracts",

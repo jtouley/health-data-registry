@@ -75,11 +75,17 @@ def test_a_subgroup_question_reads_the_publishers_own_row(
 
 def test_a_publisher_without_a_sex_view_says_so(tmp_path: Path) -> None:
     # CDC publishes group B strep and pneumococcal rates by age and race only: no sex row is ever worked out.
-    for mod, condition in ((gbs, gbs.LABEL), (ipd, ipd.BUG)):
+    # Group B also has series of single ages (infant onset), so its note says to read who each row covers.
+    narrow = "not for the group asked; the condition column says which people each one covers"
+    for mod, condition, said in (
+        (gbs, gbs.LABEL, narrow),
+        (ipd, ipd.BUG, "for everyone, not for the group asked"),
+    ):
         eng = _engine(tmp_path / mod.DS, {mod.DS: mod.RECORDS})
         out = tools.get_series(REG, eng, condition=condition, source_id=mod.DS, sex="women", fmt="json")
-        # Everyone's rows, said to be everyone's.
-        assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
+        # The all-ages rows, never said to be women's.
+        assert isinstance(out, dict) and said in out["notes"][0], out
+        assert all("all ages" in r["condition"] for r in _rows(out)), out
 
 
 def test_mugsi_reads_each_organisms_own_age_row(tmp_path: Path) -> None:

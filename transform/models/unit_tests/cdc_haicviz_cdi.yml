@@ -6,6 +6,8 @@
 #    own snapshot and hash, so a swapped rename fails; a load fetched in pages carries several hashes, h3a h3b), a
 #    published zero says "published", and an empty cell says "not published", never a zero. Each year's rate
 #    precision is the one counted for it, and a year after the counted ones (2023) says it hasn't been checked.
+#    Only rate rows carry it (#413): counts and strain types say they are not a case rate, whatever the topic's
+#    capitalisation, and a topic CDC has not used says so.
 version: 2
 unit_tests:
 - name: int_cdc_haicviz_cdi_flags_only_cdcs_overall_total_row
@@ -39,8 +41,27 @@ unit_tests:
     - {yearname: 2023, topic: "Case rates (cases per 100,000)", viewby: Total, grouping: All cases, series: Total, value: 7.0, is_total_row: true, _snapshot_id: s5, _raw_sha256: h5}
   expect:
     rows:
-    - {year: 2022, topic: Number of cases, view: Total, epi_class: All cases, stratum: Total, value: 14000.0, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: rates this year are published as whole numbers}
+    - {year: 2022, topic: Number of cases, view: Total, epi_class: All cases, stratum: Total, value: 14000.0, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: this row is not a case rate}
     - {year: 2022, topic: "Case rates (cases per 100,000)", view: Sex, epi_class: Epi class, stratum: HA - Female, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s2, raw_sha256: h2, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: rates this year are published as whole numbers}
-    - {year: 2021, topic: Strain type, view: Ribotype, epi_class: Epi class, stratum: CA - 027, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s3, raw_sha256: h3a h3b, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: rates this year are published to 1 decimal}
+    - {year: 2021, topic: Strain type, view: Ribotype, epi_class: Epi class, stratum: CA - 027, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s3, raw_sha256: h3a h3b, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: this row is not a case rate}
     - {year: 2017, topic: "Case rates (cases per 100,000)", view: Total, epi_class: All cases, stratum: Total, value: 8.25, value_status: published, is_total_row: true, snapshot_id: s4, raw_sha256: h4, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: rates this year are published to up to 2 decimals}
     - {year: 2023, topic: "Case rates (cases per 100,000)", view: Total, epi_class: All cases, stratum: Total, value: 7.0, value_status: published, is_total_row: true, snapshot_id: s5, raw_sha256: h5, condition: Clostridioides difficile infection, period_grain: year, coverage_note: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state', interval_note: CDC gives no confidence interval for this figure, rate_precision_note: how finely CDC rounds this year's rates has not been checked}
+- name: fct_cdc_haicviz_cdi_puts_the_rate_rounding_on_rate_rows_only
+  model: fct_cdc_haicviz_cdi
+  given:
+  - input: ref('int_cdc_haicviz_cdi')
+    rows:
+    - {yearname: 2019, topic: "CASE RATES (cases per 100,000)"}
+    - {yearname: 2019, topic: "case rates (cases per 100,000)"}
+    - {yearname: 2019, topic: Number of Cases}
+    - {yearname: 2022, topic: Number of cases}
+    - {yearname: 2018, topic: Strain type}
+    - {yearname: 2019, topic: Deaths}
+  expect:
+    rows:
+    - {year: 2019, topic: "CASE RATES (cases per 100,000)", rate_precision_note: rates this year are published to 1 decimal}
+    - {year: 2019, topic: "case rates (cases per 100,000)", rate_precision_note: rates this year are published to 1 decimal}
+    - {year: 2019, topic: Number of Cases, rate_precision_note: this row is not a case rate}
+    - {year: 2022, topic: Number of cases, rate_precision_note: this row is not a case rate}
+    - {year: 2018, topic: Strain type, rate_precision_note: this row is not a case rate}
+    - {year: 2019, topic: Deaths, rate_precision_note: "whether this row is a case rate is not known: its topic is new"}

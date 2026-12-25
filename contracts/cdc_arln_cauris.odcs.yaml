@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arln_cauris
 name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,19 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/mdwz-ar4b", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mdwz-ar4b.json", description: "Socrata metadata (no column descriptions, no licence; read 2026-12-05)"}
     - {type: businessDefinition, url: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris", description: "CDC's AR Lab Network C. auris profile: breakpoints, what the network tests, footnotes (read 2026-12-05)"}
+context:
+  instructions: "Candida auris isolates that CDC's AR Lab Network tested for antifungal resistance. They are a sample of isolates, not all C. auris cases."
+  constraints:
+    - id: isolates-are-not-cases
+      constraint: "Do not report these isolate counts as C. auris cases, patients or colonised people without saying they are tested isolates, a convenience sample."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris"}
+    - id: breakpoints-are-tentative
+      constraint: "Do not call an isolate resistant without saying the breakpoints are CDC's tentative ones, not FDA or CLSI breakpoints."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris"}
+    - id: gbd-candida-is-broader
+      constraint: "Do not use a GBD Candida figure as a C. auris figure. GBD's group covers more than C. auris."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +38,19 @@ schema:
     logicalType: object
     description: "One row per antifungal drug (or CDC's combined category) x year x place: the United States, a state or DC, or a row with no state (geography 354). 1,250 rows on 2026-12-05, 2016 to 2024."
     dataGranularityDescription: "drug x year x geography"
+    context:
+      instructions: "Read one drug, one year and one place. percent_resistant is a proportion from 0 to 1: 0.07 means 7%."
+      constraints:
+        - id: drugs-not-added
+          constraint: "Do not add rows across drugs without saying that one isolate is counted under every drug it was tested against."
+        - id: us-row-not-added
+          constraint: "Do not add the 'US' row to the state rows. It already includes them and the rows with no state."
+        - id: shares-need-their-count
+          constraint: "Do not quote a place's share resistant without saying how many isolates were tested."
+      verifiedStatements:
+        - question: "What share of C. auris isolates tested in my state were resistant to fluconazole, by year?"
+        - question: "How many C. auris isolates resistant to an echinocandin were found in the United States each year?"
+        - question: "Has any pan-resistant C. auris been found in my state?"
     customProperties:
       - property: totalRows
         value: "state_abbreviation = 'US'"
@@ -77,6 +103,13 @@ schema:
         type: sql
         description: "One row per drug, year and geography: observed on 2026-12-05 (no repeated drugid, eventyearid and geographyid), not a key the publisher states, so a warning."
         query: "SELECT COUNT(*) FROM (SELECT drugid, eventyearid, geographyid FROM {object} GROUP BY drugid, eventyearid, geographyid HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: us_tested_equals_the_other_rows
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "For every drug and year, the United States row's isolates tested equal the sum of every other row (the states, DC and the rows with no state): true for all 54 drug-years on data.cdc.gov on 2026-12-25, an observation CDC states no rule for, so a warning. A drug and year with no United States row, or no other row, or a row with no count, also warns: nothing missing is read as 0."
+        query: "SELECT COUNT(*) FROM (SELECT drug, year FROM {object} GROUP BY drug, year HAVING COUNT(number_of_isolates) <> COUNT(*) OR SUM(CASE WHEN state_abbreviation = 'US' THEN number_of_isolates END) IS DISTINCT FROM SUM(CASE WHEN state_abbreviation IS DISTINCT FROM 'US' THEN number_of_isolates END))"
         mustBe: 0
     properties:
       - name: antifungal_class

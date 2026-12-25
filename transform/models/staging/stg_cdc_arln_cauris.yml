@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_arln_cauris.odcs.yaml
     contract_id: cdc_arln_cauris
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   data_tests:

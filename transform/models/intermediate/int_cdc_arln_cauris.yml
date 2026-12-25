@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_arln_cauris.odcs.yaml
     contract_id: cdc_arln_cauris
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -42,6 +42,23 @@ models:
           contract: contracts/cdc_arln_cauris.odcs.yaml
           checks: 'One row per drug, year and geography: observed on 2026-12-05 (no repeated drugid, eventyearid
             and geographyid), not a key the publisher states, so a warning.'
+  - odcs_check:
+      name: cdc_arln_cauris_us_tested_equals_the_other_rows
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT drug, year FROM {object} GROUP BY drug, year HAVING COUNT(number_of_isolates)
+          <> COUNT(*) OR SUM(CASE WHEN state_abbreviation = 'US' THEN number_of_isolates END) IS DISTINCT FROM SUM(CASE
+          WHEN state_abbreviation IS DISTINCT FROM 'US' THEN number_of_isolates END))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: us_tested_equals_the_other_rows
+          contract: contracts/cdc_arln_cauris.odcs.yaml
+          checks: 'For every drug and year, the United States row''s isolates tested equal the sum of every other
+            row (the states, DC and the rows with no state): true for all 54 drug-years on data.cdc.gov on 2026-12-25,
+            an observation CDC states no rule for, so a warning. A drug and year with no United States row, or no
+            other row, or a row with no count, also warns: nothing missing is read as 0.'
   - odcs_check:
       name: cdc_arln_cauris_resistant_not_above_tested
       arguments:

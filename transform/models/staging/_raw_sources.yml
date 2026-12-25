@@ -429,7 +429,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
       load: snapshot
       load_key: []
@@ -496,7 +496,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
       load: snapshot
       load_key: []
@@ -528,13 +528,17 @@ sources:
     - name: units
       data_type: varchar
       description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
-        100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions).)'
+        100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions). The
+        infant early-onset and late-onset rates are per 1,000 live births in CDC''s 2020 to 2024 reports, though
+        the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit as
-        CDC labels it, never rescaled: a rate per 100,000 population, a figure labelled Percent (between 0 and 1
-        on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be
-        kept empty, never read as zero.)'
+        CDC labels it, never rescaled: a rate per 100,000 population (the infant early-onset and late-onset rates
+        are per 1,000 live births in CDC''s 2020 to 2024 reports, though the table labels every year Per 100,000
+        population; the unit of 1997 to 2019 is not confirmed), a figure labelled Percent (between 0 and 1 on every
+        row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be kept empty,
+        never read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
@@ -571,7 +575,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
       load: snapshot
       load_key: []
@@ -595,16 +599,17 @@ sources:
       data_type: varchar
       description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
         rates, Serotypes or Age and Serotypes (rates per 100,000), Number of cases and deaths (counts), or Syndromes
-        (share of cases with the syndrome, labelled Percent but published as a proportion between 0 and 1).)'
+        (share of cases with the syndrome, a share of 1 that CDC labels Percent: 0.562 is 56.2%).)'
     - name: units
       data_type: varchar
       description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
-        100,000 population, Percent, or Counts. The Percent rows (Syndromes) hold proportions between 0 and 1.)'
+        100,000 population, Percent, or Counts. The Percent rows (Syndromes) are shares of 1: 0.562 is 56.2%.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit, never
-        rescaled: a rate per 100,000 population, a count, or (Syndromes, labelled Percent) a proportion of cases
-        between 0 and 1. Every row had a value on 2026-12-11; an empty one would never be read as zero.)'
+        rescaled: a rate per 100,000 population, a count, or (Syndromes) a share of 1 that CDC labels Percent (0.562
+        is 56.2%), as CDC''s annual reports print the same figures. Every row had a value on 2026-12-11; an empty
+        one would never be read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
@@ -634,7 +639,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_abcs_meningococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -666,23 +671,25 @@ sources:
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
-        rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11,
-        so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows
-        had a value on 2026-12-11; an empty one would be kept empty, never read as zero.)'
+        rate per 100,000 population, a count, or (Syndromes) a share of 1 that CDC labels Percent (0.38 is 38%),
+        as CDC''s annual reports print the same figures; never rescaled. Every one of the 756 rows had a value on
+        2026-12-11; an empty one would be kept empty, never read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
-        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other)
-        for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to
-        2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on)
-        for syndromes, written both ways by CDC and kept as sent.)'
+        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other;
+        Other is serogroup W and non-groupable isolates in 2020 to 2024, as CDC''s annual reports footnote it) for
+        Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to 2018
+        for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on) for
+        syndromes, written both ways by CDC and kept as sent.)'
     - name: viewby2
       data_type: varchar
       description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
         group or sex (or Overall) for case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total
-        cases (NNDSS Total cases† before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia,
-        Bacteremia without focus) for Syndromes. Empty where there is no second breakdown (the overall rate rows
-        and Serogroups).)'
+        cases (NNDSS Total cases† before 2019) for counts (NNDSS Total cases is, in 2020 to 2024, the confirmed
+        and probable cases reported nationally to NNDSS, as CDC''s annual reports say); or the syndrome (Meningitis,
+        Bacteremia with pneumonia, Bacteremia without focus) for Syndromes. Empty where there is no second breakdown
+        (the overall rate rows and Serogroups).)'
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11,
@@ -700,7 +707,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -733,9 +740,9 @@ sources:
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
-        rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1; see openQuestions), or
-        a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002),
-        which are never read as zero.)'
+        rate per 100,000 population, (Syndromes and Antibiotic resistance) a share of 1 that CDC labels Percent
+        (0.735 is 73.5%), as CDC''s annual reports print the same figures, or a count. Empty in 5 of the 216 antibiotic
+        resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
@@ -859,7 +866,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_eee.odcs.yaml
       load: snapshot
       load_key: []
@@ -931,7 +938,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_jcv.odcs.yaml
       load: snapshot
       load_key: []
@@ -1002,7 +1009,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_lac.odcs.yaml
       load: snapshot
       load_key: []
@@ -1073,7 +1080,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_pow.odcs.yaml
       load: snapshot
       load_key: []
@@ -1144,7 +1151,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_sle.odcs.yaml
       load: snapshot
       load_key: []
@@ -1215,7 +1222,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_wnv.odcs.yaml
       load: snapshot
       load_key: []
@@ -1285,7 +1292,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_arln_cauris.odcs.yaml
       load: snapshot
       load_key: []
@@ -1668,7 +1675,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_beam_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -2340,7 +2347,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/cdc_foodnet_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -2465,7 +2472,7 @@ sources:
       for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_haicviz_candidemia.odcs.yaml
       load: snapshot
       load_key: []
@@ -2484,21 +2491,28 @@ sources:
       description: 'Publisher field series, as text; read into series (The group the value is for, as CDC labels
         it: ''All cases'', an age group (''< 1 year'', ''1-18 years'', ''19-44 years'', ''45-64 years'', ''> 65
         years''), a sex, a race group (''Black'', ''Non-black''), a site by its state, a Candida species (''C. albicans''
-        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). The enum lists
-        every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging
-        code-list check and noted on every answer.)'
+        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). CDC''s HAICViz
+        print (https://stacks.cdc.gov/view/cdc/259928/cdc_259928_DS1.pdf, read 2026-12-25) on the antifungal labels:
+        ''In keeping with the literature, micafungin was used as a proxy to define echinocandin resistance.'' and
+        ''Multi-drug resistance refers to resistance to >1 class of antifungal drugs.'' The enum lists every label
+        in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging code-list
+        check and noted on every answer.)'
     - name: topic
       data_type: varchar
       description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
         Incidence (cases per 100,000 population, CDC''s candidemia page), Mortality, Species (the species mix) or
-        Drug resistance. The unit of the last three is not stated (openQuestions).)'
+        Drug resistance. The units are on the value column.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, as CDC sent it, never
         rescaled. Incidence: candidemia cases per 100,000 population (CDC''s candidemia data page; 6.78 for all
-        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality, Species and Drug resistance:
-        CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08
-        on 2026-12-11), an observation, not a stated unit.)'
+        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality at hospital discharge:
+        deaths per 100,000 population (CDC''s HAICViz print, https://stacks.cdc.gov/view/cdc/259928/cdc_259928_DS1.pdf,
+        read 2026-12-25: ''Deaths per 100,000 population''). Species: the share of Candida isolates as a proportion
+        from 0 to 1, which the print shows as a percent (''Percent of Candida isolates by species in HAIC surveillance
+        area''; the table''s 0.38 is its 38.0%). The print''s data are dated 1/21/2021 and end in 2018, and the
+        table was updated later (2023-03-30), so 2019 rows were not compared. 48-hour mortality and Drug resistance:
+        no unit is confirmed (openQuestions).)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The breakdown, as CDC labels it. Incidence:
@@ -2524,7 +2538,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_haicviz_cdi.odcs.yaml
       load: snapshot
       load_key: []
@@ -2579,7 +2593,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_haicviz_isa.odcs.yaml
       load: snapshot
       load_key: []
@@ -2630,7 +2644,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_haicviz_mugsi.odcs.yaml
       load: snapshot
       load_key: []
@@ -3351,7 +3365,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_lyme_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -3411,7 +3425,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
       load: snapshot
       load_key: []
@@ -3471,7 +3485,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_lyme_county_2008_2021.odcs.yaml
       load: snapshot
       load_key: []
@@ -3737,7 +3751,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -6462,7 +6476,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/cdc_nndss_annual_tables.odcs.yaml
       load: snapshot
       load_key: []
@@ -6671,7 +6685,7 @@ sources:
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
       the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nors_outbreaks.odcs.yaml
       load: snapshot
       load_key: []
@@ -7192,7 +7206,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_h5.odcs.yaml
       load: snapshot
       load_key: []
@@ -7257,7 +7271,9 @@ sources:
     - name: pcr_target_detect
       data_type: varchar
       description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
-        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).
+        The data dictionary sets ''yes'' by producer: at or above the limit of detection (lod_sewage) for State_Territory,
+        and at any concentration above 0 for WastewaterSCAN and CDC_Verily.)'
     - name: pcr_target_units
       data_type: varchar
       description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
@@ -7314,7 +7330,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_measles.odcs.yaml
       load: snapshot
       load_key: []
@@ -7379,7 +7395,9 @@ sources:
     - name: pcr_target_detect
       data_type: varchar
       description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
-        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).
+        The data dictionary sets ''yes'' by producer: at or above the limit of detection (lod_sewage) for State_Territory,
+        and at any concentration above 0 for WastewaterSCAN and CDC_Verily.)'
     - name: pcr_target_units
       data_type: varchar
       description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
@@ -7436,7 +7454,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_mpox.odcs.yaml
       load: snapshot
       load_key: []
@@ -7501,7 +7519,10 @@ sources:
     - name: pcr_target_detect
       data_type: varchar
       description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
-        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).
+        The data dictionary sets ''yes'' by producer: at or above the limit of detection (lod_sewage) for State_Territory,
+        and at any concentration above 0 for WastewaterSCAN and CDC_Verily. Its rule does not name CDC_Biobot, the
+        earlier name of CDC_Verily in the column description of source.)'
     - name: pcr_target_units
       data_type: varchar
       description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
@@ -7557,7 +7578,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_wval.odcs.yaml
       load: snapshot
       load_key: []
@@ -9516,7 +9537,7 @@ sources:
       wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cms_hai_national.odcs.yaml
       load: snapshot
       load_key: []
@@ -9589,7 +9610,7 @@ sources:
       table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cms_hai_state.odcs.yaml
       load: snapshot
       load_key: []

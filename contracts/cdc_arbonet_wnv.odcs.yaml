@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_wnv
 name: "ArboNET West Nile virus human disease cases by state of residence and year, 1999-2025"
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,31 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html", description: "CDC's historic data page: what ArboNET is, what 'All disease cases' includes, the limitations of ArboNET data and the finalization date (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/west-nile-virus/data-maps/explore-human-data.json", description: "The page's dashboard config: the state map that reads this file, its title and its filters (Type of case, Year) (read 2026-12-11)"}
+context:
+  instructions: "Human West Nile virus disease cases reported to ArboNET by state of residence, 1999 to 2025, finalized as of September 16, 2026. All disease cases and neuroinvasive disease cases are two types of case. The places include DC and Puerto Rico."
+  constraints:
+    - id: types-not-added
+      constraint: "Do not add neuroinvasive cases to all disease cases. All disease cases already include them."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html"}
+    - id: period-rows-not-added
+      constraint: "Do not add the 1999-2025 rows to the yearly rows, or read one as a single year."
+    - id: all-cases-not-compared
+      constraint: "Do not compare places or years, or read a trend, from all disease cases without saying that CDC says non-neuroinvasive disease is under-reported and should not be used for those comparisons."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html"}
+    - id: residence-not-exposure
+      constraint: "Do not read the state as where the person was infected. It is where the patient lives."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html"}
+    - id: missing-is-not-zero
+      constraint: "Do not read a missing state or year as zero cases. CDC prints no zero rows and does not say what a missing one means."
+    - id: cases-not-infections
+      constraint: "Do not read a count as the number of infections, deaths or blood donors found by screening. Most infections have no symptoms and are never reported."
+    - id: rates-are-computed
+      constraint: "Do not call a rate CDC's. CDC publishes no state incidence in this file."
+    - id: puerto-rico-not-a-state
+      constraint: "Do not call Puerto Rico or DC a state when counting the states with West Nile virus disease."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -24,6 +49,19 @@ schema:
     logicalType: object
     description: "One row per type of case x year (or the cumulative 1999-2025 period) x state of residence with at least one case: 2,229 rows on 2026-12-11 (2 types, 1999 to 2025 and 1999-2025, 52 places: the 50 states, DC and Puerto Rico, each where it reported a case). Read from CDC's CSV as published; the adapter adds the file's address, fingerprint and fetch time."
     dataGranularityDescription: "type of case x year x state"
+    context:
+      instructions: "Choose one type of case, then read one state and year. A row whose year is 1999-2025 is CDC's total for the whole period."
+      constraints:
+        - id: map-band-not-the-count
+          constraint: "Do not give the map band (1 to 6, 7 to 16, 17 to 49 and >50) in place of the count. CDC does not say which band holds a count of exactly 50."
+        - id: no-season-or-month
+          constraint: "Do not read a season or a month from these rows. They are yearly."
+        - id: year-basis-unstated
+          constraint: "Do not call the year the year of illness onset without saying that CDC does not state it for this file."
+      verifiedStatements:
+        - question: "How many West Nile neuroinvasive disease cases did Michigan residents have each year from 2015 to 2025?"
+        - question: "Which states reported the most West Nile neuroinvasive disease cases in 2025?"
+        - question: "How did my state's 2025 neuroinvasive West Nile count compare with 2012?"
     customProperties:
       - property: totalRows
         value: "year LIKE '%-%'"

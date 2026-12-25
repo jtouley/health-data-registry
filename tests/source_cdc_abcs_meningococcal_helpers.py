@@ -4,7 +4,10 @@ from __future__ import annotations
 
 DS = "cdc_abcs_meningococcal"
 BUG = "Neisseria meningitidis"
-EITHER = "the ABCs surveillance areas or the United States (CDC does not say which)"
+EITHER = (
+    "the ABCs surveillance areas or the United States "
+    "(CDC's reports call the 2020 to 2024 figures national estimates; for other years it does not say which)"
+)
 RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
 RECORDS = [
     {"year": "2018", "value": "0.12", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},

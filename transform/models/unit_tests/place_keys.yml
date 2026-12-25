@@ -124,3 +124,40 @@ unit_tests:
     rows:
     - {country_code: USA, place_key: USA}
     - {country_code: GBR, place_key: GBR}
+# Places a publisher prints under a name dim_place doesn't use (#1151) take the key their contract declares.
+- name: place_keys_key_nors_territories_and_associated_states_by_their_printed_names
+  model: int_cdc_nors_outbreaks_place_keys
+  given:
+  - input: ref('int_cdc_nors_outbreaks')
+    rows:
+    - {state: Virgin Islands}
+    - {state: Virgin Islands}
+    - {state: Republic of Palau}
+    - {state: Republic of the Marshall Islands}
+    - {state: Multistate}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-78, place_name: United States Virgin Islands, place_level: state, postal: VI}
+  expect:
+    rows:
+    - {state: Virgin Islands, row_count: 2, place_key: US-78}
+    - {state: Republic of Palau, row_count: 1, place_key: PLW}
+    - {state: Republic of the Marshall Islands, row_count: 1, place_key: MHL}
+    - {state: Multistate, row_count: 1, place_key: null}
+- name: place_keys_key_the_annual_tables_territories_by_their_printed_names
+  model: int_cdc_nndss_annual_tables_place_keys
+  given:
+  - input: ref('int_cdc_nndss_annual_tables')
+    rows:
+    - {reporting_area: Commonwealth of Northern Mariana Islands}
+    - {reporting_area: U.S. Virgin Islands}
+    - {reporting_area: U.S. Territories}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-69, place_name: Northern Mariana Islands, place_level: state, postal: MP}
+    - {place_key: US-78, place_name: United States Virgin Islands, place_level: state, postal: VI}
+  expect:
+    rows:
+    - {reporting_area: Commonwealth of Northern Mariana Islands, place_key: US-69}
+    - {reporting_area: U.S. Virgin Islands, place_key: US-78}
+    - {reporting_area: U.S. Territories, place_key: null}
