@@ -43,3 +43,15 @@ def test_labels_need_templates_to_bind() -> None:
     bare = ds.semantic.model_copy(update={"series": [], "generic_series": []})
     with pytest.raises(RegistryError, match="needs generic_series"):
         with_labelled_series(ds.entry, bare)
+
+
+def test_a_labelled_series_binds_only_the_templates_that_serve_its_label() -> None:
+    """#31 with #537: a template that leaves a label out binds no named series for it."""
+    ds = _nndss()
+    label = next(iter(ds.semantic.series_labels))
+    templates = [g.model_copy(update={"except_labels": [label]}) for g in ds.semantic.generic_series]
+    kept = ds.semantic.series_labels
+    other = [name for name in kept if name != label]
+    unbound = ds.semantic.model_copy(update={"series": [], "generic_series": templates})
+    bound = {s.condition for s in with_labelled_series(ds.entry, unbound).series}
+    assert bound == set(other) and other
