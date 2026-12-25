@@ -39,7 +39,9 @@ from health_data_registry.publisher_advice import (
 from health_data_registry.query import BREAKDOWN_PREFIX, PART_PERIODS, Engine, QueryRefused
 from health_data_registry.registry import (
     AdviceUse,
+    Column,
     Dataset,
+    PublisherAgeAdjusted,
     Registry,
     Series,
     Uncertainty,
@@ -144,6 +146,12 @@ def period(value: Any, grain: str | None, week_ends: str | None = None) -> Perio
     return Period(text, None, None)
 
 
+def _period_of(col: Column, value: Any, grain: str | None, week_ends: str | None) -> Period:
+    """The period of a row's time value: one printed with its publisher's mark ("2024*") is read as the period,
+    and the row's status keeps the mark."""
+    return period(col.period_value(value) if col.period_marks else value, grain, week_ends)
+
+
 def incomplete_period(status: str) -> str:
     """Why a period's figure is not the whole period's ('' when it is), from the status the read gives it.
 
@@ -240,6 +248,14 @@ def _other_places(s: Series, locations: Sequence[str], area: str | None) -> list
     return [p for p in locations if geo.key_for(p) is not None and _place_key(p) != area]
 
 
+def _no_rows_for(ds: Dataset, asked: str) -> str:
+    """Why a place asked has no figure, with the state to ask for where the source stops at states."""
+    state = geo.containing_state(asked)
+    if state is None or {"county", "city"} & set(ds.entry.geography) or "state" not in ds.entry.geography:
+        return f"{asked} ({ds.id} has no rows for it)"
+    return f"{asked} ({ds.id} has no figure for it: it reports by state, so ask for {state.name})"
+
+
 def read(
     engine: Engine,
     ds: Dataset,
@@ -265,7 +281,7 @@ def read(
     area = None
     if s.location_dimension:
         places, unmatched = _match_places(engine, ds, s, locations)
-        unmatched = [f"{u} ({ds.id} has no rows for it)" for u in unmatched]
+        unmatched = [_no_rows_for(ds, u) for u in unmatched]
         if not places:
             return [], unmatched
         filters[s.location_dimension] = list(places)
@@ -299,6 +315,7 @@ def read(
     at = {c: i for i, c in enumerate(out["columns"])}
     value_col = metric or s.metric
     time_dim = ds.semantic.dimension(s.time_dimension)
+    time_col = ds.contract.column(time_dim.column)
     grain = time_dim.grain
     breakdown = [c for c in out["columns"] if c.startswith(BREAKDOWN_PREFIX)]
 
@@ -319,7 +336,7 @@ def read(
         else:
             place = s.place_coverage or area or "as published"
         v, lo, hi = get(r, value_col), get(r, "lower"), get(r, "upper")
-        when = period(r[at[s.time_dimension]], grain, time_dim.week_ends)
+        when = _period_of(time_col, r[at[s.time_dimension]], grain, time_dim.week_ends)
         status = row_status(get(r, "period_mark"), get(r, "period_status"))
         points.append(
             Point(
@@ -1386,6 +1403,47 @@ def _published_trend_row(
 # ---------------------------------------------------------------------------------- age_adjust
 
 
+def _adjusted_note(
+    ds: Dataset, s: Series, adj: PublisherAgeAdjusted, location: str, year: int, *, shown: bool
+) -> str:
+    """What one series' age-adjusted rows are, or that the publisher gives none for this place and year."""
+    if not shown:
+        return (
+            f"'{s.label}' ({ds.id}): the publisher's age-adjusted figure has no row for {location} in {year}, so "
+            "none is shown here; any figure shown for it is crude (not age-adjusted)."
+        )
+    note = (
+        f"'{s.label}' ({ds.id}): the publisher's own age-adjusted figure, beside its crude figure for the same "
+        "group and period. Each is named for what it is; neither is computed here. The standard population is the "
+        "publisher's (see describe_dataset), so never compare it with GBD's age-standardised rates, which use "
+        "GBD's own world standard."
+    )
+    if adj.by:
+        by = ds.semantic.dimension(adj.by).description.rstrip(".").lower()
+        note += (
+            f" The publisher gives its age-adjusted figure only by {by}, so every group is shown on its own rows, "
+            "and none is the whole population's figure."
+        )
+    return note
+
+
+def _age_adjust_method(found: Sequence[tuple[Dataset, Series]], beside: bool) -> str:
+    """What the answer holds: the publisher's own age-adjusted figure, or why there is none. Never one computed here."""
+    why = (
+        "that needs counts of cases, deaths or hospitalized patients, and populations, by the standard population's "
+        "age groups"
+    )
+    if beside:
+        return (
+            "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
+            f"here, because {why}."
+        )
+    declared = any(s.publisher_age_adjusted is not None for _, s in found)
+    return f"No age-adjusted rate is computed here for these series: {why}" + (
+        "." if declared else ", and these sources publish their own rates or percents instead."
+    )
+
+
 def age_adjust(
     registry: Registry,
     engine: Engine,
@@ -1404,15 +1462,8 @@ def age_adjust(
             "source_id"]  # fmt: skip
     rows: list[list[Any]] = []
     found = matches(registry, condition, source_id)
-    notes: list[str] = [
-        "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
-        "here, because that needs counts of cases, deaths or hospitalized patients, and populations, by the "
-        "standard population's age groups."
-        if any(s.publisher_age_adjusted is not None for _, s in found)
-        else "No age-adjusted rate is computed here for these series: that needs counts of cases, deaths or "
-        "hospitalized patients, and populations, by the standard population's age groups, and these sources "
-        "publish their own rates or percents instead."
-    ]
+    notes: list[str] = []
+    beside = False  # whether any publisher's age-adjusted figure is among the rows
     for ds, s in found:
         adj = s.publisher_age_adjusted
         u = unit(ds, s)
@@ -1440,18 +1491,9 @@ def age_adjust(
                          interval_note(ds, s, metric), _flags(p, ds), ds.id])  # fmt: skip
         run.shows(ds, s, [year], rows[before:])
         rows.sort(key=lambda r: (r[0], r[1], r[3], r[4]))
-        notes.append(
-            f"'{s.label}' ({ds.id}): the publisher's own age-adjusted figure, beside its crude figure for the "
-            "same group and period. Each is named for what it is; neither is computed here. The standard "
-            "population is the publisher's (see describe_dataset), so never compare it with GBD's "
-            "age-standardised rates, which use GBD's own world standard."
-            + (
-                f" The publisher gives its age-adjusted figure only by {ds.semantic.dimension(adj.by).description.rstrip('.').lower()}, "
-                "so every group is shown on its own rows, and none is the whole population's figure."
-                if adj.by
-                else ""
-            )
-        )
+        beside = beside or bool(adjusted)
+        notes.append(_adjusted_note(ds, s, adj, location, year, shown=bool(adjusted)))
+    notes.insert(0, _age_adjust_method(found, beside))
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
     advice = run.advice(engine, shown_uses([year]))

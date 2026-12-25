@@ -39,6 +39,7 @@ from health_data_registry.registry import (
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import SEMANTIC, raw_fetch, write_registry
+from tests.fake_engine_helpers import undated_manifest
 from tests.quality_helpers import failed_checks
 from tests.real_contracts_helpers import nndss
 
@@ -298,6 +299,8 @@ class _Fake:
 
     def query_metric(self, *_a: Any, **_k: Any) -> dict[str, Any]:
         return self.out
+
+    manifest = undated_manifest
 
 
 def test_a_missing_interval_is_said_per_row() -> None:
@@ -577,8 +580,9 @@ def test_real_percents_estimates_and_rates_say_where_their_uncertainty_is() -> N
 def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
-    # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group
-    assert reg.get("cdc_respnet").semantic.version == "0.5.0"
+    # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group; 0.6.0 drops the
+    # always-empty age-adjusted cumulative series
+    assert reg.get("cdc_respnet").semantic.version == "0.6.0"
     assert (
         reg.get("cdc_haicviz_cdi").semantic.version == "0.6.0"
     )  # 0.4.0: a series per patient group; 0.5.0: grain; 0.6.0: condition synonyms
@@ -588,7 +592,9 @@ def test_changed_models_carry_a_new_version() -> None:
     assert reg.get("cdc_nndss_weekly").semantic.version == "0.7.0"
     # 0.2.0: declared time grain; detroit_dhd_epi_annual 0.2.1: a sum with a suppressed row gives the reported
     # rows' sum (#226)
-    assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.2.1"
+    assert (
+        reg.get("detroit_dhd_epi_annual").semantic.version == "0.2.2"
+    )  # 0.2.2: its TB label says "Tuberculosis"
     # 0.3.0: its shares are Detroit's (place_is)
     assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.3.0"
 
