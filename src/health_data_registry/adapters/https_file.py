@@ -86,10 +86,14 @@ from health_data_registry.adapters.archive import Caps, read_member, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import SheetTooLong, merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig, JsonRecords, LabelColumn, match_whole
+from health_data_registry.source_config import (
+    FORMAT_SUFFIX,
+    HttpsFileConfig,
+    JsonRecords,
+    LabelColumn,
+    match_whole,
+)
 from health_data_registry.store import RawFetch
-
-FORMAT_SUFFIX = " (number format)"
 
 
 def _caps(cfg: HttpsFileConfig) -> Caps:
