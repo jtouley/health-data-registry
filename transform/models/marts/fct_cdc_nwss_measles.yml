@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nwss_measles.odcs.yaml
     contract_id: fct_cdc_nwss_measles
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - sample_id
@@ -327,6 +327,22 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_nwss_measles_date_updated_not_null
+  - name: record_id
+    data_type: varchar
+    description: CDC's identifier for the row of results, as sent. It names a row of a water sample's results, not
+      a person (record_id in the source).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: record_id
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nwss_measles_record_id_filled
+        config:
+          severity: warn
   - name: pcr_target_avg_conc_status
     data_type: varchar
     description: 'Whether the publisher published pcr_target_avg_conc in this row: ''published'', or ''not published:

@@ -50,7 +50,7 @@ from health_data_registry.registry import CatalogEntry, Dataset, Registry
 from health_data_registry.source_config import HtmlTableConfig, ListingConfig
 
 if TYPE_CHECKING:
-    from health_data_registry.adapters import Page
+    from health_data_registry.adapters import Page, PiiTags
 
 CRAWL_DIR: Final = "_crawl"
 # Metadata the runner adds to every record (beside the page's own fields and its provenance).
@@ -298,7 +298,14 @@ def _check(yr: YearRun, records: list[dict[str, Any]], number_field: str | None)
         yr.shared = sorted(n for n, times in counts.items() if times > 1)
 
 
-def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, Any]], bool]:
+def _tags(members: list[Dataset]) -> PiiTags:
+    """The column tags the row guard reads over pages these sources share: the first is the one crawled."""
+    from health_data_registry.adapters import PiiTags
+
+    return PiiTags.of(members[0].contract, *(m.contract for m in members[1:]))
+
+
+def _saved(entry: CatalogEntry, root: Path, year: int, tags: PiiTags) -> tuple[list[dict[str, Any]], bool]:
     """The year's records read again from its saved pages, with no request, each page through the row guard (hard
     rule 4), and whether its crawl is complete."""
     from health_data_registry.adapters import guard_page
@@ -311,7 +318,7 @@ def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, A
         return [], False
     pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(ck.listed_done().values()))
     name = f"{entry.id} ({entry.source.host})"
-    guarded = [guard_page(name, page) for page in pages]
+    guarded = [guard_page(name, page, tags=tags) for page in pages]
     if flagged := [p for p in guarded if p.person_level]:
         raise RowLevelRefused(flagged[0].person_level)
     return records_of(guarded, year, entry.source.conference_name), ck.complete
@@ -391,7 +398,7 @@ def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path
     from health_data_registry.adapters.row_guard import RowLevelRefused
 
     try:
-        records, whole = _saved(entry, root, year)
+        records, whole = _saved(entry, root, year, _tags(members))
         _check(yr, records, number_field)
         if whole and records and _changed(lake, members, year, _rows_of(members, records)):
             _store(lake, members, records, year, yr)
@@ -401,14 +408,14 @@ def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path
 
 
 def _report(yr: YearRun, records: list[dict[str, Any]], entry: CatalogEntry, root: Path, year: int,
-            number_field: str | None) -> None:  # fmt: skip
+            number_field: str | None, tags: PiiTags) -> None:  # fmt: skip
     """Name what didn't parse among the year's saved pages: the records just built, or, for a year that stopped,
     what is saved so far."""
     from health_data_registry.adapters import LayoutError
     from health_data_registry.adapters.row_guard import RowLevelRefused
 
     try:
-        _check(yr, records or _saved(entry, root, year)[0], number_field)
+        _check(yr, records or _saved(entry, root, year, tags)[0], number_field)
     except LayoutError as e:
         yr.stopped, yr.code = str(e), "layout_changed"
     except RowLevelRefused as e:
@@ -467,7 +474,8 @@ def crawl_into_private(
         run.years.append(yr)
         got: list[Page] = []
         try:
-            got = list(pages(one_year(owner.entry, year), get, lake=root, requests=budget))
+            one = one_year(owner.entry, year)
+            got = list(pages(one, get, lake=root, requests=budget, tags=_tags(members)))
         except (CrawlIncomplete, CrawlStopped) as e:
             yr.stopped, yr.code = str(e), e.code
         except (LayoutError, ExtensionRefused, ScopeRefused) as e:
@@ -482,7 +490,7 @@ def crawl_into_private(
         yr.total, yr.crawled = _progress(root, owner.id, year)
         _flag_year(lake, owner.id, got, yr)
         records = records_of(got, year, conference) if yr.code is None else []
-        _report(yr, records, one_year(owner.entry, year), root, year, number_field)
+        _report(yr, records, one_year(owner.entry, year), root, year, number_field, _tags(members))
         if yr.code is not None:
             if yr.code in RUN_STOPS:
                 break

@@ -34,9 +34,6 @@ source:
   api_url: https://data.cdc.gov/resource/xpxn-rzgz.json
   socrata:
     page_size: 30000
-    # select: contract is pending a decision, not a lasting choice: the row guard reads the publisher's record_id as a
-    # person's, though it identifies a water sample. All columns come back once a reviewed way to say so exists.
-    select: contract
     ask_by:
       place_field: state_territory
       place_values: postal_lower

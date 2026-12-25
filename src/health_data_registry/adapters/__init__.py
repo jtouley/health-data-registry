@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from health_data_registry.adapters.errors import LayoutError
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import CatalogEntry, Contract
 from health_data_registry.source_config import Strict
 from health_data_registry.store import RawFetch, json_text
 
@@ -166,20 +166,64 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
-def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
+@dataclass(frozen=True)
+class PiiTags:
+    """The columns a source's contract tags `not_pii` or `pii`, by the names the row guard will see. A contract's
+    column tags are all the guard reads of a person's decision (ADR 0016); with none, it works as with no contract."""
+
+    not_pii: frozenset[str] = frozenset()
+    pii: frozenset[str] = frozenset()
+
+    @classmethod
+    def of(cls, contract: Contract, *others: Contract, staged: bool = False) -> PiiTags:
+        """``contract``'s tags, by publisher field (and by column name too for a ``staged`` table). Sources that read
+        the same pages add their ``others``: any one's `pii` counts, only ``contract``'s `not_pii` does, and `pii`
+        wins over `not_pii` on one field."""
+
+        def tagged(c: Contract, tag: str) -> set[str]:
+            found = [col for col in c.columns if tag in col.tags]
+            return {col.source_field for col in found} | ({col.name for col in found} if staged else set())
+
+        pii = frozenset().union(*(tagged(c, "pii") for c in (contract, *others)))
+        return cls(frozenset(tagged(contract, "not_pii")) - pii, pii)
+
+
+NO_TAGS = PiiTags()
+
+
+def check_tagged(
+    name: str, fields: Sequence[str], rows: Sequence[Mapping[str, Any]] = (), tags: PiiTags = NO_TAGS
+) -> None:
+    """row_guard.check_grain on what the contract's tags leave: a `pii` field is refused as an identifier is, and a
+    `not_pii` field is not shown to the guard. Every other field is judged as ever."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+
+    if marked := [f for f in fields if f in tags.pii]:
+        raise RowLevelRefused(
+            f"{name} has columns its contract marks as identifying people ({', '.join(marked)}), so its rows aren't "
+            "served: this registry serves population counts only."
+        )
+    if tags.not_pii:
+        fields = [f for f in fields if f not in tags.not_pii]
+        rows = [{k: v for k, v in r.items() if k not in tags.not_pii} for r in rows]
+    check_grain(name, fields, rows)
+
+
+def guard_page(name: str, page: Page, *, live: bool = False, tags: PiiTags = NO_TAGS) -> Page:
     """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
-    handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
+    handed on. A type cannot opt out: this is the only way a page leaves ``pages``. Only the source's contract can
+    tag single columns (``tags``, check_tagged).
 
     Ingestion gets the data in (ADR 0029): a page that reads as one row per person is handed on with the flag
     (``person_level``), and nothing is refused or deleted for it. What the flag holds back is serving: a live
     read, which answers from the page itself, is still refused here.
     """
-    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+    from health_data_registry.adapters.row_guard import RowLevelRefused
 
     try:
         for table in page.tables:
-            check_grain(f"{name}: {table.name}", list(table.fields), table.rows)
-        check_grain(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records)
+            check_tagged(f"{name}: {table.name}", list(table.fields), table.rows, tags)
+        check_tagged(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records, tags)
     except RowLevelRefused as e:
         if live:
             raise
@@ -349,6 +393,7 @@ def pages(
     lake: Path | None = None,
     scope: Mapping[str, frozenset[str]] | None = None,
     requests: RequestBudget | None = None,
+    tags: PiiTags = NO_TAGS,
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -380,7 +425,7 @@ def pages(
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):
-        yield guard_page(name, page, live=live)
+        yield guard_page(name, page, live=live, tags=tags)
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

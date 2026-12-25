@@ -673,7 +673,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - counties_served
     - county_fips
@@ -686,6 +686,7 @@ datasets:
     - pcr_target_detect
     - pcr_target_units
     - population_served
+    - record_id
     - sample_collect_date
     - sample_id
     - sample_location
@@ -723,6 +724,7 @@ datasets:
           TRY_CAST(NULLIF(trim("lod_sewage"), '') AS DOUBLE) AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
           CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+          "record_id" AS "record_id",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_h5"
@@ -765,6 +767,7 @@ datasets:
           "lod_sewage" as "lod_sewage",
           "pcr_target_detect" as "pcr_target_detect",
           "date_updated" as "date_updated",
+          "record_id" as "record_id",
           case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
           "period_status" as "period_status",
           "_snapshot_id" as "snapshot_id",
@@ -860,6 +863,10 @@ datasets:
         severity: error
         test: not_null
         column: date_updated
+      - id: fct_cdc_nwss_h5_record_id_filled
+        severity: warn
+        test: not_all_empty
+        column: record_id
       - id: fct_cdc_nwss_h5_pcr_target_avg_conc_status_not_null
         severity: error
         test: not_null
@@ -885,7 +892,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - counties_served
     - county_fips
@@ -898,6 +905,7 @@ datasets:
     - pcr_target_detect
     - pcr_target_units
     - population_served
+    - record_id
     - sample_collect_date
     - sample_id
     - sample_location
@@ -935,6 +943,7 @@ datasets:
           TRY_CAST(NULLIF(trim("lod_sewage"), '') AS DOUBLE) AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
           CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+          "record_id" AS "record_id",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_measles"
@@ -977,6 +986,7 @@ datasets:
           "lod_sewage" as "lod_sewage",
           "pcr_target_detect" as "pcr_target_detect",
           "date_updated" as "date_updated",
+          "record_id" as "record_id",
           case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
           "period_status" as "period_status",
           "_snapshot_id" as "snapshot_id",
@@ -1072,6 +1082,10 @@ datasets:
         severity: error
         test: not_null
         column: date_updated
+      - id: fct_cdc_nwss_measles_record_id_filled
+        severity: warn
+        test: not_all_empty
+        column: record_id
       - id: fct_cdc_nwss_measles_pcr_target_avg_conc_status_not_null
         severity: error
         test: not_null
@@ -1097,7 +1111,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - counties_served
     - county_fips
@@ -1110,6 +1124,7 @@ datasets:
     - pcr_target_detect
     - pcr_target_units
     - population_served
+    - record_id
     - sample_collect_date
     - sample_id
     - sample_location
@@ -1147,6 +1162,7 @@ datasets:
           TRY_CAST(NULLIF(trim("lod_sewage"), '') AS DOUBLE) AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
           CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+          "record_id" AS "record_id",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_mpox"
@@ -1189,6 +1205,7 @@ datasets:
           "lod_sewage" as "lod_sewage",
           "pcr_target_detect" as "pcr_target_detect",
           "date_updated" as "date_updated",
+          "record_id" as "record_id",
           case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
           "period_status" as "period_status",
           "_snapshot_id" as "snapshot_id",
@@ -1284,6 +1301,10 @@ datasets:
         severity: error
         test: not_null
         column: date_updated
+      - id: fct_cdc_nwss_mpox_record_id_filled
+        severity: warn
+        test: not_all_empty
+        column: record_id
       - id: fct_cdc_nwss_mpox_pcr_target_avg_conc_status_not_null
         severity: error
         test: not_null

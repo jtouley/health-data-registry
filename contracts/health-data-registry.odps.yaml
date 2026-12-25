@@ -540,7 +540,7 @@ outputPorts:
   - name: cdc_nwss_h5
     description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nwss_h5
     customProperties:
     - property: hosted
@@ -550,7 +550,7 @@ outputPorts:
   - name: cdc_nwss_measles
     description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nwss_measles
     customProperties:
     - property: hosted
@@ -560,7 +560,7 @@ outputPorts:
   - name: cdc_nwss_mpox
     description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nwss_mpox
     customProperties:
     - property: hosted
@@ -834,7 +834,7 @@ outputPorts:
   - name: hhs_hospital_capacity_facility
     description: HHS weekly beds, COVID-19 and influenza patients and admissions for each Michigan hospital, 2020 to 2024, read from Carnegie Mellon University's copy of HHS's file.
     type: tables
-    version: 0.4.0
+    version: 0.5.0
     contractId: hhs_hospital_capacity_facility
     customProperties:
     - property: hosted

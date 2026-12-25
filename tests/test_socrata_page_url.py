@@ -119,13 +119,8 @@ def test_every_column_is_the_default_and_part_of_the_method_digest() -> None:
     assert method_digest(_socrata()) != method_digest(_socrata("all"))
 
 
-@pytest.mark.parametrize(
-    ("dataset", "named"),
-    [("cdc_nndss_weekly", False), ("cdc_nwss_h5", True), ("cdc_nwss_measles", True), ("cdc_nwss_mpox", True)],
-)
-def test_a_catalogued_source_asks_for_every_column_unless_it_says_otherwise(
-    dataset: str, named: bool
-) -> None:
+@pytest.mark.parametrize("dataset", ["cdc_nndss_weekly", "cdc_nwss_h5", "cdc_nwss_measles", "cdc_nwss_mpox"])
+def test_a_catalogued_source_asks_for_every_column(dataset: str) -> None:
     seen: list[str] = []
 
     def fake(url: str) -> RawFetch:
@@ -133,6 +128,6 @@ def test_a_catalogued_source_asks_for_every_column_unless_it_says_otherwise(
         return raw_fetch(url, [])
 
     ds = load_registry().get(dataset)
-    scope = {"state_territory": frozenset({"mi"})} if named else None  # nwss is asked by state
+    scope = {"state_territory": frozenset({"mi"})} if "nwss" in dataset else None  # nwss is asked by state
     list(every_page(ds.entry, fake, fields=[c.source_field for c in ds.contract.columns], scope=scope))
-    assert ("$select" in parse_qs(urlsplit(seen[0]).query)) is named
+    assert "$select" not in parse_qs(urlsplit(seen[0]).query)

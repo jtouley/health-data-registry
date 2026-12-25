@@ -601,8 +601,9 @@ def stage_entry(
     cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused.
     ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``. With
     ``flag_person_level`` (a load being stored) the guard's finding comes back on the report, not as a refusal."""
+    from health_data_registry.adapters import PiiTags, check_tagged
     from health_data_registry.adapters.extensions import ExtensionRefused
-    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+    from health_data_registry.adapters.row_guard import RowLevelRefused
 
     if not _steps(entry):
         return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
@@ -612,7 +613,8 @@ def stage_entry(
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
     person_level = ""
     try:
-        check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+        staged = sorted(fields if fields is not None else made_fields(entry))
+        check_tagged(f"{entry.id} (staged)", staged, tags=PiiTags.of(contract, staged=True))
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
             raise

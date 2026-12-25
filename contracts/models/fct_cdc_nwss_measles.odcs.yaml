@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nwss_measles
 name: Fact - CDC Wastewater Data for Measles
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -259,6 +259,17 @@ schema:
       value: attribute
     - property: sourceField
       value: date_updated
+  - name: record_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's identifier for the row of results, as sent. It names a row of a water sample's results, not a
+      person (record_id in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: record_id
   - name: pcr_target_avg_conc_status
     physicalType: VARCHAR
     logicalType: string

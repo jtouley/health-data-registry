@@ -237,12 +237,12 @@ def _read_part(
 ) -> tuple[list[dict[str, Any]], list[RawFetch], str]:
     """One partition's records as read, the pages they came from, and why the row guard reads them as one row per
     person ("" when it doesn't)."""
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import PiiTags, pages
 
     records: list[dict[str, Any]] = []
     fetches: list[RawFetch] = []
     person_level = ""
-    for page in pages(ds.entry, get, fields=fields, scope=part.scope):
+    for page in pages(ds.entry, get, fields=fields, scope=part.scope, tags=PiiTags.of(ds.contract)):
         fetches.append(page.fetch)
         person_level = person_level or page.person_level
         records += [dict(r) for r in page.records]  # as read: write_records refuses anything else

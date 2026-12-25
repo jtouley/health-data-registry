@@ -225,7 +225,7 @@ def _at_0_1_3(text: str) -> str:
     the count columns (0.7.1). The flag codes' move to enum (0.8.0, #1152) stays in: both texts compared here have it,
     so it changes nothing between them."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.8.0"
+    assert doc["version"] == "0.8.1"  # 0.8.1 rewords the server description (metadata)
     for column in doc["schema"][0]["properties"]:
         if column["name"] in ("m1", "m2", "m3", "m4"):
             column["description"], said, _ = column["description"].partition(" Under COVID-19-associated ")

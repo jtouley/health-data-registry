@@ -1146,7 +1146,7 @@ def _refresh(
     rebuilt_from: str | None = None,
     land: bool = True,
 ) -> Manifest:
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import PiiTags, pages
     from health_data_registry.landing import Landing
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
@@ -1155,8 +1155,10 @@ def _refresh(
     read = _Read()
     with tempfile.TemporaryDirectory() as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
+        tags = PiiTags.of(ds.contract)
         try:
-            read.take(ds, lake, pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake), Path(tmp))
+            got = pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake, tags=tags)
+            read.take(ds, lake, got, Path(tmp))
             if landing is not None:
                 landing.save(fetched_all=True)
             return build_snapshot(

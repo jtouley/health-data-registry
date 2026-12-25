@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
     contract_id: cdc_nwss_mpox
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - sample_id
@@ -309,6 +309,22 @@ models:
     data_tests:
     - not_null:
         name: stg_cdc_nwss_mpox_date_updated_not_null
+  - name: record_id
+    data_type: varchar
+    description: 'CDC''s identifier for the row, as sent. CDC: "A unique identifier for each row of data." It names
+      a row of results for a water sample, not a person.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: record_id
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_nwss_mpox_record_id_filled
+        config:
+          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

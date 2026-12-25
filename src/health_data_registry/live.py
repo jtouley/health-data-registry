@@ -252,7 +252,7 @@ class LiveTable:
 def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
     """Page through the publisher in memory and describe the result; nothing touches the disk. With `scope`, only
     those of the source's declared pages (html_table pages)."""
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import PiiTags, pages
     from health_data_registry.adapters.errors import PageScopeRefused
     from health_data_registry.crawl import override_notes
 
@@ -266,7 +266,8 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
     fetches: list[RawFetch] = []
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
-    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope):
+    tags = PiiTags.of(ds.contract)
+    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope, tags=tags):
         refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(page.fetch)
         layouts.update(page.layout)
