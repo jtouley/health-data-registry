@@ -94,10 +94,14 @@ Pick the adapter type ([ADR 0016](../../../docs/adr/0016-crawler-factory.md); co
 | `pdf_table` | a text PDF with tables | `cdc_nndss_annual_tables` |
 | `dashboard_export` | a Tableau dashboard, or CDC AtlasPlus | `detroit_dhd_measles_cases`, `cdc_atlasplus_sti` |
 | `odata` | an OData API | `who_gho_country` |
+| `eutils` | PubMed records, by search term ([ADR 0031](../../../docs/adr/0031-pubmed-through-eutilities.md)) | `pubmed_case_reports` |
 
 Extensions (`adapters/extensions/`) reshape a layout by name, such as wide columns to rows. A table with no year
 column, or a county name that repeats across states, can gain a column beside what was sent with `label_columns`
-(a staging extension; raw is untouched). **None fits?** Stop. A
+(a staging extension; raw is untouched).
+
+**Check how area codes read.** A two-letter code is taken as a state: `NE` for Northeast is served as Nebraska. Ask
+for each area the source holds and check the label that comes back. **None fits?** Stop. A
 new type needs an ADR and a new extension needs code: neither is a config-only PR.
 
 ## 3. Catalog entry: `catalog/<id>.yaml`
@@ -150,7 +154,7 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 | Interval ends in order, estimate inside | `sql` |
 | Totals reconcile, only where the publisher says they should | `sql` |
 | A renamed or emptied figure column | `sql`: at least one value, severity error (the generated fill-rate check only warns) |
-| Rows survive the models | `custom` `row_count_matches`, staging against raw and intermediate against staging (copy `cdc_covid_variants`); `total_matches` where there is a figure to total |
+| Rows survive the models | `custom` `row_count_matches`, staging against raw and intermediate against staging (copy `cdc_covid_variants`); `total_matches`, written on the figure's column, where there is one to total |
 | Freshness | `custom` `load_within_sla` with `slaProperties` frequency. It times our copy, not the publisher |
 
 - "Say why none" means a line in the PR body for **every** row of this table you wrote no rule for.
@@ -172,7 +176,8 @@ Counts are summed only with total rows excluded; rates, percents and estimates a
 two figures different series (`separates`, `per_figure`), the breakdowns the publisher prints, and condition
 synonyms only where the publisher's own text ties the two names, with `source`, `quote` and `note`
 ([docs](../../../docs/dev/README.md#adding-a-dataset) step 3). Give a weekly or monthly series its own time grain,
-not yearly, and say what a figure is and is not (`measureMeaning` on the contract's measure column) where the label
+not yearly, declare `generic_series` where any catalogued condition should be askable through one metric (a routing
+test needs a plain question to reach the series), and say what a figure is and is not (`measureMeaning` on the contract's measure column) where the label
 alone would claim more than the publisher states.
 
 ## 7. dbt models
@@ -224,22 +229,28 @@ git add -A && git commit                                        # hooks; never -
 
 **Results on the real data.** The refresh writes the `sql` and `library` results, and `partial` if sampled, to
 `datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, after `make transform` has installed
-the packages, build your source and what it reads over the scratch lake. A mart keyed to a place joins `dim_place`,
-so load the Census lists it is built from too (live and private sources: the fixtures are all dbt reads):
+the packages, build your source and what it reads over the scratch lake, then test your source alone. A mart keyed
+to a place joins `dim_place`, so load the Census lists it is built from too. For live and private sources the
+fixtures are all dbt reads.
 
 ```bash
-L=<scratchpad>/lake; id=<id>
-HDR_LAKE=$L uv run health-data-registry refresh census_ansi_state census_ansi_county census_ansi_place census_county_pop
-bid=$(HDR_LAKE=$L uv run health-data-registry pin-build --id-only --out transform/target/dq-pin.json | tail -1)
-(cd transform && HDR_LAKE=$L HDR_BUILD_PIN=target/dq-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid \
-  HDR_TRANSFORM_DB=target/dq.duckdb uv run dbt build --profiles-dir . --project-dir . \
-  --select +fct_$id --indirect-selection cautious)
+export HDR_LAKE=<scratchpad>/lake; id=<id>
+uv run health-data-registry refresh census_ansi_state census_ansi_county census_ansi_place census_county_pop \
+  census_state_pop_age
+bid=$(uv run health-data-registry pin-build --id-only --out transform/target/dq-pin.json | tail -1)
+export HDR_BUILD_PIN=target/dq-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid HDR_TRANSFORM_DB=target/dq.duckdb
+cd transform
+uv run dbt run --profiles-dir . --project-dir . --select +fct_$id        # models only
+uv run dbt test --profiles-dir . --project-dir . --indirect-selection cautious \
+  --select stg_$id int_$id fct_$id int_${id}_place_keys                  # your source's tests
+cd ..
 ```
 
 **Ask it questions** (`HDR_LAKE=$L uv run health-data-registry get-series ...`; `--help` lists the commands):
 
 - Compare a few loaded figures, a total among them, with the publisher's own page or report. Say in the PR what you
-  compared with; if it was only the API you loaded from, say that.
+  compared with; if it was only the API you loaded from, say that (a dashboard drawn by script gives you no figure to
+  compare).
 - Don't report that something is missing (a population, a place) before loading the source that would hold it.
 - **Places:** ask for a county, a city and the United States, where the source holds them, and check each answer is
   for that place.
@@ -251,7 +262,7 @@ bid=$(HDR_LAKE=$L uv run health-data-registry pin-build --id-only --out transfor
   ```bash
   uv run python -c "from pathlib import Path; from health_data_registry import tools; \
   from health_data_registry.registry import load_registry; r = load_registry(Path('.')); \
-  print(tools.suggest_datasets(r, '<question>')); print(tools.search_datasets(r, '<topic>'))" \
+  print(tools.suggest_datasets(r, '<question>')); print(tools.search_datasets(r, topic='<topic>'))" \
     | grep -v ',no,' | cut -c1-200    # every source is listed; keep the ones that could answer
   ```
 
@@ -311,3 +322,6 @@ fixture and all three models, which run in memory on each read. Without `history
 - Tool and helper text names the conferences (`server.py`, `helpers.py`): changing it is code and docs, so say so
   in the PR.
 - A publisher without DOI supplements (as CROI) needs a crawl of its own: stop and ask.
+
+**Published literature** (PubMed): widening the selection is a change to `pubmed_case_reports`' `term`, not a new
+source.
