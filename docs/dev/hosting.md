@@ -85,18 +85,26 @@ of a long answer would then be larger than claude.ai takes per result. That refu
 The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_RATE_KEYS` and
 `HDR_QUERY_RESULT_MB` are no longer read; the server logs a warning naming any that is still set.
 
-- **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
+- **Deadline:** one budget per call caps every fetch, retry and hub download inside it. It counts from when the
+  request arrives, so waiting for a worker thread or the engine uses it up too. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
   attempt is shortened to what is left, no retry starts once its back-off would pass the deadline, and the
   clinician gets "This question needed more time than the hosted server allows…" with a next step. If a library
   call ignores the deadline, the guard answers anyway after the grace, and the engine is poisoned until that
   call ends (see Query isolation).
-- **Live reads in parallel:** when a question (`get_series`, `get_aligned_with_gbd`) matches two or more sources
-  read live from their publishers, they are read at the same time first (`Engine.prefetched_live`), with no limit
-  of their own: each read runs within the call's deadline, as one read alone would. One host's sources are read one
-  after another by one worker, so its pace holds, and every source read with the browser shares one worker, so the
-  server runs one browser at a time. A failure of one read is that source's alone, reported beside the others' rows,
-  and is forgotten when the answer ends. The call's own deadline running out still stops the whole answer.
+- **Reads in parallel:** when a `get_series` or `get_aligned_with_gbd` question matches two or more sources that must be read afresh (a private store, or a
+  publisher live), they are read at the same time first (`Engine.prefetched_live`), with no limit of their own: each
+  read runs within the call's deadline, as one read alone would. Private stores and publishers are read together;
+  if a store can't answer and its source must be read live instead, that read comes after. One host's sources are read one after another by one
+  worker, so its pace holds, and every source read with the browser shares one worker, so the server runs one browser
+  at a time. A failure of one read is that source's alone, reported beside the others' rows, and is forgotten when
+  the answer ends. The call's own deadline running out still stops the whole answer.
+- **A stop lets calls finish:** on a redeploy or restart, the server waits for calls in flight before it exits,
+  up to the tool-call limit plus its grace (210 s by default; `uvicorn_config`). Without this, the reply stream
+  closed at once and the client got a `200` with an empty body. A platform that kills the process sooner still cuts
+  a call off, and the exit after `HDR_POISONED_EXIT_S` doesn't wait. A `GET` of `/mcp` is answered `405` and
+  `subscriptions/listen` isn't served: the server never sends anything on either, and an open stream would hold up
+  the stop.
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
