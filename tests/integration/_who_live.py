@@ -16,12 +16,16 @@ def check(dataset_id: str) -> None:
     assert rows and "@odata.nextLink" not in body
     _live.check_structure(con, rows, set().union(*(r.keys() for r in rows)))
     assert {r["IndicatorCode"] for r in rows} == {cat["source"]["dataset"]}
-    keys = [(r["SpatialDim"], r["TimeDim"], r.get("Dim1")) for r in rows]
+    # A row may pool several years under its last one (TimeDimensionValue), so the period is part of the key.
+    keys = [(r["SpatialDim"], r["TimeDim"], r.get("Dim1"), r.get("TimeDimensionValue")) for r in rows]
     assert len(set(keys)) == len(keys), "more than one row per place and year"
-    given = [r for r in rows if r["NumericValue"] is not None]
-    assert given, "no value for any of the places asked"
-    latest = max(given, key=lambda r: (r["TimeDim"], r["SpatialDim"]))
     metric = sem["series"][0]["metric"]
+    (read,) = [m for m in sem["metrics"] if m["name"] == metric]
+    pinned = [f.split("'")[1] for f in read["filters"]]  # the one Dim1 value a split series reads
+    given = [r for r in rows if r["NumericValue"] is not None and (not pinned or r["Dim1"] in pinned)]
+    assert given, "no value for any of the places asked"
+    single = [r for r in given if r.get("TimeDimensionValue") in (None, str(r["TimeDim"]))]
+    latest = max(single or given, key=lambda r: (r["TimeDim"], r["SpatialDim"]))
     where = {"spatial_dim": latest["SpatialDim"], "time_dim": latest["TimeDim"]}
     assert _live.duckdb_metric(con, sem, rows, metric, where) == float(latest["NumericValue"])
     if latest.get("Low") is not None and latest.get("High") is not None:
