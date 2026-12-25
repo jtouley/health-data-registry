@@ -48,7 +48,7 @@ def _count(r: Mapping[str, Any]) -> str:
 def _undeclared(ds: Dataset, r: Mapping[str, Any]) -> str:
     """A finding no model declares a sentence for, in words that hold for any rule. It says "the copy read here",
     since nobody has looked at whether the publisher's own file is what differs."""
-    if str(r["test"]) not in {rule.id for rule in rules_for(ds.contract)}:
+    if ds.entry.models_in_memory and str(r["test"]) not in {rule.id for rule in rules_for(ds.contract)}:
         # A check of the table made here (a live read's mart), never a fact about the publisher's file.
         return f"{str(r['checks']).rstrip('.')}: {_count(r)}."
     copy = f"In the copy of {ds.entry.agency}'s file read here, "
@@ -84,11 +84,11 @@ def _bears_on(
         return False
     if series is None:
         asked = set(conditions or ())
+        if asked & set(f.conditions):
+            return True
         series = [s for s in ds.semantic.series if s.condition in asked]
-        if (
-            not series
-        ):  # a label with no named series of its own: only the finding's conditions can be compared
-            return not f.conditions or bool(asked & set(f.conditions))
+        if not series:  # a label with no named series of its own, so its metric isn't known
+            return not f.conditions
     return any(f.covers(s) for s in series)
 
 

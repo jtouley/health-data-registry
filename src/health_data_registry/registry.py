@@ -5171,7 +5171,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
     _check_constraint_notes(entry.id, entry, contract, semantic)
-    _check_data_findings(entry.id, contract, semantic)
+    _check_data_findings(entry.id, entry, contract, semantic)
     _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
@@ -5323,13 +5323,15 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
             )
 
 
-def _check_data_findings(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
+def _check_data_findings(
+    dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
     """Every rule, metric and condition data_findings names exists, and no rule is declared twice."""
     from health_data_registry.quality import rules_for
 
     rules = {r.id for r in rules_for(contract)}
     metrics = {s.metric for s in semantic.series}
-    conditions = {s.condition for s in semantic.series}
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
     seen: set[str] = set()
     for f in semantic.data_findings:
         unknown = [f.rule] if f.rule not in rules or f.rule in seen else []
@@ -5338,7 +5340,7 @@ def _check_data_findings(dataset: str, contract: Contract, semantic: SemanticMod
         ]
         if unknown:
             raise RegistryError(
-                f"{dataset}: data_findings names {unknown[0]!r}, which is not a rule, series metric or series "
+                f"{dataset}: data_findings names {unknown[0]!r}, which is not a rule, series metric or "
                 "condition of this source, or is declared twice"
             )
         seen.add(f.rule)

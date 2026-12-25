@@ -197,5 +197,7 @@ condition_synonyms:
     quote: "Carbapenem-resistant (CRE)"
     note: "NHSN marks carbapenem resistance as CRE for Enterobacterales and for E. coli, Klebsiella and Enterobacter, which are part of Enterobacterales: each is shown apart and never added."
 data_findings:
+  # In the copy of 25 Dec 2026 every such row is of these two phenotypes, at 100% resistant with no upper end.
   - rule: interval_filled_where_percent
-    says: "CDC published {n} of the percents resistant in this file without both ends of the 95% confidence interval."
+    conditions: ["Vancomycin-resistant Enterococcus faecium", Fluoroquinolone-resistant MRSA]
+    says: "CDC published {n} of the percents resistant in this file with one or both ends of the 95% confidence interval missing."

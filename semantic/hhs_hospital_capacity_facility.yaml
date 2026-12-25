@@ -164,4 +164,4 @@ series:
 data_findings:
   - rule: zero_patients_beside_admissions
     metrics: [hospital_adult_covid_patients_avg]
-    says: "HHS's file lists zero adult COVID-19 patients for {n} hospital-weeks that also report adult COVID-19 admissions, so a zero there may be a figure the hospital did not send."
+    says: "HHS's figures for Michigan hospitals list zero adult COVID-19 patients for {n} hospital-weeks that also report adult COVID-19 admissions."

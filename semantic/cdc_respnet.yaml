@@ -304,4 +304,4 @@ breakdowns:
 data_findings:
   - rule: overall_clinical_percent_far_from_other_seasons
     metrics: [percent_admitted_to_icu, percent_invasive_mechanical_ventilation, percent_in_hospital_death, percent_with_underlying_condition]
-    says: "In CDC's file, {n} all-ages clinical percents (such as the percent admitted to intensive care) are more than twice the median of the same network's other seasons, and CDC doesn't say why."
+    says: "In CDC's file, {n} of the all-ages clinical percents (intensive care, mechanical ventilation, in-hospital death or an underlying condition) are more than twice the median of the same network's other seasons."

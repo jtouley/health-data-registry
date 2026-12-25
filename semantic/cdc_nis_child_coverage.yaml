@@ -165,5 +165,7 @@ breakdowns:
     own_groups: true
     source: "the contract's dimension column (CDC's 'Dimension'), on rows whose group type is Age"
 data_findings:
+  # In the copy of 25 Dec 2026 the one row is of uninsured children; the series read the rows by age.
   - rule: interval_text_form
+    in_series: false
     says: "CDC's file prints {n} of the 95% confidence intervals as something other than two numbers of zero or more, such as a lower end below zero."

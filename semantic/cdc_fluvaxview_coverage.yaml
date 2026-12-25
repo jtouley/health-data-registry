@@ -121,7 +121,11 @@ breakdowns:
     label: "{condition}: coverage by the end of the season (through May), {value}, ages not stated by CDC"
     source: "the contract's dimension_type column (value Race and Ethnicity) and dimension column (CDC's race and ethnicity groups, e.g. 'Hispanic', 'Black, Non-Hispanic'); these rows name no age group"
 data_findings:
+  # In the copy of 25 Dec 2026 both are on rows for the age labels "Greater 65" and "Greater than 18 Years flu", which
+  # no series reads. Asked for by label, a row shows its own code or interval as CDC printed it.
   - rule: estimate_codes_known
-    says: "In CDC's file, {n} coverage estimates are replaced by a code its footnotes don't explain, so those estimates are blank here."
+    in_series: false
+    says: "In CDC's file, {n} coverage estimates are replaced by a code other than the four it usually uses (NR *, NR †, NR and NA), so those estimates are blank here."
   - rule: interval_text_form
+    in_series: false
     says: "In CDC's file, {n} of the 95% confidence intervals are printed in a form its footnotes don't explain."

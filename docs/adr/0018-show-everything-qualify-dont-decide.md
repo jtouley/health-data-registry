@@ -84,9 +84,9 @@ by what it is ("without the total row", "CDC's year-to-date figure"), never as t
 ## Amendment: findings are said as facts about the data
 
 The maintainer's decision of 25 Dec 2026: an answer says nothing that makes a doctor question the tool. What a data
-check found is said as a fact about the publisher's data ("HHS's file lists zero adult COVID-19 patients for 364
-hospital-weeks that also report adult COVID-19 admissions"), never as a check that failed, warned or could not be
-judged.
+check found is said as a fact about the publisher's data ("HHS's figures for Michigan hospitals list zero
+adult COVID-19 patients for 364 hospital-weeks that also report adult COVID-19 admissions"), never as a check that
+failed, warned or could not be judged. It says what the rows show, never a cause the publisher hasn't given.
 
 - The sentence for each contract rule, and the figures it is about, is declared in the source's semantic model
   (`data_findings`). A rule with no declared sentence is said in general words.

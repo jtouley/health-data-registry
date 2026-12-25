@@ -181,7 +181,7 @@ def test_a_declared_finding_is_said_only_with_the_figures_it_is_about() -> None:
     m = _copy(HOSPITALS, _result("zero_patients_beside_admissions"))
     (fact,) = said_of(HOSPITALS, m, conditions=["COVID-19 patients in hospital"])
     assert fact.startswith(
-        "HHS's file lists zero adult COVID-19 patients for 364 hospital-weeks that also report"
+        "HHS's figures for Michigan hospitals list zero adult COVID-19 patients for 364 hospital-weeks"
     )
     assert said_of(HOSPITALS, m, conditions=["Influenza patients in hospital"]) == []
     by_label = {s.condition: s for s in HOSPITALS.semantic.series}
@@ -217,11 +217,24 @@ def test_a_check_with_nothing_to_look_at_is_in_the_sources_description_only() ->
 
 
 def test_a_check_of_the_table_made_here_is_never_put_on_the_publisher() -> None:
+    live = next(ds for ds in REAL if ds.entry.models_in_memory)
     m = _copy(
-        HOSPITALS,
-        _result("fct_x_rows_match_int_x", "fail", 3, checks="Rows the answer table has more or fewer"),
+        live, _result("fct_x_rows_match_int_x", "fail", 3, checks="Rows the answer table has more or fewer")
     )
-    assert said_of(HOSPITALS, m) == ["Rows the answer table has more or fewer: 3."]
+    assert said_of(live, m) == ["Rows the answer table has more or fewer: 3."]
+
+
+def test_a_rule_the_contract_no_longer_has_is_said_in_general_words() -> None:
+    m = _copy(HOSPITALS, _result("renamed_rule", checks="Structural: 45 rows (open question 'X')"))
+    (said,) = said_of(HOSPITALS, m)
+    assert said.startswith("In the copy of HHS's file read here") and "Structural" not in said
+
+
+def test_a_finding_can_be_about_a_condition_with_no_series_of_its_own() -> None:
+    ds = REAL.get("cdc_nhsn_ar_hai")
+    m = _copy(ds, _result("interval_filled_where_percent", n=66))
+    assert said_of(ds, m, conditions=["Methicillin-resistant Staphylococcus aureus"]) == []
+    assert len(said_of(ds, m, conditions=["Vancomycin-resistant Enterococcus faecium"])) == 1
 
 
 def test_a_hub_copy_is_read_from_its_loads_results() -> None:
@@ -256,4 +269,4 @@ def test_a_finding_names_only_what_the_source_has(wrong: dict[str, Any]) -> None
     f = DataFinding(**{"rule": "zero_patients_beside_admissions", "says": "{n} rows.", **wrong})
     model = HOSPITALS.semantic.model_copy(update={"data_findings": [f]})
     with pytest.raises(RegistryError, match="no_such"):
-        _check_data_findings(HOSPITALS.id, HOSPITALS.contract, model)
+        _check_data_findings(HOSPITALS.id, HOSPITALS.entry, HOSPITALS.contract, model)
