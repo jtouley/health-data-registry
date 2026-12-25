@@ -70,15 +70,15 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
         f"{croi}text",
         "someone/health-data-registry-ops-croi-crawl",
     }
-    assert used["refresh.yml"] == {
-        "someone/health-data-registry-ops-raw-archive",
-        "someone/health-data-registry-ops-release-gate",
-    }
-    # The report's read check asks for every private store, a blocked source's too.
+    # Not the release gate: only the publish job uses it, with hub-publish's token.
+    assert used["refresh.yml"] == {"someone/health-data-registry-ops-raw-archive"}
+    # The report's read check asks for every private store; a blocked source's is left out here.
     asked: list[str] = []
     read_check = _script("read_check")
     read_check.private_stores(load_registry(), Path(), lambda _lake, ds: asked.append(ds.id))
-    assert used["crawl-report.yml"] == {naming.private_dataset(i, "someone") for i in asked}
+    blocked = {d.id for d in load_registry() if d.entry.history and d.entry.history.blocked}
+    assert blocked & set(asked)
+    assert used["crawl-report.yml"] == {naming.private_dataset(i, "someone") for i in set(asked) - blocked}
     assert all(used.values())
 
 
@@ -133,7 +133,7 @@ def test_a_failure_exits_1_and_prints_counts_only(
     assert "document-watch.yml: 0 of 1 datasets can be written (no write access: 1)" in out
     assert HELD not in out and "jtouley" not in out and "health-data-registry-" not in out
     assert "HTTP" not in out and "body" not in out
-    assert "refresh.yml: 2 of 2 datasets can be written; its private bucket is not checked" in out
+    assert "refresh.yml: 1 of 1 datasets can be written; its private bucket is not checked" in out
 
 
 def test_no_token_asks_nothing(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
