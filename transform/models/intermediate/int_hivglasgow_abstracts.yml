@@ -137,19 +137,19 @@ models:
           checks: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00 (doi_harvest,
             isoformat with timespec seconds); any other form is a data failure.
   - odcs_check:
-      name: hivglasgow_abstracts_last_listed_at_format
+      name: hivglasgow_abstracts_last_listed_at_is_retrieved_at
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND NOT regexp_full_match(last_listed_at,
-          '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT
+          FROM retrieved_at
         condition: measured = 0
       config:
         severity: error
         meta:
-          dimension: conformity
-          rule: last_listed_at_format
+          dimension: consistency
+          rule: last_listed_at_is_retrieved_at
           contract: contracts/hivglasgow_abstracts.odcs.yaml
-          checks: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00 (doi_harvest,
-            copied from an earlier retrieved_at); any other form is a data failure.
+          checks: A kept row is one the listing last held when its stored record was read, so a filled value is
+            that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
   - odcs_check:
       name: hivglasgow_abstracts_fill_rate_abstract_number
       arguments:
@@ -904,9 +904,10 @@ models:
       missing_codes: []
   - name: last_listed_at
     data_type: varchar
-    description: Empty when the latest full reading of the journal supplement's listing held this abstract. Otherwise
-      the abstract is kept from an earlier reading, and this is the date and time (UTC) it was last listed, stored
-      as text like retrieved_at.
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of
+      the journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
     meta:
       logical_type: string
       physical_type: VARCHAR

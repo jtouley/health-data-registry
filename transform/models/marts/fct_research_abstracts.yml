@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.3
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - source_id
@@ -467,6 +467,17 @@ models:
     data_tests:
     - not_null:
         name: fct_research_abstracts_retrieved_at_not_null
+  - name: last_listed_at
+    data_type: varchar
+    description: 'Filled on an abstract kept after a later listing of its journal supplement left it out: when the
+      listing its record was read from was fetched (UTC, text like retrieved_at). Empty otherwise.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: last_listed_at
+      unit: null
+      codes: []
+      missing_codes: []
   - name: store_version
     data_type: varchar
     description: 'The version of the source''s private store the row was read from: ''private-'' and a digest of

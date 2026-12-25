@@ -14773,9 +14773,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -15005,9 +15007,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -15434,9 +15438,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -15665,9 +15671,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -15895,9 +15903,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16127,9 +16137,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16532,9 +16544,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16764,9 +16778,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16997,9 +17013,11 @@ sources:
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
     - name: last_listed_at
       data_type: varchar
-      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the latest full
-        reading of the journal supplement's listing held this abstract. Otherwise the abstract is kept from an earlier
-        reading, and this is the date and time (UTC) it was last listed, stored as text like retrieved_at.)
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned

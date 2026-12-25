@@ -600,9 +600,10 @@ models:
           severity: warn
   - name: last_listed_at
     data_type: varchar
-    description: Empty when the latest full reading of the journal supplement's listing held this abstract. Otherwise
-      the abstract is kept from an earlier reading, and this is the date and time (UTC) it was last listed, stored
-      as text like retrieved_at.
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of
+      the journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
     meta:
       logical_type: string
       physical_type: VARCHAR

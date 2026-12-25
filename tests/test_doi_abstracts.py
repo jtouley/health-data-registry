@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -1238,3 +1239,88 @@ def test_a_sample_leaves_an_earlier_mark_on_rows_it_does_not_read(registry: Any,
     s = _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)), max_records=1)
     assert (s.stored_rows, s.kept) == (2, 0)
     assert _held(registry, tmp_path)["002"]["last_listed_at"] == EARLIER
+
+
+def _corrected(registry: Any, **correction: Any) -> Any:
+    """The catalog's 2025 supplement corrected, put back on exit."""
+    sups = registry.get("idweek_abstracts").entry.source.supplements
+    was = sups[-1]
+
+    @contextlib.contextmanager
+    def held() -> Any:
+        sups[-1] = was.model_copy(update=correction)
+        try:
+            yield
+        finally:
+            sups[-1] = was
+
+    return held()
+
+
+def _complete(registry: Any, lake: Path) -> bool:
+    return private.is_complete(lake, registry.get("idweek_abstracts"), "year=2025")
+
+
+def test_an_empty_listing_does_not_make_a_sample_a_full_read(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)), max_records=1)
+    assert not _complete(registry, tmp_path)
+    s = _harvest(registry, tmp_path, _listing())
+    assert (s.stored_rows, s.kept) == (1, 1) and not _complete(registry, tmp_path)
+
+
+def test_a_correction_that_takes_every_stored_row_empties_the_year(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    with _corrected(registry, exclude_dois=[cr_item(1)["DOI"], cr_item(2)["DOI"]]):
+        s = _harvest(registry, tmp_path, _listing())
+    assert (s.stored_rows, s.kept) == (0, 0)
+    assert _held(registry, tmp_path) == {}
+    assert (private.area(tmp_path, "idweek_abstracts") / "year=2025.jsonl").read_text() == ""
+
+
+def test_a_doi_the_publisher_moved_is_not_kept(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    s = _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2, issue="4")))
+    assert (s.stored_rows, s.kept) == (1, 0) and set(_held(registry, tmp_path)) == {"001"}
+
+
+@pytest.mark.parametrize(
+    ("correction", "kept"),
+    [
+        ({"issn": "1234-5678"}, False),
+        ({"from_pub_date": "2026-02-01", "until_pub_date": "2026-03-31"}, False),
+        ({"from_pub_date": "2025-10-01", "until_pub_date": "2025-12-31"}, False),
+        ({"from_pub_date": "2026-01-09", "until_pub_date": "2026-01-09"}, True),
+    ],
+)
+def test_a_corrected_issn_or_date_window_removes_the_rows_outside_it(
+    registry: Any, tmp_path: Path, correction: dict[str, Any], kept: bool
+) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1)))
+    with _corrected(registry, **correction):
+        s = _harvest(registry, tmp_path, _listing())
+    assert (s.stored_rows, s.kept) == ((1, 1) if kept else (0, 0))
+
+
+@pytest.mark.parametrize(
+    ("published", "kept"), [(None, True), ("2026", True), ("2026-01", True), ("2025-12", False)]
+)
+def test_a_partial_date_is_outside_only_when_all_of_it_is(published: str | None, kept: bool) -> None:
+    row = {
+        "doi": "10.1093/ofid/ofaf695.001", "volume": "13", "issue": "Supplement_1", "published": published,
+        "source_url": doi.crossref_url(SUP),
+    }  # fmt: skip
+    window = SUP.model_copy(update={"from_pub_date": "2026-01-05", "until_pub_date": "2026-01-31"})
+    assert doi.still_in_supplement(row, window) is kept
+
+
+def test_a_kept_row_follows_a_loosened_policy(registry: Any, tmp_path: Path) -> None:
+    with _corrected(registry, text_policy="link_only", granularity="congress"):
+        _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    assert _held(registry, tmp_path)["002"]["abstract_tier"] == "link_only"
+    _harvest(registry, tmp_path, _listing(cr_item(1)))
+    kept = _held(registry, tmp_path)["002"]
+    assert (kept["abstract_tier"], kept["granularity"], kept["abstract_number"]) == (
+        "public",
+        "abstract",
+        "2",
+    )
