@@ -86,7 +86,7 @@ def test_admissions_are_a_weekly_total_and_never_the_patients_figure(
 ) -> None:
     out = _series(loaded_hospitals, "COVID-19 hospital admissions", GENERAL)
     assert _cells(out, "year", "value", "flag", "measure")[:2] == [
-        ("2021-01-03", "20.0", "None", "hospitalized"),
+        ("2021-01-03", "20", "None", "hospitalized"),
         ("2021-01-10", "None", "-999999", "hospitalized"),
     ]
     units = {m.name: m.unit for m in _registry().get(DS).semantic.measures}

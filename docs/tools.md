@@ -96,8 +96,8 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
 
 ## Long answers: pages
 
-Every tool that returns rows (`get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, the analysis
-tools and `query_sql`) takes two more parameters:
+Every tool that returns rows of figures or of caveats (`get_series`, `get_aligned_with_gbd`, `get_rate`,
+`get_provenance`, `list_caveats`, the analysis tools and `query_sql`) takes two more parameters:
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -390,7 +390,8 @@ the contract is still a draft, and the place traps that apply everywhere.
 | `source_id` | no | Only this source |
 | `condition` | no | Only sources that report this condition, with their general caveats and those about this condition; caveats about the source's other conditions are named in one `other conditions` row, and listed in full when no condition is given |
 
-**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `not yet confirmed`, `unreliable values`, `data checks`, `review`, `go-live` or `geography`), `caveat`.
+**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `not yet confirmed`, `unreliable values`, `data checks`, `review`, `automated checks` or `geography`), `caveat`. With no filter the list is long, so it comes in
+[pages](#long-answers-pages) that hold every row, in the catalog's order.
 
 **Try:** "What are the caveats for C. auris data?"
 
