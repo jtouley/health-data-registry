@@ -2671,6 +2671,10 @@ class Engine:
 
     def _origin_label(self, ds: Dataset, m: Manifest | None) -> str:
         if m is not None:
+            if m.snapshot_id.startswith("saved-"):
+                return (
+                    f"the registry's saved copy, read from {ds.entry.publisher} at {m.retrieved_at[:16]} UTC"
+                )
             return {
                 "lake": "the local lake (a maintainer's copy)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",

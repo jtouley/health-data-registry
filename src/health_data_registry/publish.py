@@ -29,7 +29,7 @@ Layout of a release (the same in a directory and on the Hub):
 
 Only sources whose catalog entry says `hosting: public` get data files (and `hosting: public` needs a licence
 that allows redistribution). The rest are listed, not hosted: a card saying where the data live, their terms
-and citation, and that the MCP server reads them live from the publisher for each question and keeps no copy
+and citation, and how the MCP server answers about them without publishing a copy
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
@@ -276,6 +276,18 @@ def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     return "it stays private until a maintainer's reviewed catalog change makes it public"
 
 
+def _server_reads(ds: Dataset) -> str:
+    """How the MCP server answers about a source the open release doesn't host, and what it keeps (ADR 0009's note)."""
+    if ds.entry.tier == "live":
+        return (
+            "answers from the project's own privately saved tables of it where there are any, and otherwise reads "
+            "it live from the publisher. It keeps no raw file from the publisher and publishes no copy"
+        )
+    if ds.entry.tier == "private":
+        return "answers from the project's private copy of it, or reads the publisher, and publishes no copy"
+    return "answers questions about it without this release holding a copy"
+
+
 def add_to_claude(
     ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None
 ) -> list[str]:
@@ -283,8 +295,8 @@ def add_to_claude(
     if not ds.entry.hosted:
         return [
             f"This source is listed, not hosted: {not_hosted_reason(ds)}.",
-            "- MCP server: add health-data-registry to Claude; each time you ask about this source, the server "
-            "reads it live from the publisher and keeps no copy. Every answer carries the publisher's terms.",
+            f"- MCP server: add health-data-registry to Claude and ask about this source; the server {_server_reads(ds)}. "
+            "Every answer carries the publisher's terms.",
             f"- By hand: download it from the publisher ({ds.entry.source.landing_url}) and attach it to your "
             "Claude project, following the publisher's terms. " + CLAUDE_FILE_LIMIT_NOTE,
         ]
@@ -442,9 +454,7 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         "",
         "## How to get the data",
         "",
-        "The health-data-registry MCP server reads it live from the publisher each time you ask about it, and "
-        "keeps no copy: no file, snapshot or cache of the table is written anywhere. Nothing is downloaded from "
-        "this hub.",
+        f"The health-data-registry MCP server {_server_reads(ds)}. Nothing is downloaded from this hub.",
         "",
         "## Add it to a Claude project",
         "",
@@ -573,8 +583,8 @@ def hub_card(registry: Registry, release: dict[str, Any], repo: str | None) -> s
         *rows,
         "",
         "Listed sources have a card but no data files: either their terms do not allow redistribution, so the "
-        "MCP server reads them live from the publisher for each question and keeps no copy, or a maintainer "
-        "has not yet made them public.",
+        "project publishes no copy of them, or a maintainer has not yet made them public. Each card says how the "
+        "MCP server answers about it.",
         "",
         "Empty cells are suppressed or missing as the publisher published them; they are never zeros.",
         "",

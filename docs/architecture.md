@@ -59,7 +59,7 @@ from the server's own registry, so it can't drift from what the server serves.
 | `publish.py` | `export-public`: hub release with cards, licence texts, Parquet and `manifest.json`; listed-not-hosted cards; pre-publish checks; upload and `release-<run date>` tag |
 | `hub.py` | The hosted read path: immutable hub release, sha256 check, fail-closed contract check, bounded cache |
 | `hosted.py`, `deadline.py`, `isolation.py`, `paging.py` | `serve --http` for the claude.ai connector: one deadline per call, queries in a resource-limited child process, long answers in pages, content-free counters |
-| `live.py` | Restricted-licence sources (WHO GHO): read live from the publisher per question and run through their compiled dbt models (`live_models.yml`), in memory; the server writes nothing |
+| `live.py` | Restricted-licence sources (WHO GHO): read live from the publisher per question and run through their compiled dbt models (`live_models.yml`), in memory; it writes nothing itself |
 | `kept_live.py` | Live sources' intermediate and mart tables: saved privately by `keep-live.yml`, never raw and never published; answers come from them |
 | `product.py` | Reads the ODPS data product (`contracts/health-data-registry.odps.yaml`) and its output ports |
 | `fetch.py` | HTTPS-only fetches to catalogued, publicly routable publisher hosts |

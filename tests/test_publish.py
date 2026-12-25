@@ -123,7 +123,7 @@ def test_restricted_source_has_card_but_no_data(
     head = read_front_matter(card)
     assert "configs" not in head and "listed-not-hosted" in head["tags"]
     assert head["license_name"] == "CC-BY-NC-SA-3.0-IGO" and head["license_link"] == LISTED_TERMS
-    assert "reads it live from the publisher each time you ask" in card and "keeps no copy" in card
+    assert "reads it live from the publisher" in card and "publishes no copy" in card
     assert "https://data.cdc.gov/d/toy0-toy0" in card and LISTED_TERMS in card
     assert "Cite as: CDC. Toy table." in card
     hub = read_front_matter((out / "README.md").read_text())
@@ -824,7 +824,7 @@ def test_cards_say_how_to_add_to_a_claude_project(
     assert "about 30 MB per file when this was written; unverified" in section
     listed = (tmp_path / "st" / "toy_listed" / "README.md").read_text()
     lsec = listed.split("## Add it to a Claude project\n\n", 1)[1]
-    assert "listed, not hosted" in lsec and "reads it live from the publisher and keeps no copy" in lsec
+    assert "listed, not hosted" in lsec and "publishes no copy" in lsec
     assert "https://data.cdc.gov/d/toy0-toy0" in lsec and "unverified" in lsec
 
 

@@ -54,7 +54,7 @@ def refresh(
             ds = registry.get(dataset_id)
             get = _fetcher(registry, FetchLog(lake, ds.id))  # one for every try: its pace and blocks hold
             m = refresh_dataset(ds, lake, get, max_rows=max_rows, waits=waits)
-        except LiveOnly as e:  # restricted terms: never stored, read live by the server
+        except LiveOnly as e:  # restricted terms: never kept in the lake; the server serves it
             print(f"skip {dataset_id}: {e}")
             continue
         except Exception as e:  # report and carry on with the next dataset

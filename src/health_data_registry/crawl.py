@@ -1045,7 +1045,7 @@ def refresh_dataset(
     if not ds.entry.licence.redistribution:
         raise LiveOnly(
             f"{ds.id} is read live from {ds.entry.publisher} only: its terms ({ds.entry.licence.id}) attach to "
-            "anything derived, so no copy is ever stored"
+            "anything derived, so no copy is kept in the lake or published"
         )
     lake.mkdir(parents=True, exist_ok=True)
     streaks = FailureStreaks(lake)
@@ -1166,7 +1166,7 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     Raises when the load can't answer a request the current catalog entry makes, a check fails, a saved fetch is
     left unread, or the raw-layer records come out differently (hard rule 15: that needs a new pull)."""
     if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
-        raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+        raise CantRebuild(f"{ds.id}: no copy of it is kept in the lake, so there is none to read again")
     if getattr(ds.entry.source.config(), "listing", None) is not None:
         # A listing paces itself item by item whatever answers it (listing.py), so it would sleep through a replay.
         raise CantRebuild(f"{ds.id}: a listing is read page by page by its own crawl, so it isn't read again")
