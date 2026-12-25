@@ -17,7 +17,6 @@ html_table's records say so.
 
 from __future__ import annotations
 
-import codecs
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -200,10 +199,12 @@ class _Builder(HTMLParser):
 
 
 _BOMS: Final = (
-    (codecs.BOM_UTF8, "utf-8-sig"),
-    (codecs.BOM_UTF16_LE, "utf-16"),
-    (codecs.BOM_UTF16_BE, "utf-16"),
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+    (b"\xff\xfe", "utf-16"),
+    (b"\xfe\xff", "utf-16"),
 )
+# The labels browsers read as Windows-1252.
+_LATIN_1: Final = frozenset({"iso-8859-1", "iso8859-1", "latin-1", "latin1", "l1", "ascii", "us-ascii"})
 # <meta charset=x>, or <meta http-equiv=Content-Type content="text/html; charset=x">
 _META_CHARSET: Final = re.compile(rb"<meta\b[^>]*?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
 
@@ -220,15 +221,14 @@ def _decode(content: bytes) -> str:
     except UnicodeDecodeError:
         pass
     declared = _META_CHARSET.search(content[:1024])
-    if declared is not None:
+    name = "" if declared is None else declared[1].decode("ascii").lower().replace("_", "-")
+    if name in _LATIN_1:
+        name = "cp1252"
+    # a UTF-16 or 32 label on bytes with no mark is wrong (the <meta> was read as ASCII), and Python's escape codecs
+    # are not character sets
+    if name and not name.startswith("utf") and "escape" not in name:
         try:
-            name = codecs.lookup(declared[1].decode("ascii")).name
-            if name in ("iso8859-1", "ascii"):
-                name = "cp1252"
-            # a UTF-16 or 32 label on bytes with no mark is wrong (the <meta> was read as ASCII), and Python's
-            # escape codecs are not character sets
-            if not name.startswith("utf") and "escape" not in name:
-                return content.decode(name, "replace")
+            return content.decode(name, "replace")
         except (LookupError, UnicodeError):  # unknown, or a codec that is no text encoding
             pass
     return content.decode("utf-8", "replace")
