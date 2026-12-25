@@ -56,6 +56,9 @@ about our own process, not their data.
    them off that list, so they are published from the lake under their current contracts, is a config change and
    lands in a pull request of its own (hard rule 16).
 
+The code that carried a kept dataset forward was removed once the config listed none: every `hosting: public`
+source is published from the lake, and a release stamps `golive.status` as `live` or `pending` only.
+
 ## Consequences
 
 - Physicians on the hosted connector get figures from every public source, each with its provenance, its data
