@@ -519,8 +519,9 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
 answer only a real browser, so this job installs the `browser` extra and runs in Playwright's container image,
 pinned by digest, as `sitemaps.yml` does; the refresh's publish job checks only the `hosting: public` sources it
-fetched and installs no browser. A run that reads no publisher (every selected source skipped) fails rather than
-pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
+fetched and installs no browser. A source read as a listing of item pages (the CROI abstracts) is skipped with
+its reason printed: its own crawl stops on a reply that isn't the publisher's item page, and names a field it can't
+read in `parse_problems`. A run that reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
 one; when the failure came before any publisher was asked (pulling the image or installing the dependencies), it
 uses the issue "Drift check could not run" instead. Only that job has `issues: write`.
 
