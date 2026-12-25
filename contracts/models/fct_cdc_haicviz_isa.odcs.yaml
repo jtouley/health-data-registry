@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_haicviz_isa
 name: Fact - HAICViz - iSA
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,8 @@ schema:
     description: "One row per published cell of cdc_haicviz_isa: every row of the latest load, none removed, none added, each with its published status and total-row flag. Grain: year x topic x view x stratum, unique on the full table (see the source contract for the row count it was checked on)."
     customProperties:
       - {property: layer, value: marts}
+      - property: noPlaceKey
+        value: 'The dashboard rows carry no place column.'
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: rate_table}
     properties:

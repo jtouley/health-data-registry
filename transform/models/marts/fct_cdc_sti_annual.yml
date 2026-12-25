@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_sti_annual.odcs.yaml
     contract_id: fct_cdc_sti_annual
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -132,6 +132,11 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_sti_annual_place_key_not_null
+    - relationships:
+        name: fct_cdc_sti_annual_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: sex
     data_type: varchar
     description: 'The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing

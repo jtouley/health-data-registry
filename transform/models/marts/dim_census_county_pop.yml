@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/dim_census_county_pop.odcs.yaml
     contract_id: dim_census_county_pop
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -252,9 +252,8 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>
-      on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level is not keyed: its
-      key says ''not keyed (summary level ...)'', so it never joins as a county or a state. The key a rate''s place
-      joins on.'
+      on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level has no key, so
+      it never joins as a county or a state. The key a rate''s place joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -287,6 +286,11 @@ models:
     data_tests:
     - not_null:
         name: dim_census_county_pop_place_key_not_null
+    - relationships:
+        name: dim_census_county_pop_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the population on July 1 of that year.'

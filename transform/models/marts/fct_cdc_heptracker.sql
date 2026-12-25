@@ -17,5 +17,6 @@ select
   case when "rate" is not null then 'published' when ("rate_flag" is not null and "rate_flag_meaning" is not null) then 'not published: ' || "rate_flag_meaning" when "rate_flag" is not null then 'not published: CDC wrote ''' || "rate_flag" || ''', a code its column description does not list' else 'not published: CDC gives no rate for this row' end as "rate_status",
   "is_total_row" as "is_total_row",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_heptracker') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_heptracker') }} as src left join {{ ref('int_cdc_heptracker_place_keys') }} as pk on pk."stratum" = src."stratum") as base

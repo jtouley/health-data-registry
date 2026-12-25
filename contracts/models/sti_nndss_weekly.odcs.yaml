@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: sti_nndss_weekly
 name: Data product view - STI weekly cases from NNDSS
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -89,13 +89,13 @@ schema:
     description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York City, a
       territory, US territories combined, or non-US residents. A case is counted in the reporting jurisdiction that sends
       it to CDC, by country of usual residence (the geographyBasis of the source contract). Upper case through 2024 and
-      title case from 2025, so match places on place_key.'
+      title case from 2025, so match places on place_label_key.'
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: reporting_area
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -106,7 +106,7 @@ schema:
     - property: role
       value: dimension
     - property: sourceField
-      value: place_key
+      value: place_label_key
   - name: place_label
     physicalType: VARCHAR
     logicalType: string
@@ -284,6 +284,19 @@ schema:
     description: 'CDC''s flag on the week''s count, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
       in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated.
       Through 2024 ''-'' also sits beside a number, so a flag explains only an empty count.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -353,6 +366,19 @@ schema:
     logicalType: string
     required: false
     description: CDC's flag on the 52-week maximum, exactly as written (the same codes as week_cases_flag).
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -406,6 +432,19 @@ schema:
     logicalType: string
     required: false
     description: CDC's flag on the year-to-date count, exactly as written (the same codes as week_cases_flag).
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -472,6 +511,19 @@ schema:
     logicalType: string
     required: false
     description: CDC's flag on the previous year's year-to-date count, exactly as written (the same codes as week_cases_flag).
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -551,6 +603,25 @@ schema:
       value: attribute
     - property: sourceField
       value: raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s
+      conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place
+      or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract
+      says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row
+      has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+    - property: sourceField
+      value: place_key
 customProperties:
 - property: unreliableRule
   value:

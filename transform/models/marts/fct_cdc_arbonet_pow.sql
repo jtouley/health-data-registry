@@ -10,5 +10,6 @@ select
   "legend_categories" as "map_band",
   "is_total_row" as "is_total_row",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_arbonet_pow') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_arbonet_pow') }} as src left join {{ ref('int_cdc_arbonet_pow_place_keys') }} as pk on pk."state" = src."state") as base

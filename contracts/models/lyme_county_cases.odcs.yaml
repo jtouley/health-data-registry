@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: lyme_county_cases
 name: Data product view - Lyme disease cases by county from CDC
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -143,13 +143,16 @@ schema:
     - property: sourceField
       value: fips
   - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
     physicalType: VARCHAR
     logicalType: string
-    required: true
+    required: false
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): US- and the county''s five-digit FIPS code where
-      fips holds one exactly as sent, for example US-26163. Any other row says ''not keyed'' and why: a suppressed or unknown
-      county is not keyed, even where state names the state, so a figure built on this key counts those rows in no state
-      (state and state_status still say where they belong).'
+      fips holds one exactly as sent, for example US-26163. Any other row, and a code dim_place doesn''t have, has no key:
+      a suppressed or unknown county is not keyed, even where state names the state, so a figure built on this key counts
+      those rows in no state (state and state_status still say where they belong).'
     customProperties:
     - property: role
       value: dimension

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -14,10 +14,19 @@ description:
     - {type: businessDefinition, url: "https://www.cdc.gov/fluview/overview/index.html", description: "CDC's FluView surveillance methods, section Outpatient Illness Surveillance (ILINet): case definition and its 2021-22 change, age groups, weighting of the national percent, baselines; read 2026-12-11"}
     - {type: businessDefinition, url: "https://gis.cdc.gov/grasp/fluview/FluViewPhase2QuickReferenceGuide.pdf", description: "FluView Interactive quick reference guide (March 2025): data preliminary and subject to change; 'Data Not Available' where a jurisdiction does not share data; read 2026-12-11"}
     - {type: businessDefinition, url: "https://gis.cdc.gov/flu2/GetPhase02InitApp?appVersion=Public", description: "FluView Interactive's own set-up data: the disclaimer on comparing percents between regions and seasons, season, region and state ids, and the week table for the current season; read 2026-12-11"}
+context:
+  instructions: "The share of outpatient visits for influenza-like illness at volunteer sentinel providers. Recent weeks are preliminary and revised later."
+  constraints:
+    - id: ili-is-not-influenza
+      constraint: "Do not call the percent a count or rate of influenza. It is not laboratory-confirmed."
+    - id: size-between-regions-and-seasons
+      constraint: "Do not compare the size of the percent between regions or seasons without saying that CDC calls the comparison not appropriate."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/fluview/overview/index.html"}
 servers:
   - id: gis_cdc_gov
     server: gis.cdc.gov
-    type: https
+    type: api
     location: https://gis.cdc.gov/flu2/PostPhase02DataDownload
     description: "FluView Interactive's download endpoint: it answers only a POST with a JSON body (ADR 0021; the bodies are declared in the catalog entry), with a zip holding one member, ILINet.csv: one title line, then the header row."
 schema:
@@ -27,6 +36,13 @@ schema:
     logicalType: object
     description: "Long table: one row per place type, place, MMWR year and MMWR week, with the week's percents and counts as published, and CDC's X kept beside each number it replaces."
     dataGranularityDescription: "region_type x region x mmwr_year x mmwr_week (the primary key: unique in each of the three downloads on 2026-12-11, 1,522 national, 15,220 HHS region and 45,688 state rows)"
+    context:
+      instructions: "Read one place and week, or follow one place over a season. State rows have no weighted percent and no age breakdown."
+      constraints:
+        - id: x-is-not-zero
+          constraint: "Do not read X or an empty cell as 0."
+        - id: percents-not-added
+          constraint: "Do not add percents across weeks, places or seasons without saying that the sum is not a percent of visits."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.cdc.gov/fluview/overview/index.html"}
     customProperties:
@@ -34,6 +50,16 @@ schema:
         value: "region_type IN ('National', 'HHS Regions')"
         description: "The national row and the HHS region rows are CDC's own figures for a whole area that holds other rows here (the United States holds the regions and states, each region its states), as cdc_nssp_ed_trajectories declares its national and state rows. They are summary rows, not exact sums: the national counts equalled the sum of the HHS region rows in 1,503 of 1,522 weeks and the sum of the published state rows in 477 of 843 (checked 2026-12-11), and the national percent is weighted by state population. Every metric reads one published figure (aggregation none, exclude_total_rows false), so no answer changes; the declaration keeps a sum over the table (query_sql, the mart's is_total_row) from counting the same visits two or three times."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: region
+            places:
+              X: {key: USA, level: nation}
+          time: {mmwrYear: mmwr_year}
+        description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name. Region 1 to Region 10 are queued."
       - property: idDimensions
         value:
           condition: null
@@ -242,6 +268,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: weighted_ili_percent_flag_codes_known
             dimension: conformity
@@ -289,6 +316,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: unweighted_ili_percent_flag_codes_known
             dimension: conformity
@@ -331,6 +359,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_0_4_flag_codes_known
             dimension: conformity
@@ -373,6 +402,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_5_24_flag_codes_known
             dimension: conformity
@@ -415,6 +445,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_25_49_flag_codes_known
             dimension: conformity
@@ -457,6 +488,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_25_64_flag_codes_known
             dimension: conformity
@@ -499,6 +531,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_50_64_flag_codes_known
             dimension: conformity
@@ -541,6 +574,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_age_65_plus_flag_codes_known
             dimension: conformity
@@ -588,6 +622,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: ili_visits_total_flag_codes_known
             dimension: conformity
@@ -630,6 +665,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: providers_reporting_flag_codes_known
             dimension: conformity
@@ -672,6 +708,7 @@ schema:
           - property: flagCodes
             value:
               "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+            description: "Known codes, list may not be complete."
         quality:
           - id: total_patient_visits_flag_codes_known
             dimension: conformity

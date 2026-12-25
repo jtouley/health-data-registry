@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_reporting_areas
 name: Fact - Tuberculosis cases and incidence rates by reporting area
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "One row per printed row of CDC's table of tuberculosis cases and incidence rates by reporting area (cdc_tb_reporting_areas) and year, 2023 and 2024, with every row kept and qualified: the count and rate as CDC printed them, whether each was published, whether the row is CDC's United States total, which part of a place the area covers, and the place key across CDC's footnote markers."
-  usage: "Read one reporting area's cases or rate in one year, matching places on place_key. Never add the United States row (is_total_row) to the areas beside it, never add rates, and never read New York State as the whole state (partial_place_note). Built by transform/models/marts/fct_cdc_tb_reporting_areas.sql from int_cdc_tb_reporting_areas; the source contract (contracts/cdc_tb_reporting_areas.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
+  usage: "Read one reporting area's cases or rate in one year, matching places on place_label_key. Never add the United States row (is_total_row) to the areas beside it, never add rates, and never read New York State as the whole state (partial_place_note). Built by transform/models/marts/fct_cdc_tb_reporting_areas.sql from int_cdc_tb_reporting_areas; the source contract (contracts/cdc_tb_reporting_areas.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
   limitations: "The same limits as the source contract: two years only (2023 and 2024) from the 2024 edition, no confidence intervals, rates to one decimal, and no breakdown by origin of birth."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_tb_reporting_areas.odcs.yaml", description: "The source dataset's contract, whose descriptions, footnotes and declarations this fact carries"}
@@ -49,9 +49,9 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New York State2'); empty on the blank spacer rows. Match places on place_key."
+        description: "The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New York State2'); empty on the blank spacer rows. Match places on place_label_key."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]
-      - name: place_key
+      - name: place_label_key
         physicalType: VARCHAR
         logicalType: string
         required: false
@@ -205,6 +205,19 @@ schema:
         required: true
         description: "The sha256 fingerprint of the page the row was read from: the exact bytes CDC sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+      - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression (see contracts/cdc_tb_reporting_areas.odcs.yaml)."}}
   - property: openQuestions

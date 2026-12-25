@@ -12,5 +12,6 @@ select
   "is_total_row" as "is_total_row",
   case when "individuals" is not null then 'published' when nullif(trim(cast("individuals_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "individuals_flag" || ''' in its place, a code the contract quotes no meaning for' end as "individuals_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_ehe') }}

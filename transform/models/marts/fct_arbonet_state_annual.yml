@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_arbonet_state_annual.odcs.yaml
     contract_id: fct_arbonet_state_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -102,6 +102,27 @@ models:
     data_tests:
     - not_null:
         name: fct_arbonet_state_annual_place_not_null
+  - name: place_key
+    data_type: varchar
+    description: The dim_place key of the row's place, as each of the six facts carries it. Empty where the publisher's
+      label names no place in dim_place, or more than one.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_arbonet_state_annual_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_arbonet_state_annual_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is, declared here once for all six ArboNET sources (its derivedBy):

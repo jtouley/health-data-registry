@@ -6,7 +6,7 @@ select
   "table_row" as "table_row",
   "year" as "year",
   "reporting_area" as "reporting_area",
-  "place_key" as "place_key",
+  "place_label_key" as "place_label_key",
   "place_level" as "place_level",
   "place_label" as "place_label",
   "partial_place_note" as "partial_place_note",
@@ -24,5 +24,6 @@ select
   "interval_note" as "interval_note",
   "coverage_note" as "coverage_note",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
+  "raw_sha256" as "raw_sha256",
+  "place_key" as "place_key"
 from {{ ref('fct_cdc_tb_reporting_areas') }}

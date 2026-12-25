@@ -33,6 +33,8 @@ unit_tests:
 - name: fct_cdc_nhsn_ar_hai_keeps_every_row_its_bounds_and_says_why_a_percent_is_empty
   model: fct_cdc_nhsn_ar_hai
   given:
+  - input: ref('int_cdc_nhsn_ar_hai_place_keys')
+    rows: []
   - input: ref('int_cdc_nhsn_ar_hai')
     rows:
     - {year: 2022, source: state, geography: Michigan, event_type: CLABSI, phenotype: MRSA, age_category: All Ages Data, sex: All Sexes (total), teaching_hospital: T, hospital_size: S, facility: F, procedure: P, location: L, isolates_tested: 40, resistant_isolates: 10, percent_resistant: 25.0, lower_confidence_interval: 13.2, upper_confidence_interval: 40.90000009536743, suppressed: false, display_tested: null, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}

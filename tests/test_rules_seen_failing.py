@@ -133,8 +133,8 @@ def _repair(con: duckdb.DuckDBPyConnection, rule: Rule) -> None:
             f" WHERE {col} IS NULL OR CAST({col} AS VARCHAR) NOT IN ({', '.join('?' * len(listed))})",
             [listed[0], *listed],
         )
-    elif rule.metric == "rowCount" and rule.comparator == "mustBeBetween":
-        low = int(rule.bound[0])
+    elif rule.metric == "rowCount" and rule.comparator == "mustBe":
+        low = int(rule.bound)
         (n,) = con.execute("SELECT count(*) FROM t").fetchone() or (0,)
         copies = -(-low // max(int(n), 1))
         con.execute(f"CREATE OR REPLACE TABLE t AS SELECT t.* FROM t, range({copies}) LIMIT {low}")
@@ -157,7 +157,7 @@ def _breach(con: duckdb.DuckDBPyConnection, rule: Rule) -> None:
         con.execute(f"INSERT INTO t SELECT * REPLACE ({off} AS {col}) FROM t LIMIT 1")
     elif rule.metric == "rowCount" and rule.comparator == "mustBeGreaterThan":
         con.execute("DELETE FROM t")
-    elif rule.metric == "rowCount" and rule.comparator == "mustBeBetween":
+    elif rule.metric == "rowCount" and rule.comparator == "mustBe":
         con.execute("INSERT INTO t SELECT * FROM t LIMIT 1")
     else:  # a new kind of library rule needs its breach here before it can be seen to fail
         raise AssertionError(f"no breach written for {rule.metric} {rule.comparator}")

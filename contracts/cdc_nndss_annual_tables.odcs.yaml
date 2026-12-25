@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.2.1
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -15,10 +15,17 @@ description:
     - {type: businessDefinition, url: "https://www.cdc.gov/nndss/infectious-disease/weekly-and-annual-disease-data-tables.html", description: "CDC: the annual tables moved to CDC Stacks in January 2025"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html", description: "Publication criteria for the finalized data, cited by note 2"}
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/", description: "National surveillance case definitions, cited by note 2"}
+context:
+  instructions: "CDC's finalized annual counts of notifiable diseases by reporting area. Only 2023 was loaded on 2026-12-11. There are no rates and no age, sex or county breakdown."
+  constraints:
+    - id: not-the-weekly-tables
+      constraint: "Do not merge these counts with the weekly provisional tables (cdc_nndss_weekly). They are a separate source, shown beside each other."
+    - id: gbd-candida-is-broader
+      constraint: "Do not use a GBD Candida figure as a C. auris figure. GBD's group covers more than C. auris."
 servers:
   - id: stacks_cdc_gov
     server: stacks.cdc.gov
-    type: https
+    type: custom
     location: https://stacks.cdc.gov/view/cdc/
     description: "One landing page per Table 2 document (catalog source.pdf_table.item_pages); each links its PDF. The tables are read from the PDF's drawn cell grid, every cell as printed."
 schema:
@@ -28,6 +35,15 @@ schema:
     logicalType: object
     description: "Long table: one row per printed cell of Table 2, that is per reporting area, condition and year."
     dataGranularityDescription: "table_year x reporting_area x condition"
+    context:
+      instructions: "Read one condition, area and year as printed, with the legend code beside any cell that has no number."
+      constraints:
+        - id: codes-are-not-zero
+          constraint: "Do not fill in a number for a cell printed '—', N or U. A '—' means the jurisdiction did not submit any cases to CDC."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113"}
+        - id: total-rows
+          constraint: "Do not add the region, US-residents, US-territories or Total rows to the areas they cover without saying so."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113"}
     customProperties:
@@ -35,6 +51,17 @@ schema:
         value: "reporting_area IN ('U.S. Residents, excluding U.S. Territories', 'New England', 'Middle Atlantic', 'East North Central', 'West North Central', 'South Atlantic', 'East South Central', 'West South Central', 'Mountain', 'Pacific', 'U.S. Territories', 'Total')"
         description: "Rows that sum other rows, from the printed structure of Table 2 (title: 'by region and reporting area'): the nine census-region rows each head their states, U.S. Territories heads the territories, U.S. Residents, excluding U.S. Territories sums the regions, and Total sums US residents, US territories and Non-U.S. Residents. Non-U.S. Residents is its own bucket, not a total (footnote *). Structural check on the 2023 Tables 2a-2u read 2026-12-02: the reader's reconciliation found every region and U.S. Territories row equal to the sum of the rows under it wherever none of them is a code (failed_checks), and every U.S. Residents row the sum of the nine regions and every Total row US residents + US territories + non-US residents wherever none is a code (87 checks, none failed; e.g. Table 2p, Salmonellosis: 60,934 + 503 + 6 = 61,443)."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: reporting_area
+            places:
+              'U.S. Residents, excluding U.S. Territories': {key: USA, level: nation}
+              'New York City': {key: US-36/nyc, level: city}
+          time: {year: table_year}
+        description: "A reporting area by printed name. Census regions, Total, territories totals and New York excluding New York City are queued."
       - property: idDimensions
         value:
           condition: condition
@@ -151,17 +178,23 @@ schema:
         logicalType: string
         required: false
         description: "CDC's legend code in place of the count, as printed: '—' no reported cases (the reporting jurisdiction did not submit any cases to CDC), N not reportable (by law, statute or regulation in the jurisdiction), U unavailable. Empty beside a printed count. Kept as printed, never turned into a number."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113", description: "The legend printed under every Table 2, quoted word for word in enum (read 2026-12-02)"}
+        enum:
+          - value: "—"
+            label: "no reported cases"
+            description: "no reported cases — the reporting jurisdiction did not submit any cases to CDC"
+          - value: "N"
+            label: "not reportable"
+            description: "not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction"
+          - value: "U"
+            label: "unavailable"
+            description: "unavailable — the data are unavailable"
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: cell_text}
           - {property: flagFor, value: cases}
           - {property: inlineCodes, value: true}
-          - property: flagCodes
-            value:
-              "—": "no reported cases — the reporting jurisdiction did not submit any cases to CDC"
-              "N": "not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction"
-              "U": "unavailable — the data are unavailable"
-            description: "The legend printed under every Table 2 (e.g. https://stacks.cdc.gov/view/cdc/251113, read 2026-12-02), word for word."
           - property: noCasesCode
             value: "—"
             description: "The legend: '—: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' It is the same sentence the weekly tables print for '-', which the maintainer declared on 25 Nov 2026 (PR #186) means not reported, never a reported zero. Applied here the same way, so a '—' count has no number, keeps its code and meaning, and a sum that meets it stops; whether the declaration covers the annual tables too is an open question for the maintainer."

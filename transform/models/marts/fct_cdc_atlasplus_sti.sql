@@ -25,5 +25,6 @@ select
   "transmission_code" as "transmission_code",
   "suppression_code" as "suppression_code",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_atlasplus_sti') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_atlasplus_sti') }} as src left join {{ ref('int_cdc_atlasplus_sti_place_keys') }} as pk on pk."geography" = src."geography") as base

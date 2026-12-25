@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_mpox
 name: CDC Wastewater Data for Mpox
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -45,6 +45,10 @@ schema:
     description: 'No total row: every row is one sample result at one site.'
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "A wastewater sampling site is a sewershed, not a whole place. The plant's state is not the sewershed.", column: state_territory}
+    description: "How a row's place reaches dim_place."
   - property: idDimensions
     value:
       condition: pcr_target
@@ -355,4 +359,3 @@ customProperties:
     pcr_target_mic_lin) are not read: where pcr_target_avg_conc is 0, the linear one holds about half the detection limit,
     which the column description doesn''t say.'
   - Laboratory columns (extraction, concentration and PCR methods, controls) are not read; major_lab_method is.
-dataset: cdc_nwss_mpox

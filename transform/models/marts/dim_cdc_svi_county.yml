@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/dim_cdc_svi_county.odcs.yaml
     contract_id: dim_cdc_svi_county
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - county_fips
@@ -66,8 +66,15 @@ models:
         - text: US-
         - county_fips
     data_tests:
-    - not_null:
-        name: dim_cdc_svi_county_place_key_not_null
+    - not_all_empty:
+        name: dim_cdc_svi_county_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: dim_cdc_svi_county_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code.

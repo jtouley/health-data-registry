@@ -14,5 +14,6 @@ select
   case when "influenza_admissions" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "influenza_admissions_status",
   case when "rsv_admissions" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "rsv_admissions_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26' as "place_key"
 from {{ ref('int_mdhhs_resp_admissions') }}

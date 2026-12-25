@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_nchs_resp_deaths_pct.odcs.yaml
     contract_id: fct_nchs_resp_deaths_pct
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - week_end
@@ -45,8 +45,7 @@ models:
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA where the publisher''s jurisdiction
       of residence is ''United States'', as it is on every row the metadata describes (geographic unit: Nation).
-      A row for any other jurisdiction is not keyed: it says ''not keyed'' and names the jurisdiction as sent, never
-      the nation''s key.'
+      A row for any other jurisdiction has no key, never the nation''s.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -66,8 +65,15 @@ models:
           - state
           - text: ' is not the nation'
     data_tests:
-    - not_null:
-        name: fct_nchs_resp_deaths_pct_place_key_not_null
+    - not_all_empty:
+        name: fct_nchs_resp_deaths_pct_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_nchs_resp_deaths_pct_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: week_end
     data_type: date
     description: The Saturday that ends the week of reporting.

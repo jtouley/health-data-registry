@@ -2,6 +2,7 @@
 -- Every row of int_mdhhs_sti_trends, none removed, added or summed: each column is renamed from its contract's
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 {{ config(enabled=var('live_only_models', false)) }}
+with facts as (
 select
   "row_number" as "row_number",
   "year" as "year",
@@ -38,3 +39,8 @@ select
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_mdhhs_sti_trends') }}
+)
+
+-- The derived key is kept only where dim_place has it.
+select facts.* replace (dim."place_key" as "place_key") from facts
+left join {{ ref('dim_place') }} as dim on dim."place_key" = facts."place_key"

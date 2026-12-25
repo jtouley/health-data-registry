@@ -56,6 +56,8 @@ unit_tests:
 - name: fct_cdc_atlasplus_sti_keeps_every_row_and_names_the_rate_unit
   model: fct_cdc_atlasplus_sti
   given:
+  - input: ref('int_cdc_atlasplus_sti_place_keys')
+    rows: []
   - input: ref('int_cdc_atlasplus_sti')
     rows:
     - {indicator: Chlamydia, year: 2023, geography: Michigan, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 40000, rate: 400.0, population: 10000000, suppression: Not Suppressed, suppression_meaning: "CDC published the figures for this row.", _snapshot_id: s1, _raw_sha256: h1}

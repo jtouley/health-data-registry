@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_jurisdictions
 name: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions"
-version: 0.2.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ description:
 servers:
   - id: ahead_files_hiv_gov
     server: ahead-files.hiv.gov
-    type: https
+    type: custom
     location: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
     description: "One xlsx workbook, replaced in place; this source reads its 'Jurisdiction totals' sheet (header on row 2, 58 rows of notes after the data)."
 schema:
@@ -33,6 +33,11 @@ schema:
         value: none
         description: "No row is a total of other rows on this sheet: each row is one county or jurisdiction. Its state and the nation are on other sheets, and are not totals of the counties here (most of a state lies outside its EHE counties)."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "County and jurisdiction names are not unique across states, and this sheet has no FIPS code.", column: county}
+          time: {year: year}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: indicator

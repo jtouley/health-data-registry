@@ -15,6 +15,8 @@ unit_tests:
   config:
     enabled: "{{ var('live_only_models', false) }}"
   given:
+  - input: ref('int_detroit_dhd_epi_annual_place_keys')
+    rows: []
   - input: ref('int_detroit_dhd_epi_annual')
     format: sql
     rows: |
@@ -30,6 +32,8 @@ unit_tests:
   config:
     enabled: "{{ var('live_only_models', false) }}"
   given:
+  - input: ref('int_mdhhs_measles_county_place_keys')
+    rows: []
   - input: ref('int_mdhhs_measles_county')
     format: sql
     rows: |
@@ -60,6 +64,8 @@ unit_tests:
   config:
     enabled: "{{ var('live_only_models', false) }}"
   given:
+  - input: ref('int_who_gho_tb_incidence_place_keys')
+    rows: []
   - input: ref('int_who_gho_tb_incidence')
     format: sql
     rows: |
@@ -112,6 +118,8 @@ unit_tests:
   config:
     enabled: "{{ var('live_only_models', false) }}"
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-26083}, {place_key: US-26163}]
   - input: ref('int_mdhhs_sti_county')
     format: sql
     rows: |

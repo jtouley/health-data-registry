@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_mdhhs_sti_county.odcs.yaml
     contract_id: fct_mdhhs_sti_county
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -376,7 +376,8 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): US-26 for Michigan, US- and the county''s
-      five-digit FIPS code for a county (US-26163 for Wayne). ''not keyed'' where the heading names no listed place.'
+      five-digit FIPS code for a county (US-26163 for Wayne). ''not keyed'' where the heading names no listed place.
+      That is the live read; the dbt build keeps only a key dim_place has, and leaves the rest empty.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -724,8 +725,6 @@ models:
           then: US-26165
         otherwise: 'not keyed: the page''s heading names no place the contract lists'
     data_tests:
-    - not_null:
-        name: fct_mdhhs_sti_county_place_key_not_null
     - accepted_values:
         name: fct_mdhhs_sti_county_place_key_declared
         arguments:
@@ -816,6 +815,11 @@ models:
           - '''US-26165'''
           - '''not keyed: the page''''s heading names no place the contract lists'''
           quote: false
+    - relationships:
+        name: fct_mdhhs_sti_county_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: value_status
     data_type: varchar
     description: 'Whether MDHHS printed a figure in this row: ''published''; ''published as a dash: '' and MDHHS''s

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_indicators
 name: "AHEAD: Ending the HIV Epidemic indicators by state"
-version: 0.2.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ description:
 servers:
   - id: ahead_files_hiv_gov
     server: ahead-files.hiv.gov
-    type: https
+    type: custom
     location: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
     description: "One xlsx workbook, replaced in place; this source reads its 'State totals' sheet (header on row 2, 58 rows of notes after the data)."
 schema:
@@ -33,6 +33,11 @@ schema:
         value: none
         description: "No row is a total of other rows on this sheet: each row is one state, DC or Puerto Rico. The nation and the EHE counties are on other sheets."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+          time: {year: year}
+        description: "A state, DC or Puerto Rico by the name AHEAD writes."
       - property: idDimensions
         value:
           condition: indicator

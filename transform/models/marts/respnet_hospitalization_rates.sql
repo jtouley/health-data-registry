@@ -9,7 +9,7 @@ select
   "period" as "period",
   "period_grain" as "period_grain",
   "site" as "site",
-  "place_key" as "place_key",
+  "place_label_key" as "place_label_key",
   "partial_place_note" as "partial_place_note",
   "is_total_row" as "is_total_row",
   "age_group" as "age_group",
@@ -22,6 +22,7 @@ select
   "value_status" as "value_status",
   "period_status" as "period_status",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
+  "raw_sha256" as "raw_sha256",
+  "place_key" as "place_key"
 from {{ ref('fct_cdc_respnet') }}
 where "unit" in ('Rate per 100,000')

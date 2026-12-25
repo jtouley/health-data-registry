@@ -34,5 +34,6 @@ select
   "document_sha256" as "document_sha256",
   "document_retrieved_at" as "document_retrieved_at",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_ahead_ehe_indicators') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_ahead_ehe_indicators') }} as src left join {{ ref('int_ahead_ehe_indicators_place_keys') }} as pk on pk."state" = src."state") as base

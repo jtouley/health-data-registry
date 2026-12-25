@@ -305,7 +305,7 @@ Guard = Callable[[str, Callable[[], Out], Fmt], Out]
 def build_server(
     registry: Registry | None = None, engine: Engine | None = None, *, guard: Guard | None = None
 ) -> MCPServer:
-    reg = registry or load_registry().switched()
+    reg = (registry or load_registry().switched()).served()
     # Built at start, so a missing or broken dim_gbd_scope model contract stops the server here, never mid-answer.
     _ = reg.gbd_scopes
     eng = engine or Engine(registry=reg, lake=lake_root())

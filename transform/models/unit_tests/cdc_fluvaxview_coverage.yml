@@ -51,6 +51,8 @@ unit_tests:
 - name: fct_cdc_fluvaxview_coverage_keeps_every_row_states_each_estimate_and_reads_interval_ends
   model: fct_cdc_fluvaxview_coverage
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-06}, {place_key: US-17001}, {place_key: US-26}, {place_key: US-48}]
   - input: ref('int_cdc_fluvaxview_coverage')
     rows:
     - {geography_type: "States/Local Areas", fips: "26", through_month: 5, coverage_estimate: 42.0, estimate_flag: null, estimate_flag_meaning: null, ci_95: 40.4 to 43.6, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
@@ -67,9 +69,9 @@ unit_tests:
     - {fips: "26", through_month: 5, place_key: US-26, period_grain: flu_season, value_status: published, ci_lower: 40.4, ci_upper: 43.6, ci_mark: null, snapshot_id: s1}
     - {fips: "26", through_month: 4, place_key: US-26, period_grain: flu_season, value_status: published, ci_lower: 10.0, ci_upper: 35.0, ci_mark: "‡", snapshot_id: s1}
     - {fips: "26", through_month: 7, place_key: US-26, period_grain: flu_season, value_status: "not published: CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
-    - {fips: "131", through_month: 5, place_key: "not keyed (CDC's own place code 131, not a FIPS code)", period_grain: flu_season, value_status: "not published: CDC wrote 'NR â€', a code its dataset notes do not list", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "131", through_month: 5, place_key: null, period_grain: flu_season, value_status: "not published: CDC wrote 'NR â€', a code its dataset notes do not list", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
     - {fips: "17001", through_month: 1, place_key: US-17001, period_grain: survey_year, value_status: published, ci_lower: -0.2, ci_upper: 1.6, ci_mark: null, snapshot_id: s1}
     - {fips: "48", through_month: 5, place_key: US-48, period_grain: flu_season, value_status: "not published: the publisher's cell is empty", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
-    - {fips: "100", through_month: 5, place_key: "not keyed (CDC's own place code 100, not a FIPS code)", period_grain: flu_season, value_status: published, ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "100", through_month: 5, place_key: null, period_grain: flu_season, value_status: published, ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
     - {fips: "06", through_month: 5, place_key: US-06, period_grain: flu_season, value_status: published, ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
     - {fips: "06", through_month: 4, place_key: US-06, period_grain: flu_season, value_status: published, ci_lower: 24.0, ci_upper: 32.0, ci_mark: "‡", snapshot_id: s1}

@@ -14,12 +14,13 @@ models:
   meta:
     contract: contracts/models/fct_mdhhs_resp_admissions.odcs.yaml
     contract_id: fct_mdhhs_resp_admissions
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
-        none: Every row is Michigan as a whole, with no place column.
+        column: place_key
+        keyedBy: key
       condition:
         none: The condition is named by the chart and the semantic model, with no condition column.
       time:
@@ -224,3 +225,26 @@ models:
     data_tests:
     - not_null:
         name: fct_mdhhs_resp_admissions_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s
+      alone, because a live read has no dim_place.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_admissions_place_key_not_null
+    - relationships:
+        name: fct_mdhhs_resp_admissions_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
