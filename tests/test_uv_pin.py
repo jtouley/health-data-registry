@@ -3,7 +3,7 @@
 pyproject.toml keeps a lower-bound `required-version` (>=X.Y.Z) rather than an exact pin so Dependabot (which runs
 its own newer bundled uv) and cross-commit workflows (routing.yml, sealed-test.yml) are not refused. The exact CI
 and Space image version lives in .uv-version, and this test holds every workflow's setup-uv step and space/Dockerfile
-to it. (trusted-gate.yml is a gate file and inherits >=X.Y.Z until updated in a gate-only PR.)
+to it. trusted-gate.yml reads .uv-version at run time instead of repeating it (tests/test_ratchet.py).
 """
 
 from __future__ import annotations

@@ -1042,11 +1042,18 @@ class ListingConfig(Strict):
         return self
 
 
-# Fields an adapter adds to every row itself (adapters.DOCUMENT_FIELDS, and failed_checks when a source reconciles):
+# Metadata a document type adds to every row it reads (hard rule 8): which document the row was read from, as the
+# provenance shows it. Added, never a publisher value, so ELT allows it; a contract declares the ones it keeps. It is
+# defined here, beside the catalog schema, so that transform_gen can name it without importing the adapters.
+DOCUMENT_FIELDS: Final[tuple[str, str, str]] = ("document_url", "document_sha256", "document_retrieved_at")
+
+# The suffix on the field an xlsx https_file read adds beside each cell: the cell's number format, as the workbook
+# stores it (adapters.https_file). Here for the same reason as DOCUMENT_FIELDS.
+FORMAT_SUFFIX: Final = " (number format)"
+
+# Fields an adapter adds to every row itself (DOCUMENT_FIELDS, and failed_checks when a source reconciles):
 # a row_field or printed field can't take one of these names, or the load would refuse for a reason the catalog made.
-ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
-    {"document_url", "document_sha256", "document_retrieved_at", "failed_checks"}
-)
+ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset({*DOCUMENT_FIELDS, "failed_checks"})
 
 
 FIELD_NAME: Final = r"^[a-z][a-z0-9_]{1,40}$"  # a metadata field the type adds to every row
