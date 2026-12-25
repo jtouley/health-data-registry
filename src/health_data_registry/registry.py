@@ -4612,7 +4612,9 @@ def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticM
     """Which place a figure is for is the contract's fact (conformedDimensions.place); a series only names it."""
     from health_data_registry import geo  # geo loads the registry's places
 
-    known = {p.key for p in contract.conformed_places}
+    # A matchOnly declaration ("X" on national rows is the United States) claims no coverage, but it does say which
+    # place those rows are, so a series' place_is may rest on it.
+    known = {p.key for p in (contract.conformed.places if contract.conformed else ())}
     if odd := sorted(
         {s.place_is for s in semantic.series if s.place_is and geo.key_for(s.place_is) not in known}
     ):
