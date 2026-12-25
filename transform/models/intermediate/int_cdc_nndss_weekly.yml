@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
     contract_version: 0.8.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nndss_weekly_has_rows
@@ -57,8 +56,8 @@ models:
           contract: contracts/cdc_nndss_weekly.odcs.yaml
           checks: 'A count is empty only where the publisher''s flag (m1_flag) gives the reason (dataset notes);
             an empty count with no flag is a read failure, not a gap the publisher left. Checked against the live
-            data on 2026-11-25: no such row (warn until the synthetic test fixtures carry flags; then error). The
-            converse doesn''t hold: through 2024 a ''-'' flag also sits beside a number.'
+            data on 2026-11-25: no such row. The converse doesn''t hold: through 2024 a ''-'' flag also sits beside
+            a number.'
   - odcs_check:
       name: cdc_nndss_weekly_m1_flag_codes
       arguments:
@@ -87,8 +86,8 @@ models:
           contract: contracts/cdc_nndss_weekly.odcs.yaml
           checks: 'A count is empty only where the publisher''s flag (m3_flag) gives the reason (dataset notes);
             an empty count with no flag is a read failure, not a gap the publisher left. Checked against the live
-            data on 2026-11-25: no such row (warn until the synthetic test fixtures carry flags; then error). The
-            converse doesn''t hold: through 2024 a ''-'' flag also sits beside a number.'
+            data on 2026-11-25: no such row. The converse doesn''t hold: through 2024 a ''-'' flag also sits beside
+            a number.'
   - odcs_check:
       name: cdc_nndss_weekly_m4_empty_only_where_flagged
       arguments:
@@ -102,8 +101,8 @@ models:
           contract: contracts/cdc_nndss_weekly.odcs.yaml
           checks: 'A count is empty only where the publisher''s flag (m4_flag) gives the reason (dataset notes);
             an empty count with no flag is a read failure, not a gap the publisher left. Checked against the live
-            data on 2026-11-25: no such row (warn until the synthetic test fixtures carry flags; then error). The
-            converse doesn''t hold: through 2024 a ''-'' flag also sits beside a number.'
+            data on 2026-11-25: no such row. The converse doesn''t hold: through 2024 a ''-'' flag also sits beside
+            a number.'
   - odcs_check:
       name: cdc_nndss_weekly_sort_order_eleven_digits
       arguments:
@@ -292,12 +291,12 @@ models:
     description: 'Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical;
       Syphilis, Primary and secondary). Some labels name a case status ('', Confirmed'', '', Probable'') or a total
       ('', Total'' or '', total''); each is its own series, and which labels sit beside which is in the table''s
-      idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Labels whose
-      counts are not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on
-      screening swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from
-      them is labelled ''screening detections, not incidence''). Labels whose counts are deaths, not cases: ''COVID-19-associated
-      pediatric mortality'' counts deaths of children with COVID-19 reported to CDC, not cases of COVID-19; ''Influenza-associated
-      pediatric mortality'' counts deaths of children with influenza reported to CDC, not cases of influenza.'
+      idDimensions description. Case definitions: https://ndc.services.cdc.gov/. Labels whose counts are not new
+      cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on screening swabs (colonisation),
+      not new cases of disease in the population (a rate per 100,000 people from them is labelled ''screening detections,
+      not incidence''). Labels whose counts are deaths, not cases: ''COVID-19-associated pediatric mortality'' counts
+      deaths of children with COVID-19 reported to CDC, not cases of COVID-19; ''Influenza-associated pediatric
+      mortality'' counts deaths of children with influenza reported to CDC, not cases of influenza.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -328,9 +327,8 @@ models:
     data_type: bigint
     description: 'Cases reported for this condition and area in this MMWR week (publisher column ''Current week'').
       Empty only where the flag column m1_flag holds a code; a count flagged ''-'' (no reported cases) means not
-      reported (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated
-      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
-      not cases.'
+      reported: it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated
+      pediatric mortality, this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -396,9 +394,9 @@ models:
     description: 'Cumulative cases so far in this MMWR year up to and including this week (year to date). Cumulative:
       take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part
       of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged ''-''
-      (no reported cases) means not reported (maintainer''s declaration, see noCasesCode): it has no number and
-      is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality,
-      this counts deaths of children under 18, not cases.'
+      (no reported cases) means not reported: it has no number and is never counted as 0. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -428,11 +426,10 @@ models:
     data_type: bigint
     description: 'Cumulative cases in the previous MMWR year up to the same week, as published in this week''s table.
       The codebook doesn''t say whether it counts the same thing as that year''s own year-to-date (m3); for some
-      conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty
-      only where the flag column m4_flag holds a code; a count flagged ''-'' (no reported cases) means not reported
-      (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated
-      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
-      not cases.'
+      conditions the two differ widely, so it is shown beside m3, never in its place. Empty only where the flag
+      column m4_flag holds a code; a count flagged ''-'' (no reported cases) means not reported: it has no number
+      and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric
+      mortality, this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT

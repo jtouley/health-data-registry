@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_lyme_county_1992_2007.odcs.yaml
     contract_id: fct_cdc_lyme_county_1992_2007
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - year
     - state
@@ -47,8 +46,8 @@ models:
     data_type: varchar
     description: The table CDC published the row in, 1992-2007. Lyme disease data are split into separate tables
       for 1992 to 2007, 2008 to 2021 and 2022 onward, where the case definitions changed (dataset description);
-      this table is 1992 to 2007. Which definition applies to each year within a table is an open question. Add
-      counts within one era only.
+      this table is 1992 to 2007. Which definition applies to each year within a table isn't established. Add counts
+      within one era only.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -109,8 +108,8 @@ models:
     data_type: varchar
     description: 'County of residence as published: a five-digit FIPS code, two digits for the state and three for
       the county, kept as text so the leading zero stays; ''Suppressed'' when CDC withheld it, ''Unknown'' when
-      it was not reported. A few 1992-1993 rows hold a value that is neither (''41  .'', ''42  .''), an open question
-      in the source contract. county_status says which.'
+      it was not reported. A few 1992-1993 rows hold a value that is neither (''41  .'', ''42  .'') in the source
+      contract. county_status says which.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -205,11 +204,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_lyme_county_1992_2007_frequency_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a count for the row: ''published'', or ''not published: the publisher''s

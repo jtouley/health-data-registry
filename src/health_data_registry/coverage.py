@@ -57,6 +57,7 @@ class Vocabulary:
     literature_words: frozenset[str]
     search_filler: frozenset[str]
     search_names: tuple[tuple[tuple[str, ...], str, str], ...]  # (names searched together, relation, source)
+    spread_names: Mapping[str, int]  # a name whose words are also found this many words apart (words_between)
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
     place_lead: frozenset[str]
@@ -91,6 +92,17 @@ def _name_groups(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], str, st
         _words_of(g, "names")  # refuses a name that isn't text
     # As written in the file, so an answer says "S. bovis" and "TAVR", not the lower-cased form.
     return tuple((tuple(g["names"]), g["relation"], g["source"]) for g in groups)
+
+
+def _spread_names(raw: Mapping[str, Any]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for g in raw["search_names"]:  # checked by _name_groups
+        if (between := g.get("words_between")) is None:
+            continue
+        if type(between) is not int or not 0 < between <= 3:
+            raise VocabularyError(f"{VOCABULARY_FILE}: 'words_between' must be a number from 1 to 3")
+        out.update({n.casefold(): between for n in g["names"] if " " in n})
+    return out
 
 
 def parse_vocabulary(raw: Any) -> Vocabulary:
@@ -129,6 +141,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         literature_words=frozenset(_words_of(raw, "literature_words")),
         search_filler=frozenset(_words_of(raw, "search_filler")),
         search_names=_name_groups(raw),
+        spread_names=_spread_names(raw),
         literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
         not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
         place_lead=frozenset(_words_of(raw, "place_lead")),

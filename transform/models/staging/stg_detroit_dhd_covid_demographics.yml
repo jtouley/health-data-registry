@@ -15,7 +15,6 @@ models:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
     contract_id: detroit_dhd_covid_demographics
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: view
@@ -72,11 +71,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_age_group_filled
-        config:
-          severity: warn
   - name: sex
     data_type: varchar
     description: The person's sex as the sex charts label it (Female, Male or Unknown); empty on the other charts.
@@ -87,11 +81,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_sex_filled
-        config:
-          severity: warn
   - name: race
     data_type: varchar
     description: The person's race as the race charts label it (Black/African American, Caucasian, Other or Unknown);
@@ -103,11 +92,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_race_filled
-        config:
-          severity: warn
   - name: ethnicity
     data_type: varchar
     description: The person's ethnicity as the ethnicity charts label it (Hispanic or Latino, Not Hispanic or Latino,
@@ -119,11 +103,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_ethnicity_filled
-        config:
-          severity: warn
   - name: total_records
     data_type: double
     description: 'The chart''s ''Total Records'' figure. On the case charts it is the number of confirmed COVID-19
@@ -136,11 +115,6 @@ models:
       unit: cases on the case charts (see the description for the death charts)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_total_records_filled
-        config:
-          severity: warn
   - name: deaths
     data_type: bigint
     description: Confirmed COVID-19 deaths in the group over the whole period; empty on the case charts, and where
@@ -152,11 +126,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_deaths_filled
-        config:
-          severity: warn
   - name: probable_records
     data_type: bigint
     description: 'The chart''s ''Total Records Probable'' figure: probable COVID-19 cases on the probable cases
@@ -168,11 +137,6 @@ models:
       unit: cases on the probable cases chart
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_probable_records_filled
-        config:
-          severity: warn
   - name: probable_deaths
     data_type: bigint
     description: Probable COVID-19 deaths, on the probable deaths chart only.
@@ -183,11 +147,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_probable_deaths_filled
-        config:
-          severity: warn
   - name: total_records_flag
     data_type: varchar
     description: 'The dashboard''s marker in place of the ''Total Records'' figure, exactly as shown (for example
@@ -287,7 +246,7 @@ models:
   - name: case_rate_sex
     data_type: double
     description: The dashboard's cumulative case rate for the sex group, as published. What it is a rate per, and
-      the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -295,15 +254,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_case_rate_sex_filled
-        config:
-          severity: warn
   - name: death_rate_sex
     data_type: double
     description: The dashboard's cumulative death rate for the sex group, as published. What it is a rate per, and
-      the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -311,15 +265,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_death_rate_sex_filled
-        config:
-          severity: warn
   - name: case_rate_race
     data_type: double
     description: The dashboard's cumulative case rate for the race group, as published. What it is a rate per, and
-      the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -327,15 +276,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_case_rate_race_filled
-        config:
-          severity: warn
   - name: death_rate_race
     data_type: double
     description: The dashboard's cumulative death rate for the race group, as published. What it is a rate per,
-      and the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      and the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -343,11 +287,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_demographics_death_rate_race_filled
-        config:
-          severity: warn
   - name: read_date
     data_type: date
     description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.

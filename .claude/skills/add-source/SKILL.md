@@ -60,7 +60,7 @@ the contract-version check fails on history it can't see.
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
-| Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
+| Forbidden or unclear | `hosting: private`, no `private_store` | Saved tables kept privately, else read live; raw never stored |
 | Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source
@@ -145,7 +145,7 @@ people: here the publisher's documentation answers first, and what only a person
   a page. The API or file you loaded from doesn't count: it only shows you read it correctly. Nor does a sibling
   table of the same system: report that comparison in the PR, but as a check of consistency. With no such figure,
   record the question alone. Each
-  `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
+  `answer` also needs made-up rows and expected results in `tests/stored_queries/<id>.py` (copy `cdc_nndss_weekly.py`).
 
 `uv run health-data-registry validate` replaces the skills' validator script.
 
@@ -233,9 +233,9 @@ total row if the source has them.
   fixture name fails `make sprawl`.
 - `changelog.d/<short-name>.md` ([format](../../../changelog.d/README.md)).
 
-No question sets come with the PR. After merge, the go-live eval (when enabled) writes and runs them for
-`hosting: public` sources; a private source gets none, so hard rule 3's maintainer review is its review. Never add
-to or read `eval/sealed/`.
+No question sets come with the PR, and none run by themselves. The maintainer may start the optional question tests
+for a `hosting: public` source. Going live needs neither them nor `decide review`. A private source gets no question
+tests, so hard rule 3's maintainer review is its review. Never add to or read `eval/sealed/`.
 
 ## 9. Run, in this order
 
@@ -362,7 +362,7 @@ After merge, with nothing for you to run:
 
 | What | Who |
 |---|---|
-| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, on the push to main, **if the workflow is enabled**; until a source passes, its answers carry a "hasn't yet passed" note |
+| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, started by the maintainer; going live doesn't wait for it |
 | First pull and publication (public) | `refresh.yml`, Tuesdays ([automation](../../../docs/dev/automation.md)) |
 | First private fill | `fill-private.yml`, `fill-dashboards.yml` or `crawl-doi.yml`, on schedule or by the maintainer. The source's private dataset must exist: say so in the PR |
 | Server release | the release process ([distribution](../../../docs/dev/distribution.md#releasing)) |

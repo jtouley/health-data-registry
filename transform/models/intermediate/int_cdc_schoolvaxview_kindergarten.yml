@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_schoolvaxview_kindergarten_has_rows
@@ -236,7 +235,7 @@ models:
   - name: vaccine
     data_type: varchar
     description: The vaccine the row is for, as CDC names it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption').
-      'MMR (PAC)' is a separate MMR measure whose meaning is an open question ('MMR (PAC)').
+      'MMR (PAC)' is a separate MMR measure whose meaning isn't established ('MMR (PAC)').
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -254,9 +253,9 @@ models:
       counts as up to date with any vaccine only if they had all doses of all required vaccines: Alabama, Delaware,
       Florida, Georgia, Iowa, Mississippi, New Hampshire and New Jersey, and in Kentucky most private schools (public
       schools there reported each vaccine). In those states a 2023-24 MMR, DTaP or polio percent is an all-required-vaccines
-      percent, so it is not the same measure as another state''s. Hepatitis B and other school years are open question
-      ''Empty dose''. CDC''s column description says this column holds the dose (≥1 to ≥4) and applies only to coverage
-      rows; what is published differs (no ≥n values, exemption types here), so the description follows what is published.'
+      percent, so it is not the same measure as another state''s. Hepatitis B and other school years aren''t established.
+      CDC''s column description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what
+      is published differs (no ≥n values, exemption types here), so the description follows what is published.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -281,11 +280,11 @@ models:
     description: 'The place: a state or DC; a city or part of a state that reports separately (''NY-City of New
       York'', ''NY-Rest of state'', ''TX-City of Houston''), published beside its state''s own row and never added
       to it (for 2023-24 the MMWR says Houston''s and New York City''s data ''were also included in data submitted
-      by their state''; other years are open question ''Places''); ''United States'' (for the 2023-24 school year
-      the MMWR: ''National estimates measure coverage and exemptions among all kindergartners'', from 49 states
-      and DC); or ''U.S. Median'', a median as CDC labels it, never a national estimate (for 2023-24 the MMWR: medians
-      ''indicate the midpoint of state-level estimates'', from 49 states and DC). Other school years are open question
-      ''National row''. No territory was published on 2026-11-25.'
+      by their state''; other years aren''t established); ''United States'' (for the 2023-24 school year the MMWR:
+      ''National estimates measure coverage and exemptions among all kindergartners'', from 49 states and DC); or
+      ''U.S. Median'', a median as CDC labels it, never a national estimate (for 2023-24 the MMWR: medians ''indicate
+      the midpoint of state-level estimates'', from 49 states and DC). Other school years aren''t established. No
+      territory was published on 2026-11-25.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -372,8 +371,8 @@ models:
   - name: number_of_exemptions
     data_type: bigint
     description: Number of vaccine exemptions among kindergartners, as CDC labels it (column 'Number of Exemptions');
-      published only on exemption rows. Whether it counts children or exemptions is open question 'Exemption count';
-      footnote § says some states reported exemptions per vaccine.
+      published only on exemption rows. Whether it counts children or exemptions isn't established; footnote § says
+      some states reported exemptions per vaccine.
     meta:
       logical_type: integer
       physical_type: BIGINT

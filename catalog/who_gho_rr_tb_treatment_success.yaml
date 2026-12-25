@@ -43,6 +43,8 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- data.who.int describes a newer definition (treatment started during a reporting period), and WHO doesn't say which definition
+  recent years follow, so compare them with care.
 gbd:
   location_column: spatial_dim
   causes: []

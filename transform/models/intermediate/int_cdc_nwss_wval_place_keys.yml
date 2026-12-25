@@ -21,7 +21,7 @@ models:
     data_type: varchar
     description: The state, District of Columbia, US territory or Freely Associated State the treatment plant is
       in, by full name as published (such as Michigan, District of Columbia, Guam). The column description says
-      a 2-letter abbreviation, but every row had the full name on 2026-12-02 (see openQuestions).
+      a 2-letter abbreviation, but every row had the full name on 2026-12-02.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

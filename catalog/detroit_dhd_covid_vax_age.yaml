@@ -48,6 +48,8 @@ caveats:
 - Label columns that show %null% are not read. Coverage is read from the chart's coverage figure.
 - The as-of date has no year.
 - The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't say whether the '%all%' row is a total across administration levels, so don't add it to the
+  other rows.
 gbd:
   location_column: null
   causes:

@@ -23,6 +23,7 @@ from health_data_registry.registry import (
     parse_contract,
     spelling_key,
 )
+from health_data_registry.sql_quoting import quote_ident
 
 
 @dataclass(frozen=True)
@@ -94,7 +95,7 @@ class ConditionDim:
 
     def _rows(self, con: duckdb.DuckDBPyConnection, model: str, contract: Contract) -> list[tuple[Any, ...]]:
         con.execute(f"CREATE TABLE {model} AS {self.sql[model]}")
-        return con.table(model).project(", ".join(f'"{c.name}"' for c in contract.columns)).fetchall()
+        return con.table(model).project(", ".join(quote_ident(c.name) for c in contract.columns)).fetchall()
 
     def of(self, dataset: str) -> list[Name]:
         """Every name of one source, its labels first, in catalog order."""

@@ -16,7 +16,6 @@ models:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_id: mdhhs_sti_county
     contract_version: 0.4.1
-    contract_status: draft
     primary_key: &id001
     - area_type
     - area_code
@@ -167,11 +166,6 @@ models:
       codes: []
       missing_codes:
       - ''
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_sex_filled
-        config:
-          severity: warn
   - name: value
     data_type: double
     description: 'The figure as MDHHS prints it, read as a number: on the case pages (statistic N) the number of
@@ -186,11 +180,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_value_filled
-        config:
-          severity: warn
   - name: value_flag
     data_type: varchar
     description: 'The code MDHHS prints in place of the figure, kept as printed: ''*'' (does not meet MDHHS''s standards
@@ -221,7 +210,7 @@ models:
     data_type: double
     description: The margin MDHHS prints after each rate on the rate pages (618.2 then 10.7), as printed; empty
       on the case pages and where no rate is printed. MDHHS's notes do not say what it is, so it is kept as published
-      and never used as an interval here (see openQuestions).
+      and never used as an interval here.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -229,11 +218,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_value_margin_filled
-        config:
-          severity: warn
   - name: value_margin_flag
     data_type: varchar
     description: The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);

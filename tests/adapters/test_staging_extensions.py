@@ -35,7 +35,7 @@ from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import Contract, Dataset, load_registry
 from health_data_registry.source_config import ExtensionUse, Strict
 from health_data_registry.staging import ContractLayoutRefused, raw_fields, stage_entry, staged_source
-from tests.adapters.staging_extensions_helpers import row_level_staging_is_refused
+from tests.adapters.staging_extensions_helpers import dbt_staging_rows, row_level_staging_is_refused
 from tests.conftest import CATALOG, CONTRACT, SEMANTIC, write_registry
 
 pytestmark = pytest.mark.usefixtures("no_sockets")
@@ -609,7 +609,6 @@ def test_raw_fields_are_what_the_extension_reads(wide: Dataset) -> None:
 def test_lake_live_and_dbt_give_the_same_rows(wide: Dataset, tmp_path: Path) -> None:
     from health_data_registry.live import load_live
     from health_data_registry.store import build_snapshot, write_ndjson
-    from health_data_registry.transform_gen import PROVENANCE, staging_sql
     from tests.conftest import raw_fetch
 
     # the lake
@@ -627,17 +626,8 @@ def test_lake_live_and_dbt_give_the_same_rows(wide: Dataset, tmp_path: Path) -> 
     load_live(mem, wide, [dict(r) for r in WIDE])
     live_rows = _typed(mem, "toy_cases")
     # the generated dbt staging model, its source() replaced by the same raw records
-    raw = duckdb.connect()
-    cols = [*WIDE[0], *PROVENANCE]
-    raw.execute("CREATE TABLE raw_toy (" + ", ".join(f'"{c}" VARCHAR' for c in cols) + ")")
-    raw.executemany(f"INSERT INTO raw_toy VALUES ({', '.join('?' for _ in cols)})",
-                    [[*r.values(), *("x" for _ in PROVENANCE)] for r in WIDE])  # fmt: skip
-    sql = staging_sql(wide).replace("{{ source('raw', 'toy_cases') }}", "raw_toy")
-    names = [c.name for c in wide.contract.columns]
-    dbt_rows = sorted(
-        raw.execute(f"SELECT {', '.join(chr(34) + n + chr(34) for n in names)} FROM ({sql})").fetchall(),
-        key=str,
-    )
+    names = ", ".join(f'"{c.name}"' for c in wide.contract.columns)
+    dbt_rows = sorted(dbt_staging_rows(wide, WIDE, "SELECT " + names + " FROM {}"), key=str)
     assert lake_rows == live_rows == dbt_rows
     assert ("OHIO", 2024, "Legionellosis", None, 3.4) in lake_rows  # "N" is the contract's missing code
 
@@ -751,6 +741,12 @@ def test_the_drift_check_reads_the_columns_a_pivot_reads(tmp_path: Path, monkeyp
     monkeypatch.setattr(cli, "_fetcher", lambda registry, log=None: None)
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served)
     assert cli.check_contracts(reg) == 0
+    said = capsys.readouterr().out
+    assert (
+        f"ok   toy_cases: all {len(served)} fields it reads are served; not checked, because a staging "
+        in said
+    )
+    assert "step makes them: m1, year\n" in said
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served - {"m12024"})
     assert cli.check_contracts(reg) == 1
     assert "DRIFT toy_cases: publisher no longer serves m12024" in capsys.readouterr().err
@@ -801,3 +797,34 @@ def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
     (manifest,) = [Manifest.read(p) for p in lake.rglob("manifest.json")]
     assert "one row per person" in manifest.person_level and manifest.row_count == 6
     assert latest_snapshot(lake, wide.id) is None
+
+
+@pytest.mark.parametrize(("extra", "flagged"), [("patient_id", True), ("site_group", False)])
+def test_a_load_through_a_staging_step_carries_the_row_guards_finding(
+    tmp_path: Path, extra: str, flagged: bool
+) -> None:
+    from health_data_registry.quality import PersonLevelFlagged
+    from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, write_ndjson
+    from tests.conftest import raw_fetch
+
+    catalog = WIDE_CATALOG.replace("keep: [states, label]", f"keep: [states, label, {extra}]")
+    ds = load_registry(write_registry(tmp_path / "reg", catalog=catalog, contract=WIDE_CONTRACT)).get(
+        "toy_cases"
+    )
+    rows = [{**r, extra: "made-up"} for r in WIDE]
+    page, lake = tmp_path / "wide.ndjson", tmp_path / "lake"
+    write_ndjson(page, rows)
+    lake.mkdir()
+    fetch = raw_fetch("https://data.cdc.gov/resource/toy0-toy0.csv", rows)
+    if flagged:
+        with pytest.raises(PersonLevelFlagged):
+            build_snapshot(lake, ds, [fetch], [page])
+        (kept,) = lake.glob("datasets/toy_cases/*/*/manifest.json")
+        assert extra in Manifest.read(kept).person_level and latest_snapshot(lake, "toy_cases") is None
+        con = duckdb.connect()
+        con.execute("CREATE TABLE raw AS SELECT * FROM read_json(?)", [str(page)])
+        with pytest.raises(RowLevelRefused):  # asked for by a read, not a load: refused, never only noted
+            stage_entry(con, ds.entry, ds.contract, "raw", table="t")
+    else:
+        assert build_snapshot(lake, ds, [fetch], [page]).person_level == ""
+        assert latest_snapshot(lake, "toy_cases") is not None

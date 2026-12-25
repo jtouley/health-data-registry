@@ -15,7 +15,6 @@ models:
     contract: contracts/models/vpd_kindergarten_coverage.odcs.yaml
     contract_id: vpd_kindergarten_coverage
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -89,11 +88,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_dose_or_exemption_type_filled
-        config:
-          severity: warn
   - name: school_year
     data_type: varchar
     description: The school year the kindergartners were assessed in, as CDC writes it, such as '2024-25' (year_season
@@ -151,11 +145,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_estimate_percent_filled
-        config:
-          severity: warn
   - name: estimate_as_published
     data_type: varchar
     description: 'The estimate exactly as CDC published it, number or code: ''NA'' (not applicable) and ''NReq''
@@ -199,11 +188,6 @@ models:
       unit: children
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_kindergarten_enrolment_filled
-        config:
-          severity: warn
   - name: percent_surveyed
     data_type: double
     description: 'Percent of enrolled kindergartners the state or city surveyed that year. Footnote * on coverage
@@ -215,11 +199,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_percent_surveyed_filled
-        config:
-          severity: warn
   - name: survey_type
     data_type: varchar
     description: How the state or city collected the data that year, as published, such as 'Census', 'Stratified
@@ -232,11 +211,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_survey_type_filled
-        config:
-          severity: warn
   - name: footnotes
     data_type: varchar
     description: CDC's footnote symbols for the row, exactly as published (foot_notes in the source), such as '*',
@@ -250,16 +224,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_footnotes_filled
-        config:
-          severity: warn
   - name: number_of_exemptions
     data_type: bigint
     description: Number of vaccine exemptions among kindergartners, as CDC labels it; published only on exemption
-      rows. Whether it counts children or exemptions is an open question in the source contract (footnote § says
-      some states counted per vaccine).
+      rows. Whether it counts children or exemptions isn't established in the source contract (footnote § says some
+      states counted per vaccine).
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -267,11 +236,6 @@ models:
       unit: exemptions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_kindergarten_coverage_number_of_exemptions_filled
-        config:
-          severity: warn
   - name: is_national_row
     data_type: boolean
     description: 'True for CDC''s two national rows (place_kind ''National'': ''United States'' and ''U.S. Median'').
@@ -320,7 +284,7 @@ models:
     description: 'Where the figures come from, on every row so no answer leaves it out: whether children are placed
       by school location or residence is not stated (the source contract''s geographyBasis and open question), so
       set them beside residence-based figures with care. Worded as ADR 0018 qualifies a figure, never blocks it;
-      the source contract''s geographyBasis still says comparisons ''wait for a maintainer'', which a change there
+      the source contract''s geographyBasis still says comparisons ''shouldn''t be made'', which a change there
       (with its version bump) will align.'
     meta:
       logical_type: string

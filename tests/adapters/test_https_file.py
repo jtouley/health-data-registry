@@ -771,7 +771,7 @@ def test_xlsx_zip_members_share_one_inflate_budget(member_field: dict[str, str])
     )
     assert [r["A"] for r in published(list(pages(one, Site({URL: content})))[0])] == ["x" * 20_000]
     both = entry("https_file", {**block, "max_uncompressed_bytes": 30_000})
-    with pytest.raises(ArchiveRefused, match="the workbook expands to"):
+    with pytest.raises(ArchiveRefused, match="the workbook: .* expands past its cap"):
         list(pages(both, Site({URL: content})))
     roomy = entry("https_file", {**block, "max_uncompressed_bytes": 60_000})
     assert len(published(list(pages(roomy, Site({URL: content})))[0])) == 2
@@ -1101,3 +1101,132 @@ def test_a_one_file_sources_config_is_dumped_as_before() -> None:
     assert piped["delimiter"] == "|"
     many = entry("https_file", MEMBERS_BLOCK).source.config().model_dump()
     assert many["zip_members"] == ["cases.csv", "rates.csv"] and many["member_field"] == "data_file"
+
+
+def _with_unread_sheet(size: int) -> bytes:
+    """WB with one more sheet part that no read opens, ``size`` bytes uncompressed."""
+    buf = io.BytesIO(WB)
+    with zipfile.ZipFile(buf, "a", zipfile.ZIP_STORED) as z:
+        z.writestr("xl/worksheets/sheet9.xml", b" " * size)
+    return buf.getvalue()
+
+
+def test_a_workbooks_size_cap_counts_only_the_parts_read() -> None:
+    """#600: an unread sheet over the cap used to refuse the whole workbook."""
+    block = {"format": "xlsx", "sheet": "Table 1", "max_uncompressed_bytes": 20_000}
+    e = entry("https_file", block)
+    assert published(list(pages(e, Site({URL: _with_unread_sheet(100_000)})))[0])
+    tight = entry("https_file", {**block, "max_uncompressed_bytes": 300})
+    with pytest.raises(ArchiveRefused, match="expands past its cap"):
+        list(pages(tight, Site({URL: _with_unread_sheet(100_000)})))
+    with pytest.raises(ArchiveRefused, match="expands to"):  # a plain archive still counts every entry
+        SafeZip(_with_unread_sheet(100_000), Caps(20_000, 1_000, 50))
+
+
+@pytest.mark.parametrize(
+    ("block", "content", "shrunk"),
+    [
+        ({"format": "csv"}, b"A,B\n1,2\n3,4\n\nNote.\n", b"A,B\n1,2\n3,4\nNote.\n"),
+        (
+            {"format": "xlsx", "sheet": "Table 1"},
+            xlsx_bytes([[("str", "A", 0)], [("n", "1", 0)], [("n", "3", 0)], [None], [("str", "Note.", 0)]]),
+            xlsx_bytes([[("str", "A", 0)], [("n", "1", 0)], [("n", "3", 0)], [("str", "Note.", 0)]]),
+        ),
+    ],
+    ids=["csv", "xlsx"],
+)
+def test_the_first_footer_row_is_checked(block: dict[str, Any], content: bytes, shrunk: bytes) -> None:
+    """#599: a footer one row shorter used to cut the last data row without a word."""
+    e = entry("https_file", {**block, "skip_footer_rows": 2, "footer_first_row": ""})
+    assert [r["A"] for r in published(list(pages(e, Site({URL: content})))[0])] == ["1", "3"]
+    with pytest.raises(LayoutError, match="the first of the 2 footer rows left out, reads '3'"):
+        list(pages(e, Site({URL: shrunk})))
+
+
+def test_the_footer_pattern_matches_the_whole_first_cell_of_every_zip_member() -> None:
+    block = {"format": "csv", "zip_members": ["d/a.csv", "d/b.csv"], "skip_footer_rows": 1}
+    e = entry("https_file", {**block, "footer_first_row": "Note:.*"})
+    good = b"A\n1\n,Note: provisional\n"
+    ok = good.replace(b"A\n1\n,", b"A,B\n1,2\n,")
+    assert len(published(list(pages(e, Site({URL: _members(a=ok, b=ok)})))[0])) == 2
+    with pytest.raises(LayoutError, match=r"d/b\.csv.*reads 'A Note: provisional'"):
+        list(pages(e, Site({URL: _members(a=ok, b=b"A,B\n1,2\nA Note: provisional,\n")})))
+    with pytest.raises(LayoutError, match="too short to hold"):
+        list(pages(e, Site({URL: _members(a=ok, b=b"A,B\n")})))
+
+
+def test_a_footer_pattern_needs_footer_rows() -> None:
+    with pytest.raises(ValueError, match="needs skip_footer_rows"):
+        entry("https_file", {"format": "csv", "footer_first_row": ""}).source.config()
+
+
+def test_a_csv_value_past_the_size_limit_is_a_layout_refusal() -> None:
+    e = entry("https_file", {"format": "csv"})
+    with pytest.raises(LayoutError, match="line 2 can't be read as csv"):
+        list(pages(e, Site({URL: b'A\n"' + b"x" * 200_000})))
+
+
+@pytest.mark.parametrize(
+    ("block", "content", "with_text"),
+    [
+        ({"format": "csv"}, b"A,B,\n1,2, \n", b"A,B,\n1,2, x\n"),
+        (
+            {"format": "xlsx", "sheet": "Table 1"},
+            xlsx_bytes(
+                [[("str", "A", 0), ("str", "B", 0)], [("n", "1", 0), ("n", "2", 0), ("str", " \n", 0)]]
+            ),
+            xlsx_bytes([[("str", "A", 0), ("str", "B", 0)], [("n", "1", 0), ("n", "2", 0), ("n", "0", 0)]]),
+        ),
+    ],
+    ids=["csv", "xlsx"],
+)
+def test_white_space_past_the_last_labelled_column_is_blank(
+    block: dict[str, Any], content: bytes, with_text: bytes
+) -> None:
+    """One cell holding only a space used to refuse the whole sheet; a real value there still does."""
+    e = entry("https_file", block)
+    (got,) = published(list(pages(e, Site({URL: content})))[0])
+    assert (got["A"], got["B"]) == ("1", "2")
+    with pytest.raises(LayoutError, match="has a value past the last labelled column"):
+        list(pages(e, Site({URL: with_text})))
+
+
+@pytest.mark.parametrize(
+    ("block", "content"),
+    [
+        ({"format": "csv", "header_row": 2}, b'"Year \n 1",\r\n"95%  \r\n CI",B  C\n"1\n2",3\n'),
+        (
+            {"format": "xlsx", "sheet": "Table 1", "header_row": 2},
+            xlsx_bytes(
+                [
+                    [("str", "Year \n 1", 0)],
+                    [("str", "95%  \r\n CI", 0), ("str", "B  C", 0)],
+                    [("str", "1\n2", 0), ("n", "3", 0)],
+                ]
+            ),
+        ),
+    ],
+    ids=["csv", "xlsx"],
+)
+def test_a_header_line_break_joins_to_one_space_only_when_asked(
+    block: dict[str, Any], content: bytes
+) -> None:
+    def read(**more: Any) -> dict[str, Any]:
+        e = entry("https_file", {**block, "header_rows_above": 1, **more})
+        (got,) = published(list(pages(e, Site({URL: content})))[0])
+        fields = publisher_fields(e, Site({URL: content}))
+        assert set(got) <= fields
+        return got
+
+    joined = read(join_header_line_breaks=True)
+    labels = [k for k in joined if not k.endswith("(number format)")]
+    assert labels == ["Year 1 | 95% CI", "B  C"]  # only a run with a line break is changed
+    assert joined["Year 1 | 95% CI"].replace("\r", "") == "1\n2"  # a cell's value is as sent
+    as_sent = [k.replace("\r\n", "\n") for k in read()]  # XML reads \r\n as \n
+    assert as_sent[:2] == ["Year \n 1 | 95%  \n CI", "B  C"]
+
+
+def test_two_labels_that_join_to_the_same_text_are_refused() -> None:
+    e = entry("https_file", {"format": "csv", "join_header_line_breaks": True})
+    with pytest.raises(LayoutError, match="repeats a label"):
+        list(pages(e, Site({URL: b'"A\nB",A B\n1,2\n'})))

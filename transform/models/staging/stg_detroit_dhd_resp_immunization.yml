@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_id: detroit_dhd_resp_immunization
     contract_version: 0.1.1
-    contract_status: draft
     primary_key: []
   columns:
   - name: view

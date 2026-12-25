@@ -14,7 +14,6 @@ models:
     contract: contracts/models/cauris_arln_resistance.odcs.yaml
     contract_id: cauris_arln_resistance
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -84,16 +83,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: cauris_arln_resistance_place_filled
-        config:
-          severity: warn
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is: ''nation'' (the United States row), ''state'' (a state or DC),
-      or ''no state given'' (CDC''s geography 354, isolates not attributed to a state; what they are is an open
-      question in the source contract). Read from CDC''s postal code; it qualifies the row and removes nothing.'
+      or ''no state given'' (CDC''s geography 354, isolates not attributed to a state; what they are isn''t established
+      in the source contract). Read from CDC''s postal code; it qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -115,11 +109,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: cauris_arln_resistance_arln_region_filled
-        config:
-          severity: warn
   - name: condition
     data_type: varchar
     description: 'The one organism the whole source covers, as its catalog entry names it (conditions.labels): Candida

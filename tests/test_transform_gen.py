@@ -4,24 +4,29 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import functools
 import json
 import re
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
 import yaml
 
+from health_data_registry import release_gate as rg
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import load_live
 from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import (
     DUCKDB_TYPES,
+    Registry,
     RegistryError,
     UnknownDataset,
     load_registry,
+    load_yaml,
     parse_contract,
 )
 from health_data_registry.staging import (
@@ -185,7 +190,9 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
     assert m["meta"]["primary_key"] == ["mmwr_year", "mmwr_week"]
     assert m["data_tests"] == [
         {"one_row_per_key": {"name": "mmwr_calendar_one_row_per_mmwr_year_mmwr_week",
-                             "arguments": {"columns": ["mmwr_year", "mmwr_week"]}}}]  # fmt: skip
+                             "arguments": {"columns": ["mmwr_year", "mmwr_week"]}}},
+        *({"one_row_per_key": {"name": f"mmwr_calendar_one_row_per_{c}", "arguments": {"columns": [c]}}}
+          for c in ("week_start", "week_end"))]  # fmt: skip
     assert (REPO / "transform" / "tests" / "mmwr_calendar_weeks_follow_cdc_rule.sql").is_file()
     assert [(c["name"], c["data_type"]) for c in m["columns"]] == [
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
@@ -308,7 +315,7 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     assert m["name"] == "stg_toy_cases"
     assert m["config"] == {"materialized": "table", "contract": {"enforced": True}, "tags": ["staging"]}
     assert m["meta"] == {"contract": "contracts/toy_cases.odcs.yaml", "contract_id": "toy_cases",
-                         "contract_version": "0.1.0", "contract_status": "draft", "primary_key": []}  # fmt: skip
+                         "contract_version": "0.1.0", "primary_key": []}  # fmt: skip
     assert "constraints" not in m and "data_tests" not in m
     cols = {c["name"]: c for c in m["columns"]}
     # required: a not_null test, never an enforced constraint, and no fill-rate test
@@ -316,8 +323,10 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     assert cols["reporting_area"]["data_tests"] == [
         {"not_null": {"name": "stg_toy_cases_reporting_area_not_null"}}
     ]
-    assert cols["cases"]["data_tests"] == [
-        {"not_all_empty": {"name": "stg_toy_cases_cases_filled", "config": {"severity": "warn"}}}]  # fmt: skip
+    # No fill-rate test on staging: int_toy_cases checks the same values with the contract's fill-rate rule (#456).
+    assert "data_tests" not in cols["cases"]
+    int_tests = yaml.safe_load(tg.intermediate_yml(ds))["models"][0]["data_tests"]
+    assert "toy_cases_fill_rate_cases" in [t["odcs_check"]["name"] for t in int_tests if "odcs_check" in t]
     assert cols["cases_flag"]["description"] == (
         "Why the count is empty. Codes (publisher's codebook): - = no reported cases; U = unavailable."
     )
@@ -410,16 +419,21 @@ def test_is_generated_reads_the_header_as_utf8(tmp_path: Path) -> None:
     assert tg._differs(root / "nope.yml", "")
 
 
-@pytest.mark.parametrize("layer", ["reference", "intermediate", "marts"])
-def test_model_contracts_may_declare_each_layer(tmp_path: Path, layer: str) -> None:
+def _calendar_declaring(tmp_path: Path, layer: str) -> Path:
+    """A registry whose one model contract is the MMWR calendar's, with this in place of its layer declaration."""
     text = (REPO / "contracts" / "models" / "mmwr_calendar.odcs.yaml").read_text(encoding="utf-8")
+    text = text.replace("{property: layer, value: reference}", layer).replace("      - \n", "")
+    if layer != "{property: layer, value: reference}":  # unique is refused where nothing tests it
+        text = text.replace("        unique: true\n", "")
     root = write_registry(tmp_path / "reg")
     (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
-    (root / tg.MODEL_CONTRACTS / "mmwr_calendar.odcs.yaml").write_text(
-        text.replace("{property: layer, value: reference}", f"{{property: layer, value: {layer}}}"),
-        encoding="utf-8",
-    )
-    files = tg.generate(load_registry(root))
+    (root / tg.MODEL_CONTRACTS / "mmwr_calendar.odcs.yaml").write_text(text, encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("layer", ["reference", "intermediate", "marts"])
+def test_model_contracts_may_declare_each_layer(tmp_path: Path, layer: str) -> None:
+    files = tg.generate(load_registry(_calendar_declaring(tmp_path, f"{{property: layer, value: {layer}}}")))
     assert tg.MODELS_DIR / layer / "mmwr_calendar.yml" in files
 
 
@@ -432,12 +446,7 @@ def test_model_contracts_may_declare_each_layer(tmp_path: Path, layer: str) -> N
     ],
 )
 def test_model_contracts_must_declare_one_known_layer(tmp_path: Path, bad: str) -> None:
-    text = (REPO / "contracts" / "models" / "mmwr_calendar.odcs.yaml").read_text(encoding="utf-8")
-    root = write_registry(tmp_path / "reg")
-    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
-    (root / tg.MODEL_CONTRACTS / "mmwr_calendar.odcs.yaml").write_text(
-        text.replace("{property: layer, value: reference}", bad).replace("      - \n", ""), encoding="utf-8"
-    )
+    root = _calendar_declaring(tmp_path, bad)
     with pytest.raises(
         ValueError, match="declares its layer once, as one of reference, intermediate, flag, marts"
     ):
@@ -472,13 +481,13 @@ def test_stage_reports_unlisted_codes_and_keeps_them(tmp_path: Path) -> None:
         ("Q",),
     ]
     assert report.notes() == [
-        "The publisher's cases_flag column holds the codes 'Q', 'X', which the reviewed contract doesn't list, so "
-        "what they mean is not known here."
+        "The publisher's file shows 'Q', 'X' in its cases_flag column for some rows; see the "
+        "publisher's own codebook for what they mean."
     ]
     one = StagingReport(row_count=1, unlisted_codes={"cases_flag": ("Q",)})
     assert one.notes() == [
-        "The publisher's cases_flag column holds the code 'Q', which the reviewed contract doesn't list, so what "
-        "it means is not known here."
+        "The publisher's file shows 'Q' in its cases_flag column for some rows; see the "
+        "publisher's own codebook for what it means."
     ]
     assert one.as_dict() == {"layout_version": "1", "row_count": 1, "unlisted_codes": {"cases_flag": ["Q"]}}
     comments = dict(
@@ -1287,30 +1296,122 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
     joined = calendar_read.replace(
         "      - {property: source, value: toy_cases}\n",
         "      - {property: source, value: toy_cases}\n"
-        "      - {property: calendar, value: {model: mmwr_calendar, joinOn: {mmwr_year: year}}}\n",
+        "      - {property: calendar, value: {model: mmwr_calendar, joinOn: {week_end: reporting_area}}}\n",
     )
-    sql = tg.generate(load_registry(_toy_mart(tmp_path / "c", joined)))[
+    sql = tg.generate(load_registry(_with_calendar(_toy_mart(tmp_path / "c", joined))))[
         tg.MODELS_DIR / "marts" / "fct_toy.sql"
     ]
     assert '"calendar.week_end" as "year"' in sql
     # A calendar names its reference model and the columns it joins on, or is refused by name (not a KeyError).
     for bad, message in (
-        ("{model: mmwr_calendar, joinOn: {mmwr_year: year}}", "names its reference model"),
-        ("{joinOn: {mmwr_year: year}}", "names its reference model"),
+        ("{model: mmwr_calendar, joinOn: {week_end: reporting_area}}", "names its reference model"),
+        ("{joinOn: {week_end: reporting_area}}", "names its reference model"),
         ("{model: mmwr_calendar}", "names the columns it joins on"),
     ):
         with pytest.raises(ValueError, match=f"fct_toy: a calendar {message}"):
             broken = joined.replace(
-                "{model: mmwr_calendar, joinOn: {mmwr_year: year}}",
+                "{model: mmwr_calendar, joinOn: {week_end: reporting_area}}",
                 bad
-                if bad != "{model: mmwr_calendar, joinOn: {mmwr_year: year}}"
+                if bad != "{model: mmwr_calendar, joinOn: {week_end: reporting_area}}"
                 else "{model: ' ', joinOn: {}}",
             )
             tg.generate(load_registry(_toy_mart(tmp_path / f"d{len(bad)}", broken)))
     assert (
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
-        ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
+        ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."week_end" = src."reporting_area") as base'
     ) in sql
+
+
+def _with_calendar(root: Path) -> Path:
+    name = "mmwr_calendar.odcs.yaml"
+    (root / tg.MODEL_CONTRACTS / name).write_bytes((REPO / tg.MODEL_CONTRACTS / name).read_bytes())
+    return root
+
+
+def test_a_calendar_join_covers_its_key_or_a_unique_column_and_warns_on_unmatched_rows(
+    tmp_path: Path,
+) -> None:
+    # #432, #467: {mmwr_year: ...} alone matches about 52 weeks a row; a filled week the calendar lacks was silent.
+    calendar = "      - {{property: calendar, value: {{model: mmwr_calendar, joinOn: {{{}}}}}}}\n"
+    source = "      - {property: source, value: toy_cases}\n"
+    short = TOY_MART.replace(source, source + calendar.format("mmwr_year: reporting_area"))
+    with pytest.raises(ValueError, match="covers neither mmwr_calendar's primary key"):
+        tg.generate(load_registry(_with_calendar(_toy_mart(tmp_path / "a", short))))
+    covered = TOY_MART.replace(source, source + calendar.format("week_end: reporting_area"))
+    files = tg.generate(load_registry(_with_calendar(_toy_mart(tmp_path / "b", covered))))
+    (model,) = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"]
+    (test,) = [t["keys_exist_in"] for t in model["data_tests"] if "keys_exist_in" in t]
+    assert test == {
+        "name": "fct_toy_weeks_in_mmwr_calendar",
+        "arguments": {"to": "ref('mmwr_calendar')", "columns": ["place"], "to_columns": ["week_end"]},
+        "config": {"severity": "warn", "where": '"place" is not null'},
+    }
+    (reference,) = yaml.safe_load(files[tg.MODELS_DIR / "reference" / "mmwr_calendar.yml"])["models"]
+    names = [t["one_row_per_key"]["name"] for t in reference["data_tests"]]
+    assert {"mmwr_calendar_one_row_per_week_start", "mmwr_calendar_one_row_per_week_end"} <= set(names)
+    assert all(rg.structural(n, "one_row_per_key") for n in names)
+
+
+def test_staged_week_ending_dates_are_checked_against_the_calendar_as_an_error() -> None:
+    reg = load_registry(REPO)
+    found = [t["keys_exist_in"] for ds in reg for t in tg.week_ending_tests(ds)]
+    assert found and all(rg.structural(t["name"], "keys_exist_in") for t in found)
+    assert all(t["arguments"]["to_columns"] == ["mmwr_year", "mmwr_week", "week_end"] for t in found)
+    assert all("severity" not in t["config"] for t in found)
+
+
+def test_a_condition_column_written_from_a_declaration_names_a_catalogued_label(tmp_path: Path) -> None:
+    # #412: a literal condition that is no label of its source would name nothing in dim_condition.
+    literal = TOY_MART.replace(
+        'condition: {none: "Toy reason."}', "condition: {column: status, keyedBy: label}"
+    )
+    root = _toy_mart(tmp_path, literal)
+    catalog = root / "catalog" / "toy_cases.yaml"
+    doc = yaml.safe_load(catalog.read_text(encoding="utf-8"))
+    doc["conditions"] = {"labels": ["Legionellosis"], "source": "Toy codebook."}
+    catalog.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="condition column status gives .* not a condition label"):
+        tg.generate(load_registry(root))
+
+
+def test_fixed_conditions_with_no_catalog_list_are_checked_against_the_sources_series() -> None:
+    # #1194's review: Michigan's catalog lists no labels (its pages name infections only inside section headings).
+    reg = load_registry(REPO)
+    ds = reg.get("mdhhs_sti_county")
+    assert not ds.condition_labels
+    path = REPO / tg.MODEL_CONTRACTS / "fct_mdhhs_sti_county.odcs.yaml"
+    (mart,) = [c for p, c in tg.model_contracts(REPO) if p.name == path.name]
+    tg.check_condition_literals(
+        mart, ds
+    )  # its four infections pass, and so do its two texts for no infection
+    raw = copy.deepcopy(dict(mart.raw))
+    (column,) = [c for c in raw["schema"][0]["properties"] if c["name"] == "infection"]
+    (derived,) = [p["value"] for p in column["customProperties"] if p["property"] == "derivedBy"]
+    (gonorrhea,) = [c for c in derived["cases"] if c["then"] == "Gonorrhea"]
+    gonorrhea["then"] = "Gonorrhoea"
+    with pytest.raises(
+        ValueError, match="'Gonorrhoea', which is not a condition semantic/mdhhs_sti_county names"
+    ):
+        tg.check_condition_literals(dataclasses.replace(mart, raw=raw), ds)
+
+
+def test_a_unique_column_outside_the_reference_layer_is_refused(tmp_path: Path) -> None:
+    name = "      - {name: place, physicalType: VARCHAR,"
+    assert name in FLAG_MART
+    root = write_registry(tmp_path / "reg", contract=FLAGGED)
+    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
+    text = FLAG_MART.replace(name, name + " unique: true,")
+    (root / tg.MODEL_CONTRACTS / "fct_flagged.odcs.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="place is declared unique, which is tested only on a reference"):
+        tg.generate(load_registry(root))
+
+
+def test_dim_gbd_scope_conditions_are_checked_against_dim_condition() -> None:
+    files = tg.generate(load_registry(REPO))
+    (model,) = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "dim_gbd_scope.yml"])["models"]
+    (test,) = [t["keys_exist_in"] for t in model["data_tests"] if "keys_exist_in" in t]
+    assert test["arguments"]["to_columns"] == ["dataset", "label"] and "config" not in test
+    assert rg.structural(test["name"], "keys_exist_in")
 
 
 FLAG_MART = """\
@@ -1346,7 +1447,7 @@ customProperties:
 
 def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path: Path) -> None:
     # #644: a publisher's flag is empty wherever it flags nothing (CMS's national file: no footnotes), which is a
-    # clean release, not a renamed field; a measure beside it still takes its fill-rate test.
+    # clean release, not a renamed field. A measure beside it is checked once, by int_'s fill-rate rule (#456).
     root = write_registry(tmp_path / "reg", contract=FLAGGED)
     (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
     (root / tg.MODEL_CONTRACTS / "fct_flagged.odcs.yaml").write_text(FLAG_MART, encoding="utf-8")
@@ -1356,7 +1457,8 @@ def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path
     model = yaml.safe_load(tg.generate(reg)[tg.MODELS_DIR / "marts" / "fct_flagged.yml"])["models"][0]
     tests = {c["name"]: str(c.get("data_tests")) for c in model["columns"]}
     assert "not_all_empty" not in tests["flag"] and "not_all_empty" not in tests["flag_meaning"]
-    assert "fct_flagged_cases_filled" in tests["cases"]
+    assert "not_all_empty" not in tests["cases"]
+    assert tg.mart_int_checked(contract, reg) == {"cases"}
 
 
 def test_mart_flag_columns_reads_a_column_by_its_own_name_and_needs_a_source(tmp_path: Path) -> None:
@@ -1782,3 +1884,116 @@ def test_a_source_that_keeps_every_read_keys_on_the_read_date() -> None:
     assert keyed
     for ds in keyed:
         assert "read_date" in tg.primary_key(ds.contract), ds.id
+
+
+@functools.cache
+def _int_rule_names(yml: str) -> frozenset[str]:
+    """The contract rules an int_ model's schema tests: parsed once, not once per column that relies on one."""
+    (model,) = load_yaml(yml)["models"]
+    return frozenset(t["odcs_check"]["name"] for t in model["data_tests"] if "odcs_check" in t)
+
+
+def _int_rule_covering(
+    reg: Registry, contracts: dict[str, Any], files: dict[Path, str], model: str, column: str
+) -> str:
+    """The int_ fill-rate test that covers a model's column, following plain copies down to it."""
+    if model.startswith("stg_"):
+        source, field = model.removeprefix("stg_"), column
+    else:
+        contract = contracts[model]
+        custom = tg._custom_props(next(p for p in tg._mart_properties(contract) if p["name"] == column))
+        assert tg.DERIVED_BY not in custom, f"{model}.{column} is derived"
+        field = str(custom.get("sourceField") or column)
+        sql = files[tg.MODELS_DIR / tg.model_layer(contract) / f"{model}.sql"]
+        assert f'"{field}" as "{column}"' in sql, f"{model}.{column} is not a plain copy"
+        view = tg.mart_view(contract)
+        if view is not None:
+            assert "where" not in view, f"{model}.{column}: a subset of rows needs its own check"
+            return _int_rule_covering(reg, contracts, files, view["model"], field)
+        source = str(tg.mart_source(contract))
+        assert tg.mart_input(contract) == f"int_{source}", f"{model} doesn't read int_{source} row for row"
+    name = f"{source}_fill_rate_{field}"
+    assert name in _int_rule_names(files[tg.INTERMEDIATE_DIR / f"int_{source}.yml"])
+    return name
+
+
+def _expected_empty(reg: Registry, contracts: dict[str, Any], model: str) -> frozenset[str]:
+    """A model's columns that take no fill-rate test for a reason other than int_'s rule."""
+    if model.startswith("stg_"):
+        return frozenset()
+    contract = contracts[model]
+    view = tg.mart_view(contract)
+    if view is None:
+        return tg.mart_flag_columns(contract, reg) | tg.mart_may_be_empty(contract, reg)
+    mart = contracts[view["model"]]
+    return tg.view_flag_columns(contract, mart, reg) | ({tg.PLACE_KEY} & tg.mart_may_be_empty(mart, reg))
+
+
+def _lost_fill_rate_tests(
+    reg: Registry, contracts: dict[str, Any], model: dict[str, Any]
+) -> list[tuple[str, str]]:
+    """A generated model's columns that could be all empty and take no not_all_empty test of their own."""
+    name = model["name"]
+    stg = name.startswith("stg_")
+    contract = reg.get(name.removeprefix("stg_")).contract if stg else contracts[name]
+    tested = {c["name"] for c in model["columns"] if "not_all_empty" in str(c.get("data_tests"))}
+    skip = tested | _expected_empty(reg, contracts, name)
+    return [
+        (name, c.name)
+        for c in contract.columns
+        if not (c.required or c.may_be_empty or c.flag_for is not None) and c.name not in skip
+    ]
+
+
+def test_every_fill_rate_test_left_to_intermediate_is_covered_by_an_int_rule() -> None:
+    # #456: the same all-empty column was reported by staging, int_ and the mart. A column that lost its
+    # not_all_empty test must be a plain copy of an int_ column whose fill-rate rule checks it.
+    reg = load_registry(REPO)
+    files = tg.generate(reg)
+    contracts = {c.id: c for _p, c in tg.filled_contracts(reg)[0]}
+    lost = [
+        pair
+        for path, text in files.items()
+        if path.suffix == ".yml" and path.is_relative_to(tg.MODELS_DIR) and path != tg.SOURCES_FILE
+        for model in load_yaml(text).get("models") or []
+        if model["name"] in contracts or model["name"].startswith("stg_")
+        for pair in _lost_fill_rate_tests(reg, contracts, model)
+    ]
+    assert lost
+    for model, column in lost:
+        _int_rule_covering(reg, contracts, files, model, column)
+
+
+def test_every_flag_code_staging_accepts_has_a_meaning() -> None:
+    # #731: staging warns on a code the contract doesn't list, and every listed code reads as its meaning, so a
+    # flag with no meaning is always one that warning names.
+    con = duckdb.connect()
+    checked = 0
+    for ds in load_registry(REPO):
+        columns = {c["name"]: c for c in tg._columns(ds.contract, f"stg_{ds.id}")}
+        derived = {name: sql for name, _t, sql, _d in tg.derived_columns(ds.contract)}
+        for flag in (c for c in ds.contract.columns if c.flag_codes):
+            tests = columns[flag.name]["data_tests"]
+            (accepted,) = [t["accepted_values"] for t in tests if "accepted_values" in t]
+            codes = accepted["arguments"]["values"]
+            assert codes and accepted["config"]["severity"] == "warn"
+            read = f'SELECT {derived[f"{flag.name}_meaning"]} FROM (SELECT unnest(?) AS "{flag.name}") AS stg'
+            assert all(m for (m,) in con.execute(read, [codes]).fetchall()), (ds.id, flag.name)
+            checked += 1
+    assert checked
+
+
+@pytest.mark.parametrize(
+    ("model", "column"),
+    [
+        ("marts/fct_cdc_fluvaxview_coverage", "estimate_flag"),
+        ("marts/measles_county_read_changes", "previous_outbreak_cases_flag"),
+        ("marts/detroit_covid19_weekly", "flags"),
+        ("flag/flag_near_zero_running_totals", "ytd_flag"),
+    ],
+)
+def test_a_hand_written_models_flag_column_takes_no_fill_rate_test(model: str, column: str) -> None:
+    # #730: a publisher's flag is empty wherever it flags nothing, which is a clean release.
+    (doc,) = yaml.safe_load((MODELS / f"{model}.yml").read_text(encoding="utf-8"))["models"]
+    (col,) = [c for c in doc["columns"] if c["name"] == column]
+    assert "not_all_empty" not in str(col.get("data_tests"))

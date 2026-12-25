@@ -52,6 +52,8 @@ caveats:
   marker.
 - 'Yearly counts can be small: a change of one or two cases can look like a trend.'
 - The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't give a case definition or say whether cases are confirmed or probable.
+- The dashboard doesn't say whether a case is placed in a ZIP by residence.
 gbd:
   location_column: null
   causes:

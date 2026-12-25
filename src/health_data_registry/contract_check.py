@@ -285,15 +285,18 @@ def _readable_at(
 
 def _history_problems(
     root: Path, commit: str, changed: Sequence[tuple[str, str]], rules: Sequence[ChangeConfig]
-) -> list[str]:
-    """contracts/_history only ever grows, and only with real, readable earlier texts (contract_history.py, ADR 0026):
+) -> tuple[list[str], list[str]]:
+    """contracts/_history only ever grows, and only with real, readable earlier texts (contract_history.py, ADR 0026).
+    Returns (problems, notes):
 
     - a file there is never edited, renamed or removed;
     - an added file is byte for byte a text its contract had in git, at a commit reachable from the merge base;
     - an added file reads as metadata-only to the contract as it now stands, under every config the check applies;
     - a change to the change-class config may not make any kept text newly readable without a decision: that would
-      widen what the server serves with no one deciding it (the reviews of #999)."""
+      widen what the server serves with no one deciding it (the reviews of #999). A kept text it stops reading is
+      only noted (#1004)."""
     found: list[str] = []
+    notes: list[str] = []
     history = contract_history.HISTORY.as_posix() + "/"
     # Files not yet added to git are checked too, so the commit hook and a working copy see what CI will see.
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", history).decode().split("\n")
@@ -344,24 +347,41 @@ def _history_problems(
                 )
                 break
     if len(rules) == 2:
-        head, base_config = rules
-        folder = root / contract_history.HISTORY
-        for cid_dir in sorted(folder.iterdir()) if folder.is_dir() else []:
-            cpath = contract_file(root, cid_dir.name)
-            if cpath is None or not (root / cpath).is_file():
-                continue
-            current = _doc((root / cpath).read_bytes())
-            version = str(current.get("version") or "")
-            newly = contract_history.readable_without_decision(
-                root, cid_dir.name, version, current, head
-            ) - contract_history.readable_without_decision(root, cid_dir.name, version, current, base_config)
-            for v, s in sorted(newly):
-                found.append(
-                    f"{cid_dir.name}: this change-class config would let the server read data built with {v} (sha256 "
-                    f"{s[:12]}...) without a decision, which main's config doesn't; a config change may never widen "
-                    "what is served without a decision on its own"
-                )
-    return found
+        widened, notes = _config_change(root, *rules)
+        found += widened
+    return found, notes
+
+
+def _config_change(root: Path, head: ChangeConfig, base_config: ChangeConfig) -> tuple[list[str], list[str]]:
+    """(problems, notes) for the kept texts the two change-class configs read differently."""
+    found: list[str] = []
+    notes: list[str] = []
+    folder = root / contract_history.HISTORY
+    for cid_dir in sorted(folder.iterdir()) if folder.is_dir() else []:
+        cpath = contract_file(root, cid_dir.name)
+        if cpath is None or not (root / cpath).is_file():
+            continue
+        current = _doc((root / cpath).read_bytes())
+        version = str(current.get("version") or "")
+        by_head = contract_history.readable_without_decision(root, cid_dir.name, version, current, head)
+        by_base = contract_history.readable_without_decision(
+            root, cid_dir.name, version, current, base_config
+        )
+        # A model or control-plane contract is no source's data, so no release or private copy stops being read.
+        served = PurePosixPath(cpath).parent.as_posix() == CONTRACTS.as_posix()
+        for v, s in sorted(by_base - by_head) if served else []:
+            notes.append(
+                f"{cid_dir.name}: with this change-class config the server will stop reading data built with {v} "
+                f"(sha256 {s[:12]}...) until a release is rebuilt (or, for a private source, its private copy is "
+                "filled again), unless a decision covers it; main's config reads it without one"
+            )
+        for v, s in sorted(by_head - by_base):
+            found.append(
+                f"{cid_dir.name}: this change-class config would let the server read data built with {v} (sha256 "
+                f"{s[:12]}...) without a decision, which main's config doesn't; a config change may never widen "
+                "what is served without a decision on its own"
+            )
+    return found, notes
 
 
 def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list[str], list[str]]:
@@ -414,7 +434,9 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     hosted = hub_served(root) | hub_served(root, commit)
     # The earlier contract texts kept so metadata-only changes need no decision (contract_history.py) are never
     # edited or removed: a release built with one would stop being read, or be read against another text.
-    found += _history_problems(root, commit, changed, rules)
+    history_found, history_notes = _history_problems(root, commit, changed, rules)
+    found += history_found
+    notes += history_notes
     pairs, deleted = _pair(root, commit, changed)
     for cid in deleted:
         if cid in hosted:
@@ -477,6 +499,27 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     return found, notes
 
 
+# The refspec creates origin/main: in a single-branch clone, `git fetch origin main` writes only FETCH_HEAD.
+MAIN_REFSPEC = "+main:refs/remotes/origin/main"
+
+
+def _is_shallow(root: Path) -> bool:
+    try:
+        return _git(root, "rev-parse", "--is-shallow-repository").strip() == b"true"
+    except (OSError, RuntimeError):
+        return False  # not a git checkout; the failure itself already says what is wrong
+
+
+def _say_if_shallow(root: Path) -> None:
+    """After a failure in a shallow clone, say so: history that is cut off makes findings that aren't true."""
+    if _is_shallow(root):
+        print(
+            "contract versions: this clone is shallow, so git history is cut off and the result above may be wrong; "
+            f"run `git fetch --unshallow origin {MAIN_REFSPEC}`, then `make contract-versions` again.",
+            file=sys.stderr,
+        )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     ap.add_argument("--base", required=True, help="the merge base to compare with")
@@ -501,9 +544,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "contract versions: no merge base (a push to main or a scheduled run), so nothing to compare"
             )
             return 0
+        shallow = _is_shallow(a.root)
+        fetch = f"git fetch {'--unshallow ' if shallow else ''}origin {MAIN_REFSPEC}"
+        why = "this clone is shallow, so git history is cut off. " if shallow else ""
         print(
-            "contract versions: no merge base, so the check could not run. Fetch main (git fetch origin main) "
-            "and run `make contract-versions` again.",
+            f"contract versions: no merge base, so the check could not run. {why}Run `{fetch}`, then "
+            "`make contract-versions` again.",
             file=sys.stderr,
         )
         return 1
@@ -512,9 +558,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, ValueError, RuntimeError, yaml.YAMLError) as e:
         print(
             f"contract versions: the check could not run ({e}). Check that --base names a commit this checkout "
-            "has (a shallow clone may need `git fetch --unshallow`), then run `make contract-versions` again.",
+            "has, then run `make contract-versions` again.",
             file=sys.stderr,
         )
+        _say_if_shallow(a.root)
         return 1
     for line in notes:
         print(f"note {line}")
@@ -522,7 +569,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"FAIL {line}", file=sys.stderr)
     if not found:
         print("contract versions: every changed contract is bumped as its change class requires")
-    return 1 if found else 0
+        return 0
+    _say_if_shallow(a.root)
+    return 1
 
 
 if __name__ == "__main__":

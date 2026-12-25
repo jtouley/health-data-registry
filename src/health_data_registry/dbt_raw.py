@@ -37,8 +37,9 @@ says they were read in full are read (private.complete_partitions). With a build
 names (`pin-build --private-tier`), each copied and hashed as for a raw source and refused when its sha256 is not
 the pinned one; a pin made without --private-tier names none of them, so the source fails. Without a pin, each
 complete partition is checked against the sha256 its own manifest records and the build stops when one differs.
-Each row carries the store's version ('private-' and a digest of the partitions read) as its snapshot id and its
-partition file's sha256. A store this machine doesn't hold is empty, with a warning. dbt_project.yml's
+A source whose catalog entry names infection_tags is read from a copy holding only the rows the tools serve
+(served_files). Each row carries the store's version ('private-' and a digest of the partitions read) as its
+snapshot id and its partition file's sha256. A store this machine doesn't hold is empty, with a warning. dbt_project.yml's
 private_tier var (off by default) enables every model that reads these sources, so a build that leaves it off
 never reads a private row; the release gate holds any build run with --vars, so a private-tier build is never
 released.
@@ -56,13 +57,14 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import json
 import shutil
 import sys
 import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 from dbt.adapters.duckdb.environments.local import LocalEnvironment
@@ -80,16 +82,16 @@ from health_data_registry.build_manifest import (
     records_path,
 )
 from health_data_registry.registry import load_yaml
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
+
+if TYPE_CHECKING:
+    from health_data_registry.registry import CatalogEntry
 
 # The provenance columns on every raw and staging row, after the publisher's fields.
 SNAPSHOT_COLUMN = "_snapshot_id"
 SHA256_COLUMN = "_raw_sha256"
 PROVENANCE = (SNAPSHOT_COLUMN, SHA256_COLUMN)
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -269,6 +271,29 @@ def private_read_sql(
     return " ".join(parts)
 
 
+def served_files(entry: CatalogEntry, files: list[tuple[Path, str]], copies: Path) -> list[tuple[Path, str]]:
+    """The partition files dbt reads for one private-tier source: the store's own, or, for a source served by
+    infection tag, copies in `copies` holding only the rows served (private.served_rows, the rule the tools read
+    by). Each keeps its partition's sha256, which names the stored bytes the rows came from."""
+    from health_data_registry import private
+
+    if entry.infection_tags is None:
+        return files
+    out = []
+    for path, sha in files:
+        body = path.read_bytes()
+        if hashlib.sha256(body).hexdigest() != sha:
+            raise PinnedLoadRefused(
+                f"{entry.id}: {path.name} in its private store changed while it was read, so nothing was read and "
+                "the build fails. Run it again."
+            )
+        rows = private.served_rows(entry, private._records(body))
+        copy = copies / f"served.{entry.id}.{path.name}"
+        copy.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        out.append((copy, sha))
+    return out
+
+
 def private_load_sql(
     lake: Path,
     dataset_id: str,
@@ -276,6 +301,8 @@ def private_load_sql(
     stored_as: Mapping[str, str] | None = None,
     *,
     kind: str,
+    entry: CatalogEntry,
+    copies: Path | None = None,
 ) -> tuple[str, str | None]:
     """Without a pin: the SQL that reads a private-tier source's complete partitions from its local private store,
     and a plain warning when there is nothing to read or a partition was left out. Raises
@@ -283,6 +310,10 @@ def private_load_sql(
     from health_data_registry import private
 
     model = f"stg_{dataset_id}"
+    if entry.infection_tags is not None and copies is None:
+        raise ValueError(
+            f"{dataset_id} is served by infection tag, so its read needs a folder for the copies"
+        )
     found = private.complete_partitions(lake, dataset_id, kind=kind)
     folder = private.area(lake, dataset_id)
     unread = [p for p in found.left_out if p not in found.other_kind]
@@ -303,7 +334,11 @@ def private_load_sql(
             "harvest to fill it."
         )
     files = [(folder / str(p["file"]), str(p["sha256"])) for p in found.read]
-    return private_read_sql(files, found.version, fields, stored_as), warning
+    if copies is not None:
+        files = served_files(entry, files, copies)
+    bare = found.version.removeprefix("private-")
+    version = "private-" + private.selected_version(bare, private.selection_digest(entry))
+    return private_read_sql(files, version, fields, stored_as), warning
 
 
 def private_pinned_sql(
@@ -314,6 +349,7 @@ def private_pinned_sql(
     *,
     copies: Path,
     stored_as: Mapping[str, str] | None = None,
+    entry: CatalogEntry,
 ) -> tuple[str, str | None]:
     """With a pin: the SQL that reads the private partitions the pin names, each from a private copy whose sha256
     was checked as it was written. Raises PinnedLoadRefused when the pin names no private store for the source
@@ -321,13 +357,18 @@ def private_pinned_sql(
     from health_data_registry import private
 
     model = f"stg_{dataset_id}"
-    entry = inputs.get(dataset_id)
-    store = entry.get("private_store") if isinstance(entry, dict) else None
+    pinned = inputs.get(dataset_id)
+    store = pinned.get("private_store") if isinstance(pinned, dict) else None
     if not isinstance(store, dict):
         raise PinnedLoadRefused(
             f"{dataset_id} is a private-tier source and the build's pin names no private store for it, so {model} "
             "was not built; pin the build with `health-data-registry pin-build --private-tier` before a build "
             "that turns the private tier on"
+        )
+    if store.get("selection") != private.selection_digest(entry):
+        raise PinnedLoadRefused(
+            f"{dataset_id}: its infection_tags or the word rules changed since the build was pinned, so {model} was "
+            "not built; pin the build again"
         )
     partitions = store.get("partitions") or []
     if not partitions:
@@ -356,6 +397,7 @@ def private_pinned_sql(
                 "dataset, or pin the build again."
             )
         files.append((copy, str(got)))
+    files = served_files(entry, files, copies)
     return private_read_sql(files, str(store.get("version")), fields, stored_as), None
 
 
@@ -431,6 +473,15 @@ def control_plane_sql(root: Path, table: str, pinned: dict[str, Any] | None = No
     return " ".join(("SELECT * FROM", f"(VALUES {rows})", f"AS t({', '.join(_q(n) for n in names)})"))
 
 
+def catalog_entry(root: Path, dataset_id: str) -> CatalogEntry:
+    """One source's catalog entry, as the registry reads it."""
+    from health_data_registry.registry import CatalogEntry
+
+    return CatalogEntry.model_validate(
+        load_yaml((root / "catalog" / f"{dataset_id}.yaml").read_text("utf-8"))
+    )
+
+
 class Plugin(BasePlugin):
     """Resolves `source('raw', <id>)` to the pinned load, or without a pin the one LATEST names, and
     `source('private_raw', <id>)` to the source's private store (module docstring)."""
@@ -451,6 +502,7 @@ class Plugin(BasePlugin):
         self.inputs: dict[str, Any] | None = None
         self.control_plane: dict[str, Any] | None = None
         self.copies: Path | None = None
+        self._copies_lock = threading.Lock()
         if not pin:
             if build_id:
                 raise PinnedLoadRefused(
@@ -476,9 +528,15 @@ class Plugin(BasePlugin):
             )
         self.inputs = pinned["inputs"]
         self.control_plane = pinned["control_plane"]
-        # A private folder (mode 0700) for the copies dbt reads; removed when the dbt process ends.
-        self.copies = Path(tempfile.mkdtemp(prefix="hdr-pinned-"))
-        atexit.register(shutil.rmtree, self.copies, True)
+        self._copies_dir()
+
+    def _copies_dir(self) -> Path:
+        """A private folder (mode 0700) for the copies dbt reads; removed when the dbt process ends."""
+        with self._copies_lock:  # dbt loads sources on parallel threads
+            if self.copies is None:
+                self.copies = Path(tempfile.mkdtemp(prefix="hdr-pinned-"))
+                atexit.register(shutil.rmtree, self.copies, True)
+            return self.copies
 
     def configure_connection(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._con = conn  # the relation load() returns must read the database dbt writes to
@@ -486,6 +544,42 @@ class Plugin(BasePlugin):
         conn.execute("CREATE SCHEMA IF NOT EXISTS raw")
         conn.execute("CREATE SCHEMA IF NOT EXISTS control_plane")
         conn.execute(f"CREATE SCHEMA IF NOT EXISTS {PRIVATE_SCHEMA}")
+
+    def _load_private(
+        self, con: duckdb.DuckDBPyConnection, source_config: SourceConfig, fields: list[str]
+    ) -> duckdb.DuckDBPyRelation:
+        """`source('private_raw', <id>)`: the pinned partitions of the source's private store, or without a pin its
+        complete ones."""
+        stored_as = source_config.meta.get("stored_as")
+        stored = {str(k): str(v) for k, v in stored_as.items()} if isinstance(stored_as, dict) else None
+        # The catalog entry says which stored rows are served (served_files); a missing or bad one fails the
+        # source, never reads it whole.
+        entry = catalog_entry(self.root, source_config.identifier)
+        if self.inputs is not None and self.copies is not None:
+            sql, warning = private_pinned_sql(
+                self.lake,
+                source_config.identifier,
+                fields,
+                self.inputs,
+                copies=self.copies,
+                stored_as=stored,
+                entry=entry,
+            )
+        else:
+            # transform_gen writes the store's declared kind on every private raw source (#768).
+            kind = source_config.meta.get("private_store")
+            sql, warning = private_load_sql(
+                self.lake,
+                source_config.identifier,
+                fields,
+                stored,
+                kind=str(kind),
+                entry=entry,
+                copies=self._copies_dir() if entry.served_by_infection_tag else None,
+            )
+        if warning:
+            print(f"WARNING: {warning}", file=sys.stderr)
+        return con.cursor().sql(sql)
 
     def load(self, source_config: SourceConfig) -> duckdb.DuckDBPyRelation:
         if self._con is None:
@@ -496,26 +590,7 @@ class Plugin(BasePlugin):
             )
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
         if source_config.schema == PRIVATE_SCHEMA:
-            stored_as = source_config.meta.get("stored_as")
-            stored = {str(k): str(v) for k, v in stored_as.items()} if isinstance(stored_as, dict) else None
-            if self.inputs is not None and self.copies is not None:
-                sql, warning = private_pinned_sql(
-                    self.lake,
-                    source_config.identifier,
-                    fields,
-                    self.inputs,
-                    copies=self.copies,
-                    stored_as=stored,
-                )
-            else:
-                # transform_gen writes the store's declared kind on every private raw source (#768).
-                kind = source_config.meta.get("private_store")
-                sql, warning = private_load_sql(
-                    self.lake, source_config.identifier, fields, stored, kind=str(kind)
-                )
-            if warning:
-                print(f"WARNING: {warning}", file=sys.stderr)
-            return self._con.cursor().sql(sql)
+            return self._load_private(self._con, source_config, fields)
         # transform_gen writes live_only, true or false, on every raw source. A missing or non-boolean mark (a
         # misspelled key, a lost line) fails the build rather than reading the load as a stored source's, and both
         # readers take it as a required argument.

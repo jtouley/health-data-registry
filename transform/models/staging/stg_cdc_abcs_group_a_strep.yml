@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
     contract_id: cdc_abcs_group_a_strep
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: year
@@ -51,7 +50,7 @@ models:
     description: 'What the figure measures: Case rates, Death rates or Syndromes (rates per 100,000), Number of
       cases and deaths (counts), an emm type (emm 1 to emm 92) or Other (the share of typed isolates of that emm
       type, or of all other types), or Antibiotic resistance (the share of isolates not susceptible to an antibiotic
-      as CDC reports it, resistant or nonsusceptible not yet confirmed; or the number of isolates).'
+      as CDC reports it, resistant or nonsusceptible not established; or the number of isolates).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -67,7 +66,7 @@ models:
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates (Overall
       or Age for death rates); ALL for counts; the syndrome for Syndromes; the antibiotic (as CDC writes it, e.g.
       Clindamycin**, with a footnote mark whose meaning is not in the data) or Number of isolates for Antibiotic
-      resistance; and for an emm type or Other, a whole number whose meaning is not stated (see openQuestions).'
+      resistance; and for an emm type or Other, a whole number whose meaning is not stated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -90,15 +89,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_abcs_group_a_strep_viewby2_filled
-        config:
-          severity: warn
   - name: units
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent (whose values here lie
-      between 0 and 1, see openQuestions), or Counts.'
+      between 0 and 1), or Counts.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -121,11 +115,6 @@ models:
       unit: 'see units: /100000, Percent (a value between 0 and 1) or count'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_abcs_group_a_strep_value_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

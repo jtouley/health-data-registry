@@ -15,8 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
-    contract_version: 0.3.2
-    contract_status: draft
+    contract_version: 0.3.3
   data_tests:
   - odcs_check:
       name: ahead_ehe_indicators_has_rows
@@ -56,10 +55,8 @@ models:
           dimension: completeness
           rule: every_indicator_year_has_every_place
           contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 rows for
-            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). The sheet''s
-            data end where AHEAD''s notes begin, read by a fixed footer length (catalog skip_footer_rows): if the
-            notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that.'
+          checks: Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 rows for
+            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a).
   - odcs_check:
       name: ahead_ehe_indicators_indicator_is_one_of_the_six
       arguments:
@@ -336,7 +333,7 @@ models:
           rule: fill_rate_percentage_upper_95
           contract: contracts/ahead_ehe_indicators.odcs.yaml
           checks: 'No row has a value for upper bound of the published 95% interval: of the percentage on knowledge
-            of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions).'
+            of status rows, of the incidence rate per 100,000 on incidence rows.'
   - odcs_check:
       name: ahead_ehe_indicators_fill_rate_relative_standard_error
       arguments:
@@ -491,7 +488,7 @@ models:
   - name: percentage_lower_95
     data_type: double
     description: Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
-      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).
+      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -502,7 +499,7 @@ models:
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows (see openQuestions).'
+      incidence rate per 100,000 on incidence rows.'
     meta:
       logical_type: number
       physical_type: DOUBLE

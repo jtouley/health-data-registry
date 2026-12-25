@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hiv_incidence
 name: New HIV infections (per 1000 uninfected population)
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/Indicator", description: "GHO indicator list giving the code and name"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/SEX/DimensionValues", description: "GHO codes of the SEX dimension (SEX_BTSX Both sexes, SEX_FMLE Female, SEX_MLE Male, SEX_NOA Not applicable), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.who.int/data/gho/indicator-metadata-registry/imr-details/4752", description: "WHO indicator metadata (IMRID 4752, linked from the indicator page, read 2026-11-25): definition, method of estimation (modelling, Spectrum), unit 'Cases per 1000 population'"}
+context:
+  instructions: "WHO's modelled estimates of new HIV infections per 1000 uninfected people per year, with uncertainty bounds, for countries, WHO regions and the globe, for both sexes, females and males."
 servers:
   - id: who_gho
     server: ghoapi.azureedge.net
@@ -27,6 +29,29 @@ schema:
     logicalType: object
     description: "One row per place, year and sex."
     dataGranularityDescription: "place (country, WHO region or global) x year x sex"
+    context:
+      instructions: "Read one place, year and sex: the estimate with its low and high bounds."
+      constraints:
+        - id: modelled-not-diagnoses
+          constraint: "Do not present an estimate as reported HIV diagnoses or a count of cases."
+        - id: bounds-with-estimate
+          constraint: "Do not quote an estimate without saying its uncertainty bounds, and do not call them a 95% interval. WHO does not state the level in what was read."
+        - id: per-1000-uninfected
+          constraint: "Do not set this beside a rate per 100,000 population without saying it is per 1000 uninfected people."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.who.int/data/gho/indicator-metadata-registry/imr-details/4752"}
+        - id: sexes-not-added
+          constraint: "Do not add the female and male rates without saying that the sum is not a rate. WHO publishes its own estimate for both sexes."
+        - id: limits-not-exact
+          constraint: "Do not give a figure WHO prints with < or > without saying that it is a limit, not an exact value."
+        - id: age-not-stated
+          constraint: "Do not say which ages a rate covers. The rows do not say."
+        - id: missing-country-not-zero
+          constraint: "Do not read a country with no row, the United States among them, as zero."
+      verifiedStatements:
+        - question: "What is WHO's estimated rate of new HIV infections in South Africa in the latest year, with its bounds?"
+        - question: "How do the estimates for women and men in Kenya compare in the latest year?"
+        - question: "How has the estimated rate in the African Region changed since 2010?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/SDGHIV"}
     customProperties:

@@ -15,7 +15,6 @@ models:
     contract: contracts/cms_hai_state.odcs.yaml
     contract_id: cms_hai_state
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cms_hai_state_has_rows
@@ -110,7 +109,7 @@ models:
     data_type: varchar
     description: The state, DC or territory, by its two-letter postal code as CMS writes it (PR, GU, VI, AS and
       MP are territories). The figure pools that place's reporting hospitals; whose state a hospital is counted
-      in is an open question.
+      in isn't established.
     meta:
       logical_type: string
       physical_type: VARCHAR
