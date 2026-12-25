@@ -367,11 +367,13 @@ def _config_change(root: Path, head: ChangeConfig, base_config: ChangeConfig) ->
         by_base = contract_history.readable_without_decision(
             root, cid_dir.name, version, current, base_config
         )
-        for v, s in sorted(by_base - by_head):
+        # A model or control-plane contract is no source's data, so no release or private copy stops being read.
+        served = PurePosixPath(cpath).parent.as_posix() == CONTRACTS.as_posix()
+        for v, s in sorted(by_base - by_head) if served else []:
             notes.append(
                 f"{cid_dir.name}: with this change-class config the server will stop reading data built with {v} "
-                f"(sha256 {s[:12]}...) until a release is rebuilt, unless a decision covers it; main's config "
-                "reads it without one"
+                f"(sha256 {s[:12]}...) until a release is rebuilt (or, for a private source, its private copy is "
+                "filled again), unless a decision covers it; main's config reads it without one"
             )
         for v, s in sorted(by_head - by_base):
             found.append(
@@ -497,16 +499,23 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     return found, notes
 
 
+# The refspec creates origin/main: in a single-branch clone, `git fetch origin main` writes only FETCH_HEAD.
+MAIN_REFSPEC = "+main:refs/remotes/origin/main"
+
+
+def _is_shallow(root: Path) -> bool:
+    try:
+        return _git(root, "rev-parse", "--is-shallow-repository").strip() == b"true"
+    except (OSError, RuntimeError):
+        return False  # not a git checkout; the failure itself already says what is wrong
+
+
 def _say_if_shallow(root: Path) -> None:
     """After a failure in a shallow clone, say so: history that is cut off makes findings that aren't true."""
-    try:
-        shallow = _git(root, "rev-parse", "--is-shallow-repository").strip() == b"true"
-    except (OSError, RuntimeError):
-        return  # not a git checkout; the failure above already says what is wrong
-    if shallow:
+    if _is_shallow(root):
         print(
             "contract versions: this clone is shallow, so git history is cut off and the result above may be wrong; "
-            "run `git fetch --unshallow origin main`, then `make contract-versions` again.",
+            f"run `git fetch --unshallow origin {MAIN_REFSPEC}`, then `make contract-versions` again.",
             file=sys.stderr,
         )
 
@@ -535,12 +544,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "contract versions: no merge base (a push to main or a scheduled run), so nothing to compare"
             )
             return 0
+        shallow = _is_shallow(a.root)
+        fetch = f"git fetch {'--unshallow ' if shallow else ''}origin {MAIN_REFSPEC}"
+        why = "this clone is shallow, so git history is cut off. " if shallow else ""
         print(
-            "contract versions: no merge base, so the check could not run. Fetch main (git fetch origin main) "
-            "and run `make contract-versions` again.",
+            f"contract versions: no merge base, so the check could not run. {why}Run `{fetch}`, then "
+            "`make contract-versions` again.",
             file=sys.stderr,
         )
-        _say_if_shallow(a.root)
         return 1
     try:
         found, notes = check(a.root, a.base, a.also_history)

@@ -308,6 +308,11 @@ def test_a_config_change_that_stops_an_earlier_text_being_read_is_noted_not_fail
     before = _contract(root, DS).read_bytes()
     old, _new = _bump(root, DS, _reword, "patch")
     _keep(root, DS, before)
+    # The same pair as a model contract: kept and no longer read, but no server data hangs on it.
+    model = root / "contracts" / "models" / "fct_toy.odcs.yaml"
+    model.parent.mkdir(parents=True)
+    model.write_text(_contract(root, DS).read_text(encoding="utf-8").replace(DS, "fct_toy"), encoding="utf-8")
+    _keep(root, "fct_toy", before.replace(DS.encode(), b"fct_toy"))
     base = _commit(root, "a metadata bump, its earlier text kept")
     assert load_registry(root).get(DS).metadata_from
     config = root / "contracts" / "_change_classes.yaml"
@@ -319,6 +324,10 @@ def test_a_config_change_that_stops_an_earlier_text_being_read_is_noted_not_fail
     said = f"will stop reading data built with {old} "
     assert any(n.startswith(f"{DS}: ") and said in n for n in notes)
     assert not any(said in f for f in found)
+    assert not any("fct_toy" in n for n in notes)
+    assert contract_history.readable_without_decision(  # main's config does read the model's kept text
+        root, "fct_toy", _new, yaml.safe_load(model.read_bytes()), load_config(ROOT)
+    )
 
 
 def test_the_check_notes_an_earlier_text_the_new_version_no_longer_reads(tmp_path: Path) -> None:

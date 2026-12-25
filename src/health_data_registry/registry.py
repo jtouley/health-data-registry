@@ -2608,7 +2608,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
-    _check_evidence_hashes(top_custom.get("evidence"), expected_id)
+    _check_evidence(top_custom.get("evidence"), expected_id)
     oq = top_custom.get("openQuestions") or []
     _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
@@ -2725,16 +2725,34 @@ def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
     return out
 
 
+def _check_evidence(value: Any, where: str) -> None:
+    """Each evidence entry (a list of mappings, or one mapping) says when it was read (retrieved_at), and every
+    sha256 anywhere inside it is whole."""
+    for entry in value if isinstance(value, list) else [value]:
+        if isinstance(entry, Mapping) and not entry.get("retrieved_at"):
+            raise RegistryError(
+                f"{where}: an evidence entry has no retrieved_at: add the date you read the publisher's page or file "
+                f"(entry: {entry.get('url') or entry.get('read') or sorted(entry)})"
+            )
+    _check_evidence_hashes(value, where)
+
+
 def _check_evidence_hashes(value: Any, where: str) -> None:
-    """Every key of an evidence item that ends in sha256 (raw_sha256, rendered_text_sha256, ...) holds a whole
-    SHA-256, so a mistyped one fails validate. No key is required."""
-    for item in value if isinstance(value, list) else []:
-        for key, got in item.items() if isinstance(item, Mapping) else []:
-            if str(key).endswith("sha256") and not (isinstance(got, str) and _SHA256.fullmatch(got)):
-                raise RegistryError(
-                    f"{where}: the evidence entry's {key} is {got!r}, which is not a SHA-256: write the 64 lower-case "
-                    "hex characters (0-9 and a-f), in quotes"
-                )
+    """Every key ending in sha256 (raw_sha256, rendered_text_sha256, ...), at any depth of mappings and lists, holds a
+    whole SHA-256, so a mistyped one fails validate. No hash is required."""
+    if isinstance(value, list):
+        for item in value:
+            _check_evidence_hashes(item, where)
+    if not isinstance(value, Mapping):
+        return
+    for key, got in value.items():
+        if not str(key).endswith("sha256"):
+            _check_evidence_hashes(got, where)
+        elif not (isinstance(got, str) and _SHA256.fullmatch(got)):
+            raise RegistryError(
+                f"{where}: the evidence entry's {key} is {got!r}, which is not a SHA-256: write the 64 lower-case "
+                "hex characters (0-9 and a-f), in quotes"
+            )
 
 
 def _check_case_definitions(value: Any, where: str) -> None:

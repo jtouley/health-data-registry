@@ -774,7 +774,7 @@ lists every path in each:
 
 | Class | Bump | Compatible | What it covers |
 |---|---|---|---|
-| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type, guidance for AI tools (`context`), what a code means (an `enum` value's label and description): words for people |
+| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type, guidance for readers and AI tools (`context`), and what a code means (an `enum` value's label and description): words for people and AI tools |
 | rules | minor or major | never | quality rules, total-row predicates, partial places, labels that are not incidence, units, freshness, and the other read-time rules listed in the file: the checks ran when the release was built |
 | terms | minor or major | never | licence, redistribution, tier: what may be served or mirrored (hard rule 10) |
 | schema (the default for any path no rule names) | minor or major | never | fields, types, required, keys, source fields, code lists: what the raw layer holds or staging reads (hard rule 15) |
@@ -797,9 +797,10 @@ compares each changed contract with the merge base. It classifies with the stric
 
 It also fails a metadata-only bump that doesn't keep the merge base's exact text in
 `contracts/_history/<contract id>/<version>-<sha256>.yaml` (the message gives the `git show` that writes it), and
-any edit or removal of a file there. It only notes, without failing, each kept text that main's
-`_change_classes.yaml` reads and the pull request's doesn't: the server will stop reading data built with that version
-until a release is rebuilt, unless a decision covers it.
+any edit or removal of a file there. It only notes, without failing, each kept text of a source's contract that
+main's `_change_classes.yaml` reads and the pull request's doesn't (not of a model or control-plane contract): the
+server will stop reading data built with that version until a release is rebuilt (or, for a private source, its
+private copy is filled again), unless a decision covers it.
 
 **Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
 [ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
