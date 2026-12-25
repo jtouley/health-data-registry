@@ -456,3 +456,18 @@ def test_a_flag_columns_codes_come_from_its_enum() -> None:
 def test_a_flag_columns_codes_have_one_home_and_a_meaning_each(enum: str, extra: str, said: str) -> None:
     with pytest.raises(RegistryError, match=said):
         parse_contract(_flagged(enum, extra), expected_id="toy_cases")
+
+
+@pytest.mark.parametrize("key", ["raw_sha256", "rendered_text_sha256", "layout_sha256"])
+@pytest.mark.parametrize("bad", ["a" * 63, "a" * 65, "A" * 64, "g" * 64, 12, None])
+def test_a_mistyped_sha256_in_evidence_is_refused(key: str, bad: object) -> None:
+    def contract(item: dict[str, object]) -> dict[str, Any]:
+        doc: dict[str, Any] = yaml.safe_load(CONTRACT)
+        doc.setdefault("customProperties", []).append({"property": "evidence", "value": [item]})
+        return doc
+
+    parse_contract(contract({key: "0a" * 32}), expected_id="toy_cases")
+    no_hash = contract({"url": "https://example.gov/codebook"})  # no hash is required
+    parse_contract(no_hash, expected_id="toy_cases")
+    with pytest.raises(RegistryError, match=rf"toy_cases: the evidence entry's {key} is .*not a SHA-256"):
+        parse_contract(contract({key: bad}), expected_id="toy_cases")
