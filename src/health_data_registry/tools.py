@@ -258,7 +258,7 @@ def _part_text(value: Any) -> str:
         return "; ".join(f"{k}: {_part_text(v)}" for k, v in value.items())
     if isinstance(value, list | tuple):
         return "; ".join(_part_text(v) for v in value)
-    return str(value)
+    return getattr(value, "said", str(value))
 
 
 # The last decline built in this context, with its code, so the hosted server's counters can tell a decline from an
@@ -1818,12 +1818,15 @@ def describe_dataset(
             f"- condition={cond!r}"
             + (f" with one of the words {', '.join(repr(w) for w in gate)}" if gate else "")
             + ": "
+            # Series that read the same here (a condition's weekly, running-total and prior-year series) are said once.
             + "; ".join(
-                f"{x.label} ({x.measure}"
-                + (f", case status {x.case_status}" if x.case_status else "")
-                + (f", case definition: {x.case_definition}" if x.case_definition else "")
-                + ")"
-                for x in xs
+                dict.fromkeys(
+                    f"{x.label} ({x.measure}"
+                    + (f", case status {x.case_status}" if x.case_status else "")
+                    + (f", case definition: {x.case_definition}" if x.case_definition else "")
+                    + ")"
+                    for x in xs
+                )
             )
         )
     for b in s.breakdowns:
@@ -1852,15 +1855,7 @@ def describe_dataset(
             f"Where these names come from: {e.conditions.source}",
         ]
     lines += ["", "Values you can filter on (dimension_values):"]
-    columns_of = {d.name: d.column for d in s.dimensions}
-    for name, dv in info["dimension_values"].items():
-        shown = (
-            _period_text(dv) if "first" in dv else ", ".join(str(v) for v in dv["values"]) or "none listed"
-        )
-        # The column query_sql reads is named beside the filter's name whenever the two differ.
-        sql_col = columns_of.get(name, name)
-        shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
-        lines.append(f"- {shown_name} ({dv['from']}): {shown}")
+    lines += _filter_value_lines(ds, info["dimension_values"])
     lines += ["", "What each column means:"] + [f"- {col.name}: {col.description}" for col in c.columns]
     for col in c.columns:
         if col.meaning:
@@ -1915,7 +1910,40 @@ def describe_dataset(
     return "\n".join(lines) + "\n"
 
 
+def _filter_value_lines(ds: Dataset, dimension_values: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """describe_dataset's text line for each filterable dimension. A place spelled in two casings is one entry."""
+    s = ds.semantic
+    columns_of = {d.name: d.column for d in s.dimensions}
+    place_names = {x.location_dimension for x in s.series} | {x.location_dimension for x in s.generic_series}
+    lines = []
+    for name, dv in dimension_values.items():
+        if "first" in dv:
+            shown = _period_text(dv)
+        else:
+            said = one_per_casing(dv["values"]) if name in place_names else [str(v) for v in dv["values"]]
+            shown = ", ".join(said) or "none listed"
+            if len(said) < len(dv["values"]):
+                shown += f". {BOTH_CASINGS}"
+        # The column query_sql reads is named beside the filter's name whenever the two differ.
+        sql_col = columns_of.get(name, name)
+        shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
+        lines.append(f"- {shown_name} ({dv['from']}): {shown}")
+    return lines
+
+
 NO_VALUES = "not available: no copy of the data is on this computer yet, and this server's record of the source lists none"
+
+
+BOTH_CASINGS = "'A / B' is one place the publisher spells both ways; query_sql matches the spelling exactly, so give it both."
+
+
+def one_per_casing(values: Iterable[Any]) -> list[str]:
+    """One entry for each value, naming every casing it comes in ('AMERICAN SAMOA / American Samoa'), in first-seen
+    order: for text a person reads. Each spelling is kept as the publisher wrote it."""
+    spellings: dict[str, list[str]] = {}
+    for v in map(str, values):
+        spellings.setdefault(v.casefold(), []).append(v)
+    return [" / ".join(found) for found in spellings.values()]
 
 
 def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
@@ -4298,6 +4326,15 @@ def not_by_place(s: Series, locations: Sequence[str]) -> bool:
     return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
 
 
+def _count_as_whole(ds: Dataset, s: Series) -> Callable[[Any], Any]:
+    """How a series' value is given: a whole number of a count never as a float (14119, not 14119.0: a count held
+    in a decimal column). A rate, percent or estimate, and a number with a fraction, is left exactly as it is."""
+    kind = ds.semantic.measure(ds.semantic.metric(s.metric).measure).kind
+    if kind not in ("count", "record_count", "running_count"):
+        return lambda v: v
+    return lambda v: int(v) if isinstance(v, float) and v.is_integer() else v
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -4341,6 +4378,7 @@ def series_rows(
     )
     rows: list[SeriesRow] = []
     at = {c: i for i, c in enumerate(out["columns"])}
+    counted = _count_as_whole(ds, s)
 
     def get(r: Sequence[Any], name: str) -> Any:
         return r[at[name]] if name in at else None
@@ -4400,7 +4438,7 @@ def series_rows(
             )
         status += apart  # which of two published figures for one place and year this is
         rows.append(
-            SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
+            SeriesRow(label, year, counted(r[n_keys]), status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
         )  # fmt: skip
         r_status = str(get(r, "restated_status") or "")
@@ -4410,7 +4448,7 @@ def series_rows(
                 f"({r_status}); kept apart from the year-end figure, never merged with it"
             )
             rows.append(
-                SeriesRow(label, year, get(r, "restated"), revised, None, None, get(r, "restated_flag"),
+                SeriesRow(label, year, counted(get(r, "restated")), revised, None, None, get(r, "restated_flag"),
                           "subsequent_year_restatement", partial)
             )  # fmt: skip
     return rows, unmatched, str(out["method"])
@@ -5654,6 +5692,23 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
     )
 
 
+def _first(places: Sequence[str]) -> str:
+    """The first 80 places, comma separated, with " ..." when there are more."""
+    return ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+
+
+class _SaidAs(str):
+    """A part's value that reads differently in a text answer: JSON holds the string itself, text prints `said`
+    (_part_text). A decline is built once and rendered either way (_or_nearest), so it carries both."""
+
+    said: str
+
+    def __new__(cls, value: str, said: str) -> _SaidAs:
+        out = super().__new__(cls, value)
+        out.said = said
+        return out
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -5681,7 +5736,7 @@ def matched_nothing(
             # A state row that covers only part of the state (NNDSS New York leaves out New York City) may not
             # hold the place asked for, so it is never offered as the nearest thing served.
             partial = {name for raw, name in by_raw.items() if col.partial_note(str(raw))}
-            available[f"{ds.id} places"] = ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+            available[f"{ds.id} places"] = _SaidAs(_first(places), _first(one_per_casing(places)))
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
