@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
-    contract_version: 0.3.3
+    contract_version: 0.3.4
   data_tests:
   - odcs_check:
       name: ahead_ehe_jurisdictions_has_rows
@@ -56,12 +56,10 @@ models:
           dimension: completeness
           rule: every_indicator_year_has_every_place
           contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-          checks: 'Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places
-            for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place
-            is a state and county together, and the rule counts distinct places per indicator-year, not rows, so
-            a repeated place can''t hide a missing one. The sheet''s data end where AHEAD''s notes begin, read by
-            a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would
-            be cut off, and this rule fails on exactly that.'
+          checks: Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places for
+            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place is a
+            state and county together, and the rule counts distinct places per indicator-year, not rows, so a repeated
+            place can't hide a missing one.
   - odcs_check:
       name: ahead_ehe_jurisdictions_county_names_one_place
       arguments:
@@ -447,7 +445,7 @@ models:
     description: 'The EHE county or jurisdiction, as AHEAD names it: a county (''Wayne County''), with the state
       in brackets where the name repeats in other states (''Orange County (CA)''), the District of Columbia, or
       San Juan Municipio. The 50 names on the sheet on 2026-12-11 are listed below, each in one state (county_names_one_place).
-      Whether AHEAD''s Wayne County includes the City of Detroit is not stated (openQuestions).'
+      Whether AHEAD''s Wayne County includes the City of Detroit is not stated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -554,7 +552,7 @@ models:
     data_type: double
     description: 'Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
       On incidence rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the
-      incidence rate per 100,000''s, which isn''t confirmed (see openQuestions).'
+      incidence rate per 100,000''s, which isn''t confirmed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -566,10 +564,9 @@ models:
     data_type: double
     description: 'Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
       On incidence rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which
-      isn''t confirmed (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can and a share
-      cannot (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above
-      100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as
-      published.'
+      isn''t confirmed. On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb
+      County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status
+      bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.'
     meta:
       logical_type: number
       physical_type: DOUBLE

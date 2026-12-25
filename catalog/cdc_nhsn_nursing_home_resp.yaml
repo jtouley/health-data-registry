@@ -45,6 +45,9 @@ caveats:
   in the reporting homes (the column beside), not a state''s people.'
 - The USA and Region rows are CDC's own totals, never added to the states.
 - CDC says reporting errors may remain and data that appear invalid may be excluded.
+- CDC doesn't say what other empty cells mean; an empty cell is not a zero.
+- '''Up to date'' counts residents up to date during the week, and CDC doesn''t say clearly what population the figure
+  is measured against.'
 gbd:
   location_column: jurisdiction
   causes:

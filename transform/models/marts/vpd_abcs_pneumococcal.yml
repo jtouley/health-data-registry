@@ -165,7 +165,7 @@ models:
     data_type: varchar
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s
       cell is empty'' (no missing code is published, so whether the drug was not yet tested or the cell was suppressed
-      is an open question in the source contract). Every row is kept and qualified, never dropped or filled.'
+      isn''t established in the source contract). Every row is kept and qualified, never dropped or filled.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -194,9 +194,9 @@ models:
         name: vpd_abcs_pneumococcal_is_total_row_not_null
   - name: unit_note
     data_type: varchar
-    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
+    description: 'What isn''t established about the row''s unit, on every row: a figure labelled Percent is published
       from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes
-      no value (#692).'
+      no value.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -212,9 +212,9 @@ models:
     description: 'Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas,
       CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which
       counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number
-      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which (#683, #703).
-      Any other row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and
-      a warning test counts such rows (#705).'
+      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which. Any other
+      row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and a warning
+      test counts such rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -229,8 +229,8 @@ models:
     data_type: varchar
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate, a share or
       a number of isolates, never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance
-      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals (#683, #703). Not
-      stated, pointing to coverage_note, for any row the coverage note does not yet describe (#705).'
+      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals. Not stated, pointing
+      to coverage_note, for any row the coverage note does not yet describe.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -245,12 +245,12 @@ models:
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
       or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate
-      for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs,
-      not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate
-      (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by
-      state, with whether the rates are crude for the areas or projected not yet confirmed. Any other row (none
-      in the source contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning
-      test counts such rows (#705).'
+      for the United States is not stated. A figure labelled Percent: a share of cases or isolates from ABCs, not
+      by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit
+      Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state,
+      with whether the rates are crude for the areas or projected not established. Any other row (none in the source
+      contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such
+      rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -8,6 +8,103 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.8] - 2026-12-25
+
+Answers now keep to facts about the data. This version also gives a group's own rate, finds everyday disease names,
+says when a year you asked about is missing, and says more about what a comparison or trend can support.
+
+**If you used 0.1.7 for any of these, check the figures again:**
+
+- A question by a short or everyday name ("HIV infection", "CRE", "P&S syphilis", "Shiga toxin-producing
+  Escherichia coli"): "HIV infection" missed some figures, new diagnoses included.
+- A rate, comparison, trend, age adjustment or unusual-week check: it did not say what the data checks had found.
+- A range of years: a year with no figure for your place was skipped without a word.
+- A crude or age-adjusted rate from a very large count: the lower end of its 95% interval was too high (by 0.3 cases
+  at 250,000, by 990 at 10 million).
+- A provisional or part-year figure set beside GBD's: it was offered as a possible counterpart.
+- Case reports of infections of heart-assist devices, septal occluders, vascular stents, dialysis shunts or vena cava
+  filters: they were largely missing, so search again.
+
+### Changed
+
+What an answer says:
+
+- **Notes are about the data:** suppressed, provisional and flagged values, coverage gaps, case-definition changes and
+  publishers' warnings.
+- **What the data checks found** is said as a plain fact about the publisher's data, only where it bears on the figure
+  you asked for. `describe_dataset` lists everything found.
+- **Everyday names** ("C. diff", "CLABSI", "West Nile", "ILI") come with a note on what the figure counts. For CMS
+  hospital infection ratios, MRSA and C. difficile count hospital-onset, laboratory-identified events only.
+- **Comparisons and trends** say when a case definition or a counted group changed (including TB by race and
+  ethnicity at 2003), when a sum is only a minimum because values are suppressed, and when two tables print one total.
+- A footnote-marked year, such as CDC's "2024*", is shown as printed, and the mark is explained.
+- A question about a state to a source that reports by HHS region says which region holds it and what to ask next.
+  A variant name on its own ("XFG", "JN.1") is read as that variant.
+- RESP-NET answers say when influenza's season starts and ends, and that figures by group exist only for all sites
+  combined.
+- Whole counts print as whole numbers (420, not 420.0).
+
+Finding prior work:
+
+- `find_prior_work` also searches other names for organisms and procedures (transplants, LVAD and RVAD, mycotic
+  aneurysm, nontuberculous mycobacteria, TAVR and TAVI), says which names it searched, links the same search on PubMed, and answers much faster.
+- CROI abstracts are searchable while a year is still being read; the answer says how much of the year it covers. A
+  year no longer waits for abstract pages the conference's site has removed; the answer says how many are missing.
+- For meetings that cover more than infection, it says only the abstracts read as about infection were searched.
+
+Speed:
+
+- Sources that were read from the publisher for every question are now answered from a saved private copy where
+  there is one. The answer says when the figures were read and what period they run through.
+- Moving between counties of a source read page by page reads only the pages not already held.
+
+### Added
+
+- **Rates by group.** `get_rate` takes sex, age group and race or ethnicity, and `compare_rates` compares two groups,
+  wherever the publisher gives the group's own rate, percent or estimate. No rate is worked out from a group's count.
+- `describe_dataset` says how to read a source's figures, what not to do with them and which questions they answer,
+  for Detroit's and Michigan's dashboards, many CDC and NCHS tables, the conference abstracts and Census populations.
+- **More case reports.** Published case reports now also cover infections in organ and stem cell transplant
+  patients, in pregnancy, after travel and in immunosuppressed patients (HIV included). Until each year has been read
+  again, answers say it is only partly covered.
+- A list of conference abstracts says how to check whether one became a paper, and the setup guide covers the
+  optional OpenAlex connector.
+- Answers say when CDC counts more rows than were loaded, when a source has far fewer rows than in the last release,
+  and when two rows share the details that should identify one.
+- STI and HIV state tables say whether a row is the nation, a state or a territory.
+- New data product tables: hepatitis deaths, kindergarten vaccination coverage and exemptions, and CDC's ABCs
+  pneumococcal, *Haemophilus influenzae* and meningococcal surveillance.
+
+### Fixed
+
+- **Missing years are said.** For example: "CDC's file has no figure for Michigan for 2022."
+- **Exact 95% intervals** are right at any count, and a percent change's interval is worked out from unrounded
+  bounds.
+- **GBD comparisons.** A provisional or part-year figure is no longer shown as a possible counterpart of GBD's figure
+  for the year; the row says why.
+- **Vaccine questions** find coverage figures: "Tdap coverage among adolescents" lists the right source first, a
+  vaccine's name alone says which coverage figures there are, and "up to date" is read as one phrase.
+- **British and American spellings and plurals** (hospitalisation, gonorrhoea, vaccine) find the same sources.
+- The list of sources names every place level you can ask for (region, city and WHO region were missing), and source
+  descriptions no longer point to the registry's internal field names.
+- **Everyday names find the same figures** as the publisher's own name for the condition.
+- **Michigan's weekly COVID-19 and influenza immunization coverage** is answered again.
+- **Conference abstracts** from IDWeek, SHEA, APIC, ICID and five other meetings keep superscripts (10^5, not "10 5")
+  and symbols such as "<" once each year is next read from the publisher's records; until then, check such numbers at
+  the abstract's link. Where a copy loses raised and lowered characters, the answer says so and names the abstracts.
+  Stored CROI abstracts are read again from their saved pages (10^5, not 105).
+- **Abstracts already held** are no longer lost when a publisher's records list fewer of a meeting's abstracts.
+- **PubMed case reports** now take in infections of heart-assist devices, septal occluders, vascular stents, dialysis
+  shunts and vena cava filters.
+- A source read page by page from a slow publisher now declines at the start, with a plain reason, instead of running
+  out of time part way.
+- A source read live that this server's copy doesn't match says so plainly and gives the publisher's page.
+- AHEAD's HIV figures and CDC's annual STI tables are no longer read with the last rows missing if a file is cut short.
+- Detroit's measles vaccination is described as a percent, and COVID-19 vaccination by place as a share of 1.
+- Accented letters and dashes survive on publishers' older pages.
+- The hepatitis cases table no longer says it has HHS region rows, and the guides no longer say that data failing a
+  check is withheld: it is used, with a note.
+
 ## [0.1.7] - 2026-12-25
 
 This version fixes answers that gave one place's or one infection's figures for another. It adds 21 World Health
@@ -2450,7 +2547,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.8
 [0.1.7]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.7
 [0.1.6]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.6
 [0.1.5]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.5

@@ -14,7 +14,7 @@ import duckdb
 import pytest
 
 from health_data_registry import analysis, tools
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.query import Engine
 from tests.mdhhs_pdf_helpers import (
     compared_by_race,
@@ -77,7 +77,7 @@ def test_every_label_rule_reads_a_row_of_the_fixtures(both_editions: Engine, sou
 
 def _mart(eng: Engine, source: str, records: list[dict[str, Any]], where: str) -> list[tuple[Any, ...]]:
     con = duckdb.connect(":memory:")
-    load_live(con, eng.registry.get(source), records, provenance=("test", "x"))
+    load_live(con, eng.registry.get(source), records, provenance=LiveProvenance("test", ("0" * 64,)))
     return con.execute(
         f"SELECT DISTINCT place, population_group, transmission, sex, year, figure_note FROM {source} "
         f"WHERE {where} ORDER BY ALL"

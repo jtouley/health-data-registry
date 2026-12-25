@@ -54,7 +54,7 @@ def refresh(
             ds = registry.get(dataset_id)
             get = _fetcher(registry, FetchLog(lake, ds.id))  # one for every try: its pace and blocks hold
             m = refresh_dataset(ds, lake, get, max_rows=max_rows, waits=waits)
-        except LiveOnly as e:  # restricted terms: never stored, read live by the server
+        except LiveOnly as e:  # restricted terms: never in the public lake; the server serves it
             print(f"skip {dataset_id}: {e}")
             continue
         except Exception as e:  # report and carry on with the next dataset
@@ -172,6 +172,8 @@ def fill_private(
         )
     for name, why in summary.unread.items():
         print(f"FAIL {dataset_id}: partition {name} couldn't be read: {why}", file=sys.stderr)
+    if summary.stale is not None:
+        print(f"FAIL {dataset_id}: {summary.stale}", file=sys.stderr)
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
@@ -179,7 +181,7 @@ def fill_private(
             file=sys.stderr,
         )
         return 1
-    return 1 if summary.unread else 0
+    return 1 if summary.unread or summary.stale else 0
 
 
 def _missing_place_or_apa(registry: Registry) -> int:
@@ -352,10 +354,7 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     hosted = [ds for ds in registry if ds.entry.hosted]  # the release publishes these; count only them
     live = sum(ds.golive.ready for ds in hosted)
-    kept = sum(ds.golive.status == "grandfathered" for ds in hosted)
-    print(
-        f"ok   go-live checks: {live} passed, {kept} kept until they pass, {len(hosted) - live - kept} not passed yet (published, with a note)"
-    )
+    print(f"ok   go-live checks: {live} passed, {len(hosted) - live} not passed yet (published, with a note)")
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     from health_data_registry.format_choice import RubricError, load_rubric
 
@@ -577,6 +576,13 @@ def export_public(
     return 0
 
 
+def _served_line(reads: Sequence[str], contract_fields: Sequence[str]) -> str:
+    """What a passing drift check checked, naming the contract fields it didn't (a staging step makes them)."""
+    made = sorted(set(contract_fields) - set(reads))
+    unchecked = f"; not checked, because a staging step makes them: {', '.join(made)}" if made else ""
+    return f"all {len(set(reads))} fields it reads are served{unchecked}"
+
+
 def _drift_skip(entry: CatalogEntry) -> str | None:
     """Why the drift check doesn't ask the publisher about this source; None when it does."""
     from health_data_registry.adapters import capabilities
@@ -641,7 +647,7 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
-            print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
+            print(f"ok   {ds.id}: {_served_line(reads, [c.source_field for c in ds.contract.columns])}")
     if not read and source is None:
         print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
         return 1
@@ -1517,7 +1523,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     rd_sub = rd.add_subparsers(dest="readiness_cmd", required=True)
     rs = rd_sub.add_parser(
         "status",
-        help="each dataset: passed (live), kept until it passes (grandfathered), or pending, and what it still needs",
+        help="each dataset: passed (live) or pending, and what it still needs",
     )
     rs.add_argument(
         "--json", action="store_true", help="one JSON object, dataset id -> status and what is missing"

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_jurisdictions
 name: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions"
-version: 0.3.3
+version: 0.3.4
 status: draft
 domain: infectious_disease
 description:
@@ -115,7 +115,7 @@ schema:
         dimension: completeness
         severity: error
         type: sql
-        description: "Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place is a state and county together, and the rule counts distinct places per indicator-year, not rows, so a repeated place can't hide a missing one. The sheet's data end where AHEAD's notes begin, read by a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that."
+        description: "Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place is a state and county together, and the rule counts distinct places per indicator-year, not rows, so a repeated place can't hide a missing one."
         query: "SELECT COUNT(*) FROM (SELECT year, indicator FROM (SELECT DISTINCT year, indicator, state, county FROM {object}) GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(*) FROM (SELECT DISTINCT state, county FROM {object})))"
         mustBe: 0
       - id: county_names_one_place
@@ -498,8 +498,7 @@ customProperties:
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 423 percentages and 10 rates on 2026-12-11). Kept as stored (hard rule 15)."
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
       - "EHE targets: may they be recorded as a reviewed declaration (hard rule 1)? They are not in the workbook, so none is held or used here. AHEAD's page https://ahead.hiv.gov/about/methods/target-values/ (read 2026-12-25) says: 'For Incidence and Diagnoses, the stated EHE 2030 goal is a 90% reduction from baseline year (2017) and the stated 2025 target is a 75% reduction', and 'The stated 2030 and 2025 target values for other EHE indicators are as follows': Knowledge of Status 95%, Linkage to Care 95%, Viral Suppression 95%, PrEP Coverage 50%. Under its 'Sources' heading the page says its citations are placeholders."
-      - "Footer length: the sheet's data end 58 rows before its last row (two blank rows and notes I to XIV, 2026-12-11). AHEAD could change the notes; the every_indicator_year_has_every_place rule fails if data rows are cut, and a note row read as data has no year, which refuses the load. One shrink is not caught (exactly the size of the last indicator-year group); checking the skipped rows themselves is issue #599."
-      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). Of that, 98% is the State strata and Jurisdiction strata sheets this entry never reads; the Jurisdiction totals sheet is 772,551 bytes. A larger release would be refused, never half read. ahead_ehe_indicators reads another sheet of the same file and shares this headroom: one larger release stops both entries, and a question that reads both downloads and expands the workbook once for each (sharing one fetch is issue #687). The fix is not raising the shared 500,000,000-byte ceiling, which guards every https_file source against zip bombs: it is to cap only the parts a read actually opens (issue #600), after which this entry can go back to the default cap."
+      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit. A larger file would be refused, never half read. ahead_ehe_indicators reads another sheet of the same file, so one larger release stops both entries, and a question that reads both downloads the workbook once for each (issue #687). Should the limit be raised before AHEAD's file reaches it?"
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
   - property: evidence
     value:

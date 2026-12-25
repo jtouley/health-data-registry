@@ -273,8 +273,8 @@ models:
     description: 'The hepatitis series exactly as CDC labels it in the NNDSS weekly tables, one of sixteen labels
       for hepatitis A, B and C (acute, chronic and perinatal; Confirmed, Probable, or no case status named). CDC
       spells some labels two ways across years (''Hepatitis B, acute'' and ''Hepatitis, B, acute''): each spelling
-      is its own series, never added to the other, since whether they overlap is not confirmed. Labels without a
-      case status do not say which statuses their count includes.'
+      is its own series, never added to the other, since whether they overlap isn''t established. Labels without
+      a case status do not say which statuses their count includes.'
     meta:
       logical_type: string
       physical_type: VARCHAR

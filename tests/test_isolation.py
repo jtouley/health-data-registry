@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import isolation, live, private, quality, tools
+from health_data_registry import built_files, isolation, live, private, quality, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
 from health_data_registry.isolation import (
     POISONED,
@@ -824,11 +824,14 @@ def test_the_child_holds_the_parents_table_and_reruns_nothing(
 ) -> None:
     eng, dataset = handed_over(tmp_path, kind)
     source = job_source(eng, dataset)
-    assert source.kind == "table" and source.table is not None
+    if kind == "private":  # a store of rows is handed as its file
+        assert source.kind == "parquet" and source.path is not None
+    else:
+        assert source.kind == "table" and source.table is not None
     ran: list[str] = []
     for module, name in (
         (live, "load_live"), (live, "run_models"), (live, "run_rules"), (live, "check_rules"),
-        (live, "stage_entry"), (live, "stage_checked"), (quality, "run_rules"),
+        (live, "stage_compiled"), (live, "stage_checked"), (quality, "run_rules"),
     ):  # fmt: skip
         monkeypatch.setattr(module, name, lambda *a, _name=name, **k: ran.append(_name))
     child = isolation.build_connection((source,))
@@ -846,7 +849,8 @@ def test_every_private_or_live_table_the_server_holds_is_one_the_child_is_handed
     for kind in ("private", "private_models", "live"):
         eng, dataset = handed_over(tmp_path / kind, kind)
         held = {i for i, m in eng.manifests.items() if m.origin in ("private", "publisher")}
-        assert dataset in held and held == {s.dataset_id for s in eng._sources if s.kind == "table"}
+        handed = {s.dataset_id for s in eng._sources if s.kind in ("table", "parquet")}
+        assert dataset in held and held == handed
 
 
 def test_a_column_with_one_value_is_sent_and_held_once(tmp_path: Path) -> None:
@@ -914,7 +918,11 @@ def found(eng: Engine, words: str) -> tuple[list[str], str]:
         "SELECT * FROM idweek_abstracts WHERE doi IN (SELECT doi FROM _rows_idweek_abstracts)",
     ],
 )
-def test_query_sql_never_reads_the_table_behind_a_handed_over_one(tmp_path: Path, sql: str) -> None:
+def test_query_sql_never_reads_the_table_behind_a_handed_over_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sql: str
+) -> None:
+    # A store kept as a table (its file couldn't be written) holds a repeated column behind a view.
+    monkeypatch.setattr(built_files, "replace_table", lambda *a: None)
     eng = abstract_store(tmp_path)
     eng.isolation = Isolation()
     eng.manifest("idweek_abstracts")

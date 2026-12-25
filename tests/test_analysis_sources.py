@@ -90,19 +90,23 @@ UNREACHABLE = (
 
 
 @pytest.fixture
-def one_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Registry, Engine]:
+def one_unreadable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> tuple[Registry, Engine]:
+    code = getattr(request, "param", "publisher_unreachable")
     reg, eng = _registry(tmp_path, {OTHER: _other()})
     real = Engine.manifest
 
     def manifest(self: Engine, dataset_id: str) -> Any:
         if dataset_id == OTHER:
-            raise QueryRefused("publisher_unreachable", UNREACHABLE)
+            raise QueryRefused(code, UNREACHABLE)
         return real(self, dataset_id)
 
     monkeypatch.setattr(Engine, "manifest", manifest)
     return reg, eng
 
 
+@pytest.mark.parametrize("one_unreadable", ["publisher_unreachable", "live_models_stale"], indirect=True)
 def test_one_unreadable_source_never_sinks_a_rate(one_unreadable: tuple[Registry, Engine]) -> None:
     """hepvax F3: get_rate("Hepatitis C", 2022, ["West Virginia"]) failed on an unrelated source."""
     reg, eng = one_unreadable
@@ -347,9 +351,9 @@ def test_a_trend_says_when_the_contract_leaves_a_definition_change_unconfirmed(t
         reg, eng, condition="legionellosis", location="Ohio", fit_on="counts", fmt="json"
     )
     assert "refused" not in out and out["rows"][0][2] == "2015-2023"
-    assert not any("assumes the definition stayed the same" in n for n in out["notes"])
+    assert not any("assumes the case definition stayed the same" in n for n in out["notes"])
     (note,) = [n for n in out["notes"] if "may span a change of case definition" in n]
-    assert note == out["notes"][0] and "for example in 2020" in note and "not yet confirmed" in note
+    assert note == out["notes"][0] and "year of change isn't stated here" in note
     cmp = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2016,
                                  fmt="json")  # fmt: skip
     assert "refused" not in cmp and "may span a change of case definition" in cmp["notes"][0]

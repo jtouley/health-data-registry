@@ -102,7 +102,7 @@ models:
           rule: each_file_has_the_values_it_always_fills
           contract: contracts/cdc_sti_annual.odcs.yaml
           checks: 'Every row had a value in each column its file has (read 2026-12-12). A blank one is a gap: the
-            row is kept and shown as CDC sent it (ADR 0018), and reported for review.'
+            row is kept and shown as CDC sent it, and reported for review.'
   - odcs_check:
       name: cdc_sti_annual_each_file_holds_its_own_labels
       arguments:

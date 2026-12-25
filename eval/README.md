@@ -23,6 +23,8 @@ differences are listed below, so a later run can be compared with it.
 | `routing.py` | The routing check: compares main's and a change's rankings question by question ([The routing check](#the-routing-check)) |
 | `routing_rank.py` | Asks `search_datasets` and `suggest_datasets` each routing question and writes the rankings; runs any checkout's code |
 | `dev/routing_dev.jsonl` | The routing check's DEV questions: 60, each with its expected source ids |
+| `golden.py` | Asks the golden questions through the server, with no model, and compares each figure ([Golden questions](#golden-questions)) |
+| `golden_publisher.py` | Reads a golden question's figure from the publisher's own file, apart from the adapters and the lake |
 | `golive/` | The go-live prompts (`prompts/`), the evaluator's rubric and output schema, and `sets.jsonl` (sealed sets, sha256 only) |
 
 Quick start, on DEV: drive the questions through the server ([Driving a run](#driving-a-run)), score the run
@@ -316,11 +318,15 @@ blocked." when it finds one; the DEV report only counts them.
 
 [`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
+environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
 
-Every input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below. A
-typed value overrides it and is checked the same way. A run with every input blank still decrypts TEST and is
-logged as one use of it, so starting one is never a free click.
+A run decrypts TEST and, in `evaluate` mode, spends money, so the input `confirm` must be typed: exactly
+`decrypt TEST`, in either mode. It has no default, and the `inputs` job refuses anything else before any other check,
+any secret and the intent entry.
+
+Every other input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below.
+A typed value overrides it and is checked the same way. A confirmed run with those left blank decrypts TEST and is
+logged as one use of it.
 
 | Input | What it is | Blank means |
 |---|---|---|
@@ -397,20 +403,19 @@ created by title, or creates it, and asks in a warning for the number to be pinn
 
 ## Go-live runs
 
-Hard rule 17 (the maintainer's rule of 2 Dec 2026, amended by
-[ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026): a dataset passes the go-live checks
-only when its contract, semantic model and dbt models are in and pass validate,
-the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
-different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
-contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
-done, this is why we have eval, why would I review these"); `decide review` is available but not required. The thresholds and the model paths are control-plane config (`control_plane/golive.yaml`);
-`health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
-needs.
+Hard rule 17. The runs are optional: they happen only when the maintainer starts them, on the datasets they name, and
+they block and gate nothing ([ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md), amended 25 Dec 2026). A
+dataset passes the go-live checks only when its contract, semantic model and dbt models are in and pass validate, the
+conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
+different, newly written question set, each at least 80% correct with every question answered. A contract text that
+passes is reported as reviewed. Going live needs neither these runs nor `decide review`. The thresholds and the model
+paths are control-plane config (`control_plane/golive.yaml`); `health_data_registry.golive` reads them, and
+`health-data-registry readiness status` shows what each dataset still needs.
 
 With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `scorer_version`, each a list), a run
 counts only when all three of its own values are named there; without the block every recorded run counts, whatever
-judged it. A run that stops counting stays in the log, but its dataset is no longer passed, its answers carry the
-note below, and the next plans run it again (`ci.cooldown` doesn't hold those runs against it). To change the rubric,
+judged it. A run that stops counting stays in the log, but its dataset is no longer passed (`ci.cooldown` doesn't hold
+those runs against its next one). To change the rubric,
 a prompt (`drive_prompt.md`, which CI's answerer uses, included) or the scorer: first add the new value beside the old one in a config pull request (compute it with
 `golive_run.rubric_sha256()` or `golive_run.prompts_sha256()` on the changed files, or read `score.SCORER_VERSION`),
 then merge the change, then drop the old value in another config pull request, which is when earlier passes stop
@@ -418,38 +423,36 @@ counting. A test fails when the config doesn't accept the current three.
 
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way, and so is every restricted source, live or from its private store
-(ADR 0027). An answer from a dataset whose contract text hasn't passed carries one
-short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
+(ADR 0027). No answer says whether a dataset has passed (the maintainer's decision of 25 Dec 2026);
+`readiness status` and the release manifest do.
 
-A dataset the config lists under `grandfathered`, if any, is carried forward unchanged from the release named there until
-it passes or its entry is removed in a pull request of its own. Every other dataset is published from the week's own fetch.
+Every dataset is published from the week's own fetch.
 
 ### In CI
 
-[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline unattended, in the
-GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract and
-nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
-For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
-`ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest, fewest attempts
-at their current contract text first, then the oldest last attempt, then registry order, with ties taking turns
-from one run to the next, so a dataset that keeps failing, even before a run is recorded, never starves the others
-(#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull request
-is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at its
-contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
-eligible is listed with why, and the plan's summary lists every dataset that waits and why), it builds a fresh lake
-copy and the context pack, then for each of the config's
-focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
-thread and time limits), the set is registered by its sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the
-maintainer's age key and stored in the private ops dataset), the answerer
-(`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness
-record. The writer, answerer and judge models are the config's (`ci.writer_model`, `ci.answerer_model`,
-`ci.judge_model`), and a run counts toward going live only when its models are those. An export job appends the runs
-to the ops log, writes the job summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and
-files the fix items as issues (labelled type, area and priority, de-duplicated against every earlier one, open or
-closed). A last job opens a bot pull request with `GITHUB_TOKEN` that changes `control_plane/readiness_runs/` and
-nothing else, starts its CI by `workflow_dispatch` and closes any earlier open bot pull request it supersedes; the
-maintainer merges it. It needs the repository setting "Allow GitHub Actions to create and approve pull requests"
-(docs/dev/automation.md).
+[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline in the GitHub
+environment `eval` (main only). Only the maintainer starts it, by hand from main, naming the datasets; nothing starts
+it on a schedule, a push or a pull request. It is disabled in the repository's Actions settings, and only the
+maintainer enables it. For each named dataset that is unready, `hosting: public` and has complete models (`python -m
+eval.golive_ci plan`, capped by `ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order,
+then the rest, fewest attempts at their current contract text first, then the oldest last attempt, then registry
+order, with ties taking turns from one run to the next, so a dataset that keeps failing, even before a run is
+recorded, never starves the others (#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull
+request is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at
+its contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
+eligible is listed with why, and the plan's summary lists every named dataset that is left out and why), it builds a
+fresh lake copy and the context pack, then for each of the config's focuses: the writer writes a set whose every query
+is run read-only on the lake (within the config's row, memory, thread and time limits), the set is registered by its
+sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the maintainer's age key and stored in
+the private ops dataset), the answerer (`eval/drive.py`) answers through the real server, the judge scores it, and
+`golive_run record` writes the readiness record. The writer, answerer and judge models are the config's
+(`ci.writer_model`, `ci.answerer_model`, `ci.judge_model`), and a run counts toward a pass only when its models
+are those. An export job appends the runs to the ops log, writes the job summary (scores, answered rates, pass or
+fail, prompt-cache totals per dataset), and files the fix items as issues (labelled type, area and priority,
+de-duplicated against every earlier one, open or closed). A last job opens a bot pull request with `GITHUB_TOKEN` that
+changes `control_plane/readiness_runs/` and nothing else, starts its CI by `workflow_dispatch` and closes any earlier
+open bot pull request it supersedes; the maintainer merges it. It needs the repository setting "Allow GitHub Actions
+to create and approve pull requests" (docs/dev/automation.md).
 
 The `eval` environment needs two secrets, `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN`; the run fails closed and names
 any that is missing. Age sealing is optional: it is for the maintainer, who can then open a set or its fix items
@@ -578,13 +581,11 @@ counted in the run's `precheck_disagreements`.
 ### Who reads the result
 
 - `export-public` publishes every `hosting: public` dataset from the lake, each stamped with whether it passed and,
-  if not, what it still needs (`golive` in its source manifest). It carries a grandfathered one forward byte for
-  byte from the release it was kept from.
-- The release gate records the passed, kept and pending datasets with each verdict.
+  if not, what it still needs (`golive` in its source manifest).
+- The release gate records the passed and pending datasets with each verdict.
 - `hub.py` and the hosted server read every source the release holds; none is refused for the checks.
-- Every answer from a dataset that hasn't passed carries the one note above (`registry.standing_notes`).
-  `list_sources` shows `automated_checks` ("passed" or "not passed yet") and `list_caveats` adds the note;
-  `readiness status` keeps the details for maintainers.
+- No answer, `list_sources` or `list_caveats` says whether a dataset has passed; `readiness status` keeps the
+  details for maintainers.
 
 ## The routing check
 
@@ -717,3 +718,59 @@ To register a sealed set: write it as JSON lines (`id`, `question`, `expected_so
 it with `check-labels`, encrypt it with `age --encrypt --recipient <TEST's recipient>`, upload the ciphertext to the
 ops dataset under `routing/<ciphertext sha256>.age`, delete the plaintext, and set `SEALED` in a reviewed pull
 request. A new set replaces the old one; never edit one.
+
+## Golden questions
+
+A check for overall regressions that costs no model call. `eval/golden/questions.jsonl` is a fixed public list of
+questions a doctor would ask, each with the tool call that answers it and how to find the same figure in the
+publisher's own file. It holds no figure; [golden/README.md](golden/README.md) lists the sources left out. The figures are kept in the private ops dataset `ops-golden`
+([naming.md](../docs/dev/naming.md)), in one file that is only ever appended to; the last row of an id wins. Each row holds
+a hash of the question's call, match and check, so a changed question counts as not recorded until it is recorded again.
+
+`python -m eval.golden` makes each call through the real MCP server, on an empty lake, so it reads a public hub
+release. It has two modes:
+
+- **compare** (the default): the server's figure against the stored one, for the newest release or a named one. A
+  question with no stored figure is listed as not recorded yet and is not counted as right. With no stored file at
+  all, the run says so and ends red. Locally: `make golden FIGURES=<local file>`.
+- **record** (`--mode record --release release-YYYY-MM-DD`): the server's figure at that release against the
+  publisher's own file, read by `golden_publisher.py` with its own parsing. An equal figure is appended with the
+  release and the time. A different or unreadable one is never stored: it is listed with both figures and the
+  publisher's page as a possible bug, and the run ends red. Each figure is written as soon as it is checked, and
+  reading publishers stops after 15 minutes, so a slow one never loses the rest.
+
+One question per line of the file. Every key is required, and no other key is accepted:
+
+| Key | What it holds |
+|---|---|
+| `id` | The question's own id, used once |
+| `question` | The question in plain words |
+| `source_id` | A catalogued source whose licence allows redistribution (hard rule 10) |
+| `tool`, `args` | The tool call. The runner adds `fmt="json"`; `page` and `pin` are refused |
+| `expect` | `match` (columns and values that pick exactly one row of the answer), `column`, and `decimals` (both figures are rounded half up to that many places; required for a rate or a ratio) |
+| `year` | The year asked about. It must be over |
+| `publisher_page` | The https page a person opens to check |
+| `check` | Where the figure is in the publisher's file: a cell, `{"rate": {"count": <cell>, "population": <cell>, "per": 100000}}`, or `{"ratio": [<rate or cell>, <rate or cell>]}` |
+
+A cell is `{"url", "format", "match", "column"}`: the https file or query, `json`, `csv` or `xlsx`, the columns that
+pick exactly one row (compared as text) and the column that holds the figure. Four more keys are optional:
+`member` (one file inside a zip at `url`), `sheet` (an xlsx sheet, or the array inside a JSON object),
+`header_row` (1, the default, is the first; a CSV counts records; 0, for xlsx only, names the columns by their letters)
+and `source_id` (another catalogued source whose hosts this cell is fetched from).
+Only hosts the source's catalog entry names are fetched, one request at a time.
+
+A call or a read that fails, or matches no row or several, is "could not be checked", not a difference. Exit code:
+0 all the same, 1 a figure differs, 2 none differs but something could not be checked or is not recorded (a
+missing or wrong file included).
+
+In CI, [`golden.yml`](../.github/workflows/golden.yml) compares after each software release and after each
+refresh that published a data release, and runs either mode by hand from main. It runs after them and cannot delay
+or hold them.
+
+What it can't catch:
+
+- A model picking the wrong tool, or wording an answer badly: no model runs.
+- Anything about a source with no question.
+- Recent weeks and the current year: only years that are over are asked.
+- Whose mistake a change is. A publisher's own revision shows as a change. Open the publisher's page to tell.
+- A mistake in the question itself: a `check` that reads the wrong cell can agree with the same wrong call.

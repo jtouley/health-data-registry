@@ -49,6 +49,7 @@ caveats:
   state population.
 - Only the latest five weeks are shown; older weeks drop off and are not kept here.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every answer.
+- MDHHS's page doesn't say whether recent weeks are revised as hospitals report late.
 gbd:
   location_column: null
   causes:

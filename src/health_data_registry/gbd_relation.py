@@ -10,7 +10,7 @@ sentence, so a copied row or a joined table can't pass a background lookup off a
 - context_only: a dimension is known to differ. GBD's figure can be read as background beside the row, never as
   its counterpart, and no call is put on the row.
 - unresolved: a dimension the comparison needs isn't declared. The row keeps its call where the cause, measure and
-  place are known (an undeclared scope); GBD's figure is then shown as unconfirmed, with what isn't known.
+  place are known (an undeclared scope); the note says not to pair a GBD figure with the row, and why.
 
 The policy is declarative: each reason code names the relationship it implies and the words that explain it.
 Facts come from the contracts (gbdScope, partial places), the catalog (gbd.causes) and the semantic models
@@ -34,41 +34,47 @@ Scope = Literal["same", "broader", "narrower"]
 # Reason code -> (the relationship it implies, the plain words that explain it). Placeholders are filled from the
 # row's own facts in `relate`. The order here is the order reasons are listed in an answer.
 REASONS: dict[str, tuple[Relationship, str]] = {
-    "mapping_unknown": ("unresolved", "no GBD cause is mapped to this condition in this registry yet"),
+    "mapping_unknown": ("unresolved", "no GBD cause is listed for this condition"),
     "no_gbd_cause": ("context_only", "GBD has no cause for this condition ({no_cause})"),
     "year_outside_coverage": (
         "context_only",
         "GBD's estimates end in {gbd_last_year}, so GBD has no figure for {year}",
     ),
+    "period_incomplete": (
+        "context_only",
+        "this figure is provisional or covers only part of {year}, and GBD's is for the whole year",
+    ),
     "broader_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers more than {condition}"),
     "narrower_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers less than {condition}"),
     "scope_undeclared": (
         "unresolved",
-        "whether GBD's {gbd_scope_name} counts the same infections as {condition} isn't confirmed yet",
+        "GBD's {gbd_scope_name} isn't stated to count the same infections as {condition}",
     ),
     "measure_no_gbd_counterpart": ("context_only", "no GBD measure counts what this {measure} figure counts"),
     "measure_unsupported": (
         "context_only",
         "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so no pathogen lookup fits this row",
     ),
-    "measure_undeclared": ("unresolved", "which GBD measure matches this {measure} figure isn't declared"),
+    "measure_undeclared": ("unresolved", "no GBD measure is listed as matching this {measure} figure"),
     "partial_geography": ("context_only", "this row covers {area}; GBD models the whole place"),
     "geography_basis_unresolved": (
         "unresolved",
-        "it isn't settled whether places here are by facility or by patient residence (GBD is by residence)",
+        "places here may be by facility or by patient residence (GBD is by residence)",
     ),
     "area_not_keyed": (
         "unresolved",
-        "this row is one figure for {area}, which isn't matched to a GBD location in this registry",
+        "this row is one figure for {area}, which has no matching GBD location",
     ),
-    "location_unmatched": ("unresolved", "this place has no GBD location name in this registry"),
+    "location_unmatched": ("unresolved", "this place has no matching GBD location name"),
 }
 
 # How a GBD measure code reads in a sentence.
 MEASURE_WORDS = {"dalys": "DALYs", "ylds": "YLDs", "ylls": "YLLs"}
 # scope_undeclared's words when GBD's name and the condition's are the same, where "counts the same infections as
-# itself" would read as a contradiction: what is unconfirmed is the case definition.
-SAME_NAME_SCOPE = "whether GBD's {gbd_scope_name} uses the same case definition as these reported counts isn't confirmed yet"
+# itself" would read as a contradiction: what differs may be the case definition.
+SAME_NAME_SCOPE = (
+    "GBD's {gbd_scope_name} isn't stated to use the same case definition as these reported counts"
+)
 
 LEAD: dict[Relationship, str] = {
     "comparable_candidate": (
@@ -76,10 +82,7 @@ LEAD: dict[Relationship, str] = {
         "ascertainment before comparing"
     ),
     "context_only": "Background only, not this row's GBD counterpart",
-    "unresolved": (
-        "Not yet known whether GBD has a counterpart for this row (show any GBD figure beside it as unconfirmed, "
-        "and say what isn't known)"
-    ),
+    "unresolved": ("No GBD figure is listed as this row's counterpart, so don't pair it with one"),
 }
 
 
@@ -116,8 +119,16 @@ class RowFacts:
     )
     unkeyed_area: str | None = None  # one figure for an area with no place breakdown (a nation, pooled sites)
     basis_unresolved: bool = False
+    period_incomplete: bool = False  # the row's status says its period is provisional or not the whole year
     located: bool = True  # the place has a GBD location name
     gbd_last_year: int = 0
+
+
+def _time_reasons(f: RowFacts) -> list[str]:
+    """Why the row's year or period isn't the one GBD's figure is for. A year past GBD's last says only that."""
+    if f.year is not None and f.year > f.gbd_last_year:
+        return ["year_outside_coverage"]
+    return ["period_incomplete"] if f.period_incomplete else []
 
 
 def relate(f: RowFacts) -> Relation:
@@ -126,8 +137,7 @@ def relate(f: RowFacts) -> Relation:
     if not f.mapped:
         found.append("no_gbd_cause" if f.no_cause else "mapping_unknown")
     else:
-        if f.year is not None and f.year > f.gbd_last_year:
-            found.append("year_outside_coverage")
+        found += _time_reasons(f)
         found.append(
             {"broader": "broader_pathogen_scope", "narrower": "narrower_pathogen_scope", "same": ""}.get(
                 f.scope or "", "scope_undeclared"

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
     contract_id: mdhhs_hiv_trends_2015_2024
-    contract_version: 0.1.1
+    contract_version: 0.1.2
   data_tests:
   - odcs_check:
       name: mdhhs_hiv_trends_2015_2024_has_rows
@@ -545,8 +545,8 @@ models:
     data_type: varchar
     description: What MDHHS prints beside the row about its trend (average annual percent change and 95% interval,
       or that there was none), and on 2020 figures that MDHHS left the year out of that calculation. Rows that look
-      mistaken in this edition (openQuestions) say so first. Added by the catalog's label_columns step from the
-      printed title, heading and label, which are kept.
+      mistaken in this edition say so first. Added by the catalog's label_columns step from the printed title, heading
+      and label, which are kept.
     meta:
       logical_type: string
       physical_type: VARCHAR

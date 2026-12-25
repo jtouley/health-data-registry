@@ -61,7 +61,9 @@ from health_data_registry.quality import (
     QualityReport,
     blocked_message,
     expected_ids,
+    key_rules,
     person_level_message,
+    rules_for,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
@@ -257,6 +259,11 @@ def read_fetch_log(lake: Path, source: str) -> list[dict[str, Any]]:
     return rows
 
 
+# The folders a load writes its pages into while it is read (crawl._refresh): inside the lake, so large files land on
+# the lake's disk, removed when the load ends, and never counted among the lake's files.
+PAGES_SCRATCH = ".pages-"
+
+
 def default_lake() -> Path:
     """The per-user data folder the lake lives in when HDR_LAKE is not set (platformdirs' user_data_dir layout).
 
@@ -295,10 +302,6 @@ def sha256_file(path: Path) -> str:
     # hashlib.file_digest reads in chunks itself; a hand-written read loop gave mutmut a mutant that never ends.
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -538,7 +541,7 @@ def build_snapshot(
         finally:
             con.close()
         # The contract's rules run only after the file is closed for writing, on a read-only connection.
-        staged = Staged(report, check_snapshot(str(tmp / "data.duckdb"), ds.contract, ds.id))
+        staged = Staged(report, _checked(tmp / "data.duckdb", ds))
         manifest = Manifest(
             dataset=ds.id,
             snapshot_id=snapshot_id,
@@ -709,6 +712,16 @@ def keep_raw_records(
     return target
 
 
+def _checked(db: Path, ds: Dataset) -> QualityReport:
+    """A stored copy's checks: the contract's rules, and that no two rows share its key."""
+    from health_data_registry.transform_gen import (
+        primary_key,
+    )  # imported here: only a check of a copy needs it
+
+    keyed = key_rules(primary_key(ds.contract), rules_for(ds.contract))
+    return check_snapshot(str(db), ds.contract, ds.id, keyed)
+
+
 def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
     """The contract's current quality rules, run again read-only on a kept snapshot's data.duckdb, as a manifest's
     `quality` record. Promotion and export-public decide from this, never from the record stored at build time,
@@ -718,7 +731,7 @@ def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
     try:
         if not db.is_file():
             raise FileNotFoundError(f"{db.name} is missing from the snapshot")
-        return check_snapshot(str(db), ds.contract, ds.id).as_dict()
+        return _checked(db, ds).as_dict()
     except (OSError, duckdb.Error) as e:
         error = {"test": WHOLE_RUN, "error": (str(e).splitlines() or [type(e).__name__])[0]}
         return QualityReport((), (error,), expected_ids(ds.contract)).as_dict()

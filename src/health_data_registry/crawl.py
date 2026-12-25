@@ -1,8 +1,8 @@
 """Fetch one catalogued source from its publisher into a lake: every attempt logged, raw bytes kept, one snapshot.
 
 Used by `health-data-registry refresh` / `fetch` (the maintainers' lake) and by the server for sources whose
-nothing else: a source whose licence forbids redistribution (WHO GHO) is never written to any lake; the server
-reads it live (live.py).
+nothing else: a source whose licence forbids redistribution (WHO GHO) is never written to the public lake; the
+server answers from its privately saved tables (kept_live.py) or reads it live (live.py).
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
+    PAGES_SCRATCH,
     FetchLog,
     Manifest,
     RawFetch,
@@ -209,7 +210,7 @@ TABLEAU_DATA = "/bootstrapSession/"
 
 
 class LiveOnly(ValueError):
-    """The source's terms forbid storing it; the server reads it live instead."""
+    """The source's terms forbid publishing a copy, so it is never refreshed into the public lake."""
 
 
 class PrivateTier(LiveOnly):
@@ -1120,8 +1121,9 @@ def refresh_dataset(
         )
     if not ds.entry.licence.redistribution:
         raise LiveOnly(
-            f"{ds.id} is read live from {ds.entry.publisher} only: its terms ({ds.entry.licence.id}) attach to "
-            "anything derived, so no copy is ever stored"
+            f"{ds.id} is read live from {ds.entry.publisher}, not refreshed into the public lake: its terms "
+            f"({ds.entry.licence.id}) don't allow us to publish a copy (keep-live.yml saves its processed tables "
+            "privately)"
         )
     lake.mkdir(parents=True, exist_ok=True)
     streaks = FailureStreaks(lake)
@@ -1242,7 +1244,7 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     Raises when the load can't answer a request the current catalog entry makes, a check fails, a saved fetch is
     left unread, or the raw-layer records come out differently (hard rule 15: that needs a new pull)."""
     if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
-        raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+        raise CantRebuild(f"{ds.id}: it has no load in the public lake to read again")
     if getattr(ds.entry.source.config(), "listing", None) is not None:
         # A listing paces itself item by item whatever answers it (listing.py), so it would sleep through a replay.
         raise CantRebuild(f"{ds.id}: a listing is read page by page by its own crawl, so it isn't read again")
@@ -1325,7 +1327,8 @@ def _refresh(
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
     landing = Landing(lake, ds.entry) if land and rebuilt_from is None else None
-    with tempfile.TemporaryDirectory() as tmp:
+    lake.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-", dir=lake) as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
 
         def take() -> _Read:
@@ -1379,6 +1382,7 @@ class _Read:
     person_level: str = ""  # the first page's reason the row guard read it as one row per person
 
     def take(self, ds: Dataset, lake: Path, got: Iterable[Page], tmp: Path) -> None:
+        from health_data_registry.adapters import merge_provenance
         from health_data_registry.landing import ingestion
 
         config = ingestion(ds.root) if ds.root is not None else None
@@ -1393,7 +1397,7 @@ class _Read:
             self.rows += len(page.records) + len(page.rejected)
             room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
             self.rejected.extend(page.rejected[:room])
-            self.provenance.update(page.provenance)
+            merge_provenance(self.provenance, page.provenance)
             if page.fetch is not last:  # a file parsed in chunks is one fetch behind several pages
                 write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
                 self.fetches.append(without_bytes(page.fetch))

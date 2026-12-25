@@ -496,8 +496,8 @@ def _drop(test: str) -> Any:
     """A check_snapshot whose report lost one check's result, and that check from its own expected list."""
     from health_data_registry import staging
 
-    def probe(path: str, contract: Any, table: str) -> q.QualityReport:
-        real = staging.check_snapshot(path, contract, table)
+    def probe(path: str, contract: Any, table: str, more: Any = ()) -> q.QualityReport:
+        real = staging.check_snapshot(path, contract, table, more)
         return q.QualityReport(
             tuple(r for r in real.results if r["test"] != test),
             real.rule_errors,
@@ -614,11 +614,7 @@ def test_a_contract_with_no_rules_of_its_own_is_served_with_a_caveat(tmp_path: P
     )
     assert q.blocked_message("toy_cases", m.quality, expected=q.expected_ids(ds.contract)) is None
     rows = tools.list_caveats(reg, source_id="toy_cases", fmt="json")["rows"]
-    assert [r[1:] for r in rows if r[1] == "data checks"] == [
-        ["data checks", "No checks written for this source run on these numbers. Only the general "
-         "checks run: that the table has rows, and a warning when an optional column is empty in every row. "
-         "Compare with the publisher's page before relying on them."]
-    ]  # fmt: skip
+    assert not [r for r in rows if r[1] == "data checks"]
     ruled = load_registry(write_registry(tmp_path / "ruled", contract=RULED))
     rows = tools.list_caveats(ruled, source_id="toy_cases", fmt="json")["rows"]
     assert not [r for r in rows if r[1] == "data checks"]
@@ -695,16 +691,16 @@ def test_a_rerun_of_a_sample_reports_the_current_rules_not_the_stored_record(tmp
     assert Manifest.read(manifest_path).quality == first.quality
 
 
-def test_a_check_s_phrase_is_never_cut_after_an_abbreviation() -> None:
+def test_a_check_scolumn_phrase_is_never_cut_after_an_abbreviation() -> None:
     """#202: a description's first sentence ends at a sentence stop, not at the stop of "e.g." or "i.e."."""
-    from health_data_registry.quality import _phrase
+    from health_data_registry.quality import column_phrase
 
-    assert _phrase("For vaccines whose name doesn't carry it: e.g. Tdap. More.") == (
+    assert column_phrase("For vaccines whose name doesn't carry it: e.g. Tdap. More.") == (
         "for vaccines whose name doesn't carry it: e.g. Tdap"
     )
-    assert _phrase("Counts, i.e. whole numbers. Second sentence.") == "counts, i.e. whole numbers"
-    assert _phrase("One sentence. Two.") == "one sentence"
-    assert _phrase("No stop at all") == "no stop at all"
+    assert column_phrase("Counts, i.e. whole numbers. Second sentence.") == "counts, i.e. whole numbers"
+    assert column_phrase("One sentence. Two.") == "one sentence"
+    assert column_phrase("No stop at all") == "no stop at all"
 
 
 def _sql_queries(node: object) -> Iterator[str]:
