@@ -11,8 +11,8 @@ select
   TRY_CAST(try_strptime(NULLIF(trim("repweekdate"), ''), '%d%b%Y') AS DATE) AS "week_end",
   CASE WHEN trim("hhs_region") <> '' THEN "hhs_region" END AS "hhs_region",
   "region" AS "region",
-  CASE WHEN TRY_CAST(NULLIF(trim("rsvpos"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("rsvpos"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("rsvpos"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "detections",
-  CASE WHEN TRY_CAST(NULLIF(trim("rsvtest"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("rsvtest"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("rsvtest"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "tests",
+  CASE WHEN regexp_full_match(trim("rsvpos"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("rsvpos") AS BIGINT) WHEN regexp_full_match(trim("rsvpos"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("rsvpos") AS DOUBLE) = trunc(TRY_CAST(trim("rsvpos") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("rsvpos") AS DOUBLE) AS BIGINT) END END AS "detections",
+  CASE WHEN regexp_full_match(trim("rsvtest"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("rsvtest") AS BIGINT) WHEN regexp_full_match(trim("rsvtest"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("rsvtest") AS DOUBLE) = trunc(TRY_CAST(trim("rsvtest") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("rsvtest") AS DOUBLE) AS BIGINT) END END AS "tests",
   "outlier" AS "outlier",
   "_snapshot_id",
   "_raw_sha256"

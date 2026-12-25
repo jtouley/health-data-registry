@@ -366,20 +366,21 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true
   - name: hhs_region_key
     data_type: varchar
-    description: 'hhs_region as a key for matching the same place across years: upper case, edge whitespace and
-      dots removed, and a renamed label mapped to the label it continues (the read path''s label key), so ''MINNESOTA''
-      in one year and ''Minnesota'' in the next match.'
+    description: 'The same label written the same way in every year, so one place or group matches across years:
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
     meta:
       derived_from_contract: true
   - name: hhs_region_label
     data_type: varchar
-    description: hhs_region with a renamed label shown as the earlier label it continues (the contract's renamedLabels),
-      so every year of it reads the same.
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
     meta:
       derived_from_contract: true
   - name: outlier_meaning
