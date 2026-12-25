@@ -1253,3 +1253,27 @@ def test_an_uninstalled_run_opens_no_page(monkeypatch: pytest.MonkeyPatch) -> No
     with pytest.raises(NotInstalled, match="uv sync"):
         run(Script(responses=[Resp(VIEW)]), rec)
     assert "launch" not in rec
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_a_redirect_off_the_allowed_hosts_is_named_even_when_it_is_never_requested(fails: bool) -> None:
+    """With nothing else resolving, the 302 is all that is ever heard of where it pointed."""
+    hop = Resp(VIEW, status=302, headers={"location": "https://elsewhere.example.com/x"})
+    error = RuntimeError("net::ERR_NAME_NOT_RESOLVED") if fails else None
+
+    class Heard(FakePage):
+        def goto(self, url: str, *, wait_until: str, timeout: float) -> Any:
+            self.handler(hop)
+            if fails:
+                raise error or RuntimeError
+            return super().goto(url, wait_until=wait_until, timeout=timeout)
+
+    with pytest.MonkeyPatch.context() as mp, pytest.raises(FetchRefused) as e:
+        mp.setitem(globals(), "FakePage", Heard)
+        run(Script(responses=[Resp(VIEW)]))
+    assert e.value.code == "redirect_refused" and "elsewhere.example.com" in str(e.value)
+
+
+def test_a_redirect_within_the_allowed_host_is_followed() -> None:
+    hop = Resp(VIEW, status=302, headers={"location": "/moved"})
+    assert run(Script(responses=[hop, Resp(VIEW)])).page.status == 200
