@@ -502,10 +502,10 @@ def test_a_stacked_or_unnested_mart_that_loses_a_row_fails_its_test() -> None:
     stacked = reconciliation("fct_research_abstracts", "rows_match_sum")
     for i in sorted(ABSTRACTS):
         con.execute(f"CREATE TABLE int_{i} AS SELECT 1 AS n")
-    con.execute("CREATE TABLE stack AS SELECT * FROM range(4)")
+    con.execute(f"CREATE TABLE stack AS SELECT * FROM range({len(ABSTRACTS)})")
     assert _broken_rows(stacked, con, "stack") == []
     con.execute("DELETE FROM stack WHERE rowid = 0")
-    assert _broken_rows(stacked, con, "stack") == [(3, 4)]
+    assert _broken_rows(stacked, con, "stack") == [(len(ABSTRACTS) - 1, len(ABSTRACTS))]
 
     tags = reconciliation("fct_research_abstract_tags", "every_list_piece_has_a_row")
     args = tags["every_list_piece_has_a_row"]["arguments"]
