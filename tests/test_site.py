@@ -120,7 +120,7 @@ def test_the_guide_folds_adding_it_by_hand_with_the_address_to_copy() -> None:
     assert len(webpages.install_items(steps)) == 2
     by_hand = webpages.by_hand_html(steps)
     assert "<pre" in by_hand and "screenshot" not in by_hand and "**" not in by_hand
-    assert "If the link didn" not in by_hand
+    assert "If the link didn" not in by_hand and "Skip this step" not in by_hand
 
 
 def test_the_guide_links_the_install_window_only_from_its_buttons() -> None:

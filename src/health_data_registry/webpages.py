@@ -251,8 +251,10 @@ def install_items(steps: str) -> list[list[str]]:
 
 
 def by_hand_html(steps: str) -> str:
-    """The second install step (adding it by hand), without its bold title: the folded answer's title says it."""
+    """The second install step (adding it by hand) without its bold title or "skip this step" sentence."""
     first, *rest = install_items(steps)[1]
+    # Folded, it is no longer a numbered step that can be skipped.
+    first = re.sub(r"Skip this step if.*?connectors\.\s*", "", first, flags=re.S)
     return "\n".join(_install_block(b) for b in [re.sub(r"^\*\*[^*]+\*\*\s*", "", first), *rest])
 
 

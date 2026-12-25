@@ -100,13 +100,13 @@ tools:
     - - "[OpenEvidence](https://www.openevidence.com/about)"
       - Questions at the point of care
       - Published medical research and guidelines, including NEJM, JAMA and NCCN
-      - A free account for verified U.S. clinicians
+      - An account; it is meant for [healthcare professionals](https://www.openevidence.com/policies/terms)
     - - "[IHME GBD connector](https://claude.com/connectors/ihme-gbd)"
       - Modeled burden worldwide, such as deaths and DALYs
       - IHME's Global Burden of Disease estimates
       - A Claude account and a free IHME account; free for non-commercial use
     - - This tool
-      - Counts and rates that CDC, WHO and states publish, plus case reports and conference abstracts
+      - Counts and rates that CDC, WHO, Michigan and Detroit publish, plus case reports and conference abstracts
       - "{publishers}; PubMed and meeting abstracts"
       - A Claude account
 
@@ -252,7 +252,7 @@ news:
   - version: 0.1.8
     month: December 2026
     title: Compare groups
-    topic: use-cases
+    topic: ask
     text: Compare men and women, or age or race and ethnicity groups, where the publisher prints its own rates.
   - version: 0.1.8
     month: December 2026

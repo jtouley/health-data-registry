@@ -129,7 +129,7 @@ and shows how.
 
 ## Use it with GBD and PubMed
 
-Each tool has its own job: IHME's GBD connector for modelled burden, this tool for reported and local numbers, and
+Each tool has its own job: IHME's GBD connector for modeled burden, this tool for reported and local numbers, and
 PubMed for papers. This tool labels its numbers with GBD's place and cause names and tells Claude which GBD
 question to ask next, so you can set the two side by side. It never says which number is "right".
 
@@ -143,7 +143,7 @@ question to ask next, so you can set the two side by side. It never says which n
 - **Touch patient data.** It reads only public, population-level numbers. Keep patient information out of the chat.
 - **Guess.** If a number doesn't exist, it says so and suggests where to look.
 - **Replace the source.** Check a figure on the publisher's page before you publish it.
-- **Model disease burden.** For modelled estimates, use [IHME's Global Burden of Disease tool for
+- **Model disease burden.** For modeled estimates, use [IHME's Global Burden of Disease tool for
   Claude](https://claude.com/connectors/ihme-gbd).
 
 If Claude gives a number with no source beside it, ask: "Where did that number come from?"
