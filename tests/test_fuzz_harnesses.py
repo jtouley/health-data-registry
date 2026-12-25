@@ -271,6 +271,12 @@ def test_csv_unrelated_csv_error_still_fails(
         h.TestOneInput(CSV_60)
 
 
+def test_every_csv_seed_reads_or_is_refused(load: Callable[[str], Any]) -> None:
+    h = load("fuzz_https_csv")
+    for path in sorted((FUZZ / "corpus" / "fuzz_https_csv").iterdir()):
+        h.TestOneInput(path.read_bytes())
+
+
 # --- fuzz/requirements.txt ---------------------------------------------------------------------------------------
 
 
