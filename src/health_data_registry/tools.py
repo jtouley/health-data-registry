@@ -7674,6 +7674,19 @@ def _paper_notes(
     return notes
 
 
+def _follow_up_note(sources: Sequence[Dataset], rows: Sequence[Sequence[Any]]) -> list[str]:
+    """The hand-off for "did this abstract become a paper?" (#119), when a listed row is a meeting abstract."""
+    meetings = {ds.id for ds in sources if _record_type(ds) != "published_paper"}
+    if not any(row[0] in meetings for row in rows):
+        return []
+    return [
+        f"To see whether an abstract became a paper, {SEARCH_PUBMED} for its title and first author, from the "
+        "conference year on; papers are often retitled, so try the authors and topic words too. A result with the "
+        "abstract's own DOI, or in a meeting supplement, is the abstract itself, not a later paper. Finding none "
+        "doesn't show it was never published."
+    ]
+
+
 def _reports_missing(
     sources: Sequence[Dataset],
     scope: Mapping[str, dict[str, Any]],
@@ -8001,6 +8014,7 @@ def find_prior_work(
         "findings in your own words. record_type says which is which: meeting abstracts are usually preliminary and "
         "not peer-reviewed; a published case report describes one or a few patients."
     )
+    notes += _follow_up_note(sources, rows)
     none_matched = (
         "No abstract in the index matched in the years searched. That doesn't show the topic is unstudied: only the "
         "conferences and years this answer lists were searched, and only in each abstract's title, the text we hold "
@@ -8296,14 +8310,12 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             "private_store_refused",
             "private_store_token_refused",
         ):
-            # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
-            names = _listed([ds.id for ds in private])
+            # A store that can't be read here can't be read by another tool either, so none is offered as a way round.
             return message(
-                f"That query can't run: {e} No other tool reads {names} yet. A tool for searching conference "
-                "abstracts is planned.",
+                f"That query can't run: {e}",
                 fmt,
                 refused=code,
-                next_step="For now, browse the abstracts at "
+                next_step="Browse the abstracts at "
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )

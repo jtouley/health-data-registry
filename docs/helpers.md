@@ -163,7 +163,7 @@ Give me one step at a time, tell me what I should see after it, and wait for me 
 
 ```text
 Help me set up a Claude Project for my research. Write out the Project instructions for me to paste, then tell me exactly where to paste them (click by click). The instructions must say:
-- Use the IHME GBD connector for modelled burden, this public health data tool for observed and local data and datasets, PubMed for papers, Data Commons for harmonised statistics and OpenEvidence for clinical evidence, if I have them.
+- Use the IHME GBD connector for modelled burden, this public health data tool for observed and local data and datasets, PubMed (and OpenAlex, if I added it) for papers, Data Commons for harmonised statistics and OpenEvidence for clinical evidence, if I have them.
 - Cite every number to the tool it came from, with its source and date. Never fill a number from memory or the news.
 - Report GBD's 95% uncertainty intervals; observed counts have none, so say so.
 - Flag provisional, suppressed or partial-geography numbers (for example, Out-Wayne excludes Detroit).
