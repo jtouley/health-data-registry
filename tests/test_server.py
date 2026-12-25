@@ -133,7 +133,7 @@ def test_choose_output_format_over_mcp(registry: Registry, lake: Path) -> None:
     args = {"contribution": "methods_standard", "data_maturity": "frozen_dataset", "worked_examples": 7,
             "needs_methods_section": True}  # fmt: skip
     text = _text(asyncio.run(s.call_tool("choose_output_format", args)))
-    assert text.startswith("row,format,criterion") and "full original manuscript ranks first" in text
+    assert text.startswith("Row,Format,Criterion") and "full original manuscript ranks first" in text
     words = _text(asyncio.run(s.call_tool("choose_output_format", {**args, "contribution": "opinion"})))
     assert "contribution must be one of" in words and "Traceback" not in words
 

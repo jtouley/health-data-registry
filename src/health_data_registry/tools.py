@@ -192,7 +192,7 @@ CSV_HEADERS: dict[str, str] = {
     "geography_tags": "Place tags", "tag_kind": "Kind of tag", "tag": "Tag", "authors": "Authors",
     "journal": "Journal", "kind": "Kind", "caveat": "Caveat", "stage": "Stage", "n": "Number", "covers": "Covers",
 }  # fmt: skip
-_JSON_NAMES = {v.casefold(): k for k, v in CSV_HEADERS.items()}
+_JSON_NAMES = {v: k for k, v in CSV_HEADERS.items()}
 
 
 def csv_header(name: str) -> str:
@@ -205,8 +205,8 @@ def csv_header(name: str) -> str:
 
 def json_name(header: str) -> str:
     """The field name a plain CSV header stands for (csv_header read back), for code that reads a CSV answer."""
-    if header.casefold() in _JSON_NAMES:
-        return _JSON_NAMES[header.casefold()]
+    if header in _JSON_NAMES:  # the exact heading: a query_sql alias such as "source" is left as written
+        return _JSON_NAMES[header]
     if re.fullmatch(r"[A-Z][a-z0-9 ]*", header):
         return header.lower().replace(" ", "_")
     return header
@@ -628,7 +628,8 @@ def _hits_or_asked_with(ds: Dataset, hits: set[str], specific: set[str]) -> list
     if hits:
         return sorted(hits)
     gate = {w for s in _all_series(ds) for phrase in s.asked_with for w in coverage.words(phrase)}
-    return sorted(specific & gate)
+    narrow = {w for s in _all_series(ds) for phrase in s.never_alone for w in coverage.words(phrase)}
+    return sorted(specific & (gate - narrow))
 
 
 def _asked_age_notes(ds: Dataset, asked_ages: set[str], *, ruled_out: bool) -> list[str]:
@@ -1040,8 +1041,15 @@ def asks_for(s: Series, said: set[str], matching: ConditionMatching) -> bool:
     "vaccination" or "deaths" question never gets every gated series."""
     if not s.asked_with:
         return True
-    uses = any(set(norm_label(w).split()) <= said for w in s.asked_with)
-    return uses and bool(said - _gate_words(s) - matching.connectors)
+    uses = any(set(norm_label(w).split()) <= said for w in s.asked_with if w not in s.never_alone)
+    return (uses or _narrowed(s, said)) and bool(said - _gate_words(s) - matching.connectors)
+
+
+def _narrowed(s: Series, said: set[str]) -> bool:
+    """A never_alone word (a drug's name) opens a series only beside its condition's own name: its last, most
+    specific word ("auris")."""
+    named = bool(s.never_alone) and norm_label(s.condition).split()[-1] in said
+    return named and any(set(norm_label(w).split()) <= said for w in s.never_alone)
 
 
 def _names_match(want: str, names: set[str]) -> bool:
@@ -1466,21 +1474,29 @@ def _top_causes_call(places: Sequence[str], year: int | None, measure: str) -> s
     gbd = _gbd_places(places)
     loc = f"location_name={gbd[0]!r}, " if gbd else ""
     end = min(year or GBD_LAST_YEAR, GBD_LAST_YEAR)
-    return f"get_top_causes({loc}year={end}, measure={measure!r}, fmt='csv', language='en')"
+    return (
+        f"get_top_causes({loc}year={end}, measure={measure!r}, fmt='csv', language='en'){_year_capped(year)}"
+    )
 
 
 def _burden_call(cause: str, places: Sequence[str], year: int | None, measure: str) -> str:
     gbd = _gbd_places(places)
     locs = f"locations=[{', '.join(repr(p) for p in gbd)}], " if gbd else ""
     end = min(year or GBD_LAST_YEAR, GBD_LAST_YEAR)
-    return f"get_cause_burden(cause_name={cause!r}, {locs}year={end}, measure={measure!r}, fmt='csv', language='en')"
+    call = f"get_cause_burden(cause_name={cause!r}, {locs}year={end}, measure={measure!r}, fmt='csv', language='en')"
+    return call + _year_capped(year)
 
 
 def _year_capped(year: int | None) -> str:
-    """What a GBD hand-off says when the year asked is after GBD's last, so its call is read as that year's (#915)."""
+    """What follows a GBD call cut to GBD's last year, so it is never read as the year asked (#915)."""
     if year is None or year <= GBD_LAST_YEAR:
         return ""
-    return f" GBD's estimates end in {GBD_LAST_YEAR}, so the call below is for {GBD_LAST_YEAR}, not {year}."
+    return f" (GBD's estimates end in {GBD_LAST_YEAR}, so this call is for {GBD_LAST_YEAR}, not {year})"
+
+
+def _year_asked(year_start: int | None, year_end: int | None) -> int | None:
+    """The year a hand-off is for: the last one asked, else the first."""
+    return year_end or year_start
 
 
 def gbd_handoff(
@@ -1502,8 +1518,7 @@ def gbd_handoff(
         else f"{measure.upper()} for {topic} are modelled estimates from the Global Burden of Disease study"
     )
     return message(
-        f"{said}, not observed figures, so no source here reports them, and this server never fetches GBD."
-        + _year_capped(year),
+        f"{said}, not observed figures, so no source here reports them, and this server never fetches GBD.",
         fmt,
         refused="modelled_measure",
         outside_registry=calls,
@@ -1636,9 +1651,9 @@ def list_sources(
         )  # fmt: skip
     notes = (
         [
-            "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
+            "Reviewed (review in JSON) = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
-            "automated_checks says whether the source has passed the registry's automated test questions for how "
+            "Automated test questions (automated_checks in JSON) says whether the source has passed the registry's automated test questions for how "
             "its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy published "
             "on <date>)'. Whether it passed never decides whether its figures are given.",
             *_licence_notes(listed),
@@ -1810,11 +1825,11 @@ def describe_dataset(
         for m in s.measures
     ]
     running = [
-        f"{m.name}: observation_type year_end_ytd is the running total ({m.measure}) at the last week of each "
+        f"{m.name}: a row of Kind of figure (observation_type) year_end_ytd is the running total ({m.measure}) at the last week of each "
         "year that has a number, always provisional ('provisional: as published at year end (through week N)', "
         "'provisional: running total so far', or 'incomplete' when later weeks have no number)"
         + (
-            f"; observation_type subsequent_year_restatement is next year's table's figure for the same year "
+            f"; Kind of figure subsequent_year_restatement is next year's table's figure for the same year "
             f"({m.restated_by.measure}), with the week it reaches, marked unverified_restatement. An unverified "
             "restatement is not a final disease count: the publisher doesn't say the two count the same thing, so "
             f"both are kept as separate observations and neither is final (resolution policy: "
@@ -2600,11 +2615,11 @@ def _gate_used(registry: Registry, s: Series, asked: set[str]) -> bool:
     "vaccination coverage" uses the gate even with no other word; get_series' stricter asks_for reads a condition."""
     if not s.asked_with:
         return True
-    gate = {w.lower() for w in s.asked_with}
+    gate = {w.lower() for w in s.asked_with if w not in s.never_alone}
     for words in registry.words.measures.values():
         if gate & {w.lower() for w in words}:
             gate |= {w.lower() for w in words}
-    return any(set(coverage.words(w)) <= asked for w in gate)
+    return any(set(coverage.words(w)) <= asked for w in gate) or _narrowed(s, asked)
 
 
 # The reason a source is unknown when it declares no places yet (#111); order() in suggest_datasets reads it.
@@ -4045,7 +4060,7 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
                 "provisional or final",
                 "per_row",
                 "which years the publisher calls provisional isn't declared per year yet; get_series gives each "
-                "row's own status (period_status)",
+                "row's own status (the Final or provisional column)",
             )
         )
     placed = _covering_a_place(registry, listing, q)
@@ -5232,7 +5247,7 @@ def get_series(
 ) -> Result | Out:
     modelled = read_question(registry, condition).modelled
     if modelled:
-        return gbd_handoff(registry, condition, locations, year_end, modelled, fmt)
+        return gbd_handoff(registry, condition, locations, year_end or year_start, modelled, fmt)
     if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
         return no_series
     matches = series_for(registry, condition, measure, source_id)
@@ -5403,7 +5418,9 @@ def condition_label_notes(answered: Sequence[tuple[Dataset, Series]], labels: Se
         return []
     shown = [(ds, s) for ds, s in answered if spelling_key(s.label) in spelled]
     same = {(ds.id, spelling_key(s.condition), repr(sorted(s.filters.items()))) for ds, s in shown}
-    if len(same) == 1 and {spelling_key(s.label) for _, s in shown} == spelled:
+    metrics = {s.metric for _, s in shown}
+    declared = shown and any(metrics <= set(group) for group in shown[0][0].semantic.measured_two_ways)
+    if declared and len(same) == 1 and {spelling_key(s.label) for _, s in shown} == spelled:
         return [
             f"{' and '.join(sorted({s.label for _, s in shown}))} are one condition measured {len(spelled)} ways "
             "(see the condition column): each row is one of them, so adding them together gives no meaningful "
@@ -5690,12 +5707,12 @@ def gbd_call(
         )
         return (
             f"get_etiology(pathogen_name={pathogen!r}, cause_name={cause!r}, {where}"
-            f"year={end}, {how}fmt='csv', language='en'){instead}"
+            f"year={end}, {how}fmt='csv', language='en'){instead}{_year_capped(y1 or y0)}"
         )
     start = max(min(y0 or 1990, end), 1990)
     return (
         f"get_multi_location_trend(cause_name={cause!r}, locations={locs}, start_year={start}, "
-        f"end_year={end}, measure={measure!r}, fmt='csv', language='en')"
+        f"end_year={end}, measure={measure!r}, fmt='csv', language='en'){_year_capped(y1 or y0)}"
     )
 
 
@@ -5711,9 +5728,9 @@ def get_aligned_with_gbd(
     year_end: int | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    modelled = read_question(registry, condition).modelled
-    if modelled:
-        return gbd_handoff(registry, condition, locations, year_end, modelled, fmt)
+    if modelled := read_question(registry, condition).modelled:
+        year = _year_asked(year_start, year_end)
+        return gbd_handoff(registry, condition, locations, year, modelled, fmt)
     matches = series_for(registry, condition)
     if not matches:
         # The GBD side can still be read: the call names the words asked, which the connector matches itself.
@@ -5942,9 +5959,9 @@ def get_aligned_with_gbd(
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
-                "No observed rows could be read here, so the IHME GBD connector call below is for the places you "
+                "No observed rows are shown here, so the IHME GBD connector call below is for the places you "
                 "asked: it shows GBD's own estimates, not observed data from these sources."
-                if nothing
+                if not rows
                 else "No row here is keyed to a GBD location, so the IHME GBD connector call below is for the places "
                 "you asked: run it, and read it beside these observed rows with the cautions above."
             )

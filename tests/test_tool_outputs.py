@@ -139,9 +139,9 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   _snapshot_id(lake), "0.1.0"]],
-        "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
+        "notes": ["Reviewed (review in JSON) = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
-                  "automated_checks says whether the source has passed the registry's automated test questions for "
+                  "Automated test questions (automated_checks in JSON) says whether the source has passed the registry's automated test questions for "
                   "how its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy "
                   "published on <date>)'. Whether it passed never decides whether its figures are given.",
                   "Licence of every source listed: public-domain-us-federal.",
@@ -388,7 +388,8 @@ def test_a_gbd_hand_off_for_a_later_year_says_which_year_the_call_is_for() -> No
     # #915: "Legionellosis DALYs" to 2025 gave a 2023 call with no word about it.
     reg = load_registry(Path(__file__).resolve().parents[1])
     out = tools.get_aligned_with_gbd(
-        reg, Engine(registry=reg, lake=Path("no-lake")), condition="Legionellosis DALYs", year_end=2025, fmt="json",
+        reg, Engine(registry=reg, lake=Path("no-lake")), condition="Legionellosis DALYs", year_start=2025, fmt="json",
     )  # fmt: skip
     assert isinstance(out, dict), out
-    assert "GBD's estimates end in 2023, so the call below is for 2023, not 2025." in out["message"]
+    capped = "(GBD's estimates end in 2023, so this call is for 2023, not 2025)"
+    assert out["outside_registry"] and all(capped in call for call in out["outside_registry"]), out

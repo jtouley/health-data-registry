@@ -17,3 +17,5 @@
   empty table that reads as "no cases" (#795).
 - A question naming an antifungal or its class ("fluconazole resistance in C. auris") finds CDC's resistance shares
   instead of saying no source reports them (#503).
+- A hand-off to the IHME GBD connector says when its call is for 2023 rather than the year asked, wherever the call
+  is given (#915).

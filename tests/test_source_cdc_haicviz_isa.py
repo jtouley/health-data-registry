@@ -177,3 +177,11 @@ def test_case_rate_and_death_rate_are_one_condition_measured_two_ways(
     assert "are one condition measured 2 ways" in notes
     assert "case rate (EIP sites, all ages) and Invasive Staphylococcus aureus death rate" in notes
     assert "they are different things" not in notes
+
+
+def test_only_declared_metrics_are_called_one_condition_measured_two_ways() -> None:
+    reg = load_registry(ROOT)
+    ds = reg.get("ahead_ehe_indicators")
+    shown = [(ds, s) for s in ds.semantic.series if s.condition == "HIV" and s.measure == "percent"]
+    notes = tools.condition_label_notes(shown, [s.label for _, s in shown])
+    assert notes and notes[0].startswith("Rows cover ")

@@ -1262,7 +1262,7 @@ def _restatement_notes(observations: Sequence[str]) -> list[str]:
     if RESTATEMENT not in observations:
         return []
     return [
-        f"Each year can have two figures, each worked out on its own and never merged (observation_type): "
+        f"Each year can have two figures, each worked out on its own and never merged (the Kind of figure column): "
         f"{YEAR_END} is the year's own running total at its last week, and {RESTATEMENT} is the publisher's "
         "figure for the same year in the next year's table. Neither is called final: the publisher doesn't say "
         "they count the same cases, or why they differ (late reports, a change in how cases are counted, or "

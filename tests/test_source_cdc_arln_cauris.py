@@ -178,3 +178,14 @@ def test_a_question_naming_a_drug_finds_the_resistance_series(words: str, drug: 
     # #503: it was told no source reports it. Each row says its drug, and the drug asked is among them.
     found = tools.series_for(load_registry(ROOT), words)
     assert drug in {s.filters["drug"] for ds, s in found if ds.id == DS}
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["liposomal amphotericin B for leishmaniasis", "fluconazole prophylaxis in cryptococcal disease"],
+)
+def test_a_drug_alone_never_offers_the_resistance_shares(question: str) -> None:
+    out = tools.suggest_datasets(load_registry(ROOT), question, fmt="json")
+    assert isinstance(out, dict), out
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert [r["can_answer"] for r in rows if r["source_id"] == DS] in ([], ["no"])
