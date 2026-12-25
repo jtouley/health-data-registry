@@ -160,7 +160,7 @@ def test_estimates_are_read_with_their_bounds_and_flag(est: tuple[Registry, Engi
         "where", "week_ending", "est_value", "lower", "upper", "flag", "not_published", "breakdown_season"
     ]  # fmt: skip
     assert cm.method == (
-        "estimate as published (estimate); not summed. A row whose published cell is empty says so in "
+        "estimate as published (estimate); not summed. A row with no published number says so in "
         "not_published (suppressed or not published), never a blank read as a value. Lower and upper are the "
         "publisher's own uncertainty bounds."
     )

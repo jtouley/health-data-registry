@@ -16,7 +16,7 @@ Add custom connector window already filled in.
 |---|---|---|
 | Remote server over HTTPS | Ready: `https://jtouley-health-data-registry-mcp.hf.space/mcp` | [submission](https://claude.com/docs/connectors/building/submission.md#pre-submission-checklist-for-connectors) |
 | Every tool has a `title` and `readOnlyHint: true`; names of 64 characters or fewer | In `server.py` (`TITLES`), tested by `test_every_tool_meets_the_directory_annotation_rules`. **The Space must be rebuilt from a release that has this change**: the portal's Tools step reads the live server | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#provide-tool-annotations) |
-| No generic errors ("Internal Server Error", "Bad Request" with no detail) | Tool failures are worded by `server._safe` and `hosted.CallGuard`, and a failure elsewhere in the MCP app gets `hosted.UNEXPECTED_FAILURE`. Not yet covered: a failure in `HostedMiddleware`, and the SDK's own "Error handling POST request" (follow-up [#716](https://github.com/jtouley/health-data-registry/issues/716)) | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#functional-quality) |
+| No generic errors ("Internal Server Error", "Bad Request" with no detail) | Tool failures are worded by `server._safe` and `hosted.CallGuard`. A failure elsewhere in the MCP app or in `hosted.HostedMiddleware`, and the SDK's own "Error handling POST request", get `hosted.UNEXPECTED_FAILURE`, unless a response has already started | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#functional-quality) |
 | Custom query tool names its API | `query_sql` is one read-only SELECT over the loaded sources, never a pass-through to a publisher's API; its description names DuckDB's SQL dialect and links its docs | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#reference-api-docs-in-custom-query-tools) |
 | Tested in Claude and in MCP Inspector | Maintainer: call every tool once both ways (the Test & launch step asks you to confirm it) | [testing](https://claude.com/docs/connectors/building/testing.md) |
 | Privacy policy URL | Ready (see [below](#privacy-policy)) | [Software Directory Policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), 3A |
@@ -37,9 +37,9 @@ different URLs** off (a listing with several URLs or a URL pattern can be publis
 
 ### 2. Tools
 
-The portal syncs the 17 tools and 10 helper prompts from the live server and groups them as read-only or write.
-All 17 should show as read-only with a title. Every tool also says `openWorldHint: false`; settle whether the tools
-that read the hub or WHO live should say `true` before you submit (follow-up [#717](https://github.com/jtouley/health-data-registry/issues/717)). If any is flagged, the Space is still on a release without
+The portal syncs every tool and helper prompt from the live server and groups them as read-only or write.
+All of them should show as read-only with a title. `openWorldHint` is `true` only for the tools that can read a
+publisher's site while they answer (`server.READS_LIVE`, checked by a test that calls every tool). If any is flagged, the Space is still on a release without
 `TITLES`: rebuild it first ([hosting.md](hosting.md#what-the-maintainer-does)).
 
 ### 3. Listing

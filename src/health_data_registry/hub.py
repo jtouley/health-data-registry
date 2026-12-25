@@ -878,6 +878,18 @@ class Hub:
             )
         return None
 
+    def held_checks_note(self, ds: Dataset) -> list[str]:
+        """release_checks_note for a source this release serves, only when the release manifest has already been
+        read (never fetches it): what list_caveats says beside the data answers' own note."""
+        if self._release is None:
+            return []
+        try:
+            if self.why_unreadable(ds) is not None:
+                return []
+        except HubError:  # a damaged manifest is told when a figure is asked
+            return []
+        return release_checks_note(ds, self._release["sources"][ds.id])
+
     def checked_build(self, rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
         """The build a source's release entry names (release_build), once build.json itself is checked: downloaded
         once per release, its sha256 is the one the release lists, its layout is a build manifest's, its build id
