@@ -429,3 +429,21 @@ def test_a_second_trend_that_cannot_be_fitted_leaves_the_first_one_standing(tmp_
     assert [(r[2], r[3]) for r in trend["rows"]] == [("2018-2022", 5)]
     (why,) = [n for n in trend["notes"] if "is not shown, because" in n]
     assert "the same trend without 2020" in why and "every count is zero" in why
+
+
+@pytest.mark.parametrize(
+    ("row", "change", "rule", "verdict"),
+    [
+        # PrEP coverage divides two separate estimates, so AHEAD can publish more than 100%.
+        (8, {"percentage": 116.7}, "percentage_in_range", "pass"),
+        (8, {"percentage": -0.1}, "percentage_in_range", "fail"),
+        (4, {"percentage": -0.1}, "percentage_in_range", "fail"),
+        # Puerto Rico's diagnoses row given as Michigan's: as many rows as places, with one place missing.
+        (1, {"state": "Michigan"}, "every_indicator_year_has_every_place", "fail"),
+    ],
+)
+def test_the_range_and_completeness_rules_on_both_sides(
+    row: int, change: dict[str, Any], rule: str, verdict: str
+) -> None:
+    rows = [{**r, **change} if i == row else r for i, r in enumerate(ROWS)]
+    assert _statuses(_workbook(rows))[rule] == verdict

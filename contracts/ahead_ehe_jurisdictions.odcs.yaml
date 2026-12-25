@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_jurisdictions
 name: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions"
-version: 0.3.2
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://ahead.hiv.gov/", description: "AHEAD dashboard; its 'Download All Data (XLSX/Excel)' button serves the workbook"}
     - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx", description: "The workbook; AHEAD's technical notes (I-XIV) are printed under the data on each sheet and are the codebook cited here"}
     - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods", description: "AHEAD data methods pages"}
+context:
+  instructions: "Six Ending the HIV Epidemic (EHE) indicators from AHEAD for the EHE counties, DC and San Juan, by year. States and the nation are not here."
 servers:
   - id: ahead_files_hiv_gov
     server: ahead-files.hiv.gov
@@ -26,6 +28,41 @@ schema:
     logicalType: object
     description: "One row per county x year x indicator: 50 places (48 counties, the District of Columbia and San Juan Municipio, each with its state) for every indicator and year AHEAD publishes (2,350 rows on 2026-12-11). Each row holds one indicator's figures; AHEAD's technical notes after the data are not rows."
     dataGranularityDescription: "state x county x year x indicator"
+    context:
+      instructions: "Read one county or jurisdiction, year and indicator. The count, percentage and denominator mean something different for each indicator."
+      constraints:
+        - id: empty-is-not-zero
+          constraint: "Do not read an empty cell as 0. It is incomplete, not reported or suppressed."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: diagnoses-are-not-infections
+          constraint: "Do not call diagnoses new infections. Incidence is a separate estimate."
+        - id: modelled-estimates
+          constraint: "Do not present incidence or knowledge of status as a counted number. Both are modelled estimates."
+        - id: preliminary-and-part-years
+          constraint: "Do not compare 2025 or 2026 with earlier years without saying they are preliminary and 2026 is a part year."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: prep-specific-figures
+          constraint: "Do not cite a PrEP coverage figure without saying that CDC advises against citing specific ones until updated estimates are published."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: prep-is-two-estimates
+          constraint: "Do not read PrEP coverage as a share of a counted group. It divides two separate estimates and can pass 100%."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: incidence-bounds-are-a-rate
+          constraint: "Do not read the percentage bounds on incidence rows as percentages. They are read as the interval of the rate per 100,000, which AHEAD doesn't state."
+        - id: no-adding
+          constraint: "Do not add figures across counties, years or indicators without saying what is wrong with the sum: each indicator counts different people."
+        - id: counties-are-not-the-state
+          constraint: "Do not give a state's figure from its counties here. Much of a state lies outside its EHE counties."
+        - id: wayne-and-detroit
+          constraint: "Do not compare Wayne County with other Michigan figures without saying AHEAD doesn't state whether it includes Detroit."
+      verifiedStatements:
+        - question: "What share of people with diagnosed HIV in Wayne County were virally suppressed each year?"
+        - question: "How many new HIV diagnoses did each EHE county have in the latest full year?"
+        - question: "Which EHE counties had the lowest linkage to care within a month of diagnosis?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
     customProperties:
@@ -456,7 +493,7 @@ customProperties:
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 423 percentages and 10 rates on 2026-12-11). Kept as stored (hard rule 15)."
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
-      - "EHE targets: AHEAD's 'Target Values for EHE indicators' methods page gives the national 2025 and 2030 goals; they are not in the workbook. Reading them needs a maintainer's reviewed declaration (hard rule 1), a follow-up."
+      - "EHE targets: may they be recorded as a reviewed declaration (hard rule 1)? They are not in the workbook, so none is held or used here. AHEAD's page https://ahead.hiv.gov/about/methods/target-values/ (read 2026-12-25) says: 'For Incidence and Diagnoses, the stated EHE 2030 goal is a 90% reduction from baseline year (2017) and the stated 2025 target is a 75% reduction', and 'The stated 2030 and 2025 target values for other EHE indicators are as follows': Knowledge of Status 95%, Linkage to Care 95%, Viral Suppression 95%, PrEP Coverage 50%. Under its 'Sources' heading the page says its citations are placeholders."
       - "Footer length: the sheet's data end 58 rows before its last row (two blank rows and notes I to XIV, 2026-12-11). AHEAD could change the notes; the every_indicator_year_has_every_place rule fails if data rows are cut, and a note row read as data has no year, which refuses the load. One shrink is not caught (exactly the size of the last indicator-year group); checking the skipped rows themselves is issue #599."
       - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). Of that, 98% is the State strata and Jurisdiction strata sheets this entry never reads; the Jurisdiction totals sheet is 772,551 bytes. A larger release would be refused, never half read. ahead_ehe_indicators reads another sheet of the same file and shares this headroom: one larger release stops both entries, and a question that reads both downloads and expands the workbook once for each (sharing one fetch is issue #687). The fix is not raising the shared 500,000,000-byte ceiling, which guards every https_file source against zip bombs: it is to cap only the parts a read actually opens (issue #600), after which this entry can go back to the default cap."
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
