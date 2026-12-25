@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
     contract_id: cdc_abcs_haemophilus_influenzae
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: year
@@ -88,11 +87,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_abcs_haemophilus_influenzae_viewby2_filled
-        config:
-          severity: warn
   - name: units
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. The Percent
@@ -119,11 +113,6 @@ models:
       unit: 'see units: /100000, proportion (labelled %) or count'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_abcs_haemophilus_influenzae_value_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -30,7 +30,11 @@ private_store: rows
 # This meeting covers far more than infectious disease, so only abstracts with one of these condition tags
 # (control_plane/research_tags.yaml) are served (hard rule 11); the private store keeps every abstract.
 infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
-  cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, cre, clabsi, cauti, ssi, pneumonia, sepsis]
+  cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, cre, clabsi, cauti, ssi, pneumonia, sepsis,
+  endocarditis, cardiac_device_infection, vascular_graft_infection, mediastinitis, empyema, abscess,
+  necrotizing_infection, skin_soft_tissue_infection, bone_joint_infection, cns_infection, fungal,
+  nontuberculous_mycobacteria, bacterial, viral, parasitic, tick_mosquito_animal_borne,
+  urinary_tract_infection, other_infection]
 # The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
 # its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
 # and the columns every conference's rows share in the research index.
@@ -55,6 +59,9 @@ apa:
   publisher: "Elsevier"
 source:
   portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
   host: api.crossref.org
   dataset: journals/0012-3692
   landing_url: https://journal.chestnet.org/
@@ -126,8 +133,10 @@ caveats:
 - Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
 - Many records are titled only WITHDRAWN (abstracts withdrawn from the supplement); they carry no infection word and are not shown.
-- 'No selection word yet covers endocarditis, myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria, fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only if it also names a listed infection.'
+- 'Only abstracts whose title or text holds one of the registry''s words for an infection are shown: an infection named another way, such as myocarditis or glomerulonephritis with no organism or infection word, is not.'
 - The pneumonia word also matches interstitial, organizing, eosinophilic, hypersensitivity and lipoid pneumonia, so some abstracts about lung disease that isn't an infection are shown.
+- Non-infective endocarditis (marantic, Libman-Sacks, Loeffler) is shown under the endocarditis word although it isn't an infection.
+- Fibrosing mediastinitis is shown under the mediastinitis word, although it is usually not an active infection.
 contract: contracts/chest_abstracts.odcs.yaml
 semantic_model: semantic/chest_abstracts.yaml
 status: draft

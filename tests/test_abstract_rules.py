@@ -8,7 +8,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import doi_harvest, tools
+from health_data_registry import doi_harvest, private, tools
 from health_data_registry.registry import load_registry
 
 REGISTRY = load_registry()
@@ -130,3 +130,52 @@ def test_a_societys_criteria_in_a_data_question_name_no_meeting(question: str) -
 def test_a_societys_initials_name_its_meeting_in_a_literature_question() -> None:
     meetings, _ = tools._meetings_named(REGISTRY, "Has this been presented at ATS or AHA?")
     assert meetings == ["ATS International Conference", "AHA Scientific Sessions"]
+
+
+@pytest.mark.parametrize("source", ("chest", "ats", "asn", "acc", "aha"))
+def test_a_kept_row_is_dated_by_the_listing_that_last_held_it(source: str) -> None:
+    query = _rules(source)["last_listed_at_is_retrieved_at"]
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (retrieved_at VARCHAR, last_listed_at VARCHAR)")
+    con.execute(
+        "INSERT INTO t VALUES ('2026-12-01T00:00:00+00:00', NULL), ('2026-12-01T00:00:00+00:00', '2026-12-01T00:00:00+00:00')"
+    )
+    assert con.execute(query.replace("{object}", "t")).fetchone() == (0,)
+    con.execute("INSERT INTO t VALUES ('2026-12-01T00:00:00+00:00', '2026-12-02T00:00:00+00:00')")
+    assert con.execute(query.replace("{object}", "t")).fetchone() == (1,)
+
+
+def _served(source: str, title: str) -> bool:
+    entry = REGISTRY.get(f"{source}_abstracts").entry
+    return bool(private.served_rows(entry, [{"title": title, "abstract_text": None}]))
+
+
+# What each contract's purpose and example questions name, served by the meeting's own infection tags.
+@pytest.mark.parametrize(
+    ("source", "title"),
+    [
+        ("acc", "A rare case of Streptococcus gordonii endocarditis"),
+        ("aha", "Outcomes of prosthetic valve endocarditis"),
+        ("acc", "Viral myocarditis with cardiogenic shock"),
+        ("chest", "A case of empyema after biopsy"),
+        ("chest", "Lung abscess after aspiration"),
+        ("ats", "Nontuberculous mycobacteria in bronchiectasis"),
+        ("ats", "Fungal pneumonia in a transplant recipient"),
+        ("asn", "Peritonitis with an unusual organism in peritoneal dialysis"),
+    ],
+)
+def test_a_claim_a_contract_makes_is_one_the_meeting_serves(source: str, title: str) -> None:
+    assert _served(source, title)
+
+
+@pytest.mark.parametrize(
+    ("source", "title"),
+    [
+        ("aha", "Gene delivery with an adeno-associated viral vector"),
+        ("aha", "A phonocardiogram model for heart failure"),
+        ("asn", "Gut bacteria and uremic toxins"),
+        ("acc", "Fibrosing mediastinitis with pulmonary stenosis"),
+    ],
+)
+def test_a_tag_left_out_for_false_matches_selects_nothing(source: str, title: str) -> None:
+    assert not _served(source, title)

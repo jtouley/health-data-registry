@@ -13,7 +13,11 @@ Adding a conference is adding a catalog entry, its contract and semantic model; 
 2. looks the same DOIs up in OpenAlex and Europe PMC (unless ``--no-enrich``);
 3. merges the three answers into one row per DOI (adapters/doi_abstracts.merge), tags it with our fixed word
    rules (research_tags.py), and writes the rows into ``lake/private/<source>/year=<year>.jsonl``: a run that
-   read the whole supplement replaces the year's rows (a DOI that left the supplement goes); a sample upserts.
+   read the whole supplement replaces the year's rows; a sample upserts. Crossref sometimes lists fewer works
+   than it holds, so a stored abstract such a run doesn't list is kept, with when it was last listed
+   (``last_listed_at``, empty on a row that was listed when last looked for). It goes when the catalog's current
+   supplement no longer takes it (its filters, ISSN or date window: doi_abstracts.still_in_supplement), which is how
+   a catalog correction removes a row, or when Crossref lists it and a filter turns it away (``left_out``).
    When OpenAlex or Europe PMC couldn't be read, a stored row keeps what that API gave it on an earlier run
    (a missing value never replaces a present one), so a degraded run never makes the store worse.
 
@@ -62,6 +66,7 @@ CRAWL_DELAY_BUDGET_S = 3600.0
 # An enriching API refused to this program for good: asking again gets the same answer.
 REFUSED_FOR_GOOD = frozenset({"blocked", "robots_disallowed"})
 ENRICHERS: tuple[doi.ApiName, ...] = ("openalex", "europepmc")
+LAST_LISTED = "last_listed_at"  # empty on a row the latest full listing held
 # Which column holds each role (the text, its tier and licence, the PubMed ids, the attribution and each enriching
 # API's provenance) is declared in the conference's catalog entry (research_columns, #1066), never written here.
 
@@ -134,6 +139,7 @@ class HarvestSummary:
     listed: int = 0  # DOIs Crossref listed for the supplement this run
     rows: int = 0  # rows written (one per DOI with a title)
     stored_rows: int = 0  # rows now in the year's partition (earlier runs included)
+    kept: int = 0  # stored rows this full listing left out, kept and marked with when they were last listed
     requests: dict[str, int] = field(default_factory=dict)
     tiers: dict[str, int] = field(default_factory=dict)
     licences: dict[str, int] = field(default_factory=dict)
@@ -153,6 +159,8 @@ class HarvestSummary:
             if self.complete
             else "a sample: the supplement was not read in full",
         ]
+        if self.kept:
+            out.append(f"kept: {self.kept} stored abstracts that this listing left out")
         out += [f"note: {s}" for s in self.skipped]
         return out
 
@@ -188,10 +196,12 @@ def _tags(title: str, plain_text: str | None) -> dict[str, str]:
     return research_tags.tag_record(doi.plain(title) or "", plain_text)
 
 
-def _tier(sup: Supplement, a: doi.Abstract, held: str | None) -> doi.Tier:
+def _tier(sup: Supplement, text: str | None, licence: str | None, held: str | None) -> doi.Tier:
     """The licence's tier, but link_only for a link-only supplement and for a placeholder that isn't an abstract."""
-    placeholder = a.abstract is not None and held is None
-    return "link_only" if sup.text_policy == "link_only" or placeholder else a.tier
+    placeholder = text is not None and held is None
+    if sup.text_policy == "link_only" or placeholder:
+        return "link_only"
+    return doi.abstract_tier(licence, has_text=text is not None)
 
 
 def row(
@@ -211,17 +221,9 @@ def row(
     A CC BY or CC0 abstract is public only with full attribution (registry.require_attribution); one that lacks
     any attribution field is refused the public tier and its text stays private.
     """
-    # The text as staging reads it, for the word rules; None for a declared placeholder, which is no abstract.
-    held = taggable(sup, doi.plain(a.abstract))
-    tier = _tier(sup, a, held)
     link = f"https://doi.org/{a.doi}"
     out = {
         "doi": a.doi,
-        "conference": conference_name,
-        "year": sup.year,
-        "granularity": sup.granularity,
-        # A congress-level record is the whole abstract book: it has no abstract number.
-        "abstract_number": a.abstract_number if sup.granularity == "abstract" else None,
         "title": a.title,
         "authors": a.authors,
         "session_type": None,
@@ -235,9 +237,7 @@ def row(
         "pages": a.pages,
         "published": a.published,
         "doi_url": link,
-        **_tags(a.title, held),
         cols.text: a.abstract,
-        str(cols.text_tier): tier,
         str(cols.text_licence): a.licence,
         "metadata_sources": "; ".join(a.apis),
         "metadata_terms": "; ".join(doi.METADATA_TERMS[api] for api in a.apis),
@@ -245,6 +245,7 @@ def row(
         "source_url": prov.url,
         "raw_sha256": prov.sha256,
         "retrieved_at": prov.retrieved_at,
+        LAST_LISTED: None,  # listed now
     }
     for api in ENRICHERS:
         got = (enriched or {}).get(api) if api in a.apis else None
@@ -252,12 +253,31 @@ def row(
         out[c.source_url] = got.url if got else None
         out[c.raw_sha256] = got.sha256 if got else None
         out[c.retrieved_at] = got.retrieved_at if got else None
+    _apply_catalog(out, sup=sup, conference_name=conference_name, cols=cols)
+    return out
+
+
+def _apply_catalog(
+    out: dict[str, Any], *, sup: Supplement, conference_name: str, cols: ResearchColumns
+) -> None:
+    """Set what follows from the catalog and the row's own title, text and licence: the conference, year and
+    granularity, the abstract number, the word rules' tags and the text's tier."""
+    text, licence = out.get(cols.text), out.get(str(cols.text_licence))
+    # The text as staging reads it, for the word rules; None for a declared placeholder, which is no abstract.
+    held = taggable(sup, doi.plain(text))
+    out["conference"], out["year"], out["granularity"] = conference_name, sup.year, sup.granularity
+    # A congress-level record is the whole abstract book: it has no abstract number.
+    out["abstract_number"] = (
+        doi.abstract_number(doi.plain(out["title"])) if sup.granularity == "abstract" else None
+    )
+    out.update(_tags(out["title"], held))
+    tier = _tier(sup, text, licence, held)
+    out[str(cols.text_tier)] = tier
     if tier == "public" and cols.attribution is not None:
         try:
             require_attribution(out, cols.attribution)
         except AttributionMissing:
             out[str(cols.text_tier)] = "private"
-    return out
 
 
 def keep_stored(
@@ -291,6 +311,33 @@ def keep_stored(
     return out
 
 
+def left_out(
+    stored: dict[tuple[str, ...], dict[str, Any]],
+    written: set[str],
+    *,
+    listed: set[str],
+    rejected: set[str],
+    sup: Supplement,
+    conference_name: str,
+    cols: ResearchColumns,
+    columns: frozenset[str],
+) -> list[dict[str, Any]]:
+    """The stored rows a full run writes no new row for, as they are kept: each one the supplement still takes
+    (doi_abstracts.still_in_supplement) and whose DOI no filter turned away in this listing (``rejected``: the
+    publisher moved it), with the catalog's current facts applied to what is stored, as ``row`` applies them. A row
+    the listing didn't hold says when it was last listed: the time of the listing its stored values were read from
+    (its ``retrieved_at``)."""
+    out = []
+    for (key,), old in stored.items():
+        if key in written or key in rejected or not doi.still_in_supplement(old, sup):
+            continue
+        kept = {c: v for c, v in old.items() if c in columns}
+        _apply_catalog(kept, sup=sup, conference_name=conference_name, cols=cols)
+        kept[LAST_LISTED] = None if key in listed else old.get(LAST_LISTED) or old.get("retrieved_at")
+        out.append(kept)
+    return out
+
+
 def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     """The polite getter of one conference: only this source's hosts, so OpenAlex and Europe PMC are reachable from
     it alone."""
@@ -308,6 +355,46 @@ def _note_unread(summary: HarvestSummary, label: str, e: Exception) -> None:
     summary.skipped.append(f"{label} could not be read ({why}); stored rows keep what it gave them before")
     if not isinstance(e, doi.ApiLayoutError):  # its saved answer would only be replayed
         summary.retry |= not (isinstance(e, FetchRefused) and e.code in REFUSED_FOR_GOOD)
+
+
+def _store(
+    lake: Path,
+    ds: Dataset,
+    sup: Supplement,
+    cols: ResearchColumns,
+    out: list[dict[str, Any]],
+    stored: dict[tuple[str, ...], dict[str, Any]],
+    *,
+    merged: set[str],
+    listed: set[str],
+    rejected: set[str],
+    summary: HarvestSummary,
+) -> None:
+    """Write a run's rows into the year's partition. A sample only upserts. A run that read the whole supplement
+    replaces the year's rows, with the stored ones it writes no new row for added first (``left_out``). When every
+    stored row goes and nothing replaces it, the partition is written empty, never deleted: the private dataset's
+    upload removes no file, so a deleted one would come back. A listing that holds nothing of the supplement says
+    nothing about whether the year is read in full, so the partition stays as complete as it was."""
+    partition = f"year={sup.year}"
+    complete = summary.complete
+    if complete:
+        kept = left_out(
+            stored,
+            merged,
+            listed=listed,
+            rejected=rejected,
+            sup=sup,
+            conference_name=ds.entry.source.conference_name or ds.entry.title,
+            cols=cols,
+            columns=ds.contract.column_names,
+        )
+        summary.kept = sum(1 for r in kept if r[LAST_LISTED])
+        out = out + kept
+        complete = bool(listed) or private.is_complete(lake, ds, partition)
+    if out or (summary.complete and stored):
+        summary.stored_rows = private.write_rows(
+            lake, ds, partition, out, complete=complete, replace=summary.complete
+        )
 
 
 def harvest(
@@ -337,12 +424,14 @@ def harvest(
     # 1. Crossref lists the supplement.
     listed: list[doi.ApiRecord] = []
     origin: dict[str, Provenance] = {}
+    rejected: set[str] = set()
     cursor: str | None = "*"
     rows = doi.CROSSREF_ROWS if max_records is None else min(doi.CROSSREF_ROWS, max(max_records * 20, 100))
     while cursor is not None:
         content, prov = client("crossref", doi.crossref_url(sup, cursor, rows))
         page = doi.parse_crossref(content, sup)
         summary.crossref_total = page.total
+        rejected |= page.rejected
         for rec in page.records:
             if rec.doi not in origin:
                 origin[rec.doi] = prov
@@ -383,7 +472,7 @@ def harvest(
     merged = doi.merge(found)
     name = ds.entry.source.conference_name or ds.entry.title
     partition = f"year={sup.year}"
-    stored = private.stored_rows(lake, ds, partition) if missed else {}
+    stored = private.stored_rows(lake, ds, partition)
     out = [
         keep_stored(
             row(a, sup=sup, prov=origin[d], conference_name=name, cols=cols, enriched=enriched.get(d)),
@@ -399,9 +488,16 @@ def harvest(
         lic = written[str(cols.text_licence)] or "none given"
         summary.licences[lic] = summary.licences.get(lic, 0) + 1
     summary.rows = len(out)
-    if out:
-        # A run that read the whole supplement replaces the year's rows; a sample only upserts.
-        summary.stored_rows = private.write_rows(
-            lake, ds, partition, out, complete=summary.complete, replace=summary.complete
-        )
+    _store(
+        lake,
+        ds,
+        sup,
+        cols,
+        out,
+        stored,
+        merged=set(merged),
+        listed=set(origin),
+        rejected=rejected,
+        summary=summary,
+    )
     return summary

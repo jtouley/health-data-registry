@@ -2,24 +2,34 @@ apiVersion: v3.2.0
 kind: DataContract
 id: aha_abstracts
 name: AHA Scientific Sessions abstracts (Circulation supplements)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: research_landscape
 description:
-  purpose: 'An index of AHA Scientific Sessions abstracts about infections, so a clinician can see what has been
-    presented on a condition, place or year, each with its DOI link.'
+  purpose: 'An index of AHA Scientific Sessions abstracts about infections (such as endocarditis), so a clinician can
+    see what has been presented on a condition, place or year, each with its DOI link.'
   usage: Built by `health-data-registry harvest-doi aha --year <year>`. Each row gives the title, year, authors,
     DOI link and licence, and the text whenever an API returns it.
   limitations: 'Only what the journal supplement published by DOI. Only abstracts matching the registry''s words for an
-    infection are served. Tags are from fixed word rules. No selection word yet covers endocarditis,
-    myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria, fungi
-    and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only if it
-    also names a listed infection. A row may be labelled cre although the abstract is about Cre recombinase, a
-    tool in mouse genetics, not carbapenem-resistant Enterobacterales. CDI also means other things, such as
-    catheter-directed intervention, so some abstracts shown as C. difficile aren''t about it. Cervical and anal
-    cancer count under the human papillomavirus word, so a few cancer abstracts that aren''t about an infection
-    are shown. Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract
-    itself.'
+    infection are served. Tags are from fixed word rules. Only abstracts whose title or text holds one of the
+    registry''s words for an infection are shown: an infection named another way, such as myocarditis or
+    glomerulonephritis with no organism or infection word, is not. The general words for bacteria and viruses,
+    the general infection phrases and the nontuberculous mycobacteria word select nothing here, since at this
+    meeting they mostly matched laboratory studies and passing mentions: an abstract naming only a bacterium or
+    a virus, such as viral myocarditis, is shown only if it also names a listed infection. A row may be labelled
+    cre although the abstract is about Cre recombinase, a tool in mouse genetics, not carbapenem-resistant
+    Enterobacterales. CDI also means other things, such as catheter-directed intervention, so some abstracts
+    shown as C. difficile aren''t about it. Cervical and anal cancer count under the human papillomavirus word,
+    so a few cancer abstracts that aren''t about an infection are shown. Most abstracts shown only for the
+    endocarditis word mention it in passing, for example as a reason patients were left out. A word named only
+    in passing (ruled out, in a list of exclusions, a differential diagnosis or complications) still selects an
+    abstract. Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract
+    itself. Some text reaches us with no formatting (OpenAlex''s), so a raised figure can run into the number
+    before it (10 to the 5th power can read as 105); check numbers against the DOI link. The title, journal and
+    text are stored as sent, markup included, and staging reads them as plain text. Text read before this
+    version shows a raised figure after a space (10 5) until its year is read again. It includes abstracts that
+    a later listing of the journal supplement left out (last_listed_at is filled), some of which the publisher
+    may have withdrawn.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -43,10 +53,12 @@ context:
   - id: selection-is-not-the-meeting
     constraint: 'Do not count the rows as all the abstracts of the meeting, or work out how much of it was about infection;
       only abstracts whose title or text matches fixed words for an infection are shown, and that match can miss
-      some and include some that are mainly about something else. No selection word yet covers endocarditis,
-      myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria,
-      fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only
-      if it also names a listed infection.'
+      some and include some that are mainly about something else. Only abstracts whose title or text holds one
+      of the registry''s words for an infection are shown: an infection named another way, such as myocarditis
+      or glomerulonephritis with no organism or infection word, is not. The general words for bacteria and
+      viruses, the general infection phrases and the nontuberculous mycobacteria word select nothing here, since
+      at this meeting they mostly matched laboratory studies and passing mentions: an abstract naming only a
+      bacterium or a virus, such as viral myocarditis, is shown only if it also names a listed infection.'
   - id: tags-are-word-rules
     constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed word
       rules over the title and text.'
@@ -167,7 +179,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The abstract's title as Crossref gives it (markup removed), number included when the title carries
+    description: The abstract's title as Crossref gives it (markup removed; a superscript is written after ^, as in 10^5,
+      or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), number included when the title carries
       one.
     customProperties:
     - property: role
@@ -318,7 +331,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the maintainer's
+    description: The abstract's text, markup removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's
       decision of 23 Dec 2026); empty when no API gives one.
     customProperties:
     - property: role
@@ -493,6 +506,28 @@ schema:
       description: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00
         (doi_harvest, isoformat with timespec seconds); any other form is a data failure.
       query: "SELECT COUNT(*) FROM {object} WHERE europepmc_retrieved_at IS NOT NULL AND NOT regexp_full_match(europepmc_retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
+      mustBe: 0
+  - name: last_listed_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of the
+      journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: last_listed_at_is_retrieved_at
+      dimension: consistency
+      severity: error
+      type: sql
+      description: A kept row is one the listing last held when its stored record was read, so a filled value
+        is that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
+      query: "SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT FROM retrieved_at"
       mustBe: 0
 customProperties:
 - property: coverage

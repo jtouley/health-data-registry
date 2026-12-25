@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_nis_child_coverage.odcs.yaml
     contract_id: fct_cdc_nis_child_coverage
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -68,11 +67,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nis_child_coverage_dose_filled
-        config:
-          severity: warn
   - name: place
     data_type: varchar
     description: 'The place, as CDC labels it (geography in the source): United States, an HHS region, a state or
@@ -158,11 +152,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nis_child_coverage_estimate_percent_filled
-        config:
-          severity: warn
   - name: estimate_as_published
     data_type: varchar
     description: The estimate exactly as CDC published it, a number or NA. NA is not defined for this table (the
@@ -230,11 +219,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nis_child_coverage_interval_as_published_filled
-        config:
-          severity: warn
   - name: children_sampled
     data_type: bigint
     description: Number of children in the survey sample behind the estimate (population_sample_size in the source);
@@ -246,11 +230,6 @@ models:
       unit: children
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nis_child_coverage_children_sampled_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: 'False on every row: the source contract declares no total row (totalRows none), because every

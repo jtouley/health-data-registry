@@ -34,6 +34,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_acc_abstracts') }}
@@ -70,6 +71,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_aha_abstracts') }}
@@ -106,6 +108,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_apic_abstracts') }}
@@ -142,6 +145,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_asn_abstracts') }}
@@ -178,6 +182,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_ats_abstracts') }}
@@ -214,6 +219,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_bashh_abstracts') }}
@@ -250,6 +256,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_chest_abstracts') }}
@@ -286,6 +293,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_hivglasgow_abstracts') }}
@@ -322,6 +330,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_icid_abstracts') }}
@@ -358,6 +367,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_idweek_abstracts') }}
@@ -394,6 +404,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_ipasc_abstracts') }}
@@ -430,6 +441,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_shea_abstracts') }}
@@ -466,6 +478,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_stihiv_abstracts') }}
@@ -502,6 +515,7 @@ select
   "source_url" AS "source_url",
   "raw_sha256" AS "raw_sha256",
   "retrieved_at" AS "retrieved_at",
+  "last_listed_at" AS "last_listed_at",
   "_snapshot_id" AS "store_version",
   "_raw_sha256" AS "store_sha256"
 from {{ ref('int_stjude_abstracts') }}

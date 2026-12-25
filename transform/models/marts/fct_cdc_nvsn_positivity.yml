@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nvsn_positivity.odcs.yaml
     contract_id: fct_cdc_nvsn_positivity
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - pathogen
@@ -88,11 +87,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nvsn_positivity_mmwr_week_filled
-        config:
-          severity: warn
   - name: percent_positive
     data_type: double
     description: 'Percent of patients who tested positive for the pathogen that week in the age group: those eligible,
@@ -104,11 +98,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nvsn_positivity_percent_positive_filled
-        config:
-          severity: warn
   - name: footnote
     data_type: varchar
     description: Notes where the percent is based on fewer than 10 patients in the denominator (column description)

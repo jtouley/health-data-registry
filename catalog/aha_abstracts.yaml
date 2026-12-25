@@ -31,8 +31,14 @@ private_store: rows
 # cre is left out: its word rule also matches Cre recombinase in mouse studies (111 AHA abstracts matched cre and no
 # other tag on the 25 Dec 2026 scratch harvest). hiv_prevention is left out: capital PEP also means pre-ejection period
 # and other things here; HIV abstracts still come in through hiv.
-infection_tags: [hiv, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
-  cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, clabsi, cauti, ssi, pneumonia, sepsis]
+# viral, bacterial and other_infection are left out: of the AHA abstracts each alone picked, about 3 in 25, 2 in 25
+# and 3 in 20 were about an infection (gene-delivery viruses, gut bacteria, 'nocardi' inside phonocardiogram, passing
+# mentions). nontuberculous_mycobacteria is left out: its one row was NTM for nicotinamide in rats.
+infection_tags: [hiv, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv, cmv, influenza,
+  rsv, measles, c_difficile, mrsa, candida_auris, clabsi, cauti, ssi, pneumonia, sepsis, endocarditis,
+  cardiac_device_infection, vascular_graft_infection, mediastinitis, empyema, abscess, necrotizing_infection,
+  skin_soft_tissue_infection, bone_joint_infection, cns_infection, fungal, parasitic,
+  tick_mosquito_animal_borne, urinary_tract_infection]
 # The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
 # its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
 # and the columns every conference's rows share in the research index.
@@ -57,6 +63,9 @@ apa:
   publisher: "American Heart Association"
 source:
   portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
   host: api.crossref.org
   dataset: journals/0009-7322
   landing_url: https://www.ahajournals.org/journal/circ
@@ -129,10 +138,12 @@ caveats:
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
 - A supplement may also hold abstracts of a resuscitation or other symposium held beside the Sessions.
 - A retracted abstract stays listed under a title that starts 'Retracted:'.
-- 'No selection word yet covers endocarditis, myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria, fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only if it also names a listed infection.'
+- 'Only abstracts whose title or text holds one of the registry''s words for an infection are shown: an infection named another way, such as myocarditis or glomerulonephritis with no organism or infection word, is not. The general words for bacteria and viruses, the general infection phrases and the nontuberculous mycobacteria word select nothing here, since at this meeting they mostly matched laboratory studies and passing mentions: an abstract naming only a bacterium or a virus, such as viral myocarditis, is shown only if it also names a listed infection.'
 - A row may be labelled cre although the abstract is about Cre recombinase, a tool in mouse genetics, not carbapenem-resistant Enterobacterales.
 - CDI also means other things, such as catheter-directed intervention, so some abstracts shown as C. difficile aren't about it.
 - Cervical and anal cancer count under the human papillomavirus word, so a few cancer abstracts that aren't about an infection are shown.
+- Most abstracts shown only for the endocarditis word mention it in passing, for example as a reason patients were left out.
+- A word named only in passing (ruled out, in a list of exclusions, a differential diagnosis or complications) still selects an abstract.
 contract: contracts/aha_abstracts.odcs.yaml
 semantic_model: semantic/aha_abstracts.yaml
 status: draft

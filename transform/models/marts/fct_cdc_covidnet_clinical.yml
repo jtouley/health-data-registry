@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_covidnet_clinical.odcs.yaml
     contract_id: fct_cdc_covidnet_clinical
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -165,11 +164,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covidnet_clinical_rate_type_filled
-        config:
-          severity: warn
   - name: estimate_type
     data_type: varchar
     description: 'Type of estimate: rate or percent (column description) (estimate_type in the source).'
@@ -194,11 +188,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covidnet_clinical_estimate_filled
-        config:
-          severity: warn
   - name: period_status
     data_type: varchar
     description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and
