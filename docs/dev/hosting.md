@@ -11,7 +11,7 @@ refusals), served over Streamable HTTP by `health-data-registry serve --http`, w
 Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Face proxy)
     --> container: uvicorn on 0.0.0.0:7860 --> /mcp (Streamable HTTP, stateless), /healthz, /
         --> hub releases (hf://datasets/jtouley/health-data-registry@release-<date>), cached on disk
-        --> restricted sources (WHO GHO) read live per question, memory only (live.py)
+        --> restricted sources (WHO GHO): privately saved tables, else read live (live.py)
 ```
 
 - **Transport:** Streamable HTTP at `/mcp`, the MCP Python SDK's (2.3) `stateless_http` mode. No session state
@@ -179,11 +179,11 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   other. `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000. Whether claude.ai cuts, drops or shows such an
   answer is not yet checked end to end (#835).
 - **The accepted bound on one answer.** No size cap: how long one reply can be is bounded by what it reads. The
-  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `find_prior_work`, `query_sql` and the five
-  analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
-  (`list_sources`, `list_caveats`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
-  from the catalog, so their length grows with what is catalogued, not with what a caller asks; paging them is
-  #801. A query's reply from its engine process is read whole, up to the engine's own memory limit
+  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `list_caveats`, `find_prior_work`,
+  `query_sql` and the five analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
+  (`list_sources`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
+  from the catalog, so their length grows with what is catalogued, not with what a caller asks. `list_sources` is not
+  paged yet: its fetch times and hashes fill in as the server reads sources, so its pages would not fit together. A query's reply from its engine process is read whole, up to the engine's own memory limit
   (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
@@ -289,11 +289,13 @@ From day one, and tested (`tests/test_hosted.py`):
   - **source_id:** the catalog id of a source whose rows the call read for its answer, only from the registry's
     own list. A call's arguments can name a source, but only an id the registry resolved is noted, and any other
     id counts as `(other)`. `(none)` means the call read no source's rows for its answer (`list_sources`,
-    `search_datasets`, a decline before any read, or only a lookup of a column's values). The brackets mean no
+    `search_datasets`, a decline before any read, or only lookups of a column's values that finished). The brackets mean no
     catalog id can be spelled the same. A query across two sources counts once for each.
   - **Rows:** the rows the call read from that source (`query.Read`, noted by `Engine.query_metric`,
-    `Engine.select` and `Engine.query_sql`, never by a lookup of a column's values), added up over its reads: one
-    of `0`, `1-50`, `51-500`, `501-4999` or `5000+`.
+    `Engine.select` and `Engine.query_sql`; a lookup of a column's values is noted only when it doesn't finish),
+    added up over its reads: one of `0`, `1-50`, `51-500`, `501-4999` or `5000+`. A read is noted before it runs,
+    so when any read of a source in the call didn't finish (it timed out, ran out of memory or the engine refused
+    it), the bucket is `failed` instead. A source that couldn't be loaded was never read, so it isn't noted.
   - **Size:** the answer's size on the wire (`paging.wire_size`, the text and its structured copy): one of `<1k`,
     `1k-10k`, `10k-50k`, `50k+`, or `very_large` for an answer over `HDR_MAX_RESULT_CHARS`.
 
@@ -304,8 +306,9 @@ From day one, and tested (`tests/test_hosted.py`):
   calls, the line shows which source those calls used.
 
   `health-data-registry caps-report <log file>` (or the log on standard input) reads a saved copy of the Space's
-  log. It lists, per tool and source_id, the calls, how many read 5,000 rows or more and how many answers were
-  `very_large`, most first. A source near the top needs its marts aggregated further.
+  log. It lists, per tool and source_id, the calls, how many read 5,000 rows or more, how many answers were
+  `very_large` and how many had a read that failed, most first. A source near the top needs its marts aggregated
+  further.
 
   Never counted or logged: argument values (conditions, places, years, SQL), question text, the values in an
   answer, session ids a client sends, IP addresses, user agents and tokens; the counters time nothing finer than the hour. Every
@@ -382,7 +385,7 @@ can't read, a restart reads an earlier one if one fits (**Which release**, above
 deploy the new version first. Read the hourly counters in the Space's logs (Logs, then
 Container; search for `tool calls in the hour from`) for refusals, failures and timeouts; save the log
 and run `health-data-registry caps-report` on it to see which sources gave 5,000 rows or more or very large
-answers. A free Space
+answers, or had reads that failed. A free Space
 sleeps after 48 hours without traffic and wakes on the next request; the first request after waking waits for the
 container to start.
 

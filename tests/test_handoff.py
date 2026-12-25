@@ -366,3 +366,35 @@ def test_the_hub_is_reached_only_with_a_token(
         monkeypatch.setenv("HF_TOKEN", token)
     assert handoff.main(["sweep", "--run-id", "1", "--done", "true"]) == (0 if used else 1)
     assert given == ([used] if used else [])
+
+
+@pytest.mark.parametrize(
+    ("read", "fetched", "ended", "left"),
+    [
+        ("true", "success", True, None),
+        # Stored but flagged (the row guard): the step fails, but the publisher answered and the load ended the streak.
+        ("true", "failure", True, None),
+        ("true", "failure", False, "new"),
+        # The bucket's streak couldn't be read: never written over, and ended by a success alone.
+        ("false", "failure", False, "old"),
+        ("false", "skipped", True, "old"),
+        ("false", "success", True, None),
+    ],
+)
+def test_the_buckets_streak_ends_when_the_loads_does(
+    tmp_path: Path, read: str, fetched: str, ended: bool, left: str | None
+) -> None:
+    api, streaks = FakeBuckets(tmp_path / "hub"), handoff.FailureStreaks(tmp_path / "lake")
+    path = streaks.path("one")
+    path.parent.mkdir(parents=True)
+    path.write_text("old")
+    handoff.Bucket(api).upload([(path, "streaks/one.json")])
+    path.write_text("new")
+    if ended:
+        streaks.succeeded("one")
+    args = ["--lake", str(tmp_path / "lake"), "--source", "one", "--read", read, "--fetched", fetched]
+    assert handoff.main(["keep-streak", *args], api=api) == 0
+    assert handoff.Bucket(api).files("streaks") == (["streaks/one.json"] if left else [])
+    if left:
+        handoff.take_streak(handoff.Bucket(api), tmp_path / "again", "one")
+        assert handoff.FailureStreaks(tmp_path / "again").path("one").read_text() == left

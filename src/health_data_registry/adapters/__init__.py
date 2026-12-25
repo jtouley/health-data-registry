@@ -85,6 +85,9 @@ class Read:
     pace_for: Callable[[str], float] | None = (
         None  # the access policy's pace for a host, when the getter has one
     )
+    # Reads a host's robots.txt now through the getter's access policy (a request of its own, unless a copy under a
+    # day old is held), so pace_for counts its Crawl-delay; True when its rules are known. None: no policy to ask.
+    read_robots: Callable[[str], bool] | None = None
     # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
     # None reads every declared page. A type that declares no page parameters refuses any scope.
     scope: Mapping[str, frozenset[str]] | None = None
@@ -121,6 +124,9 @@ class AdapterType:
     resends_timed_out_request: bool = True
     # Parses a large file from disk in chunks (RawFetch.path), so it is never held whole in memory.
     reads_files: bool = False
+    # (when the publisher last changed its rows, how many it says there are), asked before and after a full load
+    # to tell whether the table changed while it was paged; None: the type has no such check.
+    load_state: Callable[[CatalogEntry, Fetcher], tuple[int, int]] | None = None
     # A harvest type that reads what one search term selects, a publication year at a time (eutils_harvest), rather
     # than a conference's catalogued supplements (doi_harvest).
     selects_by_term: bool = False
@@ -381,6 +387,7 @@ def pages(
         live=live,
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
+        read_robots=getattr(fetcher, "read_robots", None),
         scope=scope,
         requests=requests,
     )

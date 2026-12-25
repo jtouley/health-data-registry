@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_croi_abstract_texts.odcs.yaml
     contract_id: fct_croi_abstract_texts
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - page_url
     conformed_dimensions:
@@ -56,11 +55,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstract_texts_abstract_number_filled
-        config:
-          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at.

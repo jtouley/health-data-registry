@@ -54,15 +54,6 @@ conditions:
   source: "The whole file is CDC's ArboNET Jamestown Canyon virus disease human cases (the map title 'Jamestown Canyon virus disease cases reported by state of residence' on CDC's historic data page, checked 11 Dec 2026)."
   labels:
     - "Jamestown Canyon virus disease"
-  aliases:
-    - alias: "Jamestown Canyon virus"
-      label: "Jamestown Canyon virus disease"
-      source: "https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html (CDC's historic data page: 'The visuals on this dashboard display Jamestown Canyon virus data from 2011 – 2025'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "Jamestown Canyon"
-      label: "Jamestown Canyon virus disease"
-      source: "https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html (CDC's page path /jamestown-canyon/ for the same data; read 2026-12-11)"
-      review: publisher_codebook
 contract: contracts/cdc_arbonet_jcv.odcs.yaml
 semantic_model: semantic/cdc_arbonet_jcv.yaml
 status: draft

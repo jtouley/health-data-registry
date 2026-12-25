@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
+from dbt.adapters.duckdb.connections import DuckDBConnectionManager
 from dbt.adapters.duckdb.environments.local import LocalEnvironment
 from dbt.adapters.duckdb.utils import SourceConfig
 from dbt.cli.main import dbtRunner
@@ -69,6 +70,8 @@ def test_a_dbt_run_loads_each_source_once_and_the_next_run_loads_again(
         return load(self, source_config)
 
     monkeypatch.setattr(Plugin, "load", counted)
+    # dbt-duckdb keeps one connection per process: one another test opened knows nothing of this project's plugin.
+    monkeypatch.setattr(DuckDBConnectionManager, "_ENV", None)
     args = ["test", "--project-dir", str(tmp_path), "--profiles-dir", str(tmp_path)]
     for run in (1, 2):
         result = dbtRunner().invoke(args)

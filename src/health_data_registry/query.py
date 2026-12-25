@@ -36,6 +36,7 @@ from health_data_registry.registry import (
     Contract,
     Dataset,
     Dimension,
+    Measure,
     Metric,
     Registry,
     Uncertainty,
@@ -68,12 +69,14 @@ FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
 # What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
 # of 12 Dec 2026: "if we need to give 5000 rows to give an answer then we need to optimize"). No row cap stops an
 # answer: every read returns every row, and a large one is counted so its mart can be aggregated further. Each read
-# is (the catalog source_ids it read, the rows it returned). Only a source_id the registry resolved is noted, never
-# an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+# is (the catalog source_ids it read, the rows it returned). It is noted before it runs, with no rows yet, so one
+# that times out, runs out of memory or is refused by the engine is still counted against its source (#815). Only a
+# source_id the registry resolved is noted, never an argument, a value or SQL text. Nothing is noted outside
+# reads_in_call (stdio, the CLI).
 @dataclass(frozen=True)
 class Read:
     sources: tuple[str, ...]
-    rows: int
+    rows: int | None  # None: it didn't finish
 
 
 _READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
@@ -90,10 +93,22 @@ def reads_in_call() -> Iterator[list[Read]]:
         _READS.reset(token)
 
 
-def _note_read(sources: Collection[str], rows: int) -> None:
+def _note_read(sources: Collection[str]) -> Callable[[int | None], None]:
+    """Note a read that is about to run, and return what to call once it has: with its row count, or with None for a
+    lookup of a column's values, which is counted only when it doesn't finish."""
     reads = _READS.get()
-    if reads is not None:
-        reads.append(Read(tuple(sorted(sources)), rows))
+    if reads is None:
+        return lambda rows: None
+    noted = Read(tuple(sorted(sources)), None)
+    reads.append(noted)
+
+    def finished(rows: int | None) -> None:
+        if rows is None:
+            reads.remove(noted)
+        else:
+            reads[reads.index(noted)] = replace(noted, rows=rows)
+
+    return finished
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -200,6 +215,7 @@ SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
     "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
+    "no_table": "Use search_datasets to find the source_id, add FROM and that source_id, and ask again.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 
@@ -306,6 +322,44 @@ def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, *tu
     return c.display_column(column), c.margin_column(column), *c.note_columns(column)
 
 
+def measure_flag(ds: Dataset, measure: Measure) -> Column | None:
+    """The publisher's flag column for a measure: the one the contract ties to its column, else the row's own flag
+    the semantic model names (row_flag)."""
+    own = ds.contract.flag_column(measure.column)
+    return own if own is not None or measure.row_flag is None else ds.contract.column(measure.row_flag)
+
+
+def no_number_columns(ds: Dataset, measure: Measure) -> tuple[list[Column], Column | None]:
+    """Where a publisher's code for "no number" is kept for a measure column: the text columns holding what was
+    written in the number's own place (read from the same publisher field, or declared as its printed text), the
+    flag first; and a text flag with declared codes kept in another field, if that is where the contract has it."""
+    c, column = ds.contract, measure.column
+    field = c.column(column).source_field
+    flag, shown = measure_flag(ds, measure), c.display_column(column)
+    texts = [
+        x
+        for x in c.columns
+        if x.name != column and x.physical_type == "VARCHAR" and (x.source_field == field or x == shown)
+    ]
+    texts.sort(key=lambda x: x != flag)
+    apart = (
+        flag is not None and flag not in texts and flag.physical_type == "VARCHAR" and bool(flag.flag_codes)
+    )
+    return texts, flag if apart else None
+
+
+def _select_no_number(sel: list[str], out_cols: list[str], ds: Dataset, measure: Measure, m_col: str) -> None:
+    """Add what the publisher wrote where there is no number (printed, marked), so a printed code is never called an
+    empty cell."""
+    texts, mark = no_number_columns(ds, measure)
+    for name, columns in (("printed", texts), ("marked", [mark] if mark else [])):
+        if columns:
+            text = ", ".join(f"nullif(trim({_q(c.name)}), '')" for c in columns)
+            text = f"coalesce({text})" if len(columns) > 1 else text
+            sel.append(f"CASE WHEN {m_col} IS NULL THEN {text} END AS {name}")
+            out_cols.append(name)
+
+
 def _cell_flag_sql(
     m_col: str,
     flag: Column | None,
@@ -388,6 +442,18 @@ def _with_week_mark(mark_sel: list[str], weeks: Sequence[str]) -> list[str]:
 def _week_words(weeks: Sequence[str]) -> str:
     words = " (days added into MMWR weeks, Sunday to Saturday, each named by its Saturday; a year is its MMWR year)"
     return words if weeks else ""
+
+
+def _minimum_note(ds: Dataset, column: str) -> str:
+    """Where the publisher shows a marker in place of this column's small values, a group's sum is a minimum (#543)."""
+    marker = ds.contract.suppression_marker(column)
+    if marker is None:
+        return ""
+    return (
+        f" The publisher shows '{marker}' in place of small values (the contract's unreliableRule, "
+        "publisher_suppressed), and a value with no number is not in the sum, so a group with suppressed_rows has "
+        "at least the sum shown: the true figure is that or more."
+    )
 
 
 def _dimension_words(dim: Dimension) -> str:
@@ -597,7 +663,7 @@ def compile_metric(
     table = multi_valued_from(
         _q(ds.id), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
     )
-    flag = ds.contract.flag_column(measure.column)
+    flag = measure_flag(ds, measure)
     # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
     # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
     note = (
@@ -717,6 +783,7 @@ def compile_metric(
                 else ""
             )
         )
+        method += _minimum_note(ds, measure.column)
         if multi_grouped:
             method += " " + multi_valued_note([dims[g] for g in multi_grouped])
         if across_within:
@@ -752,6 +819,7 @@ def compile_metric(
         # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        _select_no_number(sel, out_cols, ds, measure, m_col)
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
@@ -790,7 +858,7 @@ def compile_metric(
             sql += " ORDER BY ALL"
         method = (
             (
-                f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
+                f"{measure.name} as published ({measure.kind}); not summed. A row with no published number says "
                 "so in not_published (suppressed or not published), never a blank read as a value."
             )
             + (
@@ -832,9 +900,13 @@ def compile_metric(
 BREAKDOWN_PREFIX = "breakdown_"
 
 
-def breakdown_notes(rows: Sequence[Sequence[Any]], columns: Sequence[str], n_keys: int) -> list[str]:
+def breakdown_notes(
+    rows: Sequence[Sequence[Any]], columns: Sequence[str], n_keys: int, said_always: Collection[str] = ()
+) -> list[str]:
     """For each row of a metric's answer, the breakdown that tells it apart from another row with the same first
-    `n_keys` columns ("; age_group: 65+"), or '' when no other row shares them."""
+    `n_keys` columns ("; age_group: 65+"), or '' when no other row shares them. Where the answer is grouped by a
+    breakdown in `said_always` (a sample's identifier), every row says its breakdowns: a day with one sample is
+    still that sample's site and units. A breakdown with no value on a row is not said."""
     told = [
         (i, c.removeprefix(BREAKDOWN_PREFIX)) for i, c in enumerate(columns) if c.startswith(BREAKDOWN_PREFIX)
     ]
@@ -842,10 +914,9 @@ def breakdown_notes(rows: Sequence[Sequence[Any]], columns: Sequence[str], n_key
     seen: dict[tuple[Any, ...], int] = {}
     for k in keys:
         seen[k] = seen.get(k, 0) + 1
-    return [
-        "; " + ", ".join(f"{name}: {r[i]}" for i, name in told) if told and seen[k] > 1 else ""
-        for r, k in zip(rows, keys, strict=True)
-    ]
+    every = any(name in said_always for _, name in told)
+    said = [", ".join(f"{name}: {r[i]}" for i, name in told if r[i] is not None) for r in rows]
+    return ["; " + x if x and (every or seen[k] > 1) else "" for x, k in zip(said, keys, strict=True)]
 
 
 RUNNING_TOTAL_BESIDE = "year_to_date_at_last_week"
@@ -1435,6 +1506,10 @@ def _added_across(
         f"{status} AS period_status",
         "string_agg(DISTINCT flag, ', ' ORDER BY flag) AS flag",
     ]
+    # The next table's restated figures, added up the same way beside the sum, with their own count of parts with no
+    # number (#545, ADR 0018): never merged into the sum, as year_to_date_at_last_week sits beside a weekly sum.
+    beside, restated_said = _restated_beside(inner.columns)
+    sel += [expr for expr, _ in beside]
     sql = _select(sel, f"({inner.sql})")
     if cols:
         sql += " GROUP BY ALL ORDER BY ALL"
@@ -1451,7 +1526,7 @@ def _added_across(
     ]
     note = (
         f" Then added up across {', '.join(across)}: each {', '.join(across)} value's own figure, read as above "
-        "(the next table's restated figure is not in the sum). A figure with no number is not counted as 0: "
+        f"{restated_said}. A figure with no number is not counted as 0: "
         "suppressed_rows says how many had none, and period_status and flag carry what each part's own status "
         "and the publisher's flags say."
         + (
@@ -1464,8 +1539,39 @@ def _added_across(
     return CompiledMetric(
         sql=sql,
         params=inner.params,
-        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag"],
+        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag", *(c for _, c in beside)],
         method=inner.method + note,
+    )
+
+
+# The restated figures added up beside a running total's sum across years or places (_added_across), how many
+# parts had no restated figure, how many have one that covers only part of its period, and the publisher's flags.
+RESTATED_ADDED_UP = "restated_added_up"
+RESTATED_NO_NUMBER = "restated_parts_with_no_number"
+RESTATED_PART = "restated_parts_not_the_whole_period"
+RESTATED_FLAGS = "restated_flags"
+
+
+def _restated_beside(columns: Sequence[str]) -> tuple[list[tuple[str, str]], str]:
+    """The (expression, column) pairs that sum the restated figures beside a sum, and the method's words on them."""
+    if "restated" not in columns:
+        return [], "(the next table's restated figure is not in the sum)"
+    value, status, flag = _q("restated"), _q("restated_status"), _q("restated_flag")
+    pairs = [
+        (f"sum({value})", RESTATED_ADDED_UP),
+        (f"count(*) FILTER (WHERE {value} IS NULL)", RESTATED_NO_NUMBER),
+        (
+            f"count(*) FILTER (WHERE {value} IS NOT NULL AND contains({status}, 'not the whole'))",
+            RESTATED_PART,
+        ),
+        (f"string_agg(DISTINCT {flag}, ', ' ORDER BY {flag})", RESTATED_FLAGS),
+    ]
+    return [(f"{expr} AS {_q(name)}", name) for expr, name in pairs], (
+        f"(the next table's restated figures are not in the sum: they are added up beside it, in "
+        f"{RESTATED_ADDED_UP}. {RESTATED_NO_NUMBER} says how many parts had no restated figure, so that sum "
+        f"covers only the parts that have one; {RESTATED_PART} says how many of the figures added cover only part "
+        "of their period, so where it is above 0 the two sums don't cover the same time and their difference is "
+        f"not a revision; {RESTATED_FLAGS} carries the publisher's flags on them)"
     )
 
 
@@ -1577,7 +1683,7 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
     if fallback is None:
         return (
             f"{publisher} could not be reached for {title}, which is read live from the publisher because its terms "
-            "don't allow us to keep a copy."
+            "don't allow us to republish a copy."
         )
     if ds.entry.history is not None:
         return f"{publisher}'s dashboard could not be reached for {title}, so there are no figures to show."
@@ -1636,8 +1742,8 @@ class Engine:
     A redistributable source comes from the local lake when it holds a snapshot (maintainers, CI), else from the
     published hub release (downloaded on first use, checked against its sha256, bounded cache). A restricted
     source (e.g. WHO GHO) is served live: fetched from the publisher per request, held in memory for at most
-    live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and
-    never written to disk (see live.py).
+    live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and the
+    server stores nothing from a live read; where a saved mart exists, it answers instead (kept_live.py).
     """
 
     registry: Registry
@@ -1653,6 +1759,9 @@ class Engine:
     _con: duckdb.DuckDBPyConnection | None = None
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
+    # dataset id -> a fresh live read set aside because a question named places it lacks: the next read of the source
+    # reads only those places' pages and keeps both (live.extend_live), within the catalog's live_max_pages
+    _live_partial: dict[str, Any] = field(default_factory=dict)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
     # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
@@ -1792,7 +1901,10 @@ class Engine:
 
         table = self._live.get(ds.id)
         if table is None:
-            return  # restricted sources are never read from disk, even a maintainer's lake
+            return  # a live source comes from disk only as a saved copy (kept_live)
+        if table.saved is not None:
+            self._saved_table(con, ds, table, sources)
+            return
         if self._load_built(con, ds.id, table.records, sources):
             return
         try:
@@ -1828,6 +1940,45 @@ class Engine:
         if not self._keep_built(con, ds.id, table.records, manifest, sources):
             del self._live[ds.id]
             self._live_failed.add(ds.id)
+
+    def _saved_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, table: Any, sources: list[Any]
+    ) -> None:
+        """Put a saved copy's mart on the connection (kept_live), with the checks recorded when it was saved."""
+        from health_data_registry import kept_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        if self._load_built(con, ds.id, table.records, sources):
+            return
+        if why := unchecked_message(  # held back exactly as a stored copy with a check that did not run
+            ds.id, table.manifest.quality, expected=expected_ids(ds.contract), publisher=ds.entry.publisher
+        ):
+            del self._live[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        try:
+            kept_live.load(con, ds, table.saved)
+        except Exception:  # noqa: BLE001 - an unreadable copy is as if there were none
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            return
+        if not self._keep_built(con, ds.id, table.records, table.manifest, sources):
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+
+    def _saved_copy(self, ds: Dataset) -> Any:
+        """The registry's saved copy of a live source (kept_live), as a read to hold; None when there is none."""
+        from health_data_registry import kept_live
+
+        if ds.entry.tier != "live":
+            return None
+        try:
+            copy = kept_live.newest(self.lake, ds)
+            return None if copy is None else kept_live.as_read(self.registry, ds, copy)
+        except Exception:  # noqa: BLE001 - only a fallback: the publisher's own refusal stands
+            _ops_log.error("the saved copy of %s couldn't be read", ds.id)
+            return None
 
     def _load_built(
         self, con: duckdb.DuckDBPyConnection, dataset_id: str, rows: list[dict[str, Any]], sources: list[Any]
@@ -2020,6 +2171,9 @@ class Engine:
             except HubError as e:
                 raise QueryRefused(e.code, str(e)) from e
             return True
+        if (saved := self._saved_copy(ds)) is not None:  # answered as any stored source is, with no wait
+            self._live[ds.id] = saved
+            return True
         if not self.fetch_at_run_time:
             return False
         self._live[ds.id] = self._fetch_live(ds, fallback)
@@ -2031,7 +2185,9 @@ class Engine:
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
         held = self._live.get(ds.id)
-        return held is None or not held.fresh() or not self._live_covers(ds, held)
+        if held is not None and held.fresh() and self._live_covers(ds, held):
+            return False
+        return self._saved_copy(ds) is None
 
     def _needs_store_read(self, ds: Dataset) -> bool:
         """A private store's source this question would read afresh (its store, else its pages live): nothing in
@@ -2139,14 +2295,19 @@ class Engine:
         from health_data_registry.adapters.row_guard import RowLevelRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.deadline import DeadlineExceeded
-        from health_data_registry.live import asked_places, fetch_live, page_scope
+        from health_data_registry.live import asked_places, extend_live, fetch_live, page_scope
 
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
         # Only the pages the question's places need, where the source declares a page per place.
         scope = page_scope(ds, asked_places(), place_match_key)
+        # A fresh read of other places of this source (set aside by manifest, or still held when the question's
+        # sources are read together): only the pages it lacks are read, while the two stay within live_max_pages.
+        held = self._live_partial.pop(ds.id, None) or self._live.get(ds.id)
         try:
-            table = fetch_live(ds, get, scope=scope)
+            table = extend_live(ds, get, held, scope) if held is not None and scope is not None else None
+            if table is None:
+                table = fetch_live(ds, get, scope=scope)
             if fallback is not None:  # the answer says why it read the publisher rather than the private copy
                 table = replace(
                     table, manifest=replace(table.manifest, notes=[fallback, *table.manifest.notes])
@@ -2167,7 +2328,7 @@ class Engine:
                 ) from e
             raise QueryRefused(
                 e.code, str(e), e.next_step
-            ) from e  # refused before any request: its own words
+            ) from e  # refused before any page is read: its own words
         except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
@@ -2513,7 +2674,9 @@ class Engine:
             del self._live[dataset_id]  # past the in-memory limit: read the publisher again
             self._reconnect()
         elif ds is not None and live is not None and not self._live_covers(ds, live):
-            del self._live[dataset_id]  # the read in memory holds other places' pages: read this question's
+            # The read in memory lacks this question's places: set it aside, so the read below fetches only the
+            # missing pages and keeps both (Engine._fetch_live).
+            self._live_partial[dataset_id] = self._live.pop(dataset_id)
             self._reconnect()
         elif ds is not None and live is not None and self._store_answers_now(ds):
             del self._live[
@@ -2667,6 +2830,10 @@ class Engine:
 
     def _origin_label(self, ds: Dataset, m: Manifest | None) -> str:
         if m is not None:
+            if m.snapshot_id.startswith("saved-"):
+                return (
+                    f"the registry's saved copy, read from {ds.entry.publisher} at {m.retrieved_at[:16]} UTC"
+                )
             return {
                 "lake": "the local lake (a maintainer's copy)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
@@ -2681,10 +2848,11 @@ class Engine:
                 if self.hub is not None
                 else "not loaded yet: no open data hub is configured (HDR_HUB)"
             )
+        saved = "not loaded yet: the registry's saved copy where there is one"
         return (
-            f"{ds.entry.publisher}, read live when asked (never stored)"
+            f"{saved}, otherwise {ds.entry.publisher}, read live when asked (never published)"
             if self.fetch_at_run_time
-            else "not available: reading this publisher live is turned off"
+            else f"{saved}; reading this publisher live is turned off"
         )
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
@@ -2732,8 +2900,9 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        finished = _note_read((ds.id,))
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows))
+        finished(len(rows))
         m = ds.semantic.metric(metric)
         cm_method = cm.method
         keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -2759,8 +2928,9 @@ class Engine:
         source first (its hub release, live read or private store) and recording that the call read it."""
         ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
+        finished = _note_read((ds.id,))
         cols, rows = self._run(sql, params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows))
+        finished(len(rows))
         return cols, rows
 
     def distinct_values(
@@ -2802,7 +2972,9 @@ class Engine:
         conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
         if conditions:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
+        finished = _note_read((ds.id,))
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
+        finished(None)
         values = [r[0] for r in rows if r[0] is not None]
         self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
         return values
@@ -2943,12 +3115,13 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         if read_marts and not set(read_marts) <= {s.dataset_id for s in self._sources}:
             self._reconnect()  # its sources were already loaded, so the view is not set up yet
+        finished = _note_read(
+            [t for t in q.tables if t in self.registry.datasets]
+        )  # every catalogued table read
         result = self.run_guarded(q)
+        finished(len(result.rows))
         cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
-        _note_read(
-            [t for t in q.tables if t in self.registry.datasets], len(rows)
-        )  # every catalogued table read
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(

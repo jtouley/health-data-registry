@@ -9,6 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
+| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily; each source when due | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
@@ -66,10 +67,22 @@ ends green with a notice and does nothing. Each starts working on its next run a
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
    restricted sources are never fetched here; the server reads them live.
-2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
-   others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
+2. **fetch** runs one job per source, shown as `Host group (<host>) / Fetch (<source>)`, with `fail-fast: false`, so one
+   broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
+   own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
+   group's sources one at a time, so our pace for a host holds across sources. "Re-run failed jobs" reruns only the
+   sources that failed. On main each job takes the source's failure streak from the hand-off bucket
+   (`streaks/<source>.json`) before the fetch, and keeps or removes it afterwards, so that 8 weeks of continuous
+   failure makes the source dormant: it is then not asked, and the release holds its last good pull until someone
+   deletes that file. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
    serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
-   bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
+   bucket (below). A full load of a Socrata source is also compared with the publisher's own row count (under the
+   source's filter) and last-change time, asked once its pages are in (`crawl._read_checked`). If the count differs
+   or the table changed after the read began, the
+   source is read once more; if the second read doesn't match either, or fails, the load is kept with a note that
+   gives both counts ("The publisher counted ... rows for this source"). When the publisher's count can't be read,
+   nothing is compared and the job log says so. To look into a note, compare the source's `landing/` lists, one per
+   read, with the publisher's count link. A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
    maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from
    the Actions cache, and `setup-uv` caching is off. On main it waits for **verify**; a run of another branch
    fetches and checks only, with no token, and hands nothing on.
@@ -104,7 +117,14 @@ ends green with a notice and does nothing. Each starts working on its next run a
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
    publishes a correction for the same date as `release-<date>.2`. A release always holds
-   every public source, new or kept. Without a token, the job fails, so the week is never reported as
+   every public source, new or kept. The upload's commit also deletes, from the hub's main branch, the folder of any
+   catalogued source this release doesn't carry (one that has moved to a private store, for example), but only a folder
+   whose own `manifest.json` a release wrote; earlier tags still hold it. `export-public` also compares each source's row count with the last release's
+   (`publish.row_drop_since`): a copy with far fewer rows (`row_drop_warn_fraction` in
+   `control_plane/ingestion.yaml`) gets a note in every answer and stops nothing. The count before the drop is kept in
+   the source's release manifest (`rows_before_drop`), so the note stays until the rows come back. Nothing is
+   compared when the last release can't be read (the log says so) or when the source's contract has changed since
+   in how it reads the source. Without a token, the job fails, so the week is never reported as
    published, and nothing is recorded as served.
 
    Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build
@@ -135,7 +155,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    `transform/macros/qualify.sql`).
    A pass records only the verdict. After `export-public` has uploaded the release, `gate --confirm <tag>`
    records the exact tag it created (`release-<date>`, or `release-<date>.N` for a correction) as served and
-   swaps `SERVING` to it. The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
+   swaps `SERVING` to it, a record for audit only: the hosted server never reads it, and picks
+   its release from the hub's own tags (`hub.py`). The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
    the start of the job from, and kept at the end (after a hold too) in, the private ops dataset
    `<owner>/health-data-registry-ops-release-gate`, checked with `naming assert-private` both times. A failed
    restore fails the job, so an empty state never overwrites the real one. Not an Actions artifact: artifacts
@@ -274,7 +295,10 @@ text whole, or an excerpt of 64 characters or more, with case, punctuation and s
 are read as text, and Parquet files by their cells. Only the stores' `abstract_text` column is searched. Its other
 columns, such as titles, licence links and journal names, are metadata that public cards may print. Texts under 24
 characters aren't searched. The text check runs only where the private stores or their hub cache are held: the
-scheduled release on CI holds neither, so it checks links only, and its log says so.
+scheduled release on CI holds neither, so it checks links only. After staging, that job reports possible matches
+(`python -m health_data_registry.private`): counts by file and source in its log, never the text, leaving out
+phrases the catalog or contracts already hold. It reports only and stops nothing, because a false match on an
+agency's or a system's name would cost a week's data.
 
 When every year asked for is stored, the run says so; widen the catalog's listing years or disable the workflow.
 
@@ -319,6 +343,17 @@ A source with `history.blocked` is left out of the scheduled run; a run by hand 
 live: with no stored read, an answer says its figures aren't available here. The weekly crawl report doesn't cover
 this workflow yet, because `control_plane/crawl_slo.yaml` doesn't list it (a change to that file goes in a pull
 request of its own).
+
+### Saved tables of live sources (`keep-live.yml`)
+
+Daily at 08:41 UTC, one job per source read live, one at a time (several share a publisher host). Each runs
+`health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
+it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
+`control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
+its intermediate and mart tables, never the raw response, in the source's folder of one private dataset
+(`saved-live-tables` in the private naming); unchanged figures add no copy. Only from `main`. The job creates that
+dataset private on its first run if its token may, else it fails naming it. The hosted server answers from the
+newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25 Dec 2026).
 
 ### Private-store fill (`fill-private.yml`)
 
@@ -495,7 +530,6 @@ records the file's sha256 and the dataset commit.
 Anyone holding a token with write access to that dataset can change these files, with no pull request, and so
 change what the jobs list and take. What the settings can't change is fixed in code: government hosts only, the
 catalog API's path, the pace and the caps, the floor of the person-level cut-off, its base terms and its question.
-`control_plane/discovery.yaml`, still in this repository, is read by nothing; the next pull request removes it.
 
 The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
 token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
@@ -527,8 +561,9 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
 answer only a real browser, so this job installs the `browser` extra and runs in Playwright's container image,
 pinned by digest, as `sitemaps.yml` does; the refresh's publish job checks only the `hosting: public` sources it
-fetched and installs no browser. A run that reads no publisher (every selected source skipped) fails rather than
-pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
+fetched and installs no browser. A source read as a listing of item pages (the CROI abstracts) is skipped with
+its reason printed: its own crawl stops on a reply that isn't the publisher's item page, and names a field it can't
+read in `parse_problems`. A run that reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
 one; when the failure came before any publisher was asked (pulling the image or installing the dependencies), it
 uses the issue "Drift check could not run" instead. Only that job has `issues: write`.
 
@@ -566,7 +601,8 @@ sha256>.age` and `golive/<dataset>/fix_items/<set sha256>.json.age`). That copy 
 audit a judge's verdict, check a disputed answer key, or read a fix item's words. Without the variable nothing of a
 set outlives the job but its sha256 (`control_plane/readiness_runs/sets.jsonl`, with `ciphertext_sha256` null) and
 its scored record, and the fix items survive only as their redacted form. Either way no agent, and nothing in git or
-on Hugging Face, holds a question in plaintext (hard rule 14). The job summary, the artifact and the issues carry
+on Hugging Face, holds a question in plaintext (hard rule 14). When `control_plane/golive.yaml` names a
+`seal_recipient`, the variable must hold that same key: with any other, each dataset's job fails before anything is spent. The job summary, the artifact and the issues carry
 only where, a file the repository holds, and a key; issues are de-duplicated by that key against every earlier fix
 issue, open or closed, and capped at `ci.max_issues_per_run` a run.
 

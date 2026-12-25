@@ -23,11 +23,13 @@ Layout of a release (the same in a directory and on the Hub):
                                    pass/warn/fail, rows affected); empty until the dbt build lands
     <source>/LICENSE.md            the publisher's terms, as recorded in licenses/ (hosted sources only)
     <source>/data/<source>.parquet the snapshot's table, byte for byte (hosted sources only)
+    <source>/contract.odcs.yaml    the exact contract text the release was built with, whose sha256 is the
+                                   manifest's contract.sha256 (hosted sources only; hub.py reads it)
     publish-checklist.md           the manual check of sampled numbers (never uploaded)
 
 Only sources whose catalog entry says `hosting: public` get data files (and `hosting: public` needs a licence
 that allows redistribution). The rest are listed, not hosted: a card saying where the data live, their terms
-and citation, and that the MCP server reads them live from the publisher for each question and keeps no copy
+and citation, and how the MCP server answers about them without publishing a copy
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
@@ -37,6 +39,10 @@ and, if not, what it still needs. A source a maintainer kept until it passes (co
 `grandfathered`) is carried forward byte for byte from the release it was kept from: the same data file, card,
 licence text and source manifest, with its old contract version, so every server that read it before reads it
 still.
+
+The weekly job fetches into an empty lake, so a publisher serving a cut-off table is noticed here: a hosted
+source with far fewer rows than in the last published release says so in that release's snapshot notes, which
+every answer shows (row_drop_since). It never stops a release, and the lake's own manifest is left as it was.
 
 Every export runs the pre-publish checks first and writes nothing to the Hub if one fails.
 """
@@ -50,6 +56,7 @@ import logging
 import os
 import re
 import shutil
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -74,11 +81,19 @@ from health_data_registry.build_manifest import (
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
 from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
-from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
+from health_data_registry.store import (
+    SNAPSHOT_FILES,
+    Manifest,
+    judge_snapshot,
+    latest_snapshot,
+    row_drop_note,
+    sha256_file,
+)
 
 HF_PREFIX = "hf://datasets/"
 STAGING = Path("build") / "hub"
 LICENCE_FILE = "LICENSE.md"
+CONTRACT_FILE = "contract.odcs.yaml"
 CHECKLIST = "publish-checklist.md"
 # Written into every staging directory export-public creates: only a directory carrying it is ever emptied.
 STAGING_MARK = ".health-data-registry-staging"
@@ -261,15 +276,43 @@ def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     return "it stays private until a maintainer's reviewed catalog change makes it public"
 
 
+def _server_answers(ds: Dataset, *, skipped: bool) -> str:
+    """How the MCP server answers about a source the open release holds no data for (ADR 0009's note)."""
+    server = "The health-data-registry MCP server"
+    if skipped:
+        return (
+            f"{server} can't answer from this release, because it holds no data for this source. It can again once "
+            "a release includes it."
+        )
+    if ds.entry.tier == "live":
+        return (
+            f"{server} answers from the registry's private saved copy where there is one, and otherwise reads it "
+            "live from the publisher. Each answer says when the data was read. It keeps no raw file from the "
+            "publisher and publishes no copy."
+        )
+    if ds.entry.models_in_memory:
+        return (
+            f"{server} answers from the project's private copy of it; where that copy can't answer, it may read "
+            "the publisher instead. It publishes no copy."
+        )
+    return f"{server} answers only from the project's private copy of it, and publishes no copy."
+
+
 def add_to_claude(
-    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None
+    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None, skipped: bool = False
 ) -> list[str]:
     """Plain-words routes for adding a source to a Claude project: plugin, MCP server, or a file by hand."""
-    if not ds.entry.hosted:
+    if skipped or not ds.entry.hosted:
+        server = (
+            "- MCP server: this release has no data for this source, so a server reading it can't answer until a "
+            "release includes it."
+            if skipped
+            else "- MCP server: add health-data-registry to Claude and ask about this source. Every answer carries "
+            "the publisher's terms."
+        )
         return [
-            f"This source is listed, not hosted: {not_hosted_reason(ds)}.",
-            "- MCP server: add health-data-registry to Claude; each time you ask about this source, the server "
-            "reads it live from the publisher and keeps no copy. Every answer carries the publisher's terms.",
+            f"This source is listed, not hosted: {not_hosted_reason(ds, skipped=skipped)}.",
+            server,
             f"- By hand: download it from the publisher ({ds.entry.source.landing_url}) and attach it to your "
             "Claude project, following the publisher's terms. " + CLAUDE_FILE_LIMIT_NOTE,
         ]
@@ -427,13 +470,11 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         "",
         "## How to get the data",
         "",
-        "The health-data-registry MCP server reads it live from the publisher each time you ask about it, and "
-        "keeps no copy: no file, snapshot or cache of the table is written anywhere. Nothing is downloaded from "
-        "this hub.",
+        f"{_server_answers(ds, skipped=skipped)} Nothing is downloaded from this hub.",
         "",
         "## Add it to a Claude project",
         "",
-        *add_to_claude(ds, hub_url=None, tag=None),
+        *add_to_claude(ds, hub_url=None, tag=None, skipped=skipped),
         "",
         "## What one row is",
         "",
@@ -558,8 +599,8 @@ def hub_card(registry: Registry, release: dict[str, Any], repo: str | None) -> s
         *rows,
         "",
         "Listed sources have a card but no data files: either their terms do not allow redistribution, so the "
-        "MCP server reads them live from the publisher for each question and keeps no copy, or a maintainer "
-        "has not yet made them public.",
+        "project publishes no copy of them, or a maintainer has not yet made them public. Each source's card says "
+        "how the MCP server answers questions about that source.",
         "",
         "Empty cells are suppressed or missing as the publisher published them; they are never zeros.",
         "",
@@ -642,6 +683,83 @@ def published_releases(api: Any, repo_id: str) -> tuple[dict[str, str | None], s
     except EntryNotFoundError:
         changelog = ""
     return found, changelog
+
+
+def last_release(api: Any, repo_id: str, published: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The newest published release's manifest.json, or None (logged) when there is none or it can't be read."""
+    from huggingface_hub.errors import EntryNotFoundError
+
+    from health_data_registry.hub import newest_release  # hub imports this module
+
+    tag = newest_release(list(published))
+    if tag is not None:
+        try:
+            return dict(_tagged_manifest(api, repo_id, tag))
+        except (EntryNotFoundError, OSError, TypeError, ValueError) as e:
+            _log.warning("release %s can't be read (%s)", tag, type(e).__name__)
+    _log.warning("No earlier published release was read, so row counts were not compared with it.")
+    return None
+
+
+ROWS_BEFORE = (
+    "rows_before_drop"  # in a source's release manifest: the row count its row-drop note compares with
+)
+
+
+def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> tuple[str, int | None] | None:
+    """The note for a snapshot with far fewer rows than `last` (the last release's manifest.json) hosted for
+    this source and the row count it was compared with, else None. When that release was itself noted as short, the
+    comparison is with the count before the drop (ROWS_BEFORE), so the note stays until the rows come back. Compared only when that release was built with a contract that reads the source as the
+    installed one does (hub.contract_compatible): after any other change the source may read another table, so the
+    two counts don't say rows are missing. The same snapshot published again is
+    never compared, nor is one read again from the same files with as many rows: it keeps the note it had."""
+    from health_data_registry.hub import contract_compatible  # hub imports this module
+
+    sources = last.get("sources")
+    old = sources.get(ds.id) if isinstance(sources, Mapping) else None
+    if not isinstance(old, Mapping) or not old.get("hosted"):
+        return None
+    before, contract = old.get("snapshot"), old.get("contract")
+    if not isinstance(before, Mapping) or not isinstance(contract, Mapping):
+        return None
+    noted = old.get(ROWS_BEFORE)
+    noted = noted if isinstance(noted, int) else None
+    if _same_copy(snap, before):
+        said = f"This copy has {snap.row_count:,} rows;"
+        note = next((str(n) for n in before.get("notes") or [] if str(n).startswith(said)), None)
+        return None if note is None else (note, noted)
+    rows = before.get("row_count") if noted is None else noted
+    if not isinstance(rows, int):
+        return None
+    sha = contract.get("sha256")
+    if not contract_compatible(ds, str(contract.get("version", "")), str(sha) if sha else None):
+        _log.info("%s: its contract changed since the last release, so row counts were not compared", ds.id)
+        return None
+    note = row_drop_note(ds, snap.row_count, rows, earlier=noted is not None)
+    return None if note is None else (note, rows)
+
+
+def _same_copy(snap: Manifest, before: Mapping[str, Any]) -> bool:
+    """Whether the last release's snapshot is this one, or was read from the same files with as many rows."""
+    if before.get("snapshot_id") == snap.snapshot_id:
+        return True
+    return before.get("raw_sha256") == snap.raw_sha256 and before.get("row_count") == snap.row_count
+
+
+def _note_row_drop(
+    sm: dict[str, Any], ds: Dataset, snap: Manifest | None, last: Mapping[str, Any] | None
+) -> None:
+    """Add row_drop_since's note to the release's copy of the snapshot (asdict), never the lake's manifest, and
+    never beside a note that already counts this copy's rows; and the count it compares with, for the next release."""
+    if last is None or snap is None or not (found := row_drop_since(ds, snap, last)):
+        return
+    note, before = found
+    if before is not None:
+        sm[ROWS_BEFORE] = before
+    notes = sm["snapshot"]["notes"]
+    if not any(n.startswith(note.partition(";")[0]) for n in notes):
+        notes.append(note)
+        _log.warning("%s: %s", ds.id, note)
 
 
 # ------------------------------------------------------------------------------------------------ export
@@ -886,11 +1004,13 @@ def stage(
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: Path | None = None,
     hub_factory: HubFactory | None = None,
+    last: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write the release into `out` (cards, licence texts, data files, manifests). Returns the release manifest.
 
     `quality` maps a source id to its data-test results from the weekly build (see quality_section). `build` is a
     checked build manifest (build_for), copied byte for byte to build.json and named in every manifest.
+    `last` is the last published release's manifest.json, compared for a drop in rows (row_drop_since).
     """
     ports = load_ports(registry.root)
     golive_by_id = golive_plan(registry)
@@ -964,6 +1084,7 @@ def stage(
             build=build_ref,
             ready=ready,
         )
+        _note_row_drop(sm, ds, snap, last)
         if ds.id in skipped:
             sm["not_published"] = skipped[ds.id]  # for maintainers: why it has no data files this week
         if hosted and snap is not None:
@@ -976,6 +1097,8 @@ def stage(
                     f"{ds.id}: data.parquet changed while it was being exported; run export-public again"
                 )
             sm["files"][f"data/{ds.id}.parquet"] = {"sha256": sha, "rows": rows}
+            shutil.copyfile(registry.root / ds.entry.contract, folder / CONTRACT_FILE)
+            sm["files"][CONTRACT_FILE] = {"sha256": sha256_file(folder / CONTRACT_FILE), "rows": None}
             lic = _licence_text(registry, ds.entry.licence.id)
             if lic is not None:
                 shutil.copyfile(lic, folder / LICENCE_FILE)
@@ -1093,6 +1216,19 @@ def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _contract_text_problems(ds: Dataset, sm: Mapping[str, Any]) -> list[str]:
+    """A hosted source carries the contract text its entry names by sha256. One carried forward from a release made
+    before releases held the text has none."""
+    if not sm["hosted"]:
+        return []
+    meta = sm["files"].get(CONTRACT_FILE)
+    if meta is None and (sm.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered":
+        return []
+    if meta is None or meta["sha256"] != (sm.get("contract") or {}).get("sha256"):
+        return [f"{ds.id}: {CONTRACT_FILE} is not the contract text manifest.json names by its sha256"]
+    return []
+
+
 def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
     """The pre-publish checks. Each problem is one plain sentence; any problem stops the export."""
     release = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
@@ -1106,6 +1242,7 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         card_text = (folder / "README.md").read_text(encoding="utf-8")
         header = read_front_matter(card_text)
         sm = release["sources"][ds.id]
+        problems += _contract_text_problems(ds, sm)
         stamp = sm.get(golive.STAMP_KEY) or {}
         if stamp.get("status") == "grandfathered":
             # Carried forward from the release it was kept from: every file must be that release's, unchanged.
@@ -1208,6 +1345,9 @@ _log = logging.getLogger(__name__)
 # search for; a staged file holding any LEAK_WINDOW characters of a longer one, from a word start, holds an excerpt of
 # it. Moving them to control-plane config with the other code-held limits is a follow-up (hard rule 16).
 MIN_LEAK_CHARS = 24
+CASEFOLD_GROWS = (
+    3  # one character is at most this many once casefolded, so a cell this much shorter can't match
+)
 LEAK_WINDOW = 64
 # Private windows are indexed only where they start at every ANCHOR_WORDS-th word (by hash), so memory stays bounded
 # for tens of thousands of abstracts; every word-start window of a staged file is looked up, so an excerpt is caught
@@ -1231,6 +1371,8 @@ class PrivateText:
     def found_in(self, text: str) -> str | None:
         """The source whose private text ``text`` holds (whole, or any window of it from a word start), or None."""
         norm = _normalise(text)
+        if len(norm) < MIN_LEAK_CHARS:  # shorter than any text searched for
+            return None
         padded = f" {norm} "
         for value, source in self.short.items():
             if f" {value} " in padded:
@@ -1286,9 +1428,10 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
 
     held = PrivateText()
     for ds in registry:
-        if ds.entry.tier != "private" or ds.entry.research_columns is None:
+        column = private.text_column(ds)
+        columns = ds.entry.research_columns
+        if column is None or columns is None:
             continue
-        text_column = ds.entry.research_columns.text
         try:
             rows = private.held_rows(lake, ds)
         except (OSError, ValueError) as e:
@@ -1298,9 +1441,9 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
                 "again"
             )
             continue
-        stored = ds.entry.research_columns.text_stored
+        stored = columns.text_stored
         for row in rows:
-            for text in _private_strings(row, text_column, stored):
+            for text in _private_strings(row, column, stored):
                 norm = _normalise(text)
                 if len(norm) < MIN_LEAK_CHARS:
                     continue
@@ -1313,13 +1456,19 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
 
 def _staged_texts(path: Path) -> Iterator[str]:
     """A staged file's text as a reader would get it, a piece at a time: a Parquet file's cells as text, nested
-    values included, PARQUET_BATCH rows at a time; a JSON file's decoded strings; any other file's bytes as UTF-8."""
+    values included, each column's distinct values once and only those long enough to hold a searched text (a release
+    has some 17 million rows, so reading every cell would outlast the job); a JSON file's decoded strings; any other
+    file's bytes as UTF-8."""
     if path.suffix == ".parquet":
         con = duckdb.connect(":memory:")
         try:
-            cur = con.execute("SELECT COLUMNS(*)::VARCHAR FROM read_parquet(?)", [str(path)])
-            while batch := cur.fetchmany(PARQUET_BATCH):
-                yield from (cell for row in batch for cell in row if cell is not None)
+            table = con.read_parquet(str(path))
+            for name in table.columns:
+                cell = duckdb.ColumnExpression(name).cast("VARCHAR").alias("cell")
+                cells = table.select(cell).filter(f"length(cell) >= {MIN_LEAK_CHARS // CASEFOLD_GROWS}")
+                cur = con.execute(cells.distinct().sql_query())
+                while batch := cur.fetchmany(PARQUET_BATCH):
+                    yield from (value for (value,) in batch)
         finally:
             con.close()
         return
@@ -1346,8 +1495,9 @@ def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
     """No link into the private area, and no private abstract text held on this machine, is in the staged release:
     neither a whole text nor an excerpt of one, with case, punctuation and whitespace ignored. An excerpt is caught
     once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words; texts under MIN_LEAK_CHARS aren't
-    searched, and a shorter excerpt of a longer text isn't caught. With no private text held (the scheduled release on CI holds none), only links
-    are checked, and the log says so."""
+    searched, and a shorter excerpt of a longer text isn't caught. With no private text held, only links
+    are checked, and the log says so: the weekly publish job holds none here, and counts possible matches apart,
+    stopping nothing (private_text_matches)."""
     from health_data_registry import private
 
     held = private_text(registry, lake)
@@ -1374,6 +1524,29 @@ def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
                 "stopped. Find the step that wrote it into the staged file, then run export-public again"
             )
     return problems
+
+
+def private_text_matches(registry: Registry, held_lake: Path, out: Path) -> dict[tuple[str, str], int]:
+    """How many of each release file's strings hold text of a private store copied under ``held_lake``, by (file,
+    source): counts for a report, never the text, and it stops nothing. A phrase the registry's own catalog or
+    contracts hold isn't counted: they are public already, and agencies' and systems' names are in both."""
+    held = private_text(registry, held_lake)
+    root = registry.root
+    own = [
+        f" {_normalise(p.read_text(encoding='utf-8'))} "
+        for folder in ("catalog", "contracts")
+        for p in sorted((root / folder).rglob("*.yaml"))
+    ]
+    for text in own:
+        for w in _windows(text.strip()):
+            held.windows.pop(hash(w), None)
+    held.short = {v: s for v, s in held.short.items() if not any(f" {v} " in text for text in own)}
+    found: Counter[tuple[str, str]] = Counter()
+    for p in sorted(out.rglob("*")) if held else ():
+        if p.is_file():
+            hits = (held.found_in(text) for text in _staged_texts(p))
+            found.update((str(p.relative_to(out)), source) for source in hits if source is not None)
+    return dict(found)
 
 
 def write_checklist(registry: Registry, out: Path) -> Path:
@@ -1442,7 +1615,7 @@ def export_public(
     to_hub = dest.startswith(HF_PREFIX)
     repo = hf_repo_id(dest) if to_hub else None
     build_path = build_for(registry, lake, build, required=to_hub)  # before any call to the Hub
-    plan = None
+    plan = last = None
     if repo is not None:
         if api is None:
             if not os.environ.get("HF_TOKEN"):
@@ -1469,6 +1642,7 @@ def export_public(
         )
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
+        last = last_release(api, repo, published)
     out = staging if to_hub else Path(dest)
     release = stage(
         registry,
@@ -1480,6 +1654,7 @@ def export_public(
         quality=quality,
         build=build_path,
         hub_factory=hub_factory,
+        last=last,
     )
     problems = check_release(registry, lake, out)
     if problems:
@@ -1510,7 +1685,12 @@ def export_public(
         result.tag = plan.already_published
         result.unchanged = True
     elif to_hub:
-        result.tag = uploader(out, dest, release) if uploader else upload_hf(out, dest, release, api=api)
+        ids = [ds.id for ds in registry]
+        result.tag = (
+            uploader(out, dest, release)
+            if uploader
+            else upload_hf(out, dest, release, api=api, catalogued=ids)
+        )
     return result
 
 
@@ -1524,20 +1704,57 @@ def _tagged_release(api: Any, repo_id: str, tag: str) -> str | None:
     from huggingface_hub.errors import EntryNotFoundError
 
     try:
-        path = api.hf_hub_download(repo_id, "manifest.json", repo_type="dataset", revision=tag)
+        manifest = _tagged_manifest(api, repo_id, tag)
     except EntryNotFoundError:
         return None
-    rid = json.loads(Path(path).read_text(encoding="utf-8")).get("release_id")
+    rid = manifest.get("release_id")
     return None if rid is None else str(rid)
 
 
-def upload_hf(out: Path, dest: str, release: dict[str, Any], api: Any = None) -> str:
-    """One commit with the release, then its new tag on that commit.
+def _tagged_manifest(api: Any, repo_id: str, tag: str) -> Any:
+    path = api.hf_hub_download(repo_id, "manifest.json", repo_type="dataset", revision=tag)
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _left_behind(api: Any, repo_id: str, release: Mapping[str, Any], catalogued: Iterable[str]) -> list[str]:
+    """The hub's folders for ``catalogued`` sources this release doesn't carry, which an earlier release left: their
+    cards would still describe how a source used to be served. A folder counts only when its own manifest.json is a
+    release's entry for that source. One that can't be checked is left, with a warning, and never holds a release."""
+    gone = set(catalogued) - set(release["sources"])
+    try:
+        there = {f.path for f in api.list_repo_tree(repo_id, repo_type="dataset")}
+    except Exception as e:  # whatever the hub answers, the release itself goes out
+        _log.warning("the hub's folders from earlier releases couldn't be listed (%s)", type(e).__name__)
+        return []
+    return [name for name in sorted(gone & there) if _is_release_folder(api, repo_id, name)]
+
+
+def _is_release_folder(api: Any, repo_id: str, name: str) -> bool:
+    """Whether the hub's folder ``name`` holds the manifest.json a release writes for the source of that name."""
+    try:
+        path = api.hf_hub_download(repo_id, f"{name}/manifest.json", repo_type="dataset")
+        held = json.loads(Path(path).read_text(encoding="utf-8"))
+        ours = isinstance(held, dict) and held.get("source") == name and bool(held.get("release_id"))
+    except Exception as e:  # as above
+        _log.warning(
+            "%s: its folder on the hub couldn't be checked, so it is left (%s)", name, type(e).__name__
+        )
+        return False
+    if not ours:
+        _log.warning("%s: its folder on the hub isn't one a release wrote, so it is left", name)
+    return ours
+
+
+def upload_hf(
+    out: Path, dest: str, release: dict[str, Any], api: Any = None, catalogued: Iterable[str] = ()
+) -> str:
+    """One commit with the release, then its new tag on that commit. The same commit deletes the folders earlier
+    releases left for ``catalogued`` sources this one doesn't carry (_left_behind); their tags still hold them.
 
     The token is read only from HF_TOKEN at run time. Tags are immutable: this never deletes or moves one, and
     refuses if the release's tag already exists (export_public picks a new tag for a correction).
     """
-    from huggingface_hub import CommitOperationAdd, HfApi
+    from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
 
     repo_id = hf_repo_id(dest)
     api = api or HfApi(token=os.environ.get("HF_TOKEN"))
@@ -1545,10 +1762,13 @@ def upload_hf(out: Path, dest: str, release: dict[str, Any], api: Any = None) ->
     api.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
     if tag in {t.name for t in api.list_repo_refs(repo_id, repo_type="dataset").tags}:
         raise PublishCheckFailed(f"{repo_id} already has the tag {tag}; published releases are never moved")
-    ops = [
+    ops: list[CommitOperationAdd | CommitOperationDelete] = [
         CommitOperationAdd(path_in_repo=p.relative_to(out).as_posix(), path_or_fileobj=str(p))
         for p in upload_files(out)
     ]
+    for name in _left_behind(api, repo_id, release, catalogued):
+        _log.warning("%s isn't in this release, so its folder is deleted from the hub's main branch", name)
+        ops.append(CommitOperationDelete(path_in_repo=f"{name}/", is_folder=True))
     rid = str(release["release_id"])
     corrects = f", supersedes {release['supersedes']}" if release.get("supersedes") else ""
     commit = api.create_commit(

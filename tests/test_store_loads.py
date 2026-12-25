@@ -263,6 +263,11 @@ def test_a_stored_object_is_checked_again_whenever_it_is_reused(tmp_path: Path, 
     write_raw(lake, [fetched(again, good.sha256), fetched(b"next")])
     assert len(list((lake / "raw").iterdir())) == 3  # the later fetch was still stored, and no temporary file
     stored.write_bytes(b"ab")
+    if again:  # the right bytes are in hand: the damaged copy is kept aside and the file written again
+        write_raw(lake, [fetched(again, good.sha256)])
+        [aside] = (lake / "raw" / ".flagged").iterdir()
+        assert stored.read_bytes() == b"abc" and aside.read_bytes() == b"ab"
+        return
     with pytest.raises(RawObjectCorrupt):
         write_raw(lake, [fetched(again, good.sha256)])
     assert stored.read_bytes() == b"ab"

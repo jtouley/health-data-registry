@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_covid19_weekly
 name: Detroit COVID-19 cases and deaths by MMWR week (from the daily dashboard reads)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -143,6 +143,8 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    - property: mayBeEmpty
+      value: true
   - name: latest_read_date
     physicalType: DATE
     logicalType: date

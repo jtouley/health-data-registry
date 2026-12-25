@@ -771,9 +771,12 @@ def test_fetch_spool_streamsToAFileNamedByItsHash(net: Net, tmp_path: Path) -> N
         assert net.connections[-1]["socket"].timeouts == [30.0, 30.0, 30.0]
 
 
-def test_receive_spool_reportsTheFilesSize_andNeverRewritesIt(tmp_path: Path) -> None:
+@pytest.mark.parametrize("held", [b"abcdef", b"damaged since"])
+def test_receive_spool_keepsAnIntactFile_andReplacesADamagedOne(tmp_path: Path, held: bytes) -> None:
     digest = hashlib.sha256(b"abcdef").hexdigest()
-    (tmp_path / digest).write_bytes(b"first written")
+    kept = tmp_path / digest
+    kept.write_bytes(held)
+    before = kept.stat().st_ino
     watchdog: Any = SimpleNamespace(fired=False)
     content, sha, path, size = fetch_mod._receive(
         Response(),
@@ -784,8 +787,13 @@ def test_receive_spool_reportsTheFilesSize_andNeverRewritesIt(tmp_path: Path) ->
         watchdog,
         tmp_path,  # type: ignore[arg-type]
     )
-    assert (content, sha, path, size) == (b"", digest, tmp_path / digest, len(b"first written"))
-    assert (tmp_path / digest).read_bytes() == b"first written"
+    assert (content, sha, path, size) == (b"", digest, kept, len(b"abcdef"))
+    assert kept.read_bytes() == b"abcdef"
+    aside = [p.read_bytes() for p in tmp_path.glob(".flagged/*")]
+    if held == b"abcdef":
+        assert kept.stat().st_ino == before and aside == []  # never rewritten
+    else:
+        assert aside == [held]
 
 
 @pytest.mark.parametrize("spooled", [False, True])

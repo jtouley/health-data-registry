@@ -447,7 +447,8 @@ class FailureStreaks:
             raise CrawlStopped(
                 "state_unreadable",
                 f"the saved failure streak of {source} ({p}) can't be read, so the 8-week rule can't be applied; "
-                "delete that file to start the streak again",
+                f"delete that file (for the weekly refresh, streaks/{source}.json in the private hand-off bucket) "
+                "to start the streak again",
             ) from e
         return s
 
@@ -469,8 +470,9 @@ class FailureStreaks:
         if s.dormant(now):
             raise Dormant(
                 f"{source} has failed on every run since {str(s.first_failure_at)[:10]} ({s.failed_runs} runs; last: "
-                f"{s.last_status}), 8 weeks or more, so it is not crawled again until the owner reactivates it "
-                f"(delete {self.path(source)}). Answers keep using its last good snapshot and say it is stale."
+                f"{s.last_status}), 8 weeks or more, so it is not crawled again until the owner reactivates it by "
+                f"deleting its streak file: {self.path(source)}, or for the weekly refresh streaks/{source}.json in "
+                "the private hand-off bucket. Answers keep using its last good snapshot and say it is stale."
             )
         return s
 

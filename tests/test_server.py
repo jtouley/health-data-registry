@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from health_data_registry import helpers, tools
-from health_data_registry.query import Engine
-from health_data_registry.registry import Registry
-from health_data_registry.server import TITLES, build_server
+from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.server import READS_LIVE, TITLES, build_server
 from health_data_registry.tools import Fmt, Out
 
 SPEC_TOOLS = {
@@ -44,8 +45,48 @@ def test_every_tool_meets_the_directory_annotation_rules(registry: Registry, lak
         assert t.annotations.title == t.title, t.name
         assert t.annotations.read_only_hint is True, t.name
         assert t.annotations.destructive_hint is False, t.name
+        assert t.annotations.open_world_hint is (t.name in READS_LIVE), t.name
     titles = [t.title for t in listed]
     assert len(set(titles)) == len(titles)  # two tools never share a title
+
+
+def test_open_world_hint_names_the_tools_that_read_a_publisher_live(tmp_path: Path) -> None:
+    """Every tool called with a source that is read live, on an empty lake: exactly READS_LIVE ask the publisher."""
+    real = load_registry()
+    measles: dict[str, Any] = {"condition": "Measles", "source_id": "cdc_nwss_measles"}
+    calls: dict[str, dict[str, Any]] = {
+        "list_sources": {},
+        "search_datasets": {"topic": "measles"},
+        "describe_dataset": {"source_id": "cdc_nwss_measles"},
+        "suggest_datasets": {"question": "measles in wastewater in Michigan in 2025"},
+        "get_series": {**measles, "locations": ["Michigan"]},
+        "get_aligned_with_gbd": {"condition": "HIV", "locations": ["Michigan"]},
+        "get_rate": {**measles, "year": 2025, "locations": ["Michigan"]},
+        "compare_rates": {**measles, "year": 2025, "location": "Michigan", "other_location": "Ohio"},
+        "get_trend": {**measles, "location": "Michigan", "year_start": 2024, "year_end": 2025},
+        "age_adjust": {**measles, "location": "Michigan", "year": 2025},
+        "check_signal": {**measles, "location": "Michigan", "year": 2025, "week": 10},
+        "compare_publications": {"condition": "Measles", "year": 2023},
+        "get_provenance": {"source_id": "cdc_nwss_measles"},
+        "list_caveats": {"source_id": "cdc_nwss_measles"},
+        "find_prior_work": {"condition": "measles"},
+        "find_unloaded_data": {"topic": "measles"},
+        "get_publication_outlook": {"conference": "IDWeek"},
+        "choose_output_format": {},
+        "query_sql": {"sql": "SELECT count(*) FROM cdc_nwss_measles"},
+    }
+    assert set(calls) == set(TITLES)
+    asked: set[str] = set()
+    for name, args in calls.items():
+
+        def read(ds: Any, fallback: str | None = None, name: str = name) -> Any:
+            asked.add(name)
+            raise QueryRefused("publisher_unreachable", f"{ds.id} was not read.", "Try again later.")
+
+        engine = Engine(registry=real, lake=tmp_path / name, fetch_at_run_time=True)
+        engine._fetch_live = read  # type: ignore[method-assign]
+        asyncio.run(build_server(real, engine).call_tool(name, args))
+    assert asked == READS_LIVE
 
 
 def test_helper_prompt_fills_arguments(registry: Registry, lake: Path) -> None:
