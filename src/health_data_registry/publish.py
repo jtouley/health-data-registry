@@ -1296,6 +1296,9 @@ _log = logging.getLogger(__name__)
 # search for; a staged file holding any LEAK_WINDOW characters of a longer one, from a word start, holds an excerpt of
 # it. Moving them to control-plane config with the other code-held limits is a follow-up (hard rule 16).
 MIN_LEAK_CHARS = 24
+CASEFOLD_GROWS = (
+    3  # one character is at most this many once casefolded, so a cell this much shorter can't match
+)
 LEAK_WINDOW = 64
 # Private windows are indexed only where they start at every ANCHOR_WORDS-th word (by hash), so memory stays bounded
 # for tens of thousands of abstracts; every word-start window of a staged file is looked up, so an excerpt is caught
@@ -1319,6 +1322,8 @@ class PrivateText:
     def found_in(self, text: str) -> str | None:
         """The source whose private text ``text`` holds (whole, or any window of it from a word start), or None."""
         norm = _normalise(text)
+        if len(norm) < MIN_LEAK_CHARS:  # shorter than any text searched for
+            return None
         padded = f" {norm} "
         for value, source in self.short.items():
             if f" {value} " in padded:
@@ -1386,13 +1391,19 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
 
 def _staged_texts(path: Path) -> Iterator[str]:
     """A staged file's text as a reader would get it, a piece at a time: a Parquet file's cells as text, nested
-    values included, PARQUET_BATCH rows at a time; a JSON file's decoded strings; any other file's bytes as UTF-8."""
+    values included, each column's distinct values once and only those long enough to hold a searched text (a release
+    has some 17 million rows, so reading every cell would outlast the job); a JSON file's decoded strings; any other
+    file's bytes as UTF-8."""
     if path.suffix == ".parquet":
         con = duckdb.connect(":memory:")
         try:
-            cur = con.execute("SELECT COLUMNS(*)::VARCHAR FROM read_parquet(?)", [str(path)])
-            while batch := cur.fetchmany(PARQUET_BATCH):
-                yield from (cell for row in batch for cell in row if cell is not None)
+            table = con.read_parquet(str(path))
+            for name in table.columns:
+                cell = duckdb.ColumnExpression(name).cast("VARCHAR").alias("cell")
+                cells = table.select(cell).filter(f"length(cell) >= {MIN_LEAK_CHARS // CASEFOLD_GROWS}")
+                cur = con.execute(cells.distinct().sql_query())
+                while batch := cur.fetchmany(PARQUET_BATCH):
+                    yield from (value for (value,) in batch)
         finally:
             con.close()
         return

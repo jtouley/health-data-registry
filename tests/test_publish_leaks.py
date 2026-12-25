@@ -240,3 +240,17 @@ def test_a_public_dataset_is_never_read_and_no_token_covers_nothing(
     monkeypatch.delenv("HF_TOKEN")
     _run(registry, tmp_path, _write)
     assert capsys.readouterr().out.count("there is no Hugging Face token") == len(_stores(registry))
+
+
+def test_a_published_table_is_searched_by_its_distinct_long_values(tmp_path: Path) -> None:
+    data = tmp_path / "t.parquet"
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute(
+            "COPY (SELECT range AS n, 'yes' AS flag, 'Reported cases' AS measure, "
+            'CASE WHEN range = 7 THEN ? END AS "a ""b" FROM range(50)) TO ? (FORMAT parquet)',
+            [TEXT, str(data)],
+        )
+    finally:
+        con.close()
+    assert list(publish._staged_texts(data)) == ["Reported cases", TEXT]
