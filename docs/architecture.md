@@ -42,7 +42,7 @@ from the server's own registry, so it can't drift from what the server serves.
 | `server.py` | The MCP server over stdio; registers the tools and helper prompts; turns any failure into a plain-words refusal |
 | `tools.py` | The data tools: sources, datasets, series, GBD alignment, provenance, caveats, prior work (the conference abstract index), unloaded data and guarded SQL; CSV by default ([tools.md](tools.md) lists every tool) |
 | `analysis.py` | The analysis tools: rates, comparisons, trends, age adjustment and signals, with the source's own flags carried through |
-| `publisher_advice.py` | What a publisher advises against (comparing places or years, reading a trend), said once beside an analysis answer, from the semantic model's `publisher_advice` |
+| `publisher_advice.py` | What a publisher advises against (comparing places or years, reading a trend), said once beside an analysis answer, from the semantic model's `publisher_advice`; and the contract constraints its `constraint_notes` declares, beside analysis and series answers |
 | `stats.py` | The statistics `analysis.py` uses, standard library only, each method with its published source |
 | `revisions.py`, `worksheet.py` | `compare_publications`: one year's running total as two weekly tables printed it, and its opt-in review worksheet |
 | `publication.py` | `get_publication_outlook`: per-conference base rates from `publication_base_rates.yaml` |

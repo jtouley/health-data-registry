@@ -34,6 +34,7 @@ from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import row_status
 from health_data_registry.private import CAVEAT_NOTE
+from health_data_registry.publisher_advice import Read, advice_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -55,6 +56,7 @@ from health_data_registry.registry import (
     Breakdown,
     Column,
     ConditionMatching,
+    Context,
     Dataset,
     GenericSeries,
     Registry,
@@ -1693,6 +1695,37 @@ def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
     return metrics
 
 
+def _context_fields(context: Context | None) -> dict[str, Any]:
+    """The contract's `context` as describe_dataset's JSON carries it: no key at all when there is none."""
+    if context is None:
+        return {}
+    constraints = [
+        {"id": c.id, "constraint": c.text, "sources": list(c.sources)} for c in context.constraints
+    ]
+    asked = [{"question": v.question, "answer": v.answer} for v in context.verified]
+    said = list(context.instructions)
+    return {"context": {"instructions": said, "constraints": constraints, "verified_questions": asked}}
+
+
+def _context_lines(context: Context | None) -> list[str]:
+    """The contract's `context` under plain headings, for describe_dataset's text; an empty section is left out."""
+    if context is None:
+        return []
+    constraints = [
+        f"- {c.text}" + (f" (source: {', '.join(c.sources)})" if c.sources else "")
+        for c in context.constraints
+    ]
+    questions: list[str] = []
+    for v in context.verified:
+        questions += [f"- {v.question}", *([f"  {v.answer}"] if v.answer else [])]
+    sections = (
+        ("How to use this source:", list(context.instructions)),
+        ("What not to do with these figures:", constraints),
+        ("Questions this source can answer, each with a checked query (run it with query_sql):", questions),
+    )
+    return [line for heading, body in sections if body for line in ("", heading, *body)]
+
+
 def describe_dataset(
     registry: Registry, source_id: str, engine: Engine | None = None, *, fmt: Fmt = "csv"
 ) -> Out:
@@ -1751,6 +1784,7 @@ def describe_dataset(
         "one_row_is": e.grain,
         "years": _years(ds),
         "geography": e.geography,
+        **_context_fields(c.context),
         "semantic_version": s.version,
         "series_metrics": _series_metrics(ds),
         "generic_series": [
@@ -1804,6 +1838,7 @@ def describe_dataset(
         f"Publisher: {e.publisher}",
         f"One row is: {e.grain}",
         f"Years: {info['years']}. Places: {', '.join(e.geography)}. Last fetched: {info['last_fetched'] or 'n/a'}.",
+        *_context_lines(c.context),
         "",
         "Conditions you can ask for with get_series:",
     ]
@@ -5268,6 +5303,9 @@ def get_series(
         *spelling_notes(labels),
         *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
     ]
+    # The contract constraints declared to travel with these series; get_series carries the general caveats.
+    reads = [Read(ds, s, frozenset()) for ds, s in answered]
+    notes[0:0] = advice_notes(engine, reads, (), caveats_told=True)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "

@@ -290,6 +290,19 @@ Each source's semantic model declares this once (`publisher_advice`): the uses i
 series, conditions or years it covers, the quote and where it is published. Years read from one file are tied to that
 file, and a rule such as "incomplete until 12 months after the year ended" follows from when the copy was fetched.
 
+## What a source's contract says about using it
+
+Some contracts carry a `context` block: how to use the source, what not to do with its figures, and questions it can
+answer with a checked query. `describe_dataset` shows all of it. A constraint that no other note in an answer already
+says can also travel with the figures: the semantic model names it in `constraint_notes`, beside `publisher_advice`.
+`get_series` and the analysis tools then say it once, in the contract's words. For example, a Legionellosis count from
+NNDSS says that it also counts Pontiac fever and extrapulmonary legionellosis. It never changes or withholds a figure.
+
+Each `constraint_notes` item names the constraint's id and, like `publisher_advice`, the series or conditions it
+covers (neither: every series). `beside_source` says it only when the answer also shows that source's figures.
+`said_in_caveats` leaves it out of answers that already carry the source's caveats. A name that doesn't exist fails
+the load.
+
 ## Using it with GBD
 
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
