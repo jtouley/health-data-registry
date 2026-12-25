@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -130,6 +130,22 @@ models:
           contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
           checks: The dataset description defines the percent as (positive tests / tests classified positive or
             negative) x 100, so it lies between 0 and 100.
+  - odcs_check:
+      name: cdc_nssp_lab_positivity_percent_matches_its_counts
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE percent_pos IS NOT NULL AND test_count > 0 AND abs(percent_pos
+          - 100.0 * positive_count / test_count) > 0.1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: percent_matches_its_counts
+          contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
+          checks: 'A published percent positive is more than 0.1 point from that week''s positive tests divided
+            by its tests, times 100, which is CDC''s own formula (dataset description). CDC doesn''t state how it
+            rounds: every figure read on 2026-12-25 was within one-decimal rounding, and any way of cutting a figure
+            to one decimal stays within 0.1.'
   - odcs_check:
       name: cdc_nssp_lab_positivity_percent_suppressed_with_its_counts
       arguments:

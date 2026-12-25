@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: int_cdc_schoolvaxview_kindergarten
-  description: One row per vaccine and dose (or exemption type), place and school year (unique over the whole table
-    on 2026-11-25; not yet declared as a key, open question 'Grain').
+  description: One row per vaccine and dose (or exemption type), place and school year (unique over the whole table,
+    8,753 rows, on 2026-12-25; not declared as a key, open question 'Grain'; rule grain_unique watches it).
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -28,6 +28,21 @@ models:
           rule: has_rows
           contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: cdc_schoolvaxview_kindergarten_grain_unique
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT vaccine, coalesce(dose, '') AS dose, geography, year_season FROM
+          {object} GROUP BY ALL HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: uniqueness
+          rule: grain_unique
+          contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
+          checks: 'An exact structural fact: vaccine x dose x geography x school year was unique over all 8,753
+            rows on 2026-12-25. A repeat means two estimates for one group: a warning that goes with the answers,
+            and every row is still shown. An empty dose and a missing one are compared as one value.'
   - odcs_check:
       name: cdc_schoolvaxview_kindergarten_vaccine_labels
       arguments:
@@ -45,6 +60,20 @@ models:
           contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
           checks: Every vaccine label published on 2026-11-25. A new label is a new series to review (catalog conditions),
             not an error in the data.
+  - odcs_check:
+      name: cdc_schoolvaxview_kindergarten_dose_empty_is_text
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE dose IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: dose_empty_is_text
+          contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
+          checks: Every empty dose arrived as empty text, none as a missing value (3,599 and 0 rows on 2026-12-25).
+            Socrata leaves a missing value out of a row, so one would read apart from the empty text in filters
+            and groups. Nothing is changed; this says so if it happens.
   - odcs_check:
       name: cdc_schoolvaxview_kindergarten_geography_type_values
       arguments:

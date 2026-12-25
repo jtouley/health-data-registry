@@ -11,7 +11,8 @@ covers_ages: {groups: [adult], said: "adults 50 and older"}
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
 # 0.5.0: CDC's race and ethnicity groups within each series' age group, declared as a breakdown.
-version: 0.5.0
+# 0.6.0: CDC states no unit for its interval's half width, so the metrics no longer say how it reads (#555).
+version: 0.6.0
 vaccination_coverage: [weekly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
@@ -21,9 +22,9 @@ dimensions:
   - {name: group, column: demographic_name, type: categorical, non_additive: true, non_additive_reason: "shares for different groups can't be added", description: "The group, such as '75+ years' or 'Female'."}
   - {name: measure_kind, column: indicator_label, type: categorical, non_additive: true, non_additive_reason: "coverage and the vaccination and intent levels are different measures", description: "Up-to-date (coverage) or 4-level vaccination and intent."}
   - {name: category, column: indicator_category_label, type: categorical, non_additive: true, non_additive_reason: "categories of one measure are shares of the same adults and are never added here", description: "Yes for coverage, or a vaccination and intent level."}
-  - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "each week's estimate is cumulative through that week, so weeks overlap", description: "The date the survey week ends."}
+  - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "vaccination received is cumulative through each week, so weeks overlap, and intent is a separate survey estimate each week", description: "The date the survey week ends."}
 measures:
-  - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %; this scale is not confirmed", scale_unconfirmed: true, description: "Weighted share of adults, cumulative through the week, as published (0 to 1)."}
+  - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %; this scale is not confirmed", scale_unconfirmed: true, description: "Weighted share of adults, as published (0 to 1): cumulative through the week for vaccination received (Up-to-date, and 'Vaccinated'); the other intent levels come from that week's interviews only."}
 metrics:
   - name: weekly_vaccination_coverage
     description: "Weekly cumulative share of adults in one age group, place and demographic group ever vaccinated against RSV (Up-to-date, Yes), as published (a proportion from 0 to 1) and never added up."
@@ -32,7 +33,7 @@ metrics:
     exclude_total_rows: false
     filters: ["indicator_label = 'Up-to-date'"]
     uncertainty: none
-    uncertainty_reason: "CDC publishes a 95% confidence interval half width (ci_half_width_95pct) that reads as percentage points beside an estimate published as a proportion; with the two on different scales no interval is built here, and query_sql reads the half width as published."
+    uncertainty_reason: "CDC publishes a column it labels '95% Confidence Interval Half Width' (ci_half_width_95pct) and states no unit for it; its values are not on the scale of the estimate beside it, so no lower and upper bounds are computed. query_sql reads it as published."
   - name: weekly_vaccination_and_intent
     description: "Weekly share of adults in one age group, place and demographic group in one level of vaccination and intent, as published (a proportion from 0 to 1) and never added up."
     measure: coverage_share
@@ -40,7 +41,7 @@ metrics:
     exclude_total_rows: false
     filters: ["indicator_label = '4-level vaccination and intent'"]
     uncertainty: none
-    uncertainty_reason: "CDC publishes a 95% confidence interval half width (ci_half_width_95pct) that reads as percentage points beside an estimate published as a proportion; with the two on different scales no interval is built here, and query_sql reads the half width as published."
+    uncertainty_reason: "CDC publishes a column it labels '95% Confidence Interval Half Width' (ci_half_width_95pct) and states no unit for it; its values are not on the scale of the estimate beside it, so no lower and upper bounds are computed. query_sql reads it as published."
 series:
   - condition: "RSV vaccination"
     label: "RSV vaccination coverage, adults 75 and older (ever vaccinated, NIS-FRVM survey, weekly cumulative; a proportion from 0 to 1 as CDC publishes it)"

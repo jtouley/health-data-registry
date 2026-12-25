@@ -101,7 +101,26 @@ def _abcs_overall(bacteria: str, topic: str = "Case rates", value: str = "7.0") 
 
 GAS, GBS, HI = "group A Streptococcus", "group B Streptococcus", "Haemophilus influenzae"
 MEN, SPN = "Neisseria meningitidis", "Streptococcus pneumoniae"
+
+
+def _lab(pathogen: str, week: str, place: str, **counts: str) -> dict[str, Any]:
+    """One made-up NSSP laboratory row; a suppressed count or percent is left out, as Socrata leaves it."""
+    return {"pathogen": pathogen, "mmwr_week_start": week, "mmwr_week_end": week, "geography_type": "state",
+            "geography_value": place, **counts}  # fmt: skip
+
+
 CAURIS, LEGIONELLOSIS = "Candida auris, clinical", "Legionellosis"
+
+
+def _vax(place: str, year: str, vaccine: str, estimate: str, dose: str = "") -> dict[str, Any]:
+    """One made-up SchoolVaxView row."""
+    kind = "National" if place in ("United States", "U.S. Median") else "States"
+    return {
+        "vaccine": vaccine, "dose": dose, "geography_type": kind, "geography": place, "year_season": year,
+        "coverage_estimate": estimate, "survey_type": "Census", "foot_notes": "*",
+    }  # fmt: skip
+
+
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
 STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = {
@@ -185,6 +204,36 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
         [
             [[2017, 0.2], [2018, 0.3]],
             [[2017, 6.5], [2018, 7.5]],
+        ],
+    ),
+    "cdc_nssp_lab_positivity": (
+        [
+            _lab("RSV", "2024-11-02", "MI", test_count="40.0", positive_count="10.0", percent_pos="25.0"),
+            _lab("RSV", "2024-11-09", "MI", test_count="0.0", positive_count="0.0"),
+            _lab("RSV", "2024-11-09", "OH", test_count="50.0", positive_count="10.0", percent_pos="20.0"),
+            _lab("Influenza", "2024-11-02", "MI", test_count="50.0"),
+        ],
+        [
+            [["2024-11-09", 0, 0, None], ["2024-11-02", 40, 10, 25.0]],
+            [["Influenza", "MI"]],
+        ],
+    ),
+    "cdc_schoolvaxview_kindergarten": (
+        [
+            _vax("Michigan", "2023-24", "MMR", "81.0"),
+            _vax("Michigan", "2024-25", "MMR", "82.0"),
+            _vax("Michigan", "2023-24", "Polio", "83.0"),
+            _vax("Ohio", "2023-24", "MMR", "84.0"),
+            _vax("Michigan", "2023-24", "Exemption", "1.5", "Any Exemption"),
+            _vax("Michigan", "2023-24", "Exemption", "1.2", "Non-Medical Exemption"),
+            _vax("U.S. Median", "2023-24", "MMR", "85.0"),
+            _vax("United States", "2023-24", "MMR", "86.0"),
+            _vax("United States", "2024-25", "MMR", "87.0"),
+        ],
+        [
+            [["Michigan", 81.0, "Census", "*"]],
+            [["Michigan", 1.5, "Census", "*"]],
+            [["United States", 86.0], ["U.S. Median", 85.0]],
         ],
     ),
 }
