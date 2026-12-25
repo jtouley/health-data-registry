@@ -655,12 +655,11 @@ class Partitions:
         return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
 
 
-def complete_partitions(lake: Path, source_id: str, *, kind: str, search: str | None = None) -> Partitions:
+def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
     """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
     they were read in full and that hold `kind` (what the catalog declares the store holds, #768), each with the
     sha256 of its bytes. Raises PrivateStoreChanged when a complete partition's bytes don't match the sha256 its
-    manifest records. Reads the local area only, never the hub. With ``search`` (search_digest), a partition read under
-    another search term is left out too; a pinned build gives it.
+    manifest records. Reads the local area only, never the hub.
     """
     if kind not in _KIND_WORDS:
         # Only a dbt build or a pin reaches this, never a question: a raw source or catalog entry gone wrong.
@@ -676,9 +675,6 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str, search: str | 
         partition = path.name.removesuffix(".jsonl")
         manifest = read_manifest(folder, partition)
         if manifest is None or manifest.get("complete") is not True:
-            left_out.append(partition)
-            continue
-        if search is not None and manifest.get("search") != search:  # read under an earlier term
             left_out.append(partition)
             continue
         if stored_kind(manifest) != kind:  # never pinned or built as the kind the store holds
