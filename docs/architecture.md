@@ -100,12 +100,13 @@ flowchart LR
    beside the data, so the hashes catch damage, not tampering. Snapshots live
    in the lake (`$HDR_LAKE` as a full path, else a per-user data folder, never the working folder) and, for redistributable sources, may be published to a public
    Hugging Face dataset ([ADR 0009](adr/0009-licences-decide-mirroring.md)).
-   The typed projection lives in one place (`staging.py`). The same checks refuse a load on the lake path and
-   the live path alike: an empty required value or a count with a fraction (a publisher data failure), or a
-   declared field that no record carries (a layout change, so the contract needs review; a column the contract
-   marks `mayBeEmpty` is exempt). A refused load leaves no table behind. A live source refused this way is
-   unavailable for the session rather than answered from the rows that passed, which would change totals
-   without saying so.
+   The typed projection lives in one place (`staging.py`), on the lake path and the live path alike. A number
+   column accepts only a plain decimal number (after the contract's digit grouping and percent sign): `nan`,
+   `inf`, `1_000`, a number too large to hold, or a fraction in a count leaves the cell empty.
+   So does any other value that can't be read as its type, and an empty required one. The row is kept, the value
+   is listed as sent in the review queue and the answer says how many rows are affected
+   ([ADR 0029](adr/0029-ingestion-gets-the-data-in.md)). A declared field that no record carries is reported the
+   same way (a column the contract marks `mayBeEmpty` is exempt).
    The dbt project in `transform/` (dbt-duckdb) reads, from `raw_records/<id>/<snapshot_id>.ndjson`
    (`dbt_raw.py`, a dbt-duckdb plugin), the full load the build's pin names: `pin-build` resolves each dataset's
    `LATEST` pointer once before dbt runs and records the snapshot id and the records file's sha256. The plugin

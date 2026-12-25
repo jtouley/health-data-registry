@@ -13,7 +13,7 @@ select
   CASE WHEN trim("data_type") <> '' THEN "data_type" END AS "data_type",
   CASE WHEN trim("estimate_type") <> '' THEN "estimate_type" END AS "estimate_type",
   "rate_type" AS "rate_type",
-  TRY_CAST(NULLIF(trim("estimate"), '') AS DOUBLE) AS "estimate",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("estimate"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("estimate") END AS DOUBLE), 'inf'), '-inf') AS "estimate",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_respnet') }}

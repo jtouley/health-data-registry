@@ -4,8 +4,8 @@
 select
   stg.*,
   coalesce((reporting_area IN ('U.S. Residents, excluding U.S. Territories', 'New England', 'Middle Atlantic', 'East North Central', 'West North Central', 'South Atlantic', 'East South Central', 'West South Central', 'Mountain', 'Pacific', 'U.S. Territories', 'Total')), false) AS "is_total_row",
-  regexp_replace(upper(trim(CAST("reporting_area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "reporting_area_key",
-  CASE WHEN "reporting_area" IS NULL THEN NULL ELSE CASE regexp_replace(upper(trim(CAST("reporting_area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') WHEN 'NEW YORK (EXCLUDING NEW YORK CITY)' THEN 'New York State excluding New York City, which NNDSS reports as its own area; not the whole state GBD models' ELSE NULL END END AS "reporting_area_partial_note",
+  regexp_replace(upper(trim(regexp_replace(CAST("reporting_area" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "reporting_area_key",
+  CASE WHEN "reporting_area" IS NULL THEN NULL ELSE CASE regexp_replace(upper(trim(regexp_replace(CAST("reporting_area" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') WHEN 'NEW YORK (EXCLUDING NEW YORK CITY)' THEN 'New York State excluding New York City, which NNDSS reports as its own area; not the whole state GBD models' ELSE NULL END END AS "reporting_area_partial_note",
   CASE trim("cases_flag") WHEN '—' THEN 'no reported cases — the reporting jurisdiction did not submit any cases to CDC' WHEN 'N' THEN 'not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction' WHEN 'U' THEN 'unavailable — the data are unavailable' ELSE NULL END AS "cases_flag_meaning",
   coalesce(trim("cases_flag") = '—', false) AS "cases_flag_not_reported"
 from {{ ref('stg_cdc_nndss_annual_tables') }} as stg

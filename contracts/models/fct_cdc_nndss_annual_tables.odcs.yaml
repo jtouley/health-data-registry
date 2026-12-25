@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual_tables
 name: Fact - NNDSS finalized annual cases (annual tables)
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -16,14 +16,14 @@ schema:
     physicalName: fct_cdc_nndss_annual_tables
     physicalType: table
     logicalType: object
-    description: "One row per printed cell of the annual tables: every row of int_cdc_nndss_annual_tables, none removed, none added. Grain: place_label_key x condition_key x table_year, the source contract's primary key (place_label_key is the reporting area's key). It is keyed like fct_cdc_nndss_annual (place_label_key, condition_key and a year) so a model contract can later put this finalized figure beside that fact's restated_* columns, once a reviewed crosswalk maps these printed headers to the weekly labels."
+    description: "One row per printed cell of the annual tables: every row of int_cdc_nndss_annual_tables, none removed, none added. Grain: place_label_key x condition_key x table_year: the source contract's primary key, with the reporting area and the condition as keys made from the printed text. Two headers that differed only by an invisible character would share a key, and the primary-key test would fail on them. Its key columns are named like fct_cdc_nndss_annual's (place_label_key, condition_key and a year); that fact's condition_key is the weekly label as CDC wrote it, which holds no invisible character. A model contract can later put this finalized figure beside that fact's restated_* columns, once a reviewed crosswalk maps these printed headers to the weekly labels."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
-        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place joins on place_key; dim_condition (#223) joins once it lands."
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place joins on place_key; dim_condition lists the printed label, so it joins on condition, not on condition_key."
         value:
           place: {column: place_key, keyedBy: key}
-          condition: {column: condition_key, keyedBy: label}
+          condition: {column: condition, keyedBy: label}
           time: {column: table_year, grain: year}
       - {property: source, value: cdc_nndss_annual_tables}
       - {property: totalRows, value: is_total_row}
@@ -35,7 +35,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 1
-        description: "The reporting area as the key it is matched on: upper case, edge whitespace and dots removed (the read path's label key), the same key fct_cdc_nndss_annual uses for its place_label_key, so 'Michigan' here and 'MICHIGAN' in the weekly tables match. Join to dim_place on place_key."
+        description: "The reporting area as the key it is matched on: upper case, edge whitespace, dots and zero-width characters removed (the read path's label key), the same key fct_cdc_nndss_annual uses for its place_label_key, so 'Michigan' here and 'MICHIGAN' in the weekly tables match. Join to dim_place on place_key."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: reporting_area_key}
@@ -62,16 +62,23 @@ schema:
         description: "True on rows that sum other rows (the source contract's totalRows): the nine census regions, U.S. Residents, excluding U.S. Territories, U.S. Territories and Total. Never added to the rows they sum. Non-U.S. Residents is its own bucket, not a total."
         customProperties:
           - {property: role, value: attribute}
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The condition as printed in the column header, footnote marks and CDC's zero-width spaces kept: the label the catalog and dim_condition list. Each printed header is its own series until a reviewed crosswalk says otherwise."
+        customProperties:
+          - {property: role, value: dimension}
       - name: condition_key
         physicalType: VARCHAR
         logicalType: string
         required: true
         primaryKey: true
         primaryKeyPosition: 2
-        description: "The condition as printed in the column header, footnote marks kept: the key dim_condition and a label crosswalk to the weekly tables join on once they land. Each printed header is its own series until a reviewed crosswalk says otherwise."
+        description: "The condition as a key: the printed column header without zero-width characters, which nobody can see, and otherwise unchanged (case and footnote marks kept), for a label crosswalk to the weekly tables to join on once it lands. dim_condition lists the printed header: join it on condition."
         customProperties:
           - {property: role, value: dimension}
-          - {property: sourceField, value: condition}
+          - {property: derivedBy, value: {visibleText: condition}}
       - name: counts_what
         physicalType: VARCHAR
         logicalType: string
@@ -82,7 +89,7 @@ schema:
           - property: derivedBy
             description: "The labels are the keys of contracts/cdc_nndss_annual_tables.odcs.yaml's countsDeaths, word for word (a test keeps them the same, #1019)."
             value:
-              cases: [{when: {column: condition_key, oneOf: ["Influenza-\u200bassociated pediatric mortality", "Varicella mortality"]}, then: deaths}]
+              cases: [{when: {column: condition, oneOf: ["Influenza-\u200bassociated pediatric mortality", "Varicella mortality"]}, then: deaths}]
               otherwise: cases
       - name: table_year
         physicalType: BIGINT

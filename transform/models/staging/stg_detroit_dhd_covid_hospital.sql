@@ -6,9 +6,9 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds Occupied) (alias)"), '') AS DOUBLE) AS "beds_occupied",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Percent Inpatient Beds Occupied) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Percent Inpatient Beds Occupied) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "beds_occupied",
   "SUM(Percent Inpatient Beds Occupied) flag" AS "beds_occupied_flag",
-  TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds with COVID) (alias)"), '') AS DOUBLE) AS "beds_occupied_covid",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Percent Inpatient Beds with COVID) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Percent Inpatient Beds with COVID) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "beds_occupied_covid",
   "SUM(Percent Inpatient Beds with COVID) flag" AS "beds_occupied_covid_flag",
   "_snapshot_id",
   "_raw_sha256"
