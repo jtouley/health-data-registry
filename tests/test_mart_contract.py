@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -245,3 +246,13 @@ def test_a_status_claims_only_that_no_number_was_read() -> None:
     )
     said = json.dumps(tg._custom_props(column)[tg.DERIVED_BY])
     assert "no number read" in said and "not published" not in said
+
+
+def test_a_copy_with_no_dbt_project_keeps_the_plain_marts_it_holds(toy_root: Path) -> None:
+    """Its hand-written marts can't be seen there, so nothing says a committed plain mart is no longer made."""
+    assert _make(toy_root) == 0
+    shutil.rmtree(toy_root / "transform")
+    read = tg.model_contracts(toy_root)
+    assert [path for path, _c in read] == [CONTRACT]
+    assert mart_contract.with_default_marts(load_registry(toy_root), read) == (read, {})
+    assert mart_contract.stale_contracts(toy_root, {}) == []
