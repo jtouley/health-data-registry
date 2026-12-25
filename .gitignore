@@ -24,12 +24,14 @@ sitemaps/
 *.xml.gz
 .claude/worktrees/
 # Outside skills are installed per session in ~/.claude/skills and never committed (CLAUDE.md, "Skills and how to
-# use them"). Only our own add-source and fix-round skills and the two ODCS skills (docs/dev/outside-skills.md) are
+# use them"). Only our own add-source, fix-round and site-design skills and the two ODCS skills (docs/dev/outside-skills.md) are
 # versioned here.
 .claude/skills/*
 !.claude/skills/add-source/
 !.claude/skills/fix-round/
 !.claude/skills/odcs-context/
 !.claude/skills/odcs-data-contracts/
+!.claude/skills/site-design/
 tools/jscpd/node_modules/
 tools/site_check/node_modules/
+tools/site_check/screenshots/

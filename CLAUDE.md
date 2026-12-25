@@ -535,11 +535,11 @@ Rules for every skill:
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Four skills are versioned in the repo, under `.claude/skills/`: our own add-source and fix-round, and
+- Five skills are versioned in the repo, under `.claude/skills/`: our own add-source, fix-round and site-design, and
   odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
   are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
   markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
-  everything under `.claude/skills/` except those four as a guard (the `.claude/skills/*` form is needed so the
+  everything under `.claude/skills/` except those five as a guard (the `.claude/skills/*` form is needed so the
   exceptions can re-include their directories).
 - Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
   person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
@@ -562,6 +562,7 @@ Rules for every skill:
 | Security | sharp-edges ([trailofbits/skills](https://github.com/trailofbits/skills)) | Every change to fetchers, the SQL sandbox, workflows, tokens or the hosted server. Rated 4.5 |
 | Hosting | cloud-run-basics, google-cloud-waf-security, cloud-run-alert-configuration ([google/skills](https://github.com/google/skills)) | Only if the server moves to the Cloud Run fallback: pinned image digests, one service account per job, job-failure alerts. Rated 4.5 |
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
+| Start page and guide | site-design (this repo, [.claude/skills/site-design/](.claude/skills/site-design/SKILL.md)) | Every change to `site/`, `docs/site.yaml` or `webpages.py`: open every screenshot and judge the look by eye |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
 | Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, odcs-data-contracts, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, ODCS, data, CI and merge gating, docs), and a second only when the PR spans two or more areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
