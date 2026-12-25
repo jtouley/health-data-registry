@@ -5,6 +5,7 @@ Tiny hand-written PDFs and pages only (hard rule 5): the layout is CDC's NNDSS a
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
@@ -12,6 +13,8 @@ from pydantic import ValidationError
 
 from health_data_registry.adapters import LayoutError, pages, publisher_fields
 from health_data_registry.adapters.pdf_tables import (
+    MAX_PARSE_S,
+    MAX_PDF_PAGES,
     GridCell,
     PageGeometry,
     PdfLayoutError,
@@ -19,6 +22,7 @@ from health_data_registry.adapters.pdf_tables import (
     UnplacedGrid,
     _cell_text,
     _grid,
+    _read_pdf,
     parse_ruled,
     read_pdf,
 )
@@ -355,3 +359,16 @@ def test_each_empty_slot_names_the_drawn_cell_over_it() -> None:
         _grid(_Table([*rows[:2], last], texts))
     with pytest.raises(PdfLayoutError, match="every slot is a merged cell"):
         _grid(_Table([rows[0], [None, None, None], rows[2]], texts))
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"ruled": True}, {"char_spacing": True}, {"skip_white_text": True}],
+    ids=["words", "ruled", "char-spacing", "skip-white"],
+)
+def test_a_well_formed_report_never_reaches_the_catch_all_refusal(options: dict[str, bool]) -> None:
+    # read_pdf turns whatever is raised into "the PDF could not be read". Its parse, run without that catch, must
+    # raise nothing on a good file, so a bug in this module's own loop shows here as itself, not as a refusal.
+    direct = _read_pdf(PDF, time.monotonic() + MAX_PARSE_S, time.monotonic, MAX_PDF_PAGES, **options)
+    assert direct and direct[0].words
+    assert read_pdf(PDF, **options) == direct

@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from health_data_registry.adapters.extensions import EXTENSIONS, ExtensionLayoutRefused, _load
+from tests.adapters.helpers import HOST, entry
 
 _load()
 
@@ -209,3 +210,22 @@ def test_text_parts_refuses_an_empty_part() -> None:
 def test_text_parts_arguments_are_checked(args: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         EXTENSIONS["text_parts"].args_model.model_validate(args)
+
+
+def _keeping(prefix: str) -> Any:
+    spec = {"selector": "a", "kind": "href", "href_prefix": prefix}
+    use = {"name": "page_attributes", "hook": "parse", "args": {"fields": {"poster": spec}}}
+    return entry("html_table", {"shape": "table", "table_selector": "table"}, extensions=[use])
+
+
+def test_a_link_prefix_on_the_sources_own_host_loads() -> None:
+    assert _keeping(f"https://{HOST}/up/")
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["https://elsewhere.org/", f"https://{HOST}.elsewhere.org/", f"https://{HOST}@elsewhere.org/"],
+)
+def test_a_link_prefix_on_another_host_is_refused_at_load(prefix: str) -> None:
+    with pytest.raises(ValidationError, match="only on the source's own hosts"):
+        _keeping(prefix)

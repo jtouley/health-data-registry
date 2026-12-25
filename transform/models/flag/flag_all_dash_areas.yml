@@ -15,9 +15,16 @@ models:
   meta:
     contract: contracts/models/flag_all_dash_areas.odcs.yaml
     contract_id: flag_all_dash_areas
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - states
+    - label
+  data_tests:
+  - one_row_per_key:
+      name: flag_all_dash_areas_one_row_per_states_label
+      arguments:
+        columns: *id001
   columns:
   - name: states
     data_type: varchar

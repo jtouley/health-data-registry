@@ -2,15 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry.editions import definitions
-from health_data_registry.registry import Dataset, load_registry
-from tests.fixture_lake_helpers import built, fixture_records
+from health_data_registry import analysis, revisions, tools
+from health_data_registry.query import Engine
+from health_data_registry.registry import (
+    ConstraintNote,
+    Context,
+    Dataset,
+    Registry,
+    RegistryError,
+    _check_beside_sources,
+    _check_constraint_notes,
+    definitions,
+    load_registry,
+    parse_contract,
+)
+from tests.fixture_lake_helpers import built, fixture_records, series
 
 REPO = Path(__file__).resolve().parents[1]
 REGISTRY = load_registry(REPO)
@@ -207,3 +221,339 @@ def test_each_stored_query_gives_the_figures_it_should(dataset_id: str, tmp_path
         own = [n for n, name in enumerate(out["columns"]) if not name.endswith("_values_with_no_number")]
         got.append([[row[n] for n in own] for row in out["rows"]])
     assert got == expected
+
+
+# ------------------------------------------------------------------------------- the context block in answers
+
+
+def test_a_source_with_no_context_is_described_without_any_of_it() -> None:
+    bare = next(ds for ds in REGISTRY if not _contexts(ds))
+    assert bare.contract.context is None
+    info = tools.describe_dataset(REGISTRY, bare.id, fmt="json")
+    text = tools.describe_dataset(REGISTRY, bare.id)
+    assert isinstance(info, dict) and "context" not in info
+    assert "How to use this source:" not in str(text) and "What not to do with these figures:" not in str(
+        text
+    )
+
+
+def _without_contract_context(ds_id: str) -> Registry:
+    ds = REGISTRY.get(ds_id)
+    bare = replace(ds, contract=replace(ds.contract, context=None))
+    return replace(REGISTRY, datasets={**REGISTRY.datasets, ds_id: bare})
+
+
+def test_describe_adds_the_context_and_changes_nothing_else() -> None:
+    ds_id = "cdc_nndss_weekly"
+    info = tools.describe_dataset(REGISTRY, ds_id, fmt="json")
+    bare = tools.describe_dataset(_without_contract_context(ds_id), ds_id, fmt="json")
+    assert isinstance(info, dict) and isinstance(bare, dict)
+    context = info.pop("context")
+    assert info == bare
+
+    levels = _contexts(REGISTRY.get(ds_id))
+    assert context["instructions"] == [c["instructions"] for c in levels]
+    declared = [c for level in levels for c in level["constraints"]]
+    assert [c["id"] for c in context["constraints"]] == [c["id"] for c in declared]
+    by_id = {c["id"]: c for c in context["constraints"]}
+    assert by_id["legionellosis-is-broader"]["sources"] == ["https://ndc.services.cdc.gov/"]
+    assert by_id["summary-areas"]["sources"] == []
+    assert [v["answer"] for v in context["verified_questions"]] == ANSWERS[ds_id]
+
+    text = str(tools.describe_dataset(REGISTRY, ds_id))
+    head, _, rest = text.partition("\n\nHow to use this source:\n")
+    assert head.splitlines()[-1].startswith("Years: ")
+    section, _, after = rest.partition("\n\nConditions you can ask for with get_series:\n")
+    assert f"{head}\n\nConditions you can ask for with get_series:\n{after}" == str(
+        tools.describe_dataset(_without_contract_context(ds_id), ds_id)
+    )
+    assert "\n\nWhat not to do with these figures:\n- Do not " in section
+    assert "(source: https://ndc.services.cdc.gov/)" in section
+    (heading,) = [x for x in section.splitlines() if x.startswith("Questions this source can answer")]
+    # A stored query gives one figure a year; get_series also gives CDC's later one.
+    assert "ask get_series first" in heading and "query_sql" in heading
+    assert f"\n\n{heading}\n- How many" in section
+    assert f"  {ANSWERS[ds_id][0]}" in section.splitlines()
+
+
+def test_a_context_given_as_a_string_is_instructions_alone() -> None:
+    ds = REGISTRY.get("cdc_nndss_weekly")
+    schema = {k: v for k, v in ds.contract.raw["schema"][0].items() if k != "context"}
+    doc = {**ds.contract.raw, "context": "Read one week.", "schema": [schema]}
+    contract = parse_contract(doc, expected_id=ds.id)
+    assert contract.context == Context(instructions=("Read one week.",))
+    reg = replace(REGISTRY, datasets={**REGISTRY.datasets, ds.id: replace(ds, contract=contract)})
+    text = str(tools.describe_dataset(reg, ds.id))
+    assert "\n\nHow to use this source:\nRead one week.\n\nConditions you can ask for" in text
+    info = tools.describe_dataset(reg, ds.id, fmt="json")
+    assert isinstance(info, dict)
+    assert info["context"] == {
+        "instructions": ["Read one week."],
+        "constraints": [],
+        "verified_questions": [],
+    }
+
+
+def _two_levels(contract_level: dict[str, Any], table_level: dict[str, Any]) -> Context | None:
+    ds = REGISTRY.get("cdc_nndss_weekly")
+    schema = {**ds.contract.raw["schema"][0], "context": table_level}
+    doc = {**ds.contract.raw, "context": contract_level, "schema": [schema]}
+    return parse_contract(doc, expected_id=ds.id).context
+
+
+def test_a_question_asked_at_both_levels_keeps_the_tables_answer() -> None:
+    asked = [{"question": "Which areas?", "answer": a} for a in ("SELECT 1", "SELECT 2")]
+    context = _two_levels({"verifiedStatements": asked[:1]}, {"verifiedStatements": asked[1:]})
+    assert context is not None
+    assert [(v.question, v.answer) for v in context.verified] == [("Which areas?", "SELECT 2")]
+
+
+def test_two_constraints_with_one_id_fail_the_load() -> None:
+    first, second = ({"id": "same", "constraint": f"Do not {x}."} for x in ("add weeks", "add areas"))
+    with pytest.raises(RegistryError, match="two context constraints have the id 'same'"):
+        _two_levels({"constraints": [first]}, {"constraints": [second]})
+    unnamed = _two_levels(
+        *({"constraints": [{"constraint": c["constraint"]}]} for c in (first, second))
+    )  # an id is optional
+    assert unnamed is not None and len(unnamed.constraints) == 2
+    assert [c["id"] for c in tools._context_fields(unnamed)["context"]["constraints"]] == [None, None]
+
+
+def test_a_verified_question_with_no_answer_is_given_alone() -> None:
+    ds = REGISTRY.get("cdc_nndss_weekly")
+    schema = {k: v for k, v in ds.contract.raw["schema"][0].items() if k != "context"}
+    asked = {"verifiedStatements": [{"question": "Which areas reported none?"}]}
+    doc = {**ds.contract.raw, "context": asked, "schema": [schema]}
+    contract = parse_contract(doc, expected_id=ds.id)
+    reg = replace(REGISTRY, datasets={**REGISTRY.datasets, ds.id: replace(ds, contract=contract)})
+    text = str(tools.describe_dataset(reg, ds.id))
+    heading = "Questions this source can answer:"  # no query to run is promised
+    assert f"\n\n{heading}\n- Which areas reported none?\n\nConditions you can ask for" in text
+
+
+# ------------------------------------------------------------------------- constraints beside the figures
+
+PLACES = {"Michigan": "26", "Ohio": "39"}
+YEARS = (2022, 2023, 2024, 2025)
+NOTE = "with these figures: "
+
+
+def _said(ds_id: str, constraint: str) -> str:
+    context = REGISTRY.get(ds_id).contract.context
+    assert context is not None
+    (text,) = [c.text for c in context.constraints if c.id == constraint]
+    return f"{ds_id}: {NOTE}{text} (from this source's contract)"
+
+
+BROADER = _said("cdc_nndss_weekly", "legionellosis-is-broader")
+NOT_WEEKLY = _said("cdc_nndss_annual_tables", "not-the-weekly-tables")
+
+
+@pytest.fixture(scope="module")
+def nndss(tmp_path_factory: pytest.TempPathFactory) -> Engine:
+    """Made-up Michigan and Ohio rows in both NNDSS tables, with made-up Census populations."""
+    weekly = [
+        _nndss(
+            place.upper(), year, 53 if year == 2025 else 52, label, str(cases + year - YEARS[0])
+        )  # 2025 has 53 MMWR weeks
+        for place, cases in (("Michigan", 40), ("Ohio", 70))
+        for year in YEARS
+        for label in (LEGIONELLOSIS, CAURIS, "Tuberculosis")
+    ]
+    cell = fixture_records("cdc_nndss_annual_tables")[0]
+    annual = [
+        cell | {"Reporting Area": place, "column_header": header, "cell_text": "12"}
+        for place in PLACES
+        for header in (LEGIONELLOSIS, "Candida auris, Clinical\u2020", "Tuberculosis")
+    ]
+    # The table's own codes for a cell with no number, which its quality check needs to see.
+    annual += [
+        cell | {"Reporting Area": "Vermont", "cell_text": "\u2014"},
+        cell | {"Reporting Area": "Vermont", "column_header": "Tuberculosis", "cell_text": "N"},
+    ]
+    county = fixture_records("census_county_pop")[0]
+    by_county = [
+        county | {"STATE": code, "STNAME": place, "CTYNAME": place, "YEAR": str(year)}
+        for place, code in PLACES.items()
+        for year in YEARS
+    ]
+    by_age = [
+        r | {"NAME": place, "STATE": code, "YEAR": str(year)}
+        for place, code in PLACES.items()
+        for year in YEARS
+        for r in fixture_records("census_state_pop_age")
+    ]
+    tmp = tmp_path_factory.mktemp("nndss")
+    loads = {
+        "cdc_nndss_weekly": weekly,
+        "cdc_nndss_annual_tables": annual,
+        "census_county_pop": by_county,
+        "census_state_pop_age": by_age,
+    }
+    engine, *_ = [built(tmp, ds_id, records)[0] for ds_id, records in loads.items()]
+    return engine
+
+
+def _series(e: Engine, condition: str, **ask: Any) -> Any:
+    return tools.get_series(e.registry, e, condition=condition, locations=["Michigan"], fmt="json", **ask)
+
+
+def _rate(e: Engine, condition: str, **ask: Any) -> Any:
+    return analysis.get_rate(
+        e.registry, e, condition=condition, year=2023, locations=["Michigan"], fmt="json", **ask
+    )
+
+
+def _trend(e: Engine, condition: str, **ask: Any) -> Any:
+    return analysis.get_trend(
+        e.registry,
+        e,
+        condition=condition,
+        location="Michigan",
+        year_start=2022,
+        year_end=2024,
+        fmt="json",
+        **ask,
+    )
+
+
+def _compare(e: Engine, condition: str, **ask: Any) -> Any:
+    return analysis.compare_rates(
+        e.registry, e, condition=condition, location="Michigan", year=2023, other_location="Ohio",
+        source_id="cdc_nndss_weekly", fmt="json", **ask,
+    )  # fmt: skip
+
+
+def _aligned(e: Engine, condition: str, **ask: Any) -> Any:
+    return tools.get_aligned_with_gbd(
+        e.registry, e, condition=condition, locations=["Michigan"], fmt="json", **ask
+    )
+
+
+def _publications(e: Engine, condition: str, **ask: Any) -> Any:
+    return revisions.compare_publications(e.registry, e, condition=condition, year=2023, fmt="json", **ask)
+
+
+Ask = Callable[..., Any]
+ASKS: tuple[Ask, ...] = (_series, _rate, _trend, _compare, _aligned, _publications)
+
+
+def _constraint_notes(out: Any) -> list[str]:
+    return [n for n in out["notes"] if NOTE in n]
+
+
+@pytest.mark.parametrize("ask", ASKS)
+def test_a_legionellosis_answer_carries_the_constraint_once(ask: Ask, nndss: Engine) -> None:
+    out = ask(nndss, LEGIONELLOSIS)
+    assert out["rows"]
+    assert out["notes"].count(BROADER) == 1
+
+
+# C. auris has no trend here: CDC's case status changed in 2023, so too few of these years are one series.
+OTHERS = [(ask, "Tuberculosis") for ask in ASKS] + [(ask, CAURIS) for ask in ASKS if ask is not _trend]
+
+
+@pytest.mark.parametrize(("ask", "condition"), OTHERS)
+def test_an_answer_about_another_condition_does_not(ask: Ask, condition: str, nndss: Engine) -> None:
+    out = ask(nndss, condition)
+    assert out["rows"] and BROADER not in out["notes"]
+
+
+LEGIONNAIRES = "Legionnaires' disease"
+
+
+def test_a_synonym_note_that_says_the_constraint_stands_in_for_it(nndss: Engine) -> None:
+    out = _series(nndss, LEGIONNAIRES)
+    assert out["rows"] and BROADER not in out["notes"]
+    assert any(n.startswith(f"cdc_nndss_weekly: '{LEGIONNAIRES}' is read as") for n in out["notes"])
+
+
+def test_a_synonym_note_that_does_not_say_it_keeps_the_constraint(nndss: Engine) -> None:
+    out = _series(nndss, "Legionella")
+    assert out["rows"] and out["notes"].count(BROADER) == 1
+    assert any(n.startswith("cdc_nndss_weekly: 'Legionella' is read as") for n in out["notes"])
+
+
+@pytest.mark.parametrize("ask", [ask for ask in ASKS if ask is not _series])
+def test_every_other_answer_has_no_synonym_note_so_keeps_the_constraint(ask: Ask, nndss: Engine) -> None:
+    out = ask(nndss, LEGIONNAIRES)
+    assert out["rows"] and out["notes"].count(BROADER) == 1
+    assert not any(f"'{LEGIONNAIRES}' is read as" in n for n in out["notes"])
+
+
+@pytest.mark.parametrize("condition", [LEGIONELLOSIS, "Tuberculosis"])
+def test_a_constraint_beside_another_source_is_said_only_where_both_are_shown(
+    condition: str, nndss: Engine
+) -> None:
+    """The annual tables' constraint: with the weekly figures only, and left to the general caveats where the answer
+    carries them (get_series)."""
+    assert _rate(nndss, condition)["notes"].count(NOT_WEEKLY) == 1
+    alone = _rate(nndss, condition, source_id="cdc_nndss_annual_tables")
+    assert alone["rows"] and NOT_WEEKLY not in alone["notes"]
+    both = _series(nndss, condition)
+    assert {r[both["columns"].index("source_id")] for r in both["rows"]} == {
+        "cdc_nndss_weekly",
+        "cdc_nndss_annual_tables",
+    }
+    assert NOT_WEEKLY not in both["notes"]
+    assert any("never merged" in n for n in both["notes"])  # the caveat that says it
+
+
+@pytest.mark.parametrize("ask", ASKS)
+def test_the_constraints_change_no_figure(ask: Ask, nndss: Engine) -> None:
+    reg = nndss.registry
+    bare = {
+        ds.id: replace(ds, semantic=ds.semantic.model_copy(update={"constraint_notes": []})) for ds in reg
+    }
+    silent = Engine(registry=replace(reg, datasets=bare), lake=nndss.lake, hub=None, fetch_at_run_time=False)
+    said, quiet = ask(nndss, LEGIONELLOSIS), ask(silent, LEGIONELLOSIS)
+    assert said["columns"] == quiet["columns"] and said["rows"] == quiet["rows"]
+    assert not _constraint_notes(quiet)
+    assert [n for n in said["notes"] if n not in _constraint_notes(said)] == quiet["notes"]
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_an_answer_with_the_publishers_own_figures_carries_it_unless_the_caveats_say_it(
+    told: bool, tmp_path: Path
+) -> None:
+    """published.py's answers hold every general caveat, so a said_in_caveats constraint is left out of them."""
+    ds_id = "cdc_fluview_ilinet"
+    engine, _manifest = built(tmp_path, ds_id)
+    ds = engine.registry.get(ds_id)
+    note = ConstraintNote(constraint="ili-is-not-influenza", said_in_caveats=told)
+    held = replace(ds, semantic=ds.semantic.model_copy(update={"constraint_notes": [note]}))
+    reg = replace(engine.registry, datasets={**engine.registry.datasets, ds_id: held})
+    mine = Engine(registry=reg, lake=engine.lake, hub=None, fetch_at_run_time=False)
+    s = next(x for x in ds.semantic.series if not x.week_dimension)
+    year = max(r["year"] for r in series(mine, condition=s.condition))
+    out = analysis.get_rate(
+        reg, mine, condition=s.condition, year=year, locations=[], source_id=ds_id, fmt="json"
+    )
+    assert isinstance(out, dict)
+    assert out["rows"] and (_said(ds_id, "ili-is-not-influenza") in out["notes"]) is not told
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"constraint": "nothing"},
+        {"series": ["Nothing"]},
+        {"conditions": ["Nothing"]},
+        {"said_with_synonyms": ["Nothing"]},
+    ],
+)
+def test_a_note_about_nothing_in_the_source_fails_the_load(bad: dict[str, Any]) -> None:
+    ds = REGISTRY.get("cdc_nndss_weekly")
+    note = ConstraintNote(**{"constraint": "legionellosis-is-broader", **bad})
+    semantic = ds.semantic.model_copy(update={"constraint_notes": [note]})
+    with pytest.raises(RegistryError, match="constraint_notes names"):
+        _check_constraint_notes(ds.id, ds.entry, ds.contract, semantic)
+
+
+@pytest.mark.parametrize("beside", ["nothing", "cdc_nndss_weekly"])
+def test_beside_source_names_another_catalogued_source(beside: str) -> None:
+    ds = REGISTRY.get("cdc_nndss_weekly")
+    note = ConstraintNote(constraint="legionellosis-is-broader", beside_source=beside)
+    held = replace(ds, semantic=ds.semantic.model_copy(update={"constraint_notes": [note]}))
+    with pytest.raises(RegistryError, match="beside_source"):
+        _check_beside_sources({ds.id: held})
