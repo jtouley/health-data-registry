@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.3.3
+    contract_version: 0.4.0
   data_tests:
   - one_row_per_key:
       name: int_ahead_ehe_indicators_place_keys_one_row_per_label

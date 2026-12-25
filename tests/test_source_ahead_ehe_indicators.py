@@ -427,6 +427,41 @@ def test_a_second_trend_that_cannot_be_fitted_leaves_the_first_one_standing(tmp_
     assert "the same trend without 2020" in why and "every count is zero" in why
 
 
+@pytest.mark.parametrize(
+    ("row", "change", "rule", "verdict"),
+    [
+        # PrEP coverage divides two separate estimates, so AHEAD can publish more than 100%.
+        (8, {"percentage": 116.7}, "percentage_in_range", "pass"),
+        (8, {"percentage": -0.1}, "percentage_in_range", "fail"),
+        (4, {"percentage": -0.1}, "percentage_in_range", "fail"),
+        # Puerto Rico's diagnoses row given as Michigan's: as many rows as places, with one place missing.
+        (1, {"state": "Michigan"}, "every_indicator_year_has_every_place", "fail"),
+    ],
+)
+def test_the_range_and_completeness_rules_on_both_sides(
+    row: int, change: dict[str, Any], rule: str, verdict: str
+) -> None:
+    rows = [{**r, **change} if i == row else r for i, r in enumerate(ROWS)]
+    assert _statuses(_workbook(rows))[rule] == verdict
+
+
+def test_only_an_incidence_answer_says_what_its_bounds_are_is_not_confirmed(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """AHEAD's notes don't say what the bounds beside the incidence rate are, so an answer with them says that (#597),
+    and an answer about another indicator, which shows no such bounds, doesn't."""
+    reg, eng, _ = real
+
+    def said(condition: str) -> bool:
+        out = tools.get_series(
+            reg, eng, condition=condition, locations=["Michigan"], source_id=DS, fmt="json"
+        )
+        return "doesn't state that the bounds shown are this rate's" in str(out)
+
+    assert said("HIV incidence rate")
+    assert not said("viral suppression")
+
+
 def test_notes_two_rows_longer_refuse_the_read() -> None:
     """The first row skipped is then a note, not the blank row before the notes. AHEAD's other sheet ends alike."""
     with pytest.raises(ValueError, match="first of the 58 footer rows"):

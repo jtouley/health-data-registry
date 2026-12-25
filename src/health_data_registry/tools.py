@@ -4622,7 +4622,8 @@ def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], 
     """How a place label is compared with a place asked for: the place geo.py knows it as (directly or through the
     contract's renamed labels), else the label's key with the contract's renamed labels mapped back. In a source that
     covers one state (``within``), a place is the same with or without that state after it ("Flint, Michigan",
-    "Flint, MI"), and a name the contract says people ask by (askedAs) is the label it stands for."""
+    "Flint, MI"), and a name the contract says people ask by (askedAs) is the label it stands for.
+    A US territory's declared names are one place, whichever of them the label or the question uses."""
     names = {norm_label(asked): label for asked, label in col.asked_as}
 
     def key(text: str) -> str:
@@ -4632,7 +4633,9 @@ def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], 
         head, comma, tail = text.rpartition(",")
         if comma and head.strip() and within is not None and geo.place(tail.strip()) == within:
             text = head
-        return norm_label(col.canonical_label(names.get(norm_label(text), text)))
+        territory = geo.territory_name(text)
+        asked = names.get(norm_label(text)) or names.get(norm_label(territory or ""))
+        return norm_label(col.canonical_label(asked) if asked else territory or col.canonical_label(text))
 
     return key
 

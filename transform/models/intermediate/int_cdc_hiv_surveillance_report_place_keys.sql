@@ -13,11 +13,17 @@ left join (
             select regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-
+            and regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS')
             union select regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
+            and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS')
+            union select 'REPUBLIC OF PALAU', 'PLW'
+            union select 'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'NEW YORK STATE', 'US-36'
+            union select 'US VIRGIN ISLANDS', 'US-78'
         ) as named
         group by label_key
         having count(distinct place_key) = 1

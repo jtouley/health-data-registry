@@ -31,6 +31,9 @@ from health_data_registry.hosted import (
     Metrics,
     PrivacyFilter,
 )
+from health_data_registry.query import Engine
+from health_data_registry.registry import Registry
+from health_data_registry.server import build_server
 from health_data_registry.tools import Fmt
 
 Scope = dict[str, Any]
@@ -1161,6 +1164,21 @@ def test_call_guard_handles_base_exception_in_worker_without_key_error(tmp_path:
 
     out = guard("list_sources", boom, "markdown")
     assert isinstance(out, str) and out
+
+
+def test_a_decline_is_answered_while_the_engine_is_busy(
+    registry: Registry, lake: Path, tmp_path: Path
+) -> None:
+    """An unknown tool or a bad argument reads no data, so it never queues behind a running question."""
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=2), Metrics())
+    server = build_server(registry, Engine(registry=registry, lake=lake), guard=guard)
+    assert guard._lock.acquire()  # another question holds the engine
+    try:
+        for name, arguments in (("no_such_tool", {}), ("get_series", {"nope": 1}), ("get_series", {})):
+            done = cast(Any, asyncio.run(server.call_tool(name, arguments)))
+            assert done.is_error and "busy" not in done.content[0].text.lower()
+    finally:
+        guard._lock.release()
 
 
 def test_start_up_builds_each_search_store_under_the_engine_lock_and_survives_one_that_fails(

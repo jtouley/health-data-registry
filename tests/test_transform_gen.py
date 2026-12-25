@@ -22,6 +22,7 @@ from health_data_registry.live import load_live
 from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import (
     DUCKDB_TYPES,
+    PrintedUnder,
     Registry,
     RegistryError,
     UnknownDataset,
@@ -971,7 +972,7 @@ def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: P
     )
     reg = load_registry(write_registry(tmp_path, contract=contract))
     col = reg.get("toy_cases").contract.column("reporting_area")
-    assert col.printed_under == ("condition", "year", ("condition",))
+    assert col.printed_under == PrintedUnder("condition", "year", ("condition",))
     sql = tg.intermediate_sql(reg.get("toy_cases"))
     assert (
         'last_value(nullif(regexp_replace(upper(trim(regexp_replace(CAST("condition" AS VARCHAR)'
@@ -1020,6 +1021,30 @@ def test_printed_under_is_refused_when_it_would_read_no_heading(tmp_path: Path, 
         ValueError, match="heading is another text .VARCHAR. column, and its orderBy column isn't in within"
     ):
         tg.intermediate_sql(reg.get("toy_cases"))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "[]",
+        "{condition: X}",
+        "[{}]",
+        "[{year: 2023}]",
+        "[{condition: X}, {condition: X}]",
+        "[{condition: true}]",
+        "[{condition: 12}]",
+    ],
+)
+def test_printed_unders_out_of_order_is_refused_unless_it_lists_tables_of_within(
+    tmp_path: Path, value: str
+) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: {heading: condition, "
+        "orderBy: year, within: [condition], outOfOrder: " + value + "}}]",
+    )
+    with pytest.raises(RegistryError, match="outOfOrder"):
+        load_registry(write_registry(tmp_path, contract=contract))
 
 
 def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
