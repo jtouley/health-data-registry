@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate transform-checks transform-repeat ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new source
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval golden hooks serve-http contracts transform transform-fixtures transform-gate transform-checks transform-repeat ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new source
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -132,6 +132,9 @@ transform-gate: # part of transform: the release gate passes the build the weekl
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts
+
+golden: ## Compare the golden questions with the figures in FIGURES=<local file> (RELEASE=, QUESTIONS= optional); no model, gates nothing
+	$(UV) run python -m eval.golden $(if $(FIGURES),--figures $(FIGURES)) $(if $(RELEASE),--release $(RELEASE)) $(if $(QUESTIONS),--questions $(QUESTIONS))
 
 eval: ## Run the evaluation over the blind question sets
 	$(UV) run health-data-registry eval
