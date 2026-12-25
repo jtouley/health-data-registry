@@ -1727,3 +1727,18 @@ def test_raw_sources_list_the_xlsx_adapters_number_format_fields() -> None:
         made = set(number_format_fields(ds))
         assert made == {k for k in written if k.endswith(" (number format)")}, ds.id
         assert made <= columns[ds.id], ds.id
+
+
+def test_a_source_that_keeps_every_read_keys_on_the_read_date() -> None:
+    """Every stored read is kept, so a row is one place or item on one read: a key without the date would fail the
+    one-row-per-key test as soon as a second read landed."""
+    keyed = [
+        ds
+        for ds in load_registry(REPO)
+        if ds.entry.history is not None
+        and ds.entry.history.keep == "every_read"
+        and tg.primary_key(ds.contract)
+    ]
+    assert keyed
+    for ds in keyed:
+        assert "read_date" in tg.primary_key(ds.contract), ds.id

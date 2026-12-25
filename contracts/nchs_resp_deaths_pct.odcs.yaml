@@ -278,7 +278,7 @@ schema:
             type: sql
             query: "SELECT COUNT(*) FROM {object} WHERE provisional IS NOT NULL AND trim(provisional) <> '(provisional)'"
             mustBe: 0
-            description: "idDimensions.provisionalFlag reads every filled value of this column as the publisher's provisional mark, so it may hold only '(provisional)' or nothing (the column 'Is this data provisional', as this column's description records). Any other value, such as 'Final' or 'No', would be read as provisional: the load fails instead (#535)."
+            description: "Some rows hold something other than '(provisional)' or nothing in CDC's column 'Is this data provisional'. Any filled value there is shown as provisional, so that mark may be wrong for those rows."
       - name: suppressed
         physicalType: VARCHAR
         logicalType: string

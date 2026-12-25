@@ -1298,7 +1298,7 @@ class Column:
     # customProperties.periodMarks on a text time column: the mark the publisher writes after a period and what
     # its footnote says the mark means (STI Surveillance: '2024*', "* 2024 data are provisional as of August 14,
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
-    # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
+    # carries it says what it means (staging.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
     # customProperties.periodSpans on a text time column: a period value that is a whole span ("All Time"), not one
     # year, each with what it covers, in plain words. A question for some years is still answered with its figure,
@@ -4597,6 +4597,23 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
         raise RegistryError(f"{entry.id}: history.key names a field twice")
 
 
+def _check_template_labels(
+    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries]
+) -> None:
+    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template."""
+    for g in templates:
+        if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(labels)):
+            raise RegistryError(
+                f"{dataset_id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which "
+                "conditions.labels doesn't list; a template's labels and except_labels name catalogued labels"
+            )
+    if templates and (unserved := [x for x in labels if not any(g.serves(x) for g in templates)]):
+        raise RegistryError(
+            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
+            "needs one"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -4741,19 +4758,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
-        if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(cond.labels)):
-            raise RegistryError(
-                f"{entry.id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which conditions.labels "
-                "doesn't list; a template's labels and except_labels name catalogued labels"
-            )
-    if unserved := [
-        x
-        for x in cond.labels
-        if semantic.generic_series and not any(g.serves(x) for g in semantic.generic_series)
-    ]:
-        raise RegistryError(
-            f"{entry.id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label needs one"
-        )
+    _check_template_labels(entry.id, cond.labels, semantic.generic_series)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]

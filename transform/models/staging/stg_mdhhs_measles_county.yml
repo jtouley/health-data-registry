@@ -17,9 +17,10 @@ models:
     contract_status: draft
     primary_key: &id001
     - county
+    - read_date
   data_tests:
   - one_row_per_key:
-      name: stg_mdhhs_measles_county_one_row_per_county
+      name: stg_mdhhs_measles_county_one_row_per_county_read_date
       arguments:
         columns: *id001
   columns:

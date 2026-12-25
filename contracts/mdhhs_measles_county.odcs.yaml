@@ -126,6 +126,8 @@ schema:
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed county carries none of it."}
           - {property: flagFor, value: outbreak_cases}
       - name: read_date
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: DATE
         logicalType: date
         required: true

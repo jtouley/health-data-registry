@@ -90,6 +90,7 @@ from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
+    Column,
     ConformedDimensions,
     Contract,
     Dataset,
@@ -278,7 +279,7 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
     is read into, or, for a field a staging step reads, which value it holds and the column it lands in."""
     into = "; read into " + "; ".join(read_into[f]) if f in read_into else ""
     if f in number_format_fields(ds):
-        column = f.removesuffix(" (number format)")
+        column = f.removesuffix(FORMAT_SUFFIX)
         return (
             f"The adapter's record of the number format of the sheet cell {column} was read from (for example "
             "'General', '0.0%'); metadata, never read into a column"
@@ -2056,6 +2057,22 @@ def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]
     return [(PERIOD_STATUS, "varchar", status, said)]
 
 
+def _period_mark_column(c: Column) -> list[tuple[str, str, str, str]]:
+    """The intermediate column that says what a marked period's mark means, for a column with periodMarks."""
+    if not c.period_marks:
+        return []
+    return [
+        (
+            f"{c.name}_period_mark",
+            "varchar",
+            period_mark_sql(c, _q(c.name)),
+            f"What the publisher's mark on {c.name} means, in its own footnote's words (the contract's "
+            "periodMarks, the read path's period_mark): empty for a period with no mark. The period is kept as "
+            "written (#518).",
+        )
+    ]
+
+
 def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     """The intermediate columns each contract property adds: (name, dbt type, SQL, description)."""
     total = contract.total_rows
@@ -2071,17 +2088,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
         )
     ]
     for c in contract.columns:
-        if c.period_marks:
-            out.append(
-                (
-                    f"{c.name}_period_mark",
-                    "varchar",
-                    period_mark_sql(c, _q(c.name)),
-                    f"What the publisher's mark on {c.name} means, in its own footnote's words (the contract's "
-                    "periodMarks, the read path's period_mark): empty for a period with no mark. The period is "
-                    "kept as written (#518).",
-                )
-            )
+        out.extend(_period_mark_column(c))
         if c.renamed_labels or c.partial_places:
             renamed = {label_key(a): label_key(b) for a, b in c.renamed_labels}
             whens = " ".join(f"WHEN {_lit(a)} THEN {_lit(b)}" for a, b in renamed.items())

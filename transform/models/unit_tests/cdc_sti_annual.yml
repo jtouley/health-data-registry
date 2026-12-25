@@ -40,6 +40,19 @@ unit_tests:
     - {sex: Total, is_total_row: true}
     - {sex: null, is_total_row: false}
     - {sex: Male, is_total_row: false}
+- name: int_cdc_sti_annual_reads_the_mark_only_from_a_marked_year
+  model: int_cdc_sti_annual
+  given:
+  - input: ref('stg_cdc_sti_annual')
+    rows:
+    - {data_file: f, sti: Gonorrhea, year: "2023"}
+    - {data_file: f, sti: Gonorrhea, year: "2024*"}
+    - {data_file: f, sti: Gonorrhea, year: "*"}
+  expect:
+    rows:
+    - {year: "2023", year_period_mark: null}
+    - {year: "2024*", year_period_mark: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)"}
+    - {year: "*", year_period_mark: null}
 - name: fct_cdc_sti_annual_marks_only_the_provisional_year
   model: fct_cdc_sti_annual
   given:
