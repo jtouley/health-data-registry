@@ -337,9 +337,9 @@ models:
           rule: fill_rate_abstract_text
           contract: contracts/icid_abstracts.odcs.yaml
           checks: No row has a value for the abstract's text, markup removed (a superscript is written after ^,
-            as in 10^5, or a footnote mark as in Smith^1; a subscript is joined, as in CO2), kept whenever an API
-            returns it, whatever its licence (the maintainer's decision of 23 Dec 2026); empty when no API gives
-            one.
+            as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), kept whenever
+            an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026); empty when no API
+            gives one.
   - odcs_check:
       name: icid_abstracts_fill_rate_abstract_licence
       arguments:
@@ -523,7 +523,8 @@ models:
   - name: title
     data_type: varchar
     description: The abstract's title as Crossref gives it (markup removed; a superscript is written after ^, as
-      in 10^5, and a subscript is joined, as in CO2), number included when the title carries one.
+      in 10^5, or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), number included when the
+      title carries one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -699,8 +700,8 @@ models:
   - name: abstract_text
     data_type: varchar
     description: The abstract's text, markup removed (a superscript is written after ^, as in 10^5, or a footnote
-      mark as in Smith^1; a subscript is joined, as in CO2), kept whenever an API returns it, whatever its licence
-      (the maintainer's decision of 23 Dec 2026); empty when no API gives one.
+      mark as in Smith^1; ordinals and trademark signs have no ^), kept whenever an API returns it, whatever its
+      licence (the maintainer's decision of 23 Dec 2026); empty when no API gives one.
     meta:
       logical_type: string
       physical_type: VARCHAR

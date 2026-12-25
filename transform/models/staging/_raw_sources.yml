@@ -14795,9 +14795,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -14934,8 +14934,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15021,9 +15021,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15160,8 +15160,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15442,9 +15442,10 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: 'Publisher field abstract_text, as text; read into abstract_text (The abstract''s text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23 Dec 2026);
-        empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract: read that
-        year''s abstracts at their links.)'
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23
+        Dec 2026); empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract:
+        read that year''s abstracts at their links.)'
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15582,8 +15583,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15668,9 +15669,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15807,8 +15808,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15893,9 +15894,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16032,8 +16033,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16119,9 +16120,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16258,8 +16259,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16519,9 +16520,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16658,8 +16659,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16745,9 +16746,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16884,8 +16885,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16972,9 +16973,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; a subscript is
-        joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's decision of
-        23 Dec 2026); empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17111,8 +17112,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed; a superscript is written after ^, as in 10^5, and a subscript is joined, as in CO2), number included
-        when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
