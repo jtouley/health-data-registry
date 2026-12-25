@@ -7450,6 +7450,11 @@ def _selection_note(ds: Dataset, name: str) -> list[str]:
     return [f"{name}: {INFECTION_ONLY_CAVEAT}"] if ds.entry.served_by_infection_tag else []
 
 
+def _counted_over(ds: Dataset) -> str:
+    """What a coverage line's count is over, where that is not every abstract of the meeting."""
+    return " about an infection (the only ones searched)" if ds.entry.served_by_infection_tag else ""
+
+
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
     """The years a source's store holds. For published papers, and for a meeting served by infection tag, a year read
     in full that serves nothing is held too: it was searched, and had no record."""
@@ -7717,6 +7722,7 @@ def find_prior_work(
         seen = scope.setdefault(
             name,
             {
+                "of": _counted_over(ds),
                 "read": False,
                 "asked": set(),
                 "held": set(),
@@ -8074,7 +8080,8 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
         else:
             n = len(c["hit"])
             lines.append(
-                f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
+                f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c.get('of', '')} in "
+                f"{_year_runs(sorted(c['searched']))}{lacks}."
             )
         short = any(c.get(k) for k in ("part", "gone", "so_far"))
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)

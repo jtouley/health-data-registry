@@ -148,6 +148,10 @@ def test_a_year_read_in_full_with_no_infection_abstract_was_searched(
         reg, _engine(reg, lake), conference="apic", years="2024", count_by=["year"], fmt="json"
     )
     assert isinstance(out, dict) and [r[-2:] for r in out["rows"]] == [[2024, 0]]
+    # The count never passes for one over the whole meeting.
+    assert "0 matching abstracts about an infection (the only ones searched) in 2024" in str(
+        out["search_coverage"]
+    )
 
 
 def test_suggest_datasets_never_answers_a_plain_yes_for_a_selection(tagged_root: Path) -> None:
