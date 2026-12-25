@@ -154,7 +154,7 @@ models:
   - name: outbreak_associated_isolates
     data_type: bigint
     description: How many of the row's isolates are associated with an outbreak, as published. Empty in most rows;
-      whether empty means none is an open question, so it is never shown as 0.
+      whether empty means none isn't established, so it is never shown as 0.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -188,8 +188,8 @@ models:
     data_type: double
     description: CDC's figure for outbreak-associated isolates with clinically important antimicrobial resistance,
       exactly as published under a '%' label. Its values are whole numbers no larger than the outbreak-associated
-      isolates, some above 100, so whether it is a percent or a count is an open question; it is never read as a
-      percent. Empty in most rows; never shown as 0.
+      isolates, some above 100, so whether it is a percent or a count isn't established; it is never read as a percent.
+      Empty in most rows; never shown as 0.
     meta:
       logical_type: number
       physical_type: DOUBLE

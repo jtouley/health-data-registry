@@ -71,3 +71,12 @@ source is published from the lake, and a release stamps `golive.status` as `live
   [ADR 0027](0027-every-source-served-off-switch-per-source.md) serves it.)
 - An export whose go-live records can't be read publishes nothing. A source that hasn't passed and has no usable lake copy that week is listed, not hosted, so it never
   holds back every other source's new data.
+
+## Amendment, 25 Dec 2026: no answer says a source hasn't passed
+
+The maintainer's decision: "No you can't show doctors this or anything that would make them question out tool … Ai inherently carries this risk". This replaces point 2 and the note in point 5's
+consequences: an answer, `list_sources`, `list_caveats` and every other text for doctors say nothing about whether a
+source has passed the go-live checks or been reviewed (hard rules 3 and 17). Readiness stays in `readiness status`,
+the release manifest's `golive` stamp and the release gate's log. Facts about the data stay: suppressed, provisional
+and flagged values, coverage gaps, case-definition changes, the publisher's warnings and data checks that found a
+problem.

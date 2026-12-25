@@ -50,8 +50,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     Uncertainty,
-    standing_notes,
-    unconfirmed_notes,
+    data_notes,
 )
 from health_data_registry.tools import (
     BREAKDOWN_KIND,
@@ -69,6 +68,7 @@ from health_data_registry.tools import (
     named_advice_notes,
     not_listed_words,
     provenance_note,
+    region_note,
     series_for,
     split_unconfirmed,
     synonym_notes,
@@ -473,8 +473,7 @@ def _source_notes(
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(own)]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, own)]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in data_notes(ds, own)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
         if any(x.newest_release for x in ds.semantic.metrics):
@@ -518,6 +517,7 @@ class _Run:
 
     def __init__(self) -> None:
         self.notes: list[str] = []
+        self.regions: list[str] = []  # which HHS region to ask for, said first
         self.used: list[Dataset] = []
         # Each series' years an answer uses together, for what the publisher advises about using them so.
         self.reads: list[Read] = []
@@ -558,6 +558,7 @@ class _Run:
         """An answer's notes in order: the publisher's advice first, then the method, then the sources."""
         said = [
             *advice,
+            *self.regions,
             *notes,
             *prior,
             *self.notes,
@@ -582,6 +583,8 @@ class _Run:
             self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
+        if missing:
+            self.regions += [n for loc in locations for n in region_note(engine, ds, s, loc)]
         if got:
             self.used.append(ds)
             self.conditions.setdefault(ds.id, set()).add(s.condition)

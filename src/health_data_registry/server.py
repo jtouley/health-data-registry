@@ -121,8 +121,6 @@ find_unloaded_data(topic=...)
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
-  An answer whose notes say a source hasn't yet passed the registry's automated test questions is still an \
-answer: give the figures, and pass that one note on as it is.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
   "so far this year", "year to date": a running total read at ONE week (the latest). Don't add weeks or running \
@@ -372,8 +370,7 @@ def build_server(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: one short row per source with its agency, years, places, how often it updates, when it was
-        last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
-        named once in the notes. geography_level:
+        last fetched, and each licence named once in the notes. geography_level:
         nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
         sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place),
         hospital (one hospital building, not the place its patients live in)."""
@@ -745,8 +742,8 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
-        and facts not yet confirmed with the publisher."""
+        """What the data can't tell you: geography traps, suppression, provisional years and what the publisher
+        doesn't say about its figures."""
         return safe(
             "list_caveats",
             lambda: tools.list_caveats(
@@ -795,12 +792,12 @@ def build_server(
 
     @tool
     def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
-        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the
-        maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a
+        list of Michigan sources, and dashboards found on government health pages that aren't
         loaded. For each: what it is and who publishes it, how current it is (as the publisher says), whether it
         may be the same data as a source already loaded, whether it may hold one row per person (then it is listed
-        by name and columns only, and never loaded), and an automated screen's rating, which is a suggestion not
-        yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
+        by name and columns only, and never loaded), and an automated screen's rating, which is only a
+        suggestion. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
         answer a question here yet: use it to find data worth adding, or to send a researcher to the publisher's
         page. Finding a dashboard never loads it."""
         return safe(
@@ -845,8 +842,7 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Which output fits this project now: conference abstract or poster, research letter or brief report,
-        full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's
-        review, and every answer says so.)
+        full original manuscript, or viewpoint or perspective.
 
         Answers with the format, the probability that each ranks first
         under the stated priorities, how settled that is, whether to act or discuss it with a mentor, what would

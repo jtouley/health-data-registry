@@ -109,7 +109,7 @@ def test_check_signal_never_counts_a_dash_week_as_zero(served: tuple[Registry, E
     assert "reported weeks only" in row["periods_used"]
     (note,) = [n for n in out["notes"] if n.startswith("Some 4-week totals")]
     assert "2024 weeks 13-16: week 16 with no number (publisher flag '-' = no reported cases)" in note
-    assert "never counted as 0" in note and "the contract's noCasesCode" in note
+    assert "never counted as 0" in note and "read as not reported" in note
 
 
 def test_query_sql_never_adds_a_dash_value_as_zero(served: tuple[Registry, Engine]) -> None:
@@ -123,7 +123,7 @@ def test_query_sql_never_adds_a_dash_value_as_zero(served: tuple[Registry, Engin
     assert rows(out) == [{"cases": 21, "cases_without_total_rows": 21, "cases_values_with_no_number": 1}]
     note = method(out).split("A count in cdc_nndss_weekly with no number")[1]
     assert "never counted as 0" in note and "reported values only" in note
-    assert "'-'" in note and "(noCasesCode)" in note and "cases_values_with_no_number says" in note
+    assert "'-'" in note and "read as not reported" in note and "cases_values_with_no_number says" in note
     # The values themselves, with their flags, read as published.
     plain = rows(tools.query_sql(eng, sql.replace("sum(m3) AS cases", "states, m3, m3_flag"), fmt="json"))
     assert {(r["states"], r["m3"], r["m3_flag"]) for r in plain} == {("NEW JERSEY", None, "-"),
@@ -593,7 +593,7 @@ def test_check_signal_puts_the_check_on_complete_periods_beside(served: tuple[Re
     assert second["periods_used"] == "the 14 historical 4-week totals with a number for every week"
     (note,) = [n for n in out["notes"] if n.startswith("Some 4-week totals")]
     assert "2022 weeks 13-16: week 14 with no number (publisher flag '-' = no reported cases)" in note
-    assert "The second row is the same check" in note and "noCasesCode" in note
+    assert "The second row is the same check" in note and "read as not reported" in note
 
 
 def test_check_signal_refuses_only_when_no_current_week_has_a_number(served: tuple[Registry, Engine]) -> None:

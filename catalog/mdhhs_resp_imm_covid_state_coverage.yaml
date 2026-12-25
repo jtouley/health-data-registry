@@ -54,6 +54,7 @@ caveats:
 - Coverage is never added across weeks.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- The dashboard doesn't say clearly whether the cumulative count is of doses or of people.
 gbd:
   location_column: null
   causes:
