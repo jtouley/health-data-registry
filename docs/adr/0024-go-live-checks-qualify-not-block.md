@@ -54,7 +54,7 @@ about our own process, not their data.
    run export are unchanged. A passing set of runs now removes the note instead of opening the gate.
 5. **The 5 kept datasets** are still carried forward from release-2026-11-25 while the config lists them. Taking
    them off that list, so they are published from the lake under their current contracts, is a config change and
-   lands in a pull request of its own (hard rule 16).
+   lands in a pull request of its own (hard rule 16). (Done since: the config lists none. See below.)
 
 The code that carried a kept dataset forward was removed once the config listed none: every `hosting: public`
 source is published from the lake, and a release stamps `golive.status` as `live` or `pending` only.
@@ -64,12 +64,10 @@ source is published from the lake, and a release stamps `golive.status` as `live
 - Physicians on the hosted connector get figures from every public source, each with its provenance, its data
   checks' results and, until it passes, the one note above.
 - `list_sources` shows `automated_checks` (passed, or not passed yet) in place of `live`.
-- The release manifest stamps every hosted source with `golive.status`: `live` (passed), `grandfathered` or
-  `pending`. The value `live` now means passed, not served; renaming it touches stored release manifests, so it is
+- The release manifest stamps every hosted source with `golive.status`: `live` (passed) or `pending`. The value `live` now means passed, not served; renaming it touches stored release manifests, so it is
   a follow-up.
 - A restricted source (not `hosting: public`: read live from its publisher, or from a private store) that hasn't
   passed is still not read by the hosted server, as before this decision. (Superseded on 22 Dec 2026:
   [ADR 0027](0027-every-source-served-off-switch-per-source.md) serves it.)
-- An export whose go-live records can't be read publishes nothing, so the kept sources are never rebuilt by
-  accident. A source that hasn't passed and has no usable lake copy that week is listed, not hosted, so it never
+- An export whose go-live records can't be read publishes nothing. A source that hasn't passed and has no usable lake copy that week is listed, not hosted, so it never
   holds back every other source's new data.

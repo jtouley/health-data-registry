@@ -115,11 +115,6 @@ class QuestionSets(BaseModel):
     max_not_scored_share: float | None = Field(default=None, ge=0, le=1)
 
 
-_HF_RELEASE = re.compile(
-    r"^hf://datasets/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*@release-\d{4}-\d{2}-\d{2}(\.\d+)?$"
-)
-
-
 class Scoring(BaseModel):
     """eval/score.py's weights and the number tolerance the judge applies (eval/rubric.md)."""
 

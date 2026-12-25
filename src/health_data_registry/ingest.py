@@ -25,7 +25,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
@@ -183,6 +183,9 @@ class Job:
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
     requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    unread_years: set[int] = field(
+        default_factory=set
+    )  # a listing year that failed and is not yet read whole
 
 
 def _polite(job: Job) -> Any:
@@ -289,7 +292,7 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
     if job.years:
         first, _, last = job.years.partition("-")
         years = range(int(first), int(last or first) + 1)
-    limit = job.max_requests or job.cfg.listing_max_requests
+    limit = job.cfg.listing_max_requests if job.max_requests is None else job.max_requests
     result = crawl_into_private(
         job.registry,
         job.lake,
@@ -299,8 +302,15 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
         max_requests=limit - job.requests_sent,
     )
     job.requests_sent += result.requests or 0
-    failed = None if result.ok else "a year was not stored"
-    return Run(done=result.ok, said=result.lines(), failed=failed, spent=job.requests_sent >= limit)
+    for year in result.years:
+        if year.complete:
+            job.unread_years.discard(year.year)
+        elif year.code != "slice_spent":
+            job.unread_years.add(year.year)
+    # A retry on a small remainder can run out before it reaches the page that failed: that is no finished slice.
+    done = result.ok and not job.unread_years
+    failed = None if done else "a year was not stored"
+    return Run(done=done, said=result.lines(), failed=failed, spent=job.requests_sent >= limit)
 
 
 def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
@@ -468,6 +478,8 @@ def command(registry: Registry, lake: Path, source_id: str, *, years: str | None
     try:
         if config is None:
             raise IngestRefused("control_plane/ingestion.yaml is missing")
+        if max_requests is not None and max_requests < 1:
+            raise IngestRefused(f"--max-requests is 1 or more, not {max_requests}")
         job = Job(registry, lake, dataset(registry, source_id), config.crawl, years=years or None,
                   scheduled=scheduled, max_requests=max_requests)  # fmt: skip
         return ingest(job, api=client() if store else None)
