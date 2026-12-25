@@ -3294,6 +3294,10 @@ class Metric(_Strict):
     aggregation: Literal["sum", "none", "cumulative_latest"]
     exclude_total_rows: bool = True
     filters: list[str] = Field(default_factory=list)
+    # A dimension on the contract's place column: keep only the rows of the place the contract declares as the
+    # nation (conformedDimensions, level nation), matched as every label is (label_key_sql), so the semantic model
+    # never cleans or spells the label itself. Added to `filters` when the dataset loads.
+    nation_row: str | None = None
     # The publisher's own bounds, or "none" with uncertainty_reason saying why there are none to return.
     uncertainty: Uncertainty | Literal["none"] | None = None
     uncertainty_reason: str | None = None
@@ -4269,12 +4273,42 @@ def filter_pins(filters: Sequence[str], dimensions: Sequence[Dimension]) -> froz
     return frozenset(d.name for d in dimensions if d.column.casefold() in cols)
 
 
+def metric_pins(metric: Metric, dimensions: Sequence[Dimension]) -> frozenset[str]:
+    """filter_pins for a metric, its nation_row included: that filter fixes the dimension to one place."""
+    own = {metric.nation_row} if metric.nation_row else set()
+    return filter_pins(metric.filters, dimensions) | own
+
+
+def with_nation_rows(dataset_id: str, contract: Contract, semantic: SemanticModel) -> SemanticModel:
+    """Each metric's nation_row written into its filters, from the contract's own declared nation label."""
+    if not any(m.nation_row for m in semantic.metrics):
+        return semantic
+    conformed = contract.conformed
+    nation = {label_key(p.label) for p in contract.conformed_places if p.level == "nation" and p.label}
+    metrics = []
+    for m in semantic.metrics:
+        if m.nation_row is None:
+            metrics.append(m)
+            continue
+        where = f"{dataset_id}: metric {m.name} nation_row"
+        column = next((d.column for d in semantic.dimensions if d.name == m.nation_row), None)
+        if conformed is None or column is None or column != conformed.column or len(nation) != 1:
+            raise RegistryError(
+                f"{where} names the dimension on the column conformedDimensions.place reads, and that "
+                "declaration names one nation label"
+            )
+        quoted, label = column.replace('"', '""'), next(iter(nation)).replace("'", "''")
+        predicate = f"{label_key_sql(chr(34) + quoted + chr(34))} = '{label}'"
+        metrics.append(m.model_copy(update={"filters": [*m.filters, predicate]}))
+    return semantic.model_copy(update={"metrics": metrics})
+
+
 def unpinned_non_additive(semantic: SemanticModel, metric: Metric, pinned: Iterable[str]) -> list[str]:
     """The non-additive dimensions a summed metric would add across: neither fixed by its own filters nor in
     `pinned` (the dimensions a question filters to one value or groups by). Empty for any other aggregation."""
     if metric.aggregation != "sum":
         return []
-    fixed = set(pinned) | filter_pins(metric.filters, semantic.dimensions)
+    fixed = set(pinned) | metric_pins(metric, semantic.dimensions)
     return [d.name for d in semantic.dimensions if d.non_additive and d.name not in fixed]
 
 
@@ -4716,6 +4750,9 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
+    semantic = with_nation_rows(
+        entry.id, contract, semantic
+    )  # after the check: registry-written SQL, not reviewed
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
@@ -4753,7 +4790,7 @@ def _check_additive_needs_totals_excluded(
     for metric in semantic.metrics:
         if metric.aggregation != "sum" or metric.exclude_total_rows:
             continue
-        pins = filter_pins(metric.filters, semantic.dimensions)
+        pins = metric_pins(metric, semantic.dimensions)
         if any(semantic.dimension(d).column.casefold() in tested for d in pins):
             continue
         loose = [

@@ -39,9 +39,9 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
-    filter_pins,
     is_single_value,
     label_key,
+    metric_pins,
     standing_notes,
     unconfirmed_notes,
     unpinned_non_additive,
@@ -736,7 +736,7 @@ def compile_metric(
         # after the columns callers read by position.
         fixed = {dims[g].column for g in group_by if g in dims}
         fixed |= {dims[d].column for d, v in (filters or {}).items() if d in dims and is_single_value(v)}
-        fixed |= {dims[d].column for d in filter_pins(metric.filters, sem.dimensions)}
+        fixed |= {dims[d].column for d in metric_pins(metric, sem.dimensions)}
         if newest:
             # The newest release is chosen per cell and comes back in the release column: never a breakdown.
             fixed.add(dims[str(metric.newest_release)].column)
@@ -1267,7 +1267,7 @@ def _compile_cumulative(
         )
     # A running total is read once per group (place, condition, period). Asked for several at once, each group's
     # figure is read on its own, then they are added up, with a note (ADR 0018).
-    pinned = filter_pins(metric.filters, sem.dimensions)  # the metric's own reviewed filters fix these
+    pinned = metric_pins(metric, sem.dimensions)  # the metric's own reviewed filters fix these
     loose = [
         d.name
         for d in sem.dimensions
