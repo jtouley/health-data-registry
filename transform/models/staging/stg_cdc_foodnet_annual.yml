@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_foodnet_annual.odcs.yaml
     contract_id: cdc_foodnet_annual
     contract_version: 0.4.1
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

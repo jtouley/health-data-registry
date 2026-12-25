@@ -771,7 +771,6 @@ def _model_yml(
             "contract": contract_path,
             "contract_id": contract.id,
             "contract_version": contract.version,
-            "contract_status": contract.status,
             "primary_key": pk,
         },
     }
@@ -3577,7 +3576,6 @@ def intermediate_yml(ds: Dataset) -> str:
             "contract": ds.entry.contract,
             "contract_id": ds.contract.id,
             "contract_version": ds.contract.version,
-            "contract_status": ds.contract.status,
         },
         "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate") + flag_meaning_tests(ds),
         "columns": _with_column_tests(columns, dq_column_tests(ds, "intermediate")),

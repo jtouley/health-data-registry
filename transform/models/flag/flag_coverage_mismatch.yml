@@ -13,7 +13,6 @@ models:
     contract: contracts/models/flag_coverage_mismatch.odcs.yaml
     contract_id: flag_coverage_mismatch
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: dataset_id

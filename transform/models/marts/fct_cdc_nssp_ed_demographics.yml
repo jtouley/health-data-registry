@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nssp_ed_demographics.odcs.yaml
     contract_id: fct_cdc_nssp_ed_demographics
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - place

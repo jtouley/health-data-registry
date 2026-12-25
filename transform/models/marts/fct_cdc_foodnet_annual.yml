@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_foodnet_annual.odcs.yaml
     contract_id: fct_cdc_foodnet_annual
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

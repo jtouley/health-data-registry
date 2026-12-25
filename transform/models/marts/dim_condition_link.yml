@@ -13,7 +13,6 @@ models:
     contract: contracts/models/dim_condition_link.odcs.yaml
     contract_id: dim_condition_link
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - dataset
     - earlier

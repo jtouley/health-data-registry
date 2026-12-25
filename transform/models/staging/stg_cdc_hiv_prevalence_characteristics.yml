@@ -17,7 +17,6 @@ models:
     contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
     contract_id: cdc_hiv_prevalence_characteristics
     contract_version: 0.2.2
-    contract_status: draft
     primary_key: &id001
     - sheet_row
     - year_label

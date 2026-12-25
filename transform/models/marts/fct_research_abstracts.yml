@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
     contract_version: 0.2.1
-    contract_status: draft
     primary_key: &id001
     - source_id
     - doi

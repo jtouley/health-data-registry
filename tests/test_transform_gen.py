@@ -313,7 +313,7 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     assert m["name"] == "stg_toy_cases"
     assert m["config"] == {"materialized": "table", "contract": {"enforced": True}, "tags": ["staging"]}
     assert m["meta"] == {"contract": "contracts/toy_cases.odcs.yaml", "contract_id": "toy_cases",
-                         "contract_version": "0.1.0", "contract_status": "draft", "primary_key": []}  # fmt: skip
+                         "contract_version": "0.1.0", "primary_key": []}  # fmt: skip
     assert "constraints" not in m and "data_tests" not in m
     cols = {c["name"]: c for c in m["columns"]}
     # required: a not_null test, never an enforced constraint, and no fill-rate test

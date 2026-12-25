@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
     contract_id: cdc_nwss_mpox
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - sample_id
     - site

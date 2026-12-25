@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nwss_wval.odcs.yaml
     contract_id: cdc_nwss_wval
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - site
     - pathogen_target

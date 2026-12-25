@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cms_hai_national.odcs.yaml
     contract_id: fct_cms_hai_national
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

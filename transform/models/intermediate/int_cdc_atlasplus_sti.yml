@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_atlasplus_sti.odcs.yaml
     contract_id: cdc_atlasplus_sti
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_atlasplus_sti_has_rows

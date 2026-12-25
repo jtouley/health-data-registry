@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_abcs_group_a_strep.odcs.yaml
     contract_id: fct_cdc_abcs_group_a_strep
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

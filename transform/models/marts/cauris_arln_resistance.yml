@@ -14,7 +14,6 @@ models:
     contract: contracts/models/cauris_arln_resistance.odcs.yaml
     contract_id: cauris_arln_resistance
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

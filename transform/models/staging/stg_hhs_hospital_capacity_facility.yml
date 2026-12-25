@@ -16,7 +16,6 @@ models:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - hospital_id
     - week_start

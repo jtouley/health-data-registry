@@ -15,7 +15,6 @@ models:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_id: detroit_dhd_covid_archive_daily
     contract_version: 0.5.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: detroit_dhd_covid_archive_daily_has_rows

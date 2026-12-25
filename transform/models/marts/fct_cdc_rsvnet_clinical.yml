@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_rsvnet_clinical.odcs.yaml
     contract_id: fct_cdc_rsvnet_clinical
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

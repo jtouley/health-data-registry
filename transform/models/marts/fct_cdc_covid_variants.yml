@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_covid_variants.odcs.yaml
     contract_id: fct_cdc_covid_variants
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - release_date
     - region

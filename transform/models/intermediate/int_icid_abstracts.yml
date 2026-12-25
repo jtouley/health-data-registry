@@ -14,7 +14,6 @@ models:
     contract: contracts/icid_abstracts.odcs.yaml
     contract_id: icid_abstracts
     contract_version: 0.3.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: icid_abstracts_has_rows

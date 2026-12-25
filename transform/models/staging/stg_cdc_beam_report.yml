@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_beam_report.odcs.yaml
     contract_id: cdc_beam_report
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - year
     - month

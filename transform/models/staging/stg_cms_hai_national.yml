@@ -14,7 +14,6 @@ models:
     contract: contracts/cms_hai_national.odcs.yaml
     contract_id: cms_hai_national
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - measure_id
     - start_date

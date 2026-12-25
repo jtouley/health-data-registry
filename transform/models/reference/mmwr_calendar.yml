@@ -14,7 +14,6 @@ models:
     contract: contracts/models/mmwr_calendar.odcs.yaml
     contract_id: mmwr_calendar
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - mmwr_year
     - mmwr_week

@@ -15,7 +15,6 @@ models:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
     contract_id: mdhhs_resp_imm_flu_state_doses
     contract_version: 0.1.1
-    contract_status: draft
     primary_key: []
   columns:
   - name: view

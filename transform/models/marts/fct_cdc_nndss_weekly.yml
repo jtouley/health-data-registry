@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
     contract_version: 0.5.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

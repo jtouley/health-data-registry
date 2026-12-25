@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
     contract_id: cdc_lyme_county_1992_2007
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - year
     - state

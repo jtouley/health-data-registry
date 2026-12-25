@@ -15,7 +15,6 @@ models:
     contract: contracts/models/cdi_eip_annual.odcs.yaml
     contract_id: cdi_eip_annual
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

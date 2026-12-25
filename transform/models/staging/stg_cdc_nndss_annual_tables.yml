@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - table_year
     - reporting_area

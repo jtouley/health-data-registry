@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - pathogen
     - mmwr_week_end

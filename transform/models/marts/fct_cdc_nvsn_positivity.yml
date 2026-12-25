@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nvsn_positivity.odcs.yaml
     contract_id: fct_cdc_nvsn_positivity
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - pathogen

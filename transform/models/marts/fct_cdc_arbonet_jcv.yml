@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_arbonet_jcv.odcs.yaml
     contract_id: fct_cdc_arbonet_jcv
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

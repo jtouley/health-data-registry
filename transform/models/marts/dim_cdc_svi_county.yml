@@ -14,7 +14,6 @@ models:
     contract: contracts/models/dim_cdc_svi_county.odcs.yaml
     contract_id: dim_cdc_svi_county
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - county_fips
     conformed_dimensions:

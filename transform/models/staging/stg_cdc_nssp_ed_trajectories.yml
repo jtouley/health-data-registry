@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
     contract_id: cdc_nssp_ed_trajectories
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - fips

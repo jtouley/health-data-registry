@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_abcs_pneumococcal.odcs.yaml
     contract_id: fct_cdc_abcs_pneumococcal
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

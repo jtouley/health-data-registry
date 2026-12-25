@@ -15,7 +15,6 @@ models:
     contract: contracts/models/sti_us_annual.odcs.yaml
     contract_id: sti_us_annual
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

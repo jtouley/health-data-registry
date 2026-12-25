@@ -16,7 +16,6 @@ models:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
     contract_version: 0.3.2
-    contract_status: draft
     primary_key: []
   columns:
   - name: state

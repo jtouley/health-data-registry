@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_detroit_dhd_covid_deaths_daily.odcs.yaml
     contract_id: fct_detroit_dhd_covid_deaths_daily
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

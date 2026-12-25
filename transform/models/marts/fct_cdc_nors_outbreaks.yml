@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_nors_outbreaks.odcs.yaml
     contract_id: fct_cdc_nors_outbreaks
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

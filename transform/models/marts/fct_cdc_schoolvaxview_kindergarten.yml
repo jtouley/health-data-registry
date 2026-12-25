@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: fct_cdc_schoolvaxview_kindergarten
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_atlasplus_sti.odcs.yaml
     contract_id: cdc_atlasplus_sti
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     staging_extensions:
     - name: codebook_decode

@@ -14,7 +14,6 @@ models:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
     contract_version: 0.4.1
-    contract_status: draft
     primary_key: &id001
     - page_url
   data_tests:

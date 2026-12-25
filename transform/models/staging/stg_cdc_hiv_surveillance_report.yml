@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
     contract_id: cdc_hiv_surveillance_report
     contract_version: 0.2.2
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

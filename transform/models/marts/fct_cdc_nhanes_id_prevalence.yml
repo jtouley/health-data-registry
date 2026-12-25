@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: fct_cdc_nhanes_id_prevalence
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - infection
     - time_period

@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_ahead_ehe_jurisdictions.odcs.yaml
     contract_id: fct_ahead_ehe_jurisdictions
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
