@@ -2339,21 +2339,28 @@ sources:
       description: 'Publisher field series, as text; read into series (The group the value is for, as CDC labels
         it: ''All cases'', an age group (''< 1 year'', ''1-18 years'', ''19-44 years'', ''45-64 years'', ''> 65
         years''), a sex, a race group (''Black'', ''Non-black''), a site by its state, a Candida species (''C. albicans''
-        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). The enum lists
-        every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging
-        code-list check and noted on every answer.)'
+        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). CDC''s HAICViz
+        print (https://stacks.cdc.gov/view/cdc/259928/cdc_259928_DS1.pdf, read 2026-12-25) on the antifungal labels:
+        ''In keeping with the literature, micafungin was used as a proxy to define echinocandin resistance.'' and
+        ''Multi-drug resistance refers to resistance to >1 class of antifungal drugs.'' The enum lists every label
+        in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging code-list
+        check and noted on every answer.)'
     - name: topic
       data_type: varchar
       description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
         Incidence (cases per 100,000 population, CDC''s candidemia page), Mortality, Species (the species mix) or
-        Drug resistance. The unit of the last three is not stated (openQuestions).)'
+        Drug resistance. The units are on the value column.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, as CDC sent it, never
         rescaled. Incidence: candidemia cases per 100,000 population (CDC''s candidemia data page; 6.78 for all
-        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality, Species and Drug resistance:
-        CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08
-        on 2026-12-11), an observation, not a stated unit.)'
+        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality at hospital discharge:
+        deaths per 100,000 population (CDC''s HAICViz print, https://stacks.cdc.gov/view/cdc/259928/cdc_259928_DS1.pdf,
+        read 2026-12-25: ''Deaths per 100,000 population''). Species: the share of Candida isolates as a proportion
+        from 0 to 1, which the print shows as a percent (''Percent of Candida isolates by species in HAIC surveillance
+        area''; the table''s 0.38 is its 38.0%). The print''s data are dated 1/21/2021 and end in 2018, and the
+        table was updated later (2023-03-30), so 2019 rows were not compared. 48-hour mortality and Drug resistance:
+        no unit is confirmed (openQuestions).)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The breakdown, as CDC labels it. Incidence:

@@ -1,7 +1,7 @@
 dataset: cdc_haicviz_candidemia
-# 0.1.0: first draft. Only Incidence is served as a series: it is the one topic whose unit CDC states (cases per
-# 100,000 population, CDC's candidemia data page). Mortality, species and drug-resistance rows are kept and shown as
-# published (query_sql and the mart), with no series until their unit is confirmed (the contract's open question).
+# 0.1.0: first draft. Only Incidence is served as a series (cases per 100,000 population, CDC's candidemia data
+# page). Mortality, species and drug-resistance rows are kept and shown as published (query_sql and the mart),
+# with no series yet; the contract says which of their units CDC's HAICViz print states.
 # The all-cases figure is CDC's own row; the age and sex groups are read from CDC's rows through breakdowns, and the
 # group metric reads the age, sex and race groups only (a site is a different place, not a group of the pooled sites).
 # 0.2.0: the age and sex breakdowns name their view (viewby Age, Sex), so the labels a note lists for one are

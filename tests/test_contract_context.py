@@ -61,6 +61,11 @@ def _nndss(
     }  # fmt: skip
 
 
+def _candida(year: int, topic: str, viewby: str, series: str, value: str) -> dict[str, Any]:
+    """One made-up candidemia row."""
+    return {"yearname": str(year), "topic": topic, "viewby": viewby, "series": series, "value": value}
+
+
 CAURIS, LEGIONELLOSIS = "Candida auris, clinical", "Legionellosis"
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
@@ -90,7 +95,25 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
                 ["FLORIDA", None, None, "N"],
             ],
         ],
-    )
+    ),
+    # Glabrata's share by year from the pooled sites only, then the all-cases incidence: never a site, another
+    # species, or the age view's repeat of the total.
+    "cdc_haicviz_candidemia": (
+        [
+            _candida(2018, "Species", "Area: All", "C. glabrata", "0.3"),
+            _candida(2017, "Species", "Area: All", "C. glabrata", "0.2"),
+            _candida(2017, "Species", "Area: All", "C. albicans", "0.4"),
+            _candida(2017, "Species", "Area: Georgia", "C. glabrata", "0.5"),
+            _candida(2018, "Incidence", "All cases", "All cases", "7.5"),
+            _candida(2017, "Incidence", "All cases", "All cases", "6.5"),
+            _candida(2017, "Incidence", "Age", "All cases", "6.5"),
+            _candida(2017, "Mortality", "At hospital discharge", "All cases", "1.5"),
+        ],
+        [
+            [[2017, 0.2], [2018, 0.3]],
+            [[2017, 6.5], [2018, 7.5]],
+        ],
+    ),
 }
 
 
