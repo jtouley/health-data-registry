@@ -361,6 +361,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_hcp_flu_vax_coverage
+    description: Influenza vaccination coverage among hospital health care personnel (NHSN), by nation and state, season and personnel group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hcp_flu_vax_coverage
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables

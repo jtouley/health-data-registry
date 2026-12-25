@@ -62,6 +62,26 @@ def _nndss(
 
 
 CAURIS, LEGIONELLOSIS = "Candida auris, clinical", "Legionellosis"
+
+
+def _coverage(vaccine: str, period: str, place: str, estimate: str) -> dict[str, Any]:
+    """One made-up nursing home coverage row for all residents."""
+    return {
+        "vaccine": vaccine, "geography_type": "HHS Regions/National" if place == "United States" else "States",
+        "geography": place, "year_season": period, "dimension_type": "All Residents", "dimension": ">=18 Years",
+        "coverage_estimate": estimate, "population_sample_size": "100",
+    }  # fmt: skip
+
+
+def _personnel(season: str, place: str, group: str, estimate: str) -> dict[str, Any]:
+    """One made-up health care personnel coverage row."""
+    return {
+        "vaccine": "Seasonal Influenza", "geography_type": "National" if place == "United States" else "States",
+        "geography": place, "year_season": season, "dimension": group, "coverage_estimate": estimate,
+        "population_sample_size": "100",
+    }  # fmt: skip
+
+
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
 STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = {
@@ -90,7 +110,26 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
                 ["FLORIDA", None, None, "N"],
             ],
         ],
-    )
+    ),
+    "cdc_nursing_home_vax_coverage": (
+        [
+            _coverage("Seasonal Influenza", "2014-15", "Michigan", "74.4"),
+            _coverage("Seasonal Influenza", "2014-15", "United States", "75.7"),
+            _coverage("Pneumococcal", "2014", "Michigan", "79.3"),
+            _coverage("Pneumococcal", "2014", "United States", "78.4"),
+            _coverage("Seasonal Influenza", "2013-14", "Michigan", "75.9"),
+        ],
+        [[["Michigan", 74.4], ["United States", 75.7]], [["Michigan", 79.3], ["United States", 78.4]]],
+    ),
+    "cdc_hcp_flu_vax_coverage": (
+        [
+            _personnel("2018-19", "Michigan", "All Health Care Personnel", "92.2"),
+            _personnel("2018-19", "United States", "All Health Care Personnel", "90.0"),
+            _personnel("2018-19", "Michigan", "Employees", "93.5"),
+            _personnel("2017-18", "Michigan", "All Health Care Personnel", "90.6"),
+        ],
+        [[["Michigan", 92.2], ["United States", 90.0]]],
+    ),
 }
 
 

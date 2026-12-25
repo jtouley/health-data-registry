@@ -2534,6 +2534,73 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_hcp_flu_vax_coverage
+    description: 'Raw records of Vaccination Coverage among Health Care Personnel as the adapter hands them on,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_hcp_flu_vax_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - _95_ci
+      - coverage_estimate
+      - dimension
+      - geography
+      - geography_type
+      - population_sample_size
+      - vaccine
+      - year_season
+      live_only: false
+    columns:
+    - name: _95_ci
+      data_type: varchar
+      description: Publisher field _95_ci, as text; read into ci_95 (The estimate's 95% confidence interval as CDC
+        writes it (column '95% CI (%)'). Empty on every row on 2026-12-25 (the publisher sends the field on none),
+        so it may be absent.)
+    - name: coverage_estimate
+      data_type: varchar
+      description: Publisher field coverage_estimate, as text; read into coverage_estimate (The estimated percent
+        of the personnel group vaccinated against influenza (column 'Estimate (%)'), as CDC published it. Empty
+        where CDC wrote text (NR, not reported) in place of the number, kept in estimate_flag, never a zero.); estimate_flag
+        (CDC's text where it published no number, as written; empty beside a published estimate. None was published
+        on 2026-12-25.)
+    - name: dimension
+      data_type: varchar
+      description: 'Publisher field dimension, as text; read into dimension (The personnel group (column ''Personnel
+        Type''): All Health Care Personnel, Employees, Licensed Independent Practitioners, or Adult Students/Trainees
+        and Volunteers. All contains the others.)'
+    - name: geography
+      data_type: varchar
+      description: 'Publisher field geography, as text; read into geography (The place, as CDC names it (column
+        ''Geography''): United States, a state or the District of Columbia.)'
+    - name: geography_type
+      data_type: varchar
+      description: 'Publisher field geography_type, as text; read into geography_type (The kind of place (column
+        ''Geography Type''): ''National'' or ''States''.)'
+    - name: population_sample_size
+      data_type: varchar
+      description: Publisher field population_sample_size, as text; read into population_sample_size (The size of
+        the sample surveyed to create the estimate (column 'Sample Size').)
+    - name: vaccine
+      data_type: varchar
+      description: 'Publisher field vaccine, as text; read into vaccine (The vaccine the estimate is for, as CDC
+        names it (column ''Vaccine''): Seasonal Influenza.)'
+    - name: year_season
+      data_type: varchar
+      description: Publisher field year_season, as text; read into year_season (The influenza season the estimate
+        is for (column 'Season'), such as 2018-19.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_heptracker
     description: 'Raw records of HepTracker Dashboard as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only

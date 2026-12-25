@@ -66,6 +66,11 @@ from {{ ref('int_cdc_haicviz_mugsi') }}
 where "organism" is not null and "organism" not in ('CRE', 'CRAB')
 group by "organism"
 union all
+select 'cdc_hcp_flu_vax_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_hcp_flu_vax_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza')
+group by "vaccine"
+union all
 select 'cdc_heptracker' as dataset, "condition" as label, count(*) as row_count
 from {{ ref('int_cdc_heptracker') }}
 where "condition" is not null and "condition" not in ('Hepatitis A', 'Acute Hepatitis B', 'Chronic Hepatitis B', 'Perinatal Hepatitis B', 'Acute Hepatitis C', 'Chronic Hepatitis C', 'Perinatal Hepatitis C', 'Hepatitis B', 'Hepatitis C')
