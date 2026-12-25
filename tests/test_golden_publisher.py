@@ -199,7 +199,7 @@ def test_a_rate_is_fetched_from_the_named_sources_hosts_once_and_paced(catalogue
     assert reader.read(rate(), own) == Decimal("501.2")
     assert reader.read({"ratio": [cell(), cell()]}, own) == 1
     assert [u for u, _ in web.got] == [URL, CENSUS] and web.slept == []
-    assert "www2.census.gov" in web.got[1][1] and "data.cdc.gov" not in web.got[1][1]
+    assert web.got[1][1] == frozenset({"www2.census.gov", "www.census.gov"})  # Census's hosts alone
     with pytest.raises(gp.Unreadable, match="0 rows"):
         reader.read(cell(url=URL + "?b"), own)
     assert web.slept == [gp.MIN_INTERVAL_S]
@@ -217,6 +217,41 @@ def test_a_refusal_or_a_damaged_file_is_unreadable(
 ) -> None:
     with pytest.raises(gp.Unreadable, match=why):
         Web(files).reader(catalogued).read(cell(), catalogued.get("cdc_lyme_county"))
+
+
+def test_a_failed_address_and_a_host_that_timed_out_are_not_asked_again(catalogued: Registry) -> None:
+    own = catalogued.get("cdc_lyme_county")
+    web = Web({})
+    reader = web.reader(catalogued)
+    for _ in range(2):
+        with pytest.raises(gp.Unreadable, match="status 403"):
+            reader.read(cell(), own)
+    with pytest.raises(gp.Unreadable, match="status 403"):
+        reader.read(cell(url=URL + "?b"), own)  # another address on the host is still tried
+    assert [u for u, _ in web.got] == [URL, URL + "?b"]
+
+    asked: list[str] = []
+
+    def hangs(url: str, hosts: frozenset[str], max_seconds: float) -> bytes:
+        asked.append(url)
+        raise FetchRefused("timeout", "The publisher took too long to answer.")
+
+    slow = gp.Publisher(catalogued, hangs, sleep=web.slept.append)
+    for url in (URL, URL + "?b"):
+        with pytest.raises(gp.Unreadable, match="took too long"):
+            slow.read(cell(url=url), own)
+    assert asked == [URL]
+
+
+def test_reading_publishers_stops_when_the_runs_time_is_spent(catalogued: Registry) -> None:
+    web = Web({URL: json.dumps(ROWS).encode()})
+    reader = web.reader(catalogued)
+    own = catalogued.get("cdc_lyme_county")
+    first = reader.read(cell(), own)
+    web.now += gp.BUDGET_S
+    with pytest.raises(gp.Unreadable, match="time for reading publishers was spent"):
+        reader.read(cell(url=URL + "?b"), own)
+    assert reader.read(cell(), own) == first and [u for u, _ in web.got] == [URL]
 
 
 def test_dividing_by_nothing_is_unreadable(catalogued: Registry) -> None:

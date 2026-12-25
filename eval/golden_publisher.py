@@ -52,6 +52,9 @@ CELL_OPTIONS = {
 }
 # The most a file inside a zip (a member, or an xlsx part) may inflate to: the fetcher's own cap on a body.
 MAX_PART_BYTES = 50_000_000
+# How long one run may spend fetching. The workflow's job allows more, so a slow publisher ends in a summary and
+# stored figures, never in a killed job.
+BUDGET_S = 900.0
 THOUSANDS = re.compile(r"-?\d{1,3}(,\d{3})+(\.\d+)?")
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -312,25 +315,41 @@ class Publisher:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         max_seconds: float = 120.0,
+        budget_s: float = BUDGET_S,
     ) -> None:
         self._registry, self._get = registry, get
         self._sleep, self._clock, self._max_seconds = sleep, clock, max_seconds
+        self._stop_at = clock() + budget_s
         self._asked: dict[str, float] = {}
         self._files: dict[str, bytes] = {}
+        self._failed: dict[str, str] = {}  # why, by address, and by host for one that timed out
 
     def _file(self, url: str, ds: Dataset) -> bytes:
-        if url not in self._files:
-            host = str(urlsplit(url).hostname)
-            pace = max(MIN_INTERVAL_S, ds.entry.source.min_interval_s or 0.0)
-            if host in self._asked:
-                self._sleep(max(0.0, self._asked[host] + pace - self._clock()))
-            try:
-                self._files[url] = self._get(url, source_hosts(ds), self._max_seconds)
-            except FetchRefused as e:
-                raise Unreadable(f"the publisher's file was not fetched: {e.message}") from None
-            finally:
-                self._asked[host] = self._clock()
+        """The file at `url`. A failed address, or a host that timed out, is not asked again."""
+        host = str(urlsplit(url).hostname)
+        if url in self._files:
+            return self._files[url]
+        if why := self._failed.get(url) or self._failed.get(host):
+            raise Unreadable(why)
+        self._wait(host, ds)
+        try:
+            self._files[url] = self._get(url, source_hosts(ds), self._max_seconds)
+        except FetchRefused as e:
+            why = f"the publisher's file was not fetched: {e.message}"
+            self._failed[host if e.code == "timeout" else url] = why
+            raise Unreadable(why) from None
+        finally:
+            self._asked[host] = self._clock()
         return self._files[url]
+
+    def _wait(self, host: str, ds: Dataset) -> None:
+        """Wait out the host's pace, unless this run's time for publishers is spent."""
+        pace = max(MIN_INTERVAL_S, ds.entry.source.min_interval_s or 0.0)
+        pause = max(0.0, self._asked[host] + pace - self._clock()) if host in self._asked else 0.0
+        if self._clock() + pause >= self._stop_at:
+            raise Unreadable("this run's time for reading publishers was spent; run record again.")
+        if pause:
+            self._sleep(pause)
 
     def _cell(self, cell: Mapping[str, Any], own: Dataset) -> Decimal:
         body = self._file(cell["url"], cell_source(cell, own, self._registry))

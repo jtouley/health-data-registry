@@ -725,7 +725,8 @@ request. A new set replaces the old one; never edit one.
 A check for overall regressions that costs no model call. `eval/golden/questions.jsonl` is a fixed public list of
 questions a doctor would ask, each with the tool call that answers it and how to find the same figure in the
 publisher's own file. It holds no figure; [golden/README.md](golden/README.md) lists the sources left out. The figures are kept in the private ops dataset `ops-golden`
-([naming.md](../docs/dev/naming.md)), in one file that is only ever appended to; the last row of an id wins.
+([naming.md](../docs/dev/naming.md)), in one file that is only ever appended to; the last row of an id wins. Each row holds
+a hash of the question's call, match and check, so a changed question counts as not recorded until it is recorded again.
 
 `python -m eval.golden` makes each call through the real MCP server, on an empty lake, so it reads a public hub
 release. It has two modes:
@@ -736,7 +737,8 @@ release. It has two modes:
 - **record** (`--mode record --release release-YYYY-MM-DD`): the server's figure at that release against the
   publisher's own file, read by `golden_publisher.py` with its own parsing. An equal figure is appended with the
   release and the time. A different or unreadable one is never stored: it is listed with both figures and the
-  publisher's page as a possible bug, and the run ends red.
+  publisher's page as a possible bug, and the run ends red. Each figure is written as soon as it is checked, and
+  reading publishers stops after 15 minutes, so a slow one never loses the rest.
 
 One question per line of the file. Every key is required, and no other key is accepted:
 
@@ -762,8 +764,9 @@ A call or a read that fails, or matches no row or several, is "could not be chec
 0 all the same, 1 a figure differs, 2 none differs but something could not be checked or is not recorded (a
 missing or wrong file included).
 
-In CI, [`golden.yml`](../.github/workflows/golden.yml) compares after each release, and runs either mode by hand
-from main. It runs after the release and cannot delay or hold it.
+In CI, [`golden.yml`](../.github/workflows/golden.yml) compares after each software release and after each
+refresh that published a data release, and runs either mode by hand from main. It runs after them and cannot delay
+or hold them.
 
 What it can't catch:
 

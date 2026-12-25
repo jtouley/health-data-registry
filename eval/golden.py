@@ -22,6 +22,7 @@ has no stored figure (or a file is missing or wrong, so nothing was checked).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -51,7 +52,17 @@ KEYS = frozenset({"id", "question", "source_id", "tool", "args", "expect", "year
 EXPECT_KEYS = frozenset({"match", "column"})
 OPTIONAL_EXPECT_KEYS = frozenset({"decimals"})
 FIGURE_KEYS = frozenset(
-    {"id", "value", "source_id", "year", "publisher_page", "release", "checked_by", "checked_at"}
+    {
+        "id",
+        "value",
+        "source_id",
+        "year",
+        "publisher_page",
+        "release",
+        "checked_by",
+        "checked_at",
+        "asked_sha256",
+    }
 )
 CHECKED_BY = "the publisher's own data, read by eval/golden.py"
 # The only HDR_ settings of the caller's that reach the server: how to get through a network. Every other one
@@ -87,6 +98,21 @@ class Question:
     year: int
     publisher_page: str
     check: Mapping[str, Any]
+
+    @property
+    def asked_sha256(self) -> str:
+        """What decides the figure: a stored one counts only for a question that still asks the same."""
+        asked = [
+            self.source_id,
+            self.year,
+            self.tool,
+            self.args,
+            self.match,
+            self.column,
+            self.decimals,
+            self.check,
+        ]
+        return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -281,6 +307,7 @@ def figure_row(o: Outcome, release: str, now: datetime) -> dict[str, Any]:
         "release": release,
         "checked_by": CHECKED_BY,
         "checked_at": now.isoformat(timespec="seconds"),
+        "asked_sha256": q.asked_sha256,
     }
 
 
@@ -397,8 +424,8 @@ async def ask_all(
 def against_stored(a: Answer, figures: Mapping[str, Mapping[str, Any]]) -> Outcome:
     q = a.question
     row = figures.get(q.id)
-    # A figure recorded for another source or year belongs to an earlier wording of this id.
-    if row is None or (row["source_id"], row["year"]) != (q.source_id, q.year):
+    # A figure recorded before the question's call, match or check changed is not this question's figure.
+    if row is None or row["asked_sha256"] != q.asked_sha256:
         return Outcome(q, "unrecorded")
     if a.error:
         return Outcome(q, "unchecked", why=a.error)
@@ -572,6 +599,20 @@ def server_answers(
             return anyio.run(ask_all, questions, start, errlog, options.release)
 
 
+def record(
+    options: Options, answers: Sequence[Answer], registry: Registry, publisher: Publisher, now: datetime
+) -> list[Outcome]:
+    """Each answer against the publisher's file. An equal figure is written at once, so a run that is cut short
+    keeps what it had checked."""
+    outcomes = []
+    for a in answers:
+        outcome = against_publisher(a, registry, publisher)
+        if outcome.status == "same":
+            append_figures(Path(str(options.figures)), [figure_row(outcome, str(options.release), now)])
+        outcomes.append(outcome)
+    return outcomes
+
+
 def run(
     options: Options,
     *,
@@ -588,10 +629,7 @@ def run(
         return 2
     answers, release = server_answers(options, questions, env, connect)
     if options.mode == "record":
-        reader = publisher or Publisher(registry)
-        outcomes = [against_publisher(a, registry, reader) for a in answers]
-        equal = [figure_row(o, str(options.release), now) for o in outcomes if o.status == "same"]
-        append_figures(Path(str(options.figures)), equal)
+        outcomes = record(options, answers, registry, publisher or Publisher(registry), now)
     else:
         outcomes = [against_stored(a, figures) for a in answers]
     emit(summary(registry, outcomes, release, options.mode), env)

@@ -1,19 +1,21 @@
 # Golden questions (eval/golden.py; eval/README.md, "Golden questions"): a fixed public list of questions, asked
 # through the real MCP server on an empty lake, so every figure comes from a public hub release. No model call.
 #
-# It gates nothing. It runs after a release, never before or during one: release.yml neither needs nor waits for
-# it, and it is not a required check. A red run means a figure differs, could not be checked or has none stored;
+# It gates nothing. It runs after a release, never before or during one: release.yml and refresh.yml neither need
+# nor wait for it, and it is not a required check. A red run means a figure differs, could not be checked or has none stored;
 # the job summary says which.
 #
 # compare (the default, and after a release) sets the release's figures against the stored ones. record (by hand,
 # with a release tag) sets them against the publishers' own files and stores only those that are equal.
 #
-# Two ways in:
+# Three ways in:
 #   - "Release" completed: only its successful run on a vX.Y.Z tag, the one that publishes. A cut (its manual run
 #     on main) also ends green but releases nothing, so it is skipped. A release made with GITHUB_TOKEN starts no
 #     `release:` event, hence workflow_run.
+#   - "Weekly refresh" completed on main: only when its publish step succeeded, so there is a new data release. That
+#     step is read, not the run's result, because a refresh that published can still end red for one failed source.
 #   - by hand, from main.
-# Either way it runs main's code: nothing from the run that started it is checked out or read.
+# Whichever it is, it runs main's code: nothing from the run that started it is checked out or read.
 #
 # The stored figures are one file in a private ops dataset (docs/dev/naming.md), checked private before it is read
 # and before it is written. HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it) is set only on the download and upload
@@ -35,16 +37,11 @@ on:
         default: ""
         type: string
   workflow_run:
-    workflows: [Release]
+    workflows: [Release, Weekly refresh]
     types: [completed]
 
 permissions:
   contents: read
-
-# One at a time, and a run never cancels another: two records can't overwrite each other's figures.
-concurrency:
-  group: golden
-  cancel-in-progress: false
 
 jobs:
   # No environment and no secret: a run on the wrong ref, or with a release that isn't one, stops here.
@@ -52,12 +49,18 @@ jobs:
     name: Main only
     if: >-
       github.event_name == 'workflow_dispatch'
-      || (github.event.workflow_run.conclusion == 'success'
-      && startsWith(github.event.workflow_run.head_branch, 'v')
-      && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event.workflow_run.head_repository.full_name == github.repository
+      && ((github.event.workflow_run.name == 'Release'
+      && github.event.workflow_run.conclusion == 'success'
+      && startsWith(github.event.workflow_run.head_branch, 'v'))
+      || (github.event.workflow_run.name == 'Weekly refresh'
+      && github.event.workflow_run.head_branch == 'main')))
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions: {}
+    timeout-minutes: 5
+    permissions:
+      actions: read # whether the refresh's publish step succeeded
+    outputs:
+      go: ${{ steps.published.outputs.go || 'true' }}
     steps:
       - name: Check the ref and the release
         env:
@@ -77,12 +80,40 @@ jobs:
             exit 1
           fi
 
+      - name: Did the refresh publish a release?
+        id: published
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Weekly refresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          step="Publish the release and tag it on the open data hub"
+          go=false
+          for page in 1 2 3; do # one job per source, 100 to a page
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100&page=$page")
+            if jq -e --arg step "$step" \
+              'any(.jobs[].steps[]?; .name == $step and .conclusion == "success")' <<<"$jobs" > /dev/null; then
+              go=true
+              break
+            fi
+          done
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          [ "$go" = "true" ] || echo "The refresh published no release, so there is nothing to compare."
+
   golden:
     name: Ask the golden questions
     needs: check-ref
+    if: needs.check-ref.outputs.go == 'true'
     runs-on: ubuntu-latest
     environment: crawl
-    timeout-minutes: 20
+    # Two records can't overwrite each other's figures. On the job, not the workflow, so a skipped run doesn't
+    # enter the group. GitHub keeps one waiting run per group and a newer one replaces it: compare has a group of
+    # its own, so it never replaces a waiting record. Only a newer record does.
+    concurrency:
+      group: golden-${{ inputs.mode || 'compare' }}
+      cancel-in-progress: false
+    timeout-minutes: 30 # more than golden_publisher.BUDGET_S, so a slow publisher never kills a record run
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_PROGRESS_BARS: "1"

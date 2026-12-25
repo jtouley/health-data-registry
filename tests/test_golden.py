@@ -4,6 +4,8 @@ test loads the repository's own question file."""
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -64,8 +66,14 @@ def expecting(**change: Any) -> dict[str, Any]:
 def figure(**change: Any) -> dict[str, Any]:
     base = {"id": "g-leg-mi-2023", "value": 310, "source_id": "toy_cases", "year": 2023,
             "publisher_page": PAGE, "release": RELEASE, "checked_by": "a test",
-            "checked_at": "2026-11-25T00:00:00+00:00"}  # fmt: skip
+            "checked_at": "2026-11-25T00:00:00+00:00", "asked_sha256": "0" * 64}  # fmt: skip
     return base | change
+
+
+def figure_of(golden_toy: Registry, rec: Mapping[str, Any], **change: Any) -> dict[str, Any]:
+    """The stored figure of the question `rec` as it is asked now."""
+    asked = golden.parse_question(json.dumps(rec), golden_toy, YEAR).asked_sha256
+    return figure(id=rec["id"], asked_sha256=asked) | change
 
 
 def write(tmp_path: Path, *records: Mapping[str, Any]) -> Path:
@@ -294,7 +302,9 @@ def ran(tmp_path: Path, golden_toy: Registry, capsys: pytest.CaptureFixture[str]
     ) -> tuple[int, str]:
         asked = records or (record(),)
         figures = tmp_path / "figures.ndjson"
-        golden.append_figures(figures, [figure(id=r["id"]) for r in asked] if stored is None else stored)
+        golden.append_figures(
+            figures, [figure_of(golden_toy, r) for r in asked] if stored is None else stored
+        )
         given = golden.Options(questions=write(tmp_path, *asked), figures=figures, **options)
         code = golden.run(given, registry=golden_toy, env={}, connect=connect,
                           publisher=publisher(golden_toy))  # fmt: skip
@@ -385,13 +395,26 @@ def test_a_paged_answer_is_read_to_its_last_page(ran: Ran) -> None:
     assert code == 0 and session.calls[1][1]["page"] == 2 and session.calls[1][1]["pin"] == "p"
 
 
-def test_a_question_with_no_stored_figure_is_not_counted_as_right(ran: Ran) -> None:
+def test_a_question_with_no_stored_figure_is_not_counted_as_right(ran: Ran, golden_toy: Registry) -> None:
     session = Session(lambda name, args: table(310))
-    # The second id's stored figure is for another year: an earlier wording of the question.
-    stored = [figure(), figure(id="b", year=2022)]
-    code, out = ran(standing_in(session), simple(), simple(id="b"), stored=stored)
-    assert code == 2 and "1 same, 0 changed, 0 could not be checked, 1 not recorded yet" in out
-    assert "## Not recorded yet" in out and "- **b**" in out
+    asked = [simple(), simple(id="reworded", question="The same, in other words?"), simple(id="new")]
+    # Recorded before the call, the match or the check changed: another figure, never a "changed" one.
+    changes: list[dict[str, Any]] = [
+        {"args": record()["args"] | {"locations": ["Ohio"]}},
+        {"expect": simple()["expect"] | {"decimals": 2}},
+        {"check": cell(column="m2")},
+    ]
+    earlier = [simple(id=f"was-{n}") for n in range(3)]
+    asked += [rec | change for rec, change in zip(earlier, changes, strict=True)]
+    reworded = figure_of(golden_toy, simple(id="reworded"))
+    stored = [
+        figure_of(golden_toy, asked[0]),
+        reworded,
+        *(figure_of(golden_toy, r, value=1) for r in earlier),
+    ]
+    code, out = ran(standing_in(session), *asked, stored=stored)
+    assert code == 2 and "2 same, 0 changed, 0 could not be checked, 4 not recorded yet" in out
+    assert "## Not recorded yet" in out and "- **new**" in out and "- **was-0**" in out
 
 
 def test_record_stores_only_the_figures_equal_to_the_publishers(tmp_path: Path, ran: Ran) -> None:
@@ -415,6 +438,27 @@ def test_record_stores_only_the_figures_equal_to_the_publishers(tmp_path: Path, 
     assert (row["id"], row["value"], row["release"], row["checked_by"]) == (
         "equal", 310, RELEASE, golden.CHECKED_BY,
     )  # fmt: skip
+
+
+def test_a_record_run_that_is_cut_short_keeps_what_it_had_checked(
+    tmp_path: Path, golden_toy: Registry
+) -> None:
+    class Cut:
+        def __init__(self) -> None:
+            self.reads = 0
+
+        def read(self, spec: Any, own: Any) -> Decimal:
+            self.reads += 1
+            if self.reads == 2:
+                raise KeyboardInterrupt
+            return Decimal(310)
+
+    answers = [golden.Answer(question(golden_toy, id=i), 310) for i in ("first", "second")]
+    options = golden.Options(figures=tmp_path / "figures.ndjson", mode="record", release=RELEASE)
+    cut: Any = Cut()
+    with pytest.raises(KeyboardInterrupt):
+        golden.record(options, answers, golden_toy, cut, datetime.now(UTC))
+    assert list(golden.load_figures(tmp_path / "figures.ndjson")) == ["first"]
 
 
 def test_record_reading_another_release_than_named_stores_nothing(tmp_path: Path, ran: Ran) -> None:
@@ -490,26 +534,71 @@ def test_golden_runs_only_after_a_real_release_or_by_hand() -> None:
     on = wf[True]  # PyYAML reads `on:` as True
     assert set(on) == {"workflow_dispatch", "workflow_run"}
     assert on["workflow_dispatch"]["inputs"]["mode"]["options"] == ["compare", "record"]
-    assert on["workflow_run"] == {"workflows": [load("release.yml")["name"]], "types": ["completed"]}
+    names = [load(f)["name"] for f in ("release.yml", "refresh.yml")]
+    assert on["workflow_run"] == {"workflows": names, "types": ["completed"]}
     condition = " ".join(wf["jobs"]["check-ref"]["if"].split())
     for part in (
         "github.event_name == 'workflow_dispatch'",
         "github.event.workflow_run.conclusion == 'success'",
         "startsWith(github.event.workflow_run.head_branch, 'v')",
+        "github.event.workflow_run.head_branch == 'main'",
         "github.event.workflow_run.head_repository.full_name == github.repository",
+        *(f"github.event.workflow_run.name == '{name}'" for name in names),
     ):
         assert part in condition
     check = wf["jobs"]["check-ref"]["steps"][0]["run"]
     assert '"$GITHUB_REF" != "refs/heads/main"' in check and "record needs a release tag" in check
 
 
+PUBLISH_STEP = "Publish the release and tag it on the open data hub"
+
+
+@pytest.mark.parametrize(
+    ("pages", "go"),
+    [
+        ([[("success", PUBLISH_STEP)]], "true"),
+        ([[("success", "Check out")], [("success", PUBLISH_STEP)]], "true"),  # past the first 100 jobs
+        ([[("skipped", PUBLISH_STEP)]], "false"),
+        ([[("failure", PUBLISH_STEP)]], "false"),
+        ([[("success", "Check out")]], "false"),
+    ],
+)
+def test_a_refresh_is_compared_only_when_its_publish_step_succeeded(
+    tmp_path: Path, pages: list[list[tuple[str, str]]], go: str
+) -> None:
+    assert PUBLISH_STEP in [s.get("name") for s in load("refresh.yml")["jobs"]["publish"]["steps"]]
+    for n in (1, 2, 3):
+        steps = [{"name": name, "conclusion": c} for c, name in (pages[n - 1] if n <= len(pages) else [])]
+        (tmp_path / f"{n}.json").write_text(json.dumps({"jobs": [{"steps": steps}] if steps else []}))
+    gh = tmp_path / "gh"
+    gh.write_text(f'#!/bin/sh\ncat "{tmp_path}/${{2##*page=}}.json"\n')
+    gh.chmod(0o755)
+    [step] = [s for s in load("golden.yml")["jobs"]["check-ref"]["steps"] if s.get("id") == "published"]
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "GITHUB_OUTPUT": str(tmp_path / "out"),
+        "GITHUB_REPOSITORY": "o/r",
+        "RUN_ID": "1",
+    }
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8")
+    subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=True)
+    assert (tmp_path / "out").read_text() == f"go={go}\n"
+
+
 def test_golden_runs_mains_code_and_gives_the_token_only_to_the_storage_steps() -> None:
     wf = load("golden.yml")
     ref, job = wf["jobs"]["check-ref"], wf["jobs"]["golden"]
     assert wf["permissions"] == {"contents": "read"} and "permissions" not in job
-    assert ref["permissions"] == {} and "environment" not in ref and job["needs"] == "check-ref"
-    assert job["environment"] == "crawl" and job["timeout-minutes"] == 20
-    assert wf["concurrency"] == {"group": "golden", "cancel-in-progress": False}
+    assert ref["permissions"] == {"actions": "read"} and "environment" not in ref
+    assert (job["needs"], job["if"]) == ("check-ref", "needs.check-ref.outputs.go == 'true'")
+    assert job["environment"] == "crawl"
+    assert job["timeout-minutes"] * 60 >= golden_publisher.BUDGET_S + 600  # the budget ends the reads first
+    # On the job, with a group per mode: a compare never replaces a record that waits.
+    assert "concurrency" not in wf
+    assert job["concurrency"] == {
+        "group": "golden-${{ inputs.mode || 'compare' }}",
+        "cancel-in-progress": False,
+    }
     uses = [s["uses"] for s in job["steps"] if "uses" in s]
     assert all(len(u.split("@")[1]) == 40 for u in uses)
     checkout, uv = (s for s in job["steps"] if "uses" in s)
