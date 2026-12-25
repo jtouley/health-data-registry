@@ -11,10 +11,9 @@ body=${1:?usage: alert_issue.sh BODY [COMMENT]}
 comment=${2:-$body}
 : "${TITLE:?}" "${LABELS:?}"
 
-# The search only narrows; the jq filter takes the exact title.
-number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --author "app/github-actions" \
-  --search "\"$TITLE\" in:title" --json number,title \
-  --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+# The REST list, not `gh issue list --search`: the search index lags, so a second failure could open a duplicate.
+number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+  --jq '.[] | select(.title == env.TITLE and .pull_request == null) | .number' | sort -n | head -n 1)
 if [ -n "$number" ]; then
   gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$comment"
 else

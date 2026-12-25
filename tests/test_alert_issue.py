@@ -19,7 +19,7 @@ def _run(tmp_path: Path, found: str, *args: str) -> list[list[str]]:
     gh = tmp_path / "gh"
     gh.write_text(
         '#!/bin/bash\nprintf \'%s\\0\' "$@" >> "$CALLS"; printf \'\\n\\0\' >> "$CALLS"\n'
-        '[ "$2" = list ] && printf \'%s\' "$FOUND"\nexit 0\n',
+        '[ "$1" = api ] && printf \'%s\' "$FOUND"\nexit 0\n',
         encoding="utf-8",
     )
     gh.chmod(0o755)
@@ -37,9 +37,9 @@ def _run(tmp_path: Path, found: str, *args: str) -> list[list[str]]:
 
 def test_the_lookup_takes_only_an_issue_the_workflows_opened(tmp_path: Path) -> None:
     lookup = _run(tmp_path, "", "body")[0]
-    assert lookup[:2] == ["issue", "list"]
-    assert lookup[lookup.index("--author") + 1] == "app/github-actions"
-    assert lookup[lookup.index("--jq") + 1].startswith("map(select(.title == env.TITLE))")  # the exact title
+    assert lookup[:2] == ["api", "--paginate"]  # the REST list: the search index lags
+    assert lookup[2] == "repos/o/r/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100"
+    assert "select(.title == env.TITLE and .pull_request == null)" in lookup[lookup.index("--jq") + 1]
 
 
 @pytest.mark.parametrize(("args", "said"), [(("body", "again"), "again"), (("body",), "body")])
