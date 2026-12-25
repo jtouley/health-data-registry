@@ -23,6 +23,7 @@ select
   type_of_case,
   year,
   place,
+  place_key,
   -- The contract's place_level derivedBy, written exactly as transform_gen compiles it (tests/test_transform_gen.py
   -- fails if this differs from the contract): the code is compared as CDC writes it, untrimmed.
   case

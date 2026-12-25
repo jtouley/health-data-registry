@@ -1,0 +1,208 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_rsvnet_clinical
+name: 'Fact - RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
+version: 0.2.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of cdc_rsvnet_clinical as one fact per season, period, age group, race and ethnicity, sex and clinical
+    item, with clinical column names.
+  usage: Read one item, group and period as published. Never add percents.
+  limitations: Preliminary; surveillance sites only; percents without denominators; the rows cdc_respnet holds are left
+    out.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_rsvnet_clinical.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_rsvnet_clinical
+  physicalName: fct_cdc_rsvnet_clinical
+  physicalType: table
+  logicalType: object
+  description: 'One row per season, period, age group, race and ethnicity, sex and clinical item: every row of int_cdc_rsvnet_clinical,
+    none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        none: All rows are the RSV-NET surveillance sites combined, which is no whole place.
+      condition:
+        none: One virus throughout; data_type is a clinical item, not a condition.
+      time:
+        column: season
+        grain: season
+  - property: source
+    value: cdc_rsvnet_clinical
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: rate_table
+  - property: candidateKey
+    value: [season, date_type, period_text, age_group, race_ethnicity, sex, site, data_type, estimate_type, rate_type]
+    description: One row per these columns in every row checked, but rate_type is empty on percent rows, so it is no primary
+      key; a warning-level test watches it.
+  properties:
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Season of surveillance, such as 2025-26 (column description) (season in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: season
+  - name: date_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Type of date: Season, Week Ending Date or Year and Month (column description) (date_type in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: date_type
+  - name: period_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The date, as CDC writes it: a week-ending date, a month and year, or a season (column description) (date
+      in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: date
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Age category (column description); the categories overlap and All is every age (age_category in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_category
+  - name: race_ethnicity
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Race and ethnicity, as CDC labels it (race in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: race
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Sex, as CDC labels it (sex in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sex
+  - name: site
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'RSV-NET catchment site: only RSV-NET, all sites combined, in the rows read (state in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: state
+  - name: data_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Rate or clinical data item (column description): an underlying condition, a likely reason for admission
+      or Demographic Information (data_type in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: data_type
+  - name: rate_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Rate type (column description), on monthly rate rows: Observed, Age-Adjusted or Estimated; empty on
+      percent rows (rate_type in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: rate_type
+  - name: estimate_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Type of estimate: rate or percent (column description) (estimate_type in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: estimate_type
+  - name: estimate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Point estimate (column description): a percent, or on monthly rate rows a rate per 100,000 (estimate_type
+      says which) (estimate in the source).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: estimate
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and subject
+      to change as more data become available.", quoted on every row. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address,
+      retrieval time and dataset version.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the
+      exact bytes the publisher sent.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s rules apply, and every row is kept with its value as published.'

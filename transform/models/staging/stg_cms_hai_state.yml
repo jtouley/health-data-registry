@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cms_hai_state.odcs.yaml
     contract_id: cms_hai_state
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - state
@@ -68,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_state_not_null
   - name: measure_id
     data_type: varchar
     description: 'CMS''s code for the measure and statistic: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery,
@@ -83,8 +84,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_measure_id_not_null
   - name: measure_name
     data_type: varchar
     description: 'CMS''s name for the measure and statistic, exactly as published: the bare infection name is the
@@ -97,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_measure_name_not_null
   - name: score
     data_type: double
     description: 'The published value of the row''s statistic, as CMS sent it: the standardized infection ratio
@@ -164,8 +167,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_start_date_not_null
   - name: end_date
     data_type: date
     description: Last day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw
@@ -177,8 +181,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_end_date_not_null
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CMS: the address of the file this row was read from (the link CMS''s
@@ -190,8 +195,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CMS: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -203,8 +209,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CMS: when the file was fetched (UTC).'
@@ -215,8 +222,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cms_hai_state_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

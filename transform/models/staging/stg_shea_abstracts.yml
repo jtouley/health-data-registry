@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/shea_abstracts.odcs.yaml
     contract_id: shea_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: &id001
     - doi
@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_doi_not_null
   - name: conference
     data_type: varchar
     description: The conference whose abstract this is, as named in the catalog entry.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_conference_not_null
   - name: year
     data_type: integer
     description: Conference year the abstract was presented in, from the catalog's supplement for that year (not
@@ -59,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_year_not_null
   - name: granularity
     data_type: varchar
     description: 'What one DOI is in this conference year, from the catalog''s supplement: abstract (one DOI per
@@ -72,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_granularity_not_null
   - name: abstract_number
     data_type: varchar
     description: The abstract or poster number at the start of the published title, when the title starts with one
@@ -101,8 +105,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_title_not_null
   - name: authors
     data_type: varchar
     description: Authors in published order, as the first API that lists them gives them, separated by '; '.
@@ -251,8 +256,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_doi_url_not_null
   - name: page_url
     data_type: varchar
     description: The abstract's own page, the same doi.org link as doi_url; the column every conference in the research
@@ -264,8 +270,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_page_url_not_null
   - name: poster_url
     data_type: varchar
     description: Link to a poster; always empty here, since no poster is ever requested.
@@ -344,8 +351,8 @@ models:
           severity: warn
   - name: abstract_text
     data_type: varchar
-    description: The abstract's text, markup removed, kept only when its licence is a Creative Commons one (abstract_tier
-      public or private); empty for link-only rows.
+    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the
+      maintainer's decision of 23 Dec 2026); empty when no API gives one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -360,9 +367,9 @@ models:
           severity: warn
   - name: abstract_tier
     data_type: varchar
-    description: 'Where the abstract''s text may go: public (CC BY or CC0, with every attribution field), private
-      (another Creative Commons licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or
-      no text from any API).'
+    description: 'What the abstract''s licence allows for its text: public (CC BY or CC0, with every attribution
+      field), private (another Creative Commons licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence,
+      no licence, or no text from any API).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -370,13 +377,14 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_abstract_tier_not_null
   - name: abstract_licence
     data_type: varchar
     description: The article's licence as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/,
       or an id such as cc-by), or Crossref's text-mining licence when that is all it gives (such a licence never
-      allows keeping the text); empty when no API gives one.
+      makes the text republishable); empty when no API gives one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -400,8 +408,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_metadata_sources_not_null
   - name: metadata_terms
     data_type: varchar
     description: The terms of each API's metadata, as each API's documentation states them.
@@ -412,8 +421,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_metadata_terms_not_null
   - name: pubmed_pmid
     data_type: varchar
     description: PubMed id Europe PMC gives for this abstract, when it indexes it.
@@ -454,8 +464,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_source_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of that Crossref response as received; the bytes are kept in the source's private area
@@ -467,8 +478,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_raw_sha256_not_null
   - name: retrieved_at
     data_type: varchar
     description: Date and time (UTC) this registry read the abstract's listing from Crossref; the 'accessed' date
@@ -480,8 +492,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shea_abstracts_retrieved_at_not_null
   - name: openalex_source_url
     data_type: varchar
     description: The OpenAlex request whose answer gave this DOI's OpenAlex record; empty when OpenAlex gave none.

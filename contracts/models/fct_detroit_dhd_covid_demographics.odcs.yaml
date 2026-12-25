@@ -1,0 +1,464 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_detroit_dhd_covid_demographics
+name: Fact - COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity, all-time totals 2020 to 2026 (Detroit
+  Health Department COVID-19 Archived Dashboard)
+version: 0.3.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity, all-time totals 2020 to 2026
+    (Detroit Health Department COVID-19 Archived Dashboard) (detroit_dhd_covid_demographics) as the publisher sent it, each
+    measure with a status saying whether it was published and, where it was not, the publisher's code and what it means.
+  usage: 'The table every answer about detroit_dhd_covid_demographics reads. The source is kept as dated reads in its own private store, read once a week and never published (catalog history): the server builds this fact in memory from live_models.yml over the stored reads, or over one live read when the store can''t be read, and dbt builds it from int_detroit_dhd_covid_demographics only on CI''s synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged.'
+  limitations: The same limits as the source contract (contracts/detroit_dhd_covid_demographics.odcs.yaml), which holds
+    every fact about the numbers.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/detroit_dhd_covid_demographics.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_detroit_dhd_covid_demographics
+  physicalName: fct_detroit_dhd_covid_demographics
+  physicalType: table
+  logicalType: object
+  description: 'One row per row the publisher sent for detroit_dhd_covid_demographics: every row of int_detroit_dhd_covid_demographics,
+    none removed, added up or filled, each with its flags, their meanings, a status per measure and its provenance.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
+      none.'
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        none: The dashboard counts COVID-19 only, with no condition column.
+      time:
+        column: period
+        grain: the whole pandemic, in the dashboard's own words ('All Time'); no row has a date
+  - property: source
+    value: detroit_dhd_covid_demographics
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from (DemographicCasesDashboard); for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from, which says what is counted (cases or deaths, confirmed or probable) and
+      how it is split (age, sex, race, ethnicity, or not at all).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The period every figure covers, in the words of the tab''s own selector: ''All Time'', the choice the
+      tab opens on. The catalog entry declares it, since no chart on the tab carries a date.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The age group in years, as the age charts label it ('< 20', '20-29' to '70-79', '80 +'); empty on the other
+      charts.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The person's sex as the sex charts label it (Female, Male or Unknown); empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: race
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The person's race as the race charts label it (Black/African American, Caucasian, Other or Unknown); empty
+      on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: ethnicity
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The person's ethnicity as the ethnicity charts label it (Hispanic or Latino, Not Hispanic or Latino, or
+      Unknown); empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: total_records
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The chart''s ''Total Records'' figure. On the case charts it is the number of confirmed COVID-19 cases.
+      On the death charts it repeats the deaths, except on the race chart of deaths (Race Death Donut), where the dashboard
+      puts the group''s share of all deaths in this field: read deaths instead.'
+    customProperties:
+    - property: role
+      value: measure
+  - name: deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Confirmed COVID-19 deaths in the group over the whole period; empty on the case charts, and where the dashboard
+      shows a marker in place of the count.
+    customProperties:
+    - property: role
+      value: measure
+  - name: probable_records
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The chart''s ''Total Records Probable'' figure: probable COVID-19 cases on the probable cases chart; on
+      the probable deaths chart it repeats the probable deaths.'
+    customProperties:
+    - property: role
+      value: measure
+  - name: probable_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Probable COVID-19 deaths, on the probable deaths chart only.
+    customProperties:
+    - property: role
+      value: measure
+  - name: total_records_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's marker in place of the 'Total Records' figure, exactly as shown (for example '<16'); empty
+      when the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts
+      to suppress comes back empty with its reason, never as a number.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: deaths_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's marker in place of the deaths, exactly as shown (for example '<16'); empty when the count
+      is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts to suppress
+      comes back empty with its reason, never as a number.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: probable_records_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's marker in place of the probable records, exactly as shown (for example '<16'); empty when
+      the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts
+      to suppress comes back empty with its reason, never as a number.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: probable_deaths_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's marker in place of the probable deaths, exactly as shown (for example '<16'); empty when
+      the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts
+      to suppress comes back empty with its reason, never as a number.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: case_rate_sex
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The dashboard's cumulative case rate for the sex group, as published. What it is a rate per, and the population
+      behind it, are not stated (see openQuestions), so no answer uses it yet.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: death_rate_sex
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The dashboard's cumulative death rate for the sex group, as published. What it is a rate per, and the population
+      behind it, are not stated (see openQuestions), so no answer uses it yet.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: case_rate_race
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The dashboard's cumulative case rate for the race group, as published. What it is a rate per, and the population
+      behind it, are not stated (see openQuestions), so no answer uses it yet.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: death_rate_race
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The dashboard's cumulative death rate for the race group, as published. What it is a rate per, and the
+      population behind it, are not stated (see openQuestions), so no answer uses it yet.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read
+      that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier figure.
+      Empty when no stored read showed it differently.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True on a row with no group, which counts everyone (the contract''s totalRows): the four headline totals
+      and the unlabelled centre mark of each ring chart.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: total_records_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the publisher's total_records_flag code means, quoted from its codebook (the contract's flagCodes);
+      empty when there is no code or the code is not listed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: deaths_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the publisher's deaths_flag code means, quoted from its codebook (the contract's flagCodes); empty
+      when there is no code or the code is not listed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: probable_records_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the publisher's probable_records_flag code means, quoted from its codebook (the contract's flagCodes);
+      empty when there is no code or the code is not listed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: probable_deaths_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the publisher's probable_deaths_flag code means, quoted from its codebook (the contract's flagCodes);
+      empty when there is no code or the code is not listed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: total_records_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published total_records in this row: ''published''; ''not published: '' and what
+      the code in total_records_flag means, as the source contract quotes the publisher''s codebook, or the code as written
+      where it quotes no meaning; or ''not published: the publisher''s cell is empty''. Every row is kept and qualified,
+      never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: total_records
+            filled: true
+          then: published
+        - when:
+            column: total_records_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: total_records_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - total_records_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - total_records_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published deaths in this row: ''published''; ''not published: '' and what the code
+      in deaths_flag means, as the source contract quotes the publisher''s codebook, or the code as written where it quotes
+      no meaning; or ''not published: the publisher''s cell is empty''. Every row is kept and qualified, never dropped or
+      filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: deaths
+            filled: true
+          then: published
+        - when:
+            column: deaths_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: deaths_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - deaths_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - deaths_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: probable_records_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published probable_records in this row: ''published''; ''not published: '' and what
+      the code in probable_records_flag means, as the source contract quotes the publisher''s codebook, or the code as written
+      where it quotes no meaning; or ''not published: the publisher''s cell is empty''. Every row is kept and qualified,
+      never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: probable_records
+            filled: true
+          then: published
+        - when:
+            column: probable_records_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: probable_records_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - probable_records_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - probable_records_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: probable_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published probable_deaths in this row: ''published''; ''not published: '' and what
+      the code in probable_deaths_flag means, as the source contract quotes the publisher''s codebook, or the code as written
+      where it quotes no meaning; or ''not published: the publisher''s cell is empty''. Every row is kept and qualified,
+      never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: probable_deaths
+            filled: true
+          then: published
+        - when:
+            column: probable_deaths_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: probable_deaths_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - probable_deaths_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - probable_deaths_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s provenance
+      gives the publisher''s addresses, the retrieval time and the dataset version for it.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch order:
+      the exact bytes the publisher sent, held in memory only.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: publisher_suppressed
+    threshold: 16
+    description: No count on this tab was shown as a marker on 2026-12-22, but the death charts read a field named 'Tot
+      Records Suppressed' and the same dashboard's timeline shows small counts as '<16'. A count shown that way is read
+      as suppressed and left empty. The tab does show one count below 16 (11 deaths under age 20), so it does not apply
+      the timeline's marker to every small count (see openQuestions).

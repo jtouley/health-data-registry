@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_annual_cases
 name: Data product view - NNDSS provisional cases by MMWR year
-version: 0.1.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -57,7 +57,7 @@ schema:
         grain: year
   - property: candidateKey
     value:
-    - place_key
+    - place_label_key
     - condition_key
     - mmwr_year
     description: One year per area and label; a label that changes spelling within a year would break it, which the warning
@@ -65,6 +65,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -77,25 +79,26 @@ schema:
     - property: derivedBy
       value:
         value: cdc_nndss_weekly
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The reporting area as the key it is matched on across years: upper case, without dots, with a renamed territory
-      under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan'' in 2025 are one place. dim_place
-      joins here once it lands (#223).'
+    description: 'The reporting area as the key it is matched on across years: upper case, without dots, with a renamed
+      territory under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan'' in 2025 are
+      one place. Join to dim_place on place_key.'
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
-      value: place_key
+      value: place_label_key
   - name: reporting_area
     physicalType: VARCHAR
     logicalType: string
     required: true
     description: The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown under its
-      earlier name (the 2025 'Commonwealth of Northern Mariana Islands' reads as Northern Mariana Islands). Its case can change
-      between years ('MICHIGAN' in 2024, 'Michigan' in 2025), so match an area across years on place_key, never on this column.
+      earlier name (the 2025 'Commonwealth of Northern Mariana Islands' reads as Northern Mariana Islands). Its case can
+      change between years ('MICHIGAN' in 2024, 'Michigan' in 2025), so match an area across years on place_label_key, never
+      on this column.
     customProperties:
     - property: role
       value: attribute
@@ -119,13 +122,13 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes kinds: nation
-      (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check), census division (CDC''s other
-      summary rows), state (a jurisdiction printed under a census division: a state or DC), part of a state (New York without
-      New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction printed under US
-      TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL: US residents, territories
-      and non-US residents). A row printed under no heading, or under a summary row rather than a census division, keeps its
-      row and says so here. Compare places of one level only.'
+    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes kinds:
+      nation (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check), census division
+      (CDC''s other summary rows), state (a jurisdiction printed under a census division: a state or DC), part of a state
+      (New York without New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction
+      printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL:
+      US residents, territories and non-US residents). A row printed under no heading, or under a summary row rather than
+      a census division, keeps its row and says so here. Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -136,8 +139,8 @@ schema:
     logicalType: string
     required: true
     description: The condition label the year is read for, exactly as CDC wrote it; a spelling CDC changed is its own series
-      until a maintainer declares the two one condition (the source contract's open question), and dim_condition and the label
-      crosswalk join here once they land.
+      until a maintainer declares the two one condition (the source contract's open question), and dim_condition and the
+      label crosswalk join here once they land.
     customProperties:
     - property: role
       value: dimension
@@ -154,6 +157,18 @@ schema:
       value: attribute
     - property: sourceField
       value: condition
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric mortality
+      or influenza-associated pediatric mortality (deaths of children under 18, not cases), else ''cases''. It names what
+      is counted; it changes no number.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counts_what
   - name: mmwr_year
     physicalType: BIGINT
     logicalType: integer
@@ -212,7 +227,8 @@ schema:
     required: false
     description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the year''s
       total only where value_kind is ''year_end''. Empty where no week of the year has a number; never a zero, and weekly
-      counts are never added up in its place (late reports reach only the year-to-date count).'
+      counts are never added up in its place (late reports reach only the year-to-date count). Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -242,8 +258,21 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year has a number,
-      at the label's last week (where it says why); exactly as written, empty where there is none.
+    description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year has a
+      number, at the label's last week (where it says why); exactly as written, empty where there is none.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -270,8 +299,8 @@ schema:
     logicalType: boolean
     required: false
     description: 'True where no week of the year has a number and the flag at the label''s last week is the code the source
-      contract declares as not reported (''-'', the maintainer''s declaration of 25 Nov 2026): no number, never a zero. False
-      wherever ytd_cases has a number, whatever flag sits beside it (CDC''s pre-2025 ''-'' can sit beside a number).'
+      contract declares as not reported (''-'', the maintainer''s declaration of 25 Nov 2026): no number, never a zero.
+      False wherever ytd_cases has a number, whatever flag sits beside it (CDC''s pre-2025 ''-'' can sit beside a number).'
     customProperties:
     - property: role
       value: attribute
@@ -306,8 +335,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: The last MMWR week CDC's tables reach in the year, over the whole table (every area and condition), not one
-      label's.
+    description: The last MMWR week CDC's tables reach in the year, over the whole table (every area and condition), not
+      one label's.
     customProperties:
     - property: role
       value: attribute
@@ -317,8 +346,8 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: 'True when CDC''s tables for the year reach its last MMWR week (table_last_week equals calendar_weeks): read
-      from the whole table, never from one label. Counts are still provisional (CDC''s footnote).'
+    description: 'True when CDC''s tables for the year reach its last MMWR week (table_last_week equals calendar_weeks):
+      read from the whole table, never from one label. Counts are still provisional (CDC''s footnote).'
     customProperties:
     - property: role
       value: attribute
@@ -328,10 +357,10 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s last week:
-      the year''s own provisional total); ''running_total'' (the year is not complete, so this is the count so far); ''incomplete''
-      (the label''s last number is from before the table''s last week, so it is not the year''s total); or ''not_published''
-      (no number in the year).'
+    description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s last
+      week: the year''s own provisional total); ''running_total'' (the year is not complete, so this is the count so far);
+      ''incomplete'' (the label''s last number is from before the table''s last week, so it is not the year''s total); or
+      ''not_published'' (no number in the year).'
     customProperties:
     - property: role
       value: attribute
@@ -343,8 +372,9 @@ schema:
     required: false
     description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week with a number:
       an unverified restatement, shown beside ytd_cases and never in its place, because CDC doesn''t say the two count the
-      same thing and for some conditions they differ widely (the source contract''s open question). Empty where none was published,
-      never a zero.'
+      same thing and for some conditions they differ widely (the source contract''s open question). Empty where none was
+      published, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality,
+      this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -372,6 +402,19 @@ schema:
     required: false
     description: CDC's flag on the restated count at the week restated_cases is from, or, where none has a number, at next
       year's last week for this label; exactly as written.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -430,8 +473,8 @@ schema:
       tables reach, which includes a 52-week year after a 53-week one: the source contract says the prior-year column runs
       ''up to the same week'', and CDC''s notes don''t say whether week 53 is folded in); ''not_published'' (next year''s
       tables have a row for this area and label with no number); ''no_matching_row'' (next year''s tables have no row for
-      this area and label as written, which is also how a label CDC respelled between years reads); or ''no_next_table'' (CDC
-      has published no table for the next year yet). Never a final count.'
+      this area and label as written, which is also how a label CDC respelled between years reads); or ''no_next_table''
+      (CDC has published no table for the next year yet). Never a final count.'
     customProperties:
     - property: role
       value: attribute
@@ -452,13 +495,32 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The sha256 fingerprint of each raw file the rows were parsed from: the exact bytes the publisher sent (hard
-      rule 8).'
+    description: 'The sha256 fingerprint of each raw file the rows were parsed from: the exact bytes the publisher sent
+      (hard rule 8).'
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s
+      conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place
+      or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract
+      says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row
+      has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+    - property: sourceField
+      value: place_key
 customProperties:
 - property: unreliableRule
   value:

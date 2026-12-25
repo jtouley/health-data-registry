@@ -1,0 +1,65 @@
+id: detroit_dhd_ehe
+title: Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard)
+summary: "Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- hiv
+years:
+  start: 2020
+  end: null
+geography:
+- city
+shape: frequency_table
+grain: One row is one cascade step, one gender or race group, or one headline count, as the dashboard
+  charts them.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+citation: City of Detroit Health Department. Ending the HIV Epidemic cascade, Detroit (Detroit Health
+  Department HIV dashboard). https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: HIVSTIDashboard_1
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: EHEDashboard
+      worksheets:
+        EHE Cascade Data: c8cccc5f32567ac6ae2262b78ebbd801658c48716de9dffe00e13edde8127006
+        EHE Gender: fe4a070f7696adc11b279c8e1040b3f56679a0a96ba8c4eda296d162a125c35c
+        EHE Race: fe4a070f7696adc11b279c8e1040b3f56679a0a96ba8c4eda296d162a125c35c
+        EHE CIC: ff78f41934274fda14eacca1c74ff7ceff804f50e6b032d25ddf764276cdbd19
+        EHE VLS: ff78f41934274fda14eacca1c74ff7ceff804f50e6b032d25ddf764276cdbd19
+        EHE MVLS: ff78f41934274fda14eacca1c74ff7ceff804f50e6b032d25ddf764276cdbd19
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+caveats:
+- Gender and race charts carry fractions, not counts. Cascade and headline charts carry counts of individuals.
+- The dashboard does not put a period on these rows.
+- Groups are never added to make a total the dashboard did not show.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: hiv
+    cause: HIV/AIDS
+    pathogen: null
+contract: contracts/detroit_dhd_ehe.odcs.yaml
+semantic_model: semantic/detroit_dhd_ehe.yaml
+status: draft

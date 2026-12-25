@@ -13,11 +13,11 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import Manifest, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_nis_teen_coverage"
@@ -199,11 +199,11 @@ def test_naming_the_source_still_takes_a_vaccination_question() -> None:
 def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     built: tuple[Registry, Engine],
 ) -> None:
-    """After DEV trial-d75afb70 (#175): a bare 'vaccination' names no vaccine and gets no coverage series (#256); a
+    """After DEV trial-d75afb70 (#175): a childhood vaccination question that names no vaccine gets no teen rows; a
     vaccine's vaccination question in Michigan, Detroit and Wayne County reads only this teen source, every row says
     teens 13-17, and the city and county are said to have no rows."""
     reg, eng = built
-    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "vaccination")}
+    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "childhood vaccination")}
     out = tools.get_series(
         reg, eng, condition="Tdap vaccination", locations=["Michigan", "Detroit", "Wayne County"], fmt="json"
     )
@@ -215,9 +215,23 @@ def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     )
 
 
-def test_a_value_outside_0_to_100_blocks_the_copy(tmp_path: Path) -> None:
-    with pytest.raises(QualityBlocked, match="coverage_is_a_percent"):
-        _build(tmp_path, [*ROWS, row("Ohio", "2023", "101.0", "96.0 to 100.0")])
+def test_a_childhood_tdap_question_still_shows_teen_rows_and_says_they_are_of_teens(
+    built: tuple[Registry, Engine],
+) -> None:
+    """#204: a childhood vaccine question still gets the teen figure, with a note that it is of teens 13-17."""
+    reg, eng = built
+    out = tools.get_series(
+        reg, eng, condition="childhood Tdap vaccination", locations=["Michigan"], fmt="json"
+    )
+    rows = _rows(out)
+    assert rows and {r["source_id"] for r in rows} == {DS}
+    assert all("teens 13-17" in r["condition"] for r in rows)
+    assert any("teens 13-17" in n and "childhood" in n and "still shown" in n for n in out["notes"])
+
+
+def test_a_value_outside_0_to_100_qualifies_the_copy(tmp_path: Path) -> None:
+    *_, m = _build(tmp_path, [*ROWS, row("Ohio", "2023", "101.0", "96.0 to 100.0")])
+    assert any("coverage_is_a_percent" in test for test in failed_checks(m))
 
 
 WARN_RULES = (

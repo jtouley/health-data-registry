@@ -10,29 +10,54 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
+import json
 import re
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, TextIO
 
-from health_data_registry.adapters import Fetcher, Page
+from health_data_registry.adapters import Fetcher, Page, set_aside
 from health_data_registry.registry import CatalogEntry, WideToLong
+from health_data_registry.store import RawFetch
+
+# Rows per page when a large file is parsed from disk.
+CHUNK_ROWS = 50_000
+_Chunk = tuple[list[dict[str, Any]], tuple[dict[str, str], ...]]
 
 
-def read_rows(entry: CatalogEntry, content: bytes) -> tuple[list[str], list[dict[str, str]]]:
-    """The header and the rows of the file, decoded with the encoding the catalog names."""
-    text = content.decode(entry.source.encoding)
-    reader = csv.DictReader(io.StringIO(text, newline=""))
+def _open(
+    entry: CatalogEntry, text: TextIO, rejected: list[dict[str, str]]
+) -> tuple[list[str], Iterator[dict[str, str] | None]]:
+    reader = csv.DictReader(text)
     header = list(reader.fieldnames or [])
     if not header:
         raise ValueError(f"{entry.id}: the file has no header row")
     if len(set(header)) != len(header):
         raise ValueError(f"{entry.id}: the file repeats a column name")
-    rows: list[dict[str, str]] = []
-    for i, r in enumerate(reader, start=2):
-        if None in r or any(v is None for v in r.values()):
-            raise ValueError(f"{entry.id}: line {i} does not have one value per column")
-        rows.append(r)
-    return header, rows
+
+    def rows() -> Iterator[dict[str, str] | None]:  # None: a line set aside, so a chunk counts lines
+        for i, r in enumerate(reader, start=2):
+            if None in r or any(v is None for v in r.values()):
+                # Where it is and why, never its values: a line with no column per value can't be read by the
+                # person-level guard, and the saved file holds it as sent. The other lines are read.
+                text_as_sent = json.dumps([*(v for k, v in r.items() if k is not None and v is not None),
+                                           *(r.get(None) or [])])  # fmt: skip
+                rejected.append(set_aside(text_as_sent, f"line {i} does not have one value per column"))
+                yield None
+                continue
+            yield r
+
+    return header, rows()
+
+
+def read_rows(entry: CatalogEntry, content: bytes) -> tuple[list[str], list[dict[str, str]]]:
+    """The header and the rows of the file, decoded with the encoding the catalog names."""
+    rejected: list[dict[str, str]] = []
+    header, rows = _open(entry, io.StringIO(content.decode(entry.source.encoding), newline=""), rejected)
+    read = [r for r in rows if r is not None]
+    if rejected:  # a strict read (drift checks, tests); a load keeps such lines aside instead (pages)
+        raise ValueError(f"{entry.id}: {rejected[0]['reason']}")
+    return header, read
 
 
 def _keys(spec: WideToLong, header: list[str]) -> list[str]:
@@ -78,7 +103,10 @@ def wide_to_long(spec: WideToLong, header: list[str], rows: list[dict[str, str]]
 
 
 def records(entry: CatalogEntry, content: bytes) -> list[dict[str, Any]]:
-    header, rows = read_rows(entry, content)
+    return _reshaped(entry, *read_rows(entry, content))
+
+
+def _reshaped(entry: CatalogEntry, header: list[str], rows: list[dict[str, str]]) -> list[dict[str, Any]]:
     if entry.source.reshape is None:
         return [dict(r) for r in rows]
     return [dict(r) for r in wide_to_long(entry.source.reshape.wide_to_long, header, rows)]
@@ -88,14 +116,44 @@ def pages(
     entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
 ) -> Iterator[Page]:
     raw = fetcher(entry.source.api_url)
-    recs = records(entry, raw.content)
-    if fields:
-        # Only the fields the contract reads are handed on; the raw bytes keep everything.
-        keep = set(fields)
-        recs = [{k: v for k, v in r.items() if k in keep} for r in recs]
+    chunks = _chunks(entry, raw)
     if max_rows is not None:
-        recs = recs[: max(0, max_rows)]
-    yield Page(fetch=raw, records=recs)
+        chunks = _first(chunks, max(0, max_rows))
+    for recs, rejected in chunks:
+        if fields:
+            # Only the fields the contract reads are handed on; the raw bytes keep everything.
+            keep = set(fields)
+            recs = [{k: v for k, v in r.items() if k in keep} for r in recs]
+        yield Page(fetch=raw, records=recs, rejected=rejected)
+
+
+def _first(chunks: Iterator[_Chunk], left: int) -> Iterator[_Chunk]:
+    """The chunks' first ``left`` records, one page at least."""
+    for recs, rejected in chunks:
+        yield recs[:left], rejected
+        left -= len(recs[:left])
+        if left <= 0:
+            return
+
+
+def _chunks(entry: CatalogEntry, raw: RawFetch) -> Iterator[_Chunk]:
+    """The file's records and rejected lines: all at once, or CHUNK_ROWS rows at a time when it was left on disk."""
+    path = raw.path
+    opened = (
+        io.StringIO(raw.content.decode(entry.source.encoding), newline="")
+        if path is None
+        else path.open(encoding=entry.source.encoding, newline="")
+    )
+    with opened as text:
+        rejected: list[dict[str, str]] = []
+        header, rows = _open(entry, text, rejected)
+        size = None if path is None else CHUNK_ROWS
+        while True:
+            chunk = list(itertools.islice(rows, size))
+            yield _reshaped(entry, header, [r for r in chunk if r is not None]), tuple(rejected)
+            rejected.clear()
+            if size is None or len(chunk) < size:
+                return
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

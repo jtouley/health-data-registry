@@ -1,4 +1,6 @@
-# Dependabot version updates: weekly, one grouped PR per ecosystem (security updates stay separate).
+# Dependabot version updates: weekly, one grouped PR per ecosystem (security updates stay separate). A release is
+# proposed only after a 7-day cooldown where the registry gives a publication date (#304), so a just-published
+# release gets a week for its problems to surface first; security updates are not held back.
 # Options: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
@@ -7,6 +9,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         applies-to: version-updates
@@ -17,6 +21,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       # Playwright is left out of the group: its dev pin must match the Chromium revision the development
       # containers ship (pyproject.toml), so its bump comes as a PR of its own and moves with the containers.
@@ -29,7 +35,9 @@ updates:
         applies-to: version-updates
         update-types: ["major"]
 
-  # The ClusterFuzzLite build image, pinned by digest in .clusterfuzzlite/Dockerfile.
+  # The ClusterFuzzLite build image, pinned by tag and digest in .clusterfuzzlite/Dockerfile (the ubuntu-24-04
+  # channel, so each bump names what it tracks). No cooldown: gcr.io gives Dependabot no publication date, so a
+  # cooldown here would be a silent no-op. The reviewer's check of the image's upload date is the only age gate.
   - package-ecosystem: "docker"
     directory: "/.clusterfuzzlite"
     schedule:
@@ -43,6 +51,14 @@ updates:
     directory: "/space"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    # The Space runs the one Python the project uses (requires-python, CI and uv.lock: 3.13). Patch and digest
+    # updates come as usual; a Python minor or major move comes only with requires-python, the CI matrix and a
+    # regenerated lock, in a pull request of its own (#355).
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       docker:
         applies-to: version-updates

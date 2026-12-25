@@ -1,0 +1,70 @@
+id: cdc_nhsn_nursing_home_resp
+title: Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN)
+summary: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents,
+  by state and nation.
+agency: CDC
+publisher: Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety
+  Network (NHSN)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory, vaccine_preventable]
+years:
+  start: 2024
+  end: null
+geography: [nation, region, state]
+shape: surveillance_series
+grain: One row is one NHSN week (Monday to Sunday) and one place (USA, an HHS-numbered region as CDC labels it, or a state
+  or territory), with residents, reporting homes, residents with a positive test or hospitalized, and vaccinated residents,
+  for COVID-19, influenza and RSV.
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: Centers for Disease Control and Prevention, National Healthcare Safety Network. Weekly Respiratory Pathogens
+  and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN). https://data.cdc.gov/d/tscn-ryh9 (accessed
+  <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: U.S. Department of Health and Human Services
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: tscn-ryh9
+  landing_url: https://data.cdc.gov/d/tscn-ryh9
+  api_url: https://data.cdc.gov/resource/tscn-ryh9.json
+codebook_url: https://data.cdc.gov/api/views/tscn-ryh9.json
+caveats:
+- Only CMS-certified nursing homes that are active reporters; the number of reporting homes is beside every week.
+- Before the week ending 12 January 2025 only COVID-19 was required, so influenza and RSV figures are empty then, never
+  zero.
+- Each week is NHSN's Monday to Sunday week, dated by its Sunday; trend and signal tools read it as the MMWR week holding
+  six of its days.
+- 'Counts of residents are not rates, and no rate per 100,000 is worked out from them: their denominator is the residents
+  in the reporting homes (the column beside), not a state''s people.'
+- The USA and Region rows are CDC's own totals, never added to the states.
+- CDC says reporting errors may remain and data that appear invalid may be excluded.
+gbd:
+  location_column: jurisdiction
+  causes:
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+conditions:
+  dimension: null
+  source: The dataset description names COVID-19, influenza and RSV; each has its own columns.
+  labels:
+  - COVID-19
+  - Influenza
+  - RSV
+contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
+semantic_model: semantic/cdc_nhsn_nursing_home_resp.yaml
+status: draft
+hosting: public

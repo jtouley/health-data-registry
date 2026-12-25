@@ -1,0 +1,2 @@
+{"view": "TrendAdminState", "worksheet": "Flu Trend Admin - All", "SUM(Doses) (alias)": null, "SUM(Doses) flag": "<16", "ATTR(Season) (alias)": "2024-2025", "SUM(Cumulative) (alias)": null, "SUM(Cumulative) flag": "<16", "ATTR(Week End Date) (alias)": "1/4/2025"}
+{"view": "TrendAdminState", "worksheet": "Flu Trend Admin - All", "ATTR(Season) (alias)": "2026-2027", "ATTR(Week End Date) (alias)": "1/3/2026", "SUM(Doses) (alias)": "5", "SUM(Cumulative) (alias)": "10"}

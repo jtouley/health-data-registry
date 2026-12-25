@@ -9,9 +9,12 @@ select
   "case_status" as "case_status",
   "cases" as "cases",
   "cases_flag" as "cases_flag",
+  "read_date" as "read_date",
+  "revised_after" as "revised_after",
   "is_total_row" as "is_total_row",
   "cases_flag_meaning" as "cases_flag_meaning",
   case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "cases_flag_meaning" is not null then 'not published: ' || "cases_flag_meaning" else 'not published: the publisher wrote ''' || "cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cases_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_covid_archive_daily') }}

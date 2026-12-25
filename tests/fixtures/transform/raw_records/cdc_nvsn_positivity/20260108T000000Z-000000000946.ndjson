@@ -1,0 +1,7 @@
+{"mmwr_week_end": "2026-11-14T00:00:00.000", "pathogen": "RSV", "age_group": "All", "mmwr_week": "45", "pct_positive": "6.1"}
+{"mmwr_week_end": "2026-11-21T00:00:00.000", "pathogen": "RSV", "age_group": "All", "mmwr_week": "46", "pct_positive": "8.4"}
+{"mmwr_week_end": "2026-11-21T00:00:00.000", "pathogen": "RSV", "age_group": "0-11 months", "mmwr_week": "46", "pct_positive": "14.0"}
+{"mmwr_week_end": "2026-11-21T00:00:00.000", "pathogen": "RSV", "age_group": "--- 0-2 months", "mmwr_week": "46", "pct_positive": "0", "footnote": "Calculation is based on fewer than 10 patients in the denominator"}
+{"mmwr_week_end": "2026-11-21T00:00:00.000", "pathogen": "Influenza", "age_group": "5-17 years", "mmwr_week": "46", "pct_positive": "3.2"}
+{"mmwr_week_end": "2026-11-21T00:00:00.000", "pathogen": "SARS-CoV-2", "age_group": "--- 12-17 years", "mmwr_week": "46"}
+{"mmwr_week_end": "2026-11-21T00:00:00.000", "pathogen": "RV/EV", "age_group": "All", "mmwr_week": "46", "pct_positive": "31.0"}

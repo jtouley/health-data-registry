@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_adult_vax_coverage.odcs.yaml
     contract_id: cdc_adult_vax_coverage
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - vaccine
@@ -38,8 +38,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_vaccine_not_null
   - name: dose
     data_type: varchar
     description: 'The kind of tetanus shot counted, as published: ''Td or Tdap'' or ''Tdap'' (column description:
@@ -68,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_geography_type_not_null
   - name: geography
     data_type: varchar
     description: 'The place, as CDC names it: ''United States'', ''Region 1'' to ''Region 10'', a state, DC or territory,
@@ -82,8 +84,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_geography_not_null
   - name: fips
     data_type: varchar
     description: 'The place''s code, as published: two digits for a state, five for a county (state and county code,
@@ -96,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_fips_not_null
   - name: year_season
     data_type: varchar
     description: The survey year, as published (column 'Survey Year'), a four-digit year.
@@ -108,8 +112,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_year_season_not_null
   - name: dimension_type
     data_type: varchar
     description: 'The age group the estimate is for, as published: ''>=18 Years'', ''>=65 Years'', ''18-64 Years
@@ -122,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_dimension_type_not_null
   - name: dimension
     data_type: varchar
     description: 'The group within that age group, as published: ''Overall'' or a race and Hispanic origin group
@@ -135,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_dimension_not_null
   - name: coverage_estimate
     data_type: double
     description: Percent of adults in the place and group vaccinated (column 'Estimate (%)'), from the Behavioral
@@ -169,8 +176,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_adult_vax_coverage_estimate_as_published_not_null
   - name: ci_95
     data_type: varchar
     description: 'The estimate''s 95% confidence interval, exactly as published (''59.5 to 71.7'', column ''95%

@@ -7,11 +7,12 @@ metadata (/api/views/<id>.json) for the nightly check that a source still matche
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Mapping
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from health_data_registry.adapters import Fetcher, LayoutError, Page
+from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 
@@ -58,6 +59,52 @@ def selected_fields(
     return fields
 
 
+MAX_PAGES = 10_000
+
+
+_CODE = re.compile(r"[a-z]{2}|\d{4}")
+
+
+def scope_where(scope: Mapping[str, frozenset[str]], date_field: str) -> str:
+    """A scoped read's filter (live.page_scope): the states, and for `date_field` the years, the question names.
+    Only two-letter codes and four-digit years ever reach the query, and only fields the catalog declares."""
+    parts = []
+    for field, values in sorted(scope.items()):
+        if not values or not all(_CODE.fullmatch(v) for v in values):
+            raise ValueError("a scoped read takes two-letter state codes and four-digit years only")
+        if field == date_field:
+            first, last = int(min(values)), int(max(values))
+            parts.append(f"{field} >= '{first}-01-01' AND {field} < '{last + 1}-01-01'")
+        else:
+            parts.append(f"{field} in ({','.join(repr(v) for v in sorted(values))})")
+    return " AND ".join(parts)
+
+
+def narrowed(api_url: str, where: str) -> str:
+    """The source's link with `where` added to whatever filter it already declares."""
+    parts = urlsplit(api_url)
+    query = dict(parse_qsl(parts.query))
+    query["$where"] = f"({query['$where']}) AND {where}" if "$where" in query else where
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+
+
+class SocrataPageLimitError(LayoutError):
+    """A Socrata source returned more pages than its configured max_pages limit allows."""
+
+    code = "too_many_pages"
+    next_step = (
+        "This source returned more pages than its configured max_pages limit allows. Raise socrata.max_pages in "
+        "its catalog entry if the dataset grew."
+    )
+
+
+def _load_json(content: bytes, source_id: str, url: str) -> Any:
+    try:
+        return json.loads(content)
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
+        raise LayoutError(f"{source_id}: invalid JSON from {url}") from e
+
+
 def pages(
     entry: CatalogEntry,
     fetcher: Fetcher,
@@ -66,19 +113,27 @@ def pages(
     fields: list[str] | None = None,
     page_size: int | None = None,
     select: str = "contract",
+    max_pages: int = MAX_PAGES,
+    where: str | None = None,
 ) -> Iterator[Page]:
+    api_url = entry.source.api_url if where is None else narrowed(entry.source.api_url, where)
     size = PAGE_SIZE if page_size is None else page_size
     fields = selected_fields(entry, fields, select=select, page_size=size)
     offset = 0
+    fetched = 0
     while True:
         limit = size if max_rows is None else min(size, max_rows - offset)
         if limit <= 0:
             return
-        raw = fetcher(page_url(entry.source.api_url, limit=limit, offset=offset, fields=fields))
-        records = json.loads(raw.content)
+        if fetched >= max_pages:
+            raise SocrataPageLimitError(f"{entry.id}: Socrata pagination exceeded {max_pages} pages")
+        raw = fetcher(page_url(api_url, limit=limit, offset=offset, fields=fields))
+        fetched += 1
+        records = _load_json(raw.content, entry.id, raw.url)
         if not isinstance(records, list):
             raise LayoutError(f"{entry.id}: expected a JSON array from {raw.url}")
-        yield Page(fetch=raw, records=[_flat(r) for r in records])
+        rows = [_flat(r) for r in records if isinstance(r, dict)]
+        yield Page(fetch=raw, records=rows, rejected=not_objects(records))
         if len(records) < limit:
             return
         offset += len(records)
@@ -101,5 +156,11 @@ def metadata_url(entry: CatalogEntry) -> str:
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     """The field names the publisher serves today, for the contract drift check."""
-    meta = json.loads(fetcher(metadata_url(entry)).content)
-    return {str(c["fieldName"]) for c in meta.get("columns", []) if not str(c["fieldName"]).startswith(":")}
+    raw = fetcher(metadata_url(entry))
+    meta = _load_json(raw.content, entry.id, raw.url)
+    if not isinstance(meta, dict):
+        raise LayoutError(f"{entry.id}: expected a JSON object from {raw.url}")
+    columns = meta.get("columns", [])
+    if not isinstance(columns, list) or any(not isinstance(c, dict) or "fieldName" not in c for c in columns):
+        raise LayoutError(f"{entry.id}: malformed columns list from {raw.url}")
+    return {str(c["fieldName"]) for c in columns if not str(c["fieldName"]).startswith(":")}

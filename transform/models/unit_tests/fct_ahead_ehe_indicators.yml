@@ -8,6 +8,8 @@ unit_tests:
 - name: fct_ahead_ehe_indicators_reads_reliability_from_the_relative_standard_error
   model: fct_ahead_ehe_indicators
   given:
+  - input: ref('int_ahead_ehe_indicators_place_keys')
+    rows: []
   - input: ref('int_ahead_ehe_indicators')
     rows:
     - {state: Michigan, year: 2023, indicator: Incidence, count: 690, rate_per_100000: 8.1, relative_standard_error: 29.9}
@@ -27,6 +29,8 @@ unit_tests:
 - name: fct_ahead_ehe_indicators_tells_an_empty_cell_from_a_figure_the_indicator_never_has
   model: fct_ahead_ehe_indicators
   given:
+  - input: ref('int_ahead_ehe_indicators_place_keys')
+    rows: []
   - input: ref('int_ahead_ehe_indicators')
     rows:
     - {state: Michigan, year: 2023, indicator: Viral suppression, count: 12000, rate_per_100000: null, percentage: 75.0}
@@ -44,6 +48,8 @@ unit_tests:
 - name: fct_ahead_ehe_indicators_tells_an_empty_interval_from_an_indicator_without_one
   model: fct_ahead_ehe_indicators
   given:
+  - input: ref('int_ahead_ehe_indicators_place_keys')
+    rows: []
   - input: ref('int_ahead_ehe_indicators')
     rows:
     - {state: Michigan, year: 2023, indicator: Incidence, count: 690, count_lower_95: 600, count_upper_95: 780, rate_per_100000: 8.1, percentage_lower_95: 7.1, percentage_upper_95: 9.2, denominator: 8500000}

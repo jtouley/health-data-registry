@@ -1,0 +1,2 @@
+{"view": "DemographicState-Age", "worksheet": "COVID Age", "Demographic": "0 through 4 years", "SUM(Censor cvg)": "1.5", "SUM(Censor cvg) flag": null, "AGG(Censor cvg text) (alias)": "1.5", "AGG(Censor total doses) (alias)": "10", "AGG(Censor population) (alias)": "100"}
+{"view": "DemographicState-Age", "worksheet": "Flu Age", "Demographic": "75 years and older", "SUM(Censor cvg)": null, "SUM(Censor cvg) flag": "<16", "AGG(Censor cvg text) (alias)": "<16", "AGG(Censor total doses) (alias)": "<16", "AGG(Censor population) (alias)": "100"}

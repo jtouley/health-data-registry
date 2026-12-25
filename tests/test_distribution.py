@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import distribution, helpers
-from tests.test_workflows import asks_for_patient_details, frontmatter
+from tests.workflows_helpers import asks_for_patient_details, frontmatter
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # kebab-case, as the manifest reference asks

@@ -189,6 +189,16 @@ def test_audit74_ordinaryQueries_notTooLarge(sql: str) -> None:
         "SELECT ARRAY(SELECT state FROM deaths UNION ALL SELECT state FROM deaths)",
         "SELECT [(SELECT state FROM deaths)]",
         "SELECT list_value((SELECT state FROM deaths))",
+        "SELECT list_value(" + ", ".join(["state"] * (MAX_GROWTH + 1)) + ") FROM deaths",
+        # lpad / literal + nested replace cannot bypass MAX_GROWTH with size 0
+        "SELECT replace(replace(lpad('a', 1000, 'a'), 'a', 'aaaaaaaaaaaaaaaaaaaa'), 'a', 'aaaaaaaaaaaaaaaaaaaa')",
+        "SELECT replace(replace('a', 'a', 'aaaaaaaaaaaaaaaaaaaa'), 'a', 'aaaaaaaaaaaaaaaaaaaa')",
+        "SELECT " + " || ".join(["lpad('a', 1000, 'a')"] * (MAX_GROWTH + 1)),
+        (
+            "WITH c0 AS (SELECT lpad('a', 1000, 'a') AS s), "
+            + ", ".join(f"c{i} AS (SELECT s || s AS s FROM c{i - 1})" for i in range(1, 10))
+            + " SELECT length(s) FROM c9"
+        ),
         "SELECT {'a': (SELECT state FROM deaths)}",
         "SELECT max(state, 1000000) FROM deaths",
         "SELECT min(state, 5) FROM deaths",
@@ -255,7 +265,8 @@ def test_audit74_smallPad_runsOnHardenedConnection() -> None:
     con.execute("CREATE VIEW deaths AS SELECT 'S1' AS state, 2001 AS year, 3 AS deaths")
     harden(con, memory_limit="256MB", threads=1)
     q = guard_sql("SELECT lpad(state, 5, '0') AS s FROM deaths", allowed_tables=TABLES)
-    assert run_guarded(con, q) == (["s"], [("000S1",)])
+    result = run_guarded(con, q)
+    assert (result.columns, result.rows) == (["s"], [("000S1",)])
 
 
 # ------------------------------------------------------------------ item 2: a planted ./lake
@@ -518,8 +529,10 @@ def test_audit74_lakeDamagedPointer_refused(lake: Path, registry: Registry) -> N
 
 
 def test_audit74_hubFile_rehashedOnReconnect(tmp_path: Path) -> None:
-    from tests.test_hub import engine, export_public, load_registry, make_lake, write_hub_registry
-    from tests.test_publish import RUN
+    from health_data_registry.publish import export_public
+    from health_data_registry.registry import load_registry
+    from tests.hub_helpers import engine
+    from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     out = tmp_path / "hub-release"

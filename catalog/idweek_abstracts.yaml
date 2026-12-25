@@ -24,7 +24,7 @@ geography:
 - world
 shape: registry
 grain: 'One row is one IDWeek abstract (one DOI) in one conference year: title, authors as published, journal, the
-  DOI link, its licence, our own rule-based tags and, only where its licence allows, its text.'
+  DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
 refresh: annual
 licence:
   id: doi-abstracts-mixed
@@ -32,6 +32,21 @@ licence:
   terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
 hosting: private
 private_store: rows
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
 # Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
 models: private_tier
 citation: <authors>. <title>. Open Forum Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi> (abstract,
@@ -205,7 +220,7 @@ caveats:
 - An abstract is not a peer-reviewed paper; many are never published in full.
 - 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal
   supplement published under one DOI each.'
-- Abstract text is kept only where its licence is Creative Commons; otherwise read the abstract at its DOI link.
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, read the abstract at its DOI link.
 - Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with

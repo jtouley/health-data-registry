@@ -58,6 +58,8 @@ unit_tests:
 - name: fct_cdc_covid_adult_coverage_keeps_every_row_and_names_the_flag_beside_each_estimate
   model: fct_cdc_covid_adult_coverage
   given:
+  - input: ref('int_cdc_covid_adult_coverage_place_keys')
+    rows: []
   - input: ref('int_cdc_covid_adult_coverage')
     rows:
     - {vaccine: COVID-19, geographic_name: Michigan, geographic_level: State, demographic_level: Overall, demographic_name: 18+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', covid_season: 2025-2026, current_season_week_ending: '2026-10-31', estimate: 10.1, ci_half_width_95pct: 3.2, suppression_flag: '0', _snapshot_id: s1, _raw_sha256: h1 h2}

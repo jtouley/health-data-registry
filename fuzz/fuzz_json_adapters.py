@@ -46,17 +46,6 @@ KNOWN_SOCRATA_OVER_MAX_ROWS = True  # issue #73
 # escapes from json.loads as RecursionError.
 _WRONG_SHAPE: tuple[tuple[str, str, type[Exception], re.Pattern[str]], ...] = (
     ("socrata.py", "_flat", AttributeError, re.compile(r"'\w+' object has no attribute 'items'")),
-    ("socrata.py", "publisher_fields", AttributeError, re.compile(r"'\w+' object has no attribute 'get'")),
-    ("socrata.py", "publisher_fields", KeyError, re.compile(r"'fieldName'")),
-    (
-        "socrata.py",
-        "publisher_fields",
-        TypeError,
-        re.compile(
-            r"'\w+' object is not (?:iterable|subscriptable)"
-            r"|list indices must be integers or slices, not str|string indices must be integers, not 'str'"
-        ),
-    ),
     ("odata.py", "_scalars", AttributeError, re.compile(r"'\w+' object has no attribute 'items'")),
     ("odata.py", "pages", AttributeError, re.compile(r"'\w+' object has no attribute 'get'")),
     ("odata.py", "publisher_fields", AttributeError, re.compile(r"'\w+' object has no attribute 'get'")),

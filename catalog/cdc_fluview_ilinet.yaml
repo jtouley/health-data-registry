@@ -1,5 +1,6 @@
 id: cdc_fluview_ilinet
 title: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
+summary: "ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, U.S. Outpatient Influenza-like Illness Surveillance Network (ILINet), as downloaded from FluView Interactive"
 level: federal

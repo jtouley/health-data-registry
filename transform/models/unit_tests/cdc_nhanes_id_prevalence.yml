@@ -45,6 +45,8 @@ unit_tests:
 - name: fct_cdc_nhanes_id_prevalence_keeps_every_row_and_qualifies_flagged_estimates
   model: fct_cdc_nhanes_id_prevalence
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: USA}]
   - input: ref('int_cdc_nhanes_id_prevalence')
     rows:
     - {infection: Herpes simplex virus type 2, population_group: Total, subgroup: 20-49 years, time_period: 2017-2018, estimate: 14.6, flag: null, flag_meaning: null, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}

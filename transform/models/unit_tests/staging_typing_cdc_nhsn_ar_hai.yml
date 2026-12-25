@@ -1,0 +1,20 @@
+# Hand-written dbt unit test of the generated stg_cdc_nhsn_ar_hai typing (staging.typed_select), #324: the confidence
+# bounds are kept as sent, never rounded (hard rule 15; the methodology PDF states no precision for them), so a bound
+# CDC publishes as 2.90000009536743 is that double, and a blank bound is empty, never 0. Counts read as whole numbers
+# and the suppressed flag as a boolean. Inputs are SQL so the raw source needn't be loaded first. One file per
+# source, as staging_typing.yml's header says.
+version: 2
+unit_tests:
+- name: stg_cdc_nhsn_ar_hai_keeps_the_confidence_bounds_as_sent
+  model: stg_cdc_nhsn_ar_hai
+  given:
+  - input: source('raw', 'cdc_nhsn_ar_hai')
+    format: sql
+    rows: |
+      select 'All' as "age_category", 'Yes' as "display_tested", 'CLABSI' as "event_type", 'Acute Care Hospital' as "facility", 'National' as "geography", 'All' as "hospital_size", '120' as "isolates_tested", 'All' as "location", '2.90000009536743' as "lower_confidence_interval", '4.2' as "percent_resistant", 'CRE' as "phenotype", 'All' as "procedure", '5' as "resistant_isolates", 'All' as "sex", 'NHSN' as "source", 'false' as "suppressed", 'All' as "teaching_hospital", '7.10000038146973' as "upper_confidence_interval", '2022' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'All', 'No', 'CLABSI', 'Acute Care Hospital', 'Ohio', 'All', '3', 'All', ' ', '', 'CRE', 'All', '', 'All', 'NHSN', 'true', 'All', ' ', '2022', 's1', 'h1'
+  expect:
+    rows:
+    - {geography: National, isolates_tested: 120, resistant_isolates: 5, percent_resistant: 4.2, suppressed: false, lower_confidence_interval: 2.90000009536743, upper_confidence_interval: 7.10000038146973}
+    - {geography: Ohio, isolates_tested: 3, resistant_isolates: null, percent_resistant: null, suppressed: true, lower_confidence_interval: null, upper_confidence_interval: null}

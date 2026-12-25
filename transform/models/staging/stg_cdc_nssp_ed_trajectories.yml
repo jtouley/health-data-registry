@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
     contract_id: cdc_nssp_ed_trajectories
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - week_end
@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_trajectories_week_end_not_null
   - name: geography
     data_type: varchar
     description: The state (or District of Columbia) the row belongs to, or United States for the national row.
@@ -47,8 +48,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_trajectories_geography_not_null
   - name: county
     data_type: varchar
     description: The county the row is reported for, by name without 'County', such as Wayne, or All on the state
@@ -60,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_trajectories_county_not_null
   - name: fips
     data_type: varchar
     description: 'The county''s FIPS code, as CDC publishes it: a number, so leading zeros are dropped (Autauga
@@ -74,8 +77,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_trajectories_fips_not_null
   - name: trend_source
     data_type: varchar
     description: 'Which area the row''s figures were computed for: HSA (the county''s Health Service Area), State,
@@ -87,8 +91,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_trajectories_trend_source_not_null
   - name: hsa
     data_type: varchar
     description: The Health Service Area's name, such as 'Calhoun (Battle Creek), MI - Barry, MI', or All on the
@@ -381,8 +386,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_trajectories_buildnumber_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

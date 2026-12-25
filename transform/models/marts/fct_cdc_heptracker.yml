@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_heptracker.odcs.yaml
     contract_id: fct_cdc_heptracker
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -62,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_condition_not_null
   - name: place
     data_type: varchar
     description: 'The place the row covers, by CDC''s grouping: on an Area row the state or DC as CDC names it (stratum),
@@ -101,8 +102,9 @@ models:
             - text: 'HHS Region '
             - stratum
         otherwise: 'not stated: CDC names no place for this grouping'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_place_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the place column names: ''nation'' for CDC''s nationwide Total, ''state'' for
@@ -133,9 +135,9 @@ models:
             equals: HHS
           then: HHS region
         otherwise: not stated
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_place_level_not_null
     - accepted_values:
         name: fct_cdc_heptracker_place_level_declared
         arguments:
@@ -156,8 +158,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_year_not_null
   - name: grouping
     data_type: varchar
     description: 'The grouping category: Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth,
@@ -170,8 +173,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_grouping_not_null
   - name: stratum
     data_type: varchar
     description: 'The value of the grouping: for Area, Total (nationwide) or a state or DC; an age group in years;
@@ -184,8 +188,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_stratum_not_null
   - name: case_or_death
     data_type: varchar
     description: Case (reported to NNDSS) or Death (from NVSS death certificates).
@@ -196,8 +201,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_case_or_death_not_null
   - name: reported_count
     data_type: bigint
     description: Number of cases or deaths as CDC published it, its digit grouping removed; empty where CDC wrote
@@ -262,8 +268,9 @@ models:
             - count_flag
             - text: ''', a code its column description does not list'
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_count_status_not_null
   - name: rate
     data_type: double
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave
@@ -330,8 +337,9 @@ models:
             - rate_flag
             - text: ''', a code its column description does not list'
         otherwise: 'not published: CDC gives no rate for this row'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_rate_status_not_null
   - name: is_total_row
     data_type: boolean
     description: True for CDC's nationwide 'Total' area row (the contract's totalRows), which sits beside the states;
@@ -343,8 +351,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from (hard rule 8).
@@ -355,8 +364,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -368,5 +378,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_heptracker_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_heptracker_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_heptracker_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

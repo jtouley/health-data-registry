@@ -72,6 +72,7 @@ def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
     weights = sharding.load_weights(ROOT / "tests" / "shard_weights.json")
     assert weights("tests/not_a_test_file.py") > 0  # a file not listed weighs the default
     assert weights("tests/test_fetch.py") > 0
+    assert weights("tests/integration/test_live_new.py") == 0  # CI runs none of its tests
     path = tmp_path / "w.json"
     path.write_text('{"default_s": 0.5, "files": {"tests/test_a.py": 9}}', encoding="utf-8")
     weights = sharding.load_weights(path)
@@ -82,13 +83,46 @@ def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
             sharding.load_weights(path)
 
 
-def test_nearly_every_test_file_has_a_recorded_weight() -> None:
-    """Nearly every offline test file has a recorded weight, so the shards balance by time and not by the default. A
-    stale name (a file renamed or deleted since) is harmless, it is only never read, so it doesn't fail the run."""
+def test_a_sharded_run_prints_each_files_seconds_and_the_weights_are_refreshed_from_them(
+    pytester: pytest.Pytester, tmp_path: Path
+) -> None:
+    """The lines a CI shard ends with are what `python -m tests.sharding` reads the weights from."""
+    _toy_suite(pytester, 2)
+    result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "--shard=1/1")
+    printed = [line for line in result.outlines if line.startswith("shard-time ")]
+    assert [line.split()[1] for line in printed] == ["test_m0.py", "test_m1.py"]
+    assert any("slowest tests" in line for line in result.outlines)
+
+    path = tmp_path / "w.json"
+    old = {
+        "tests/test_a.py": 9,
+        "tests/integration/test_live.py": 0,
+        "tests/test_gone.py": 5,
+        "tests/test_b.py": 2,
+    }
+    path.write_text(json.dumps({"about": "a", "default_s": 1, "files": old}), encoding="utf-8")
+    for name in ("tests/test_a.py", "tests/test_b.py", "tests/test_new.py", "tests/integration/test_live.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("", encoding="utf-8")
+    # Three runs' logs, as CI prints them (a timestamp first): each file takes its median.
+    logs = [f"2026-01-01T00:00:00Z shard-time tests/test_a.py {s}" for s in ("30.00", "10.00", "20.00")]
+    more = ["shard-time tests/test_new.py 4.00", "shard-time tests/test_deleted.py 90.00", "other"]
+    assert sharding.refresh([*logs, *more], path, tmp_path) == 2  # a file no longer there is left out
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["files"] == {
+        "tests/integration/test_live.py": 0,
+        "tests/test_a.py": 20.0,
+        "tests/test_b.py": 2,
+        "tests/test_new.py": 4.0,
+    }
+    assert (doc["default_s"], doc["about"]) == (12.0, "a")
+    with pytest.raises(ValueError, match="no `shard-time` line"):
+        sharding.refresh(["nothing here"], path, tmp_path)
+
+
+def test_a_live_check_weighs_nothing() -> None:
+    """CI deselects tests/integration/. A test file with no recorded weight is fine: it gets default_s."""
     doc = json.loads((ROOT / "tests" / "shard_weights.json").read_text(encoding="utf-8"))
-    files = set(sharding.find_test_files([ROOT / "tests"], ["test_*.py"], ROOT))
-    offline = {f for f in files if not f.startswith("tests/integration/")}
-    assert len(offline - set(doc["files"])) <= 10, sorted(offline - set(doc["files"]))
     assert all(doc["files"][f] == 0 for f in doc["files"] if f.startswith("tests/integration/"))
 
 

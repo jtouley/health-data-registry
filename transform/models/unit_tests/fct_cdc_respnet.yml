@@ -6,6 +6,8 @@ unit_tests:
 - name: fct_cdc_respnet_keeps_every_row_marks_all_sites_rows_and_says_whether_an_estimate_was_published
   model: fct_cdc_respnet
   given:
+  - input: ref('int_cdc_respnet_place_keys')
+    rows: []
   - input: ref('int_cdc_respnet')
     format: csv
     rows: |
@@ -16,7 +18,7 @@ unit_tests:
       RSV-NET,2025-26,Season,2025-26,All,All,Female,Michigan,In-Hospital Death,Percent,,0.0,false,MICHIGAN,a RESP-NET site's catchment counties,s2,h2 h3
   expect:
     rows:
-    - {network: FluSurv-NET, period_kind: Week Ending Date, period: 2026-01-03, period_grain: week, site: Michigan, place_key: MICHIGAN, partial_place_note: a RESP-NET site's catchment counties, is_total_row: false, age_group: Overall, race_ethnicity: All, sex: All, measure: Weekly Rate, unit: 'Rate per 100,000', rate_type: Observed, estimate: 3.2, value_status: published, snapshot_id: s1}
-    - {network: FluSurv-NET, period_kind: Week Ending Date, period: 2026-01-03, period_grain: week, site: Overall, place_key: OVERALL, partial_place_note: a RESP-NET site's catchment counties, is_total_row: true, age_group: Overall, race_ethnicity: All, sex: All, measure: Weekly Rate, unit: 'Rate per 100,000', rate_type: Observed, estimate: 4.1, value_status: published, snapshot_id: s1}
-    - {network: COVID-NET, period_kind: Season, period: 2025-26, period_grain: season, site: COVID-NET, place_key: COVID-NET, partial_place_note: a RESP-NET site's catchment counties, is_total_row: true, age_group: All, race_ethnicity: All, sex: All, measure: Cumulative Rate, unit: 'Rate per 100,000', rate_type: Estimated, estimate: null, value_status: 'not published: the publisher''s cell is empty', snapshot_id: s2}
-    - {network: RSV-NET, period_kind: Season, period: 2025-26, period_grain: season, site: Michigan, place_key: MICHIGAN, partial_place_note: a RESP-NET site's catchment counties, is_total_row: false, age_group: All, race_ethnicity: All, sex: Female, measure: In-Hospital Death, unit: Percent, rate_type: null, estimate: 0.0, value_status: published, snapshot_id: s2}
+    - {network: FluSurv-NET, period_kind: Week Ending Date, period: 2026-01-03, period_grain: week, site: Michigan, place_label_key: MICHIGAN, partial_place_note: a RESP-NET site's catchment counties, is_total_row: false, age_group: Overall, race_ethnicity: All, sex: All, measure: Weekly Rate, unit: 'Rate per 100,000', rate_type: Observed, estimate: 3.2, value_status: published, snapshot_id: s1}
+    - {network: FluSurv-NET, period_kind: Week Ending Date, period: 2026-01-03, period_grain: week, site: Overall, place_label_key: OVERALL, partial_place_note: a RESP-NET site's catchment counties, is_total_row: true, age_group: Overall, race_ethnicity: All, sex: All, measure: Weekly Rate, unit: 'Rate per 100,000', rate_type: Observed, estimate: 4.1, value_status: published, snapshot_id: s1}
+    - {network: COVID-NET, period_kind: Season, period: 2025-26, period_grain: season, site: COVID-NET, place_label_key: COVID-NET, partial_place_note: a RESP-NET site's catchment counties, is_total_row: true, age_group: All, race_ethnicity: All, sex: All, measure: Cumulative Rate, unit: 'Rate per 100,000', rate_type: Estimated, estimate: null, value_status: 'not published: the publisher''s cell is empty', snapshot_id: s2}
+    - {network: RSV-NET, period_kind: Season, period: 2025-26, period_grain: season, site: Michigan, place_label_key: MICHIGAN, partial_place_note: a RESP-NET site's catchment counties, is_total_row: false, age_group: All, race_ethnicity: All, sex: Female, measure: In-Hospital Death, unit: Percent, rate_type: null, estimate: 0.0, value_status: published, snapshot_id: s2}

@@ -88,6 +88,8 @@ unit_tests:
 - name: fct_cdc_nssp_lab_positivity_keeps_every_row_and_says_why_a_percent_is_empty
   model: fct_cdc_nssp_lab_positivity
   given:
+  - input: ref('int_cdc_nssp_lab_positivity_place_keys')
+    rows: []
   - input: ref('int_cdc_nssp_lab_positivity')
     rows:
     - pathogen: Influenza
