@@ -2002,8 +2002,20 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
     )
 
 
+def _left_out_match(mart: Contract, ds: Dataset, column: str, values: Sequence[str]) -> str:
+    """The mart rows whose value matches a declared one once case and outer spaces are ignored. A label the catalog
+    lists is its own series, not a respelling, so one the view didn't choose is left out of the match."""
+    folded = [v.strip().lower() for v in values]
+    match = f"lower(trim({_q(column)})) in ({', '.join(_lit(v) for v in folded)})"
+    listed = ds.entry.conditions.labels if _holds_labels(mart, ds, column) else ()
+    others = [v for v in listed if v not in values and v.strip().lower() in folded]
+    if others:
+        match += f" and {_q(column)} not in ({', '.join(_lit(v) for v in others)})"
+    return match
+
+
 def view_tests(
-    contract: Contract, mart: Contract
+    contract: Contract, mart: Contract, ds: Dataset
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A view's product tests. Errors: its row count equals the mart's rows that its where keeps, and its where
     column holds only the declared values (it can't fail while the where stands; it guards the SQL against a later
@@ -2041,14 +2053,13 @@ def view_tests(
     column_tests: dict[str, list[dict[str, Any]]] = {}
     if where is not None:
         column, values = where
-        folded = f"lower(trim({_q(column)})) in ({', '.join(_lit(v.strip().lower()) for v in values)})"
         tests.append(
             {
                 "dbt_expectations.expect_table_row_count_to_equal_other_table": {
                     "name": f"{contract.id}_no_respelt_{column}_left_out",
                     "arguments": {
                         "compare_model": f"ref('{view['model']}')",
-                        "compare_row_condition": folded,
+                        "compare_row_condition": _left_out_match(mart, ds, column, values),
                     },
                     "config": {"severity": "warn"},
                 }
@@ -4619,7 +4630,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         layer = model_layer(contract)
         if mart_view(contract) is not None:
             mart, ds = view_mart(contract, by_id, registry)
-            tests, column_tests = view_tests(contract, mart)
+            tests, column_tests = view_tests(contract, mart, ds)
             out[MODELS_DIR / layer / f"{contract.id}.sql"] = view_sql(contract, str(path), mart, ds)
             out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
                 contract,

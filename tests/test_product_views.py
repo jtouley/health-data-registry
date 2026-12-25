@@ -6,6 +6,7 @@ import copy
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 import yaml
 
@@ -98,7 +99,7 @@ def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_ma
     # Every mart column is selected under its own name, the snapshot and raw sha256 included.
     for column in mart.columns:
         assert f'"{column.name}" as "{column.name}"' in sql
-    tests, columns = tg.view_tests(view, mart)
+    tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
 
@@ -116,7 +117,7 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     assert not any(word in sql.lower() for word in ("sum(", "case ", "cast(", "group by", "coalesce("))
     for name in ("week_cases_flag_meaning", "week_cases_status", "is_total_row", "snapshot_id", "raw_sha256"):
         assert f'"{name}" as "{name}"' in sql
-    tests, columns = tg.view_tests(view, mart)
+    tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args["compare_model"] == "ref('fct_cdc_nndss_weekly')"
     assert args["compare_row_condition"].startswith('"condition" in (')
@@ -136,13 +137,42 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     assert respelt["config"] == {"severity": "warn"}
 
 
+def test_the_respelling_warning_passes_over_another_label_the_catalog_lists() -> None:
+    # The catalog lists two Coccidioidomycosis totals that differ only in letter case, each its own series: a view
+    # that keeps one must not count the other as a respelling, and must still count a real one.
+    kept, other = "Coccidioidomycosis, Total", "Coccidioidomycosis, total"
+    labels = REGISTRY.get("cdc_nndss_weekly").entry.conditions.labels
+    assert kept in labels and other in labels
+    doc = _doc("sti_nndss_weekly")
+    _custom(doc, "view")["value"]["where"]["in"] = [kept]
+    view = _contract(doc)
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    tests, _columns = tg.view_tests(view, mart, ds)
+    condition = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"][
+        "compare_row_condition"
+    ]
+    db = duckdb.connect()
+
+    def matched(*rows: str) -> int:
+        db.execute("create or replace table mart (condition varchar)")
+        db.executemany("insert into mart values (?)", [[r] for r in rows])
+        found = db.execute("select count(*) from mart where " + condition).fetchone()
+        assert found is not None
+        return int(found[0])
+
+    # The view holds the one kept row: the counts agree, so nothing warns.
+    assert matched(kept, other) == 1
+    # A respelt label matches too, so the counts differ and the test warns.
+    assert matched(kept, other, "COCCIDIOIDOMYCOSIS, TOTAL ") == 2
+
+
 def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> None:
     view = MODELS["sti_us_annual"]
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
     assert "-- A data product view: every row of fct_cdc_sti_annual, none changed, added or summed" in sql
-    tests, columns = tg.view_tests(view, mart)
+    tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
     # The mart's candidate key is carried onto the view, as a warning.
@@ -564,8 +594,8 @@ def test_a_view_candidate_key_is_its_marts_or_its_own_when_the_mart_has_none() -
     )
     # The mart declares none: the view's own key is watched.
     view = MODELS["cauris_nndss_weekly"]
-    mart, _ds = tg.view_mart(view, MODELS, REGISTRY)
-    tests, _columns = tg.view_tests(view, mart)
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    tests, _columns = tg.view_tests(view, mart, ds)
     key = next(t["one_row_per_key"] for t in tests if "one_row_per_key" in t)
     assert key["arguments"]["columns"] == ["reporting_area", "mmwr_year", "mmwr_week", "condition"]
     assert key["config"] == {"severity": "warn"}
