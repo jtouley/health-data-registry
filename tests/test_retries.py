@@ -161,7 +161,8 @@ def test_a_load_tried_again_counts_once_and_waits_its_delays_afresh(
     tried: list[str] = []
 
     def get(url: str) -> Any:
-        tried.append("asked")
+        if "offset=" in url:  # the pages; the publisher's row count is asked first, and fails the same way
+            tried.append("asked")
         raise refusal("timeout")
 
     get.new_try = lambda: tried.append("new")  # type: ignore[attr-defined]

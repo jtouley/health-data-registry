@@ -1,0 +1,309 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_imm_covid_state_coverage
+name: Michigan COVID-19 immunization coverage by week, statewide (MDHHS)
+version: 0.1.2
+status: draft
+domain: infectious_disease
+description:
+  purpose: Statewide COVID-19 immunization coverage by week.
+  usage: Read one week. Never add coverage across weeks. The current-season week label without a year is not
+    used; the date field with a year is.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
+    stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_imm_covid_state_coverage
+  physicalName: mdhhs_resp_imm_covid_state_coverage
+  physicalType: table
+  logicalType: object
+  description: One row is one week of statewide COVID-19 immunization coverage, on the current-season chart
+    or the earlier-seasons chart.
+  dataGranularityDescription: One row is one week of statewide COVID-19 immunization coverage, on the current-season
+    chart or the earlier-seasons chart.
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+      datasetStatus:
+        status: may be revised
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a
+          vaccine is given and when it is reported to MCIR.'
+        source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    description: Every row is this vaccine. The week is the point's own week-ending date.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The date that ends the week, as the chart's data carry it with the point; the chart's axis
+      places earlier seasons on the current year, so the axis date is not read.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: sourceField
+      value: ATTR(Week End Date) (alias)
+    - property: dateFormat
+      value: '%m/%d/%Y'
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The season label on the row.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Season) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Cumulative coverage as the chart's data carry it. The page axis says Coverage (%).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative Cvg) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+    - property: measureMeaning
+      value:
+        is: Cumulative immunization coverage as the chart's data carry it.
+        isNot: 'Not a count of cases: it is immunization coverage, and it is never added across weeks, places
+          or vaccines.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative Cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: coverage
+  - name: coverage_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The coverage text the chart shows, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: coverage_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: coverage_shown
+  - name: doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The cumulative count the chart carries. The Summary tab words the statewide figure as people
+      vaccinated, the doses charts as doses.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: doses
+  - name: doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of doses, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: doses
+  - name: population
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The population the chart uses with coverage.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Population) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: people
+  - name: population_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of population, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Population) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: population
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, week_ending.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, week_ending FROM {object} GROUP BY worksheet, week_ending
+      HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one row
+      must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (coverage_shown
+      IS NOT NULL AND coverage_shown_flag IS NOT NULL) OR (doses IS NOT NULL AND doses_flag IS NOT NULL) OR
+      (population IS NOT NULL AND population_flag IS NOT NULL) OR (coverage IS NOT NULL AND coverage_shown_flag
+      IS NOT NULL)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan COVID-19 immunization coverage by week.
+    https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg?:embed=y&:showVizHome=no
+    read: 'COVID Trend Covg State - All: week dates with a year, cumulative coverage, doses, population, and
+      the coverage text the chart shows.'
+- property: openQuestions
+  value:
+  - Does the cumulative count (SUM(Cumulative)) count doses or people? The Summary tab words the statewide
+    figure as people vaccinated; the doses charts are titled Doses Administered.

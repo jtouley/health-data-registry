@@ -20,7 +20,7 @@ grain: One row is one Detroit ZIP code, with the COVID-19 case count and the cas
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard
 citation: City of Detroit Health Department. COVID-19 cases and rates by Detroit ZIP code (Detroit Health
@@ -50,8 +50,7 @@ caveats:
   if a clinician asks for a Detroit total of these ZIP rows; whether every Detroit ZIP is on the map is
   not confirmed.
 - Map outlines and coordinates are not kept.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
   causes:

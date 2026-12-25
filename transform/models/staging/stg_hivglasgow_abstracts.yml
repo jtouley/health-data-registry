@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_hivglasgow_abstracts
-  description: One row per abstract DOI.
+  description: 'One row per abstract DOI. Staging reshapes the raw load (inline_markup): one row per raw row; no
+    row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,9 +14,14 @@ models:
   meta:
     contract: contracts/hivglasgow_abstracts.odcs.yaml
     contract_id: hivglasgow_abstracts
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: &id001
     - doi
+    staging_extensions:
+    - name: inline_markup
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
       name: stg_hivglasgow_abstracts_one_row_per_doi
@@ -90,8 +96,9 @@ models:
       missing_codes: []
   - name: title
     data_type: varchar
-    description: The abstract's title as Crossref gives it (markup removed), number included when the title carries
-      one.
+    description: The abstract's title as Crossref gives it (markup removed; a superscript is written after ^, as
+      in 10^5, or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), number included when the
+      title carries one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -276,9 +283,10 @@ models:
       missing_codes: []
   - name: abstract_text
     data_type: varchar
-    description: 'The abstract''s text, markup removed, kept whenever an API returns it, whatever its licence (the
-      maintainer''s decision of 23 Dec 2026); empty when no API gives one. For 2010 it is the congress line (name
-      and dates), not the abstract: read that year''s abstracts at their links.'
+    description: 'The abstract''s text, markup removed (a superscript is written after ^, as in 10^5, or a footnote
+      mark as in Smith^1; ordinals and trademark signs have no ^), kept whenever an API returns it, whatever its
+      licence (the maintainer''s decision of 23 Dec 2026); empty when no API gives one. For 2010 it is the congress
+      line (name and dates), not the abstract: read that year''s abstracts at their links.'
     meta:
       logical_type: string
       physical_type: VARCHAR
