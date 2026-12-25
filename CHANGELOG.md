@@ -20,6 +20,9 @@ missing, and says more about what a comparison or trend can support.
   Escherichia coli"): "HIV infection" missed some figures, new diagnoses included.
 - A rate, comparison, trend, age adjustment or unusual-week check: it did not say what the data checks had found.
 - A range of years: a year with no figure for your place was skipped without a word.
+- A crude or age-adjusted rate from a very large count: the lower end of its 95% interval was too high (by 0.3 cases
+  at 250,000, by 990 at 10 million).
+- A provisional or part-year figure set beside GBD's: it was offered as a possible counterpart.
 
 ### Changed
 
@@ -60,6 +63,9 @@ Speed:
   wherever the publisher gives the group's own rate, percent or estimate. No rate is worked out from a group's count.
 - `describe_dataset` says how to read a source's figures, what not to do with them and which questions they answer,
   for Detroit's and Michigan's dashboards, many CDC and NCHS tables, the conference abstracts and Census populations.
+- **More case reports.** Published case reports now also cover infections in organ and stem cell transplant
+  patients, in pregnancy, after travel and in immunosuppressed patients (HIV included). Until each year has been read
+  again, answers say it is only partly covered.
 - A list of conference abstracts says how to check whether one became a paper, and the setup guide covers the
   optional OpenAlex connector.
 - Answers say when CDC counts more rows than were loaded, when a source has far fewer rows than in the last release,
@@ -71,6 +77,15 @@ Speed:
 ### Fixed
 
 - **Missing years are said.** For example: "CDC's file has no figure for Michigan for 2022."
+- **Exact 95% intervals** are right at any count, and a percent change's interval is worked out from unrounded
+  bounds.
+- **GBD comparisons.** A provisional or part-year figure is no longer shown as a possible counterpart of GBD's figure
+  for the year; the row says why.
+- **Vaccine questions** find coverage figures: "Tdap coverage among adolescents" lists the right source first, a
+  vaccine's name alone says which coverage figures there are, and "up to date" is read as one phrase.
+- **British and American spellings and plurals** (hospitalisation, gonorrhoea, vaccine) find the same sources.
+- The list of sources names every place level you can ask for (region, city and WHO region were missing), and source
+  descriptions no longer point to the registry's internal field names.
 - **Everyday names find the same figures** as the publisher's own name for the condition.
 - **Michigan's weekly COVID-19 and influenza immunization coverage** is answered again.
 - **Conference abstracts** keep superscripts (10^5, not "10 5" or 105) and symbols such as "<", and abstracts already
