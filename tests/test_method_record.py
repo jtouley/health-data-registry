@@ -144,3 +144,18 @@ def test_a_merged_value_is_a_list_only_when_pages_differ() -> None:
         merge_provenance(read, {"k": value})
     assert json.loads(read["k"]) == ['["x"]', '["y"]', "z"]
     assert copy.deepcopy(read) == read  # a manifest's method is copied (dataclasses.asdict)
+
+
+def test_a_refresh_keeps_both_values_two_pages_give_one_key(
+    registry: Registry, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """#737, for a stored load: the manifest names every member, not the last page's alone."""
+    from health_data_registry.crawl import _Read
+
+    ds = registry.get("toy_cases")
+    pages = _pages_with([{"member": "a.csv"}, {"member": "b.csv"}], [])()
+    read = _Read()
+    read.take(
+        ds, tmp_path, [SimpleNamespace(person_level="", rejected=(), **vars(p)) for p in pages], tmp_path
+    )
+    assert read.provenance == {"member": '["a.csv", "b.csv"]'}
