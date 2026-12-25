@@ -1,0 +1,65 @@
+# The start page and user guide (site/, written by `make docs` from docs/site.yaml) on GitHub Pages (#1245).
+#
+# A change to the site, on a pull request or on main, runs the accessibility and broken-link checks; on main it then
+# deploys the committed folder. Nothing is built here, and these checks are not required ones: they run only when the
+# site changes, and add nothing to ci.yml.
+#
+# Owner step, once: Settings > Pages > Source: "GitHub Actions", then run this workflow by hand.
+name: Pages
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["site/**", "tools/site_check/**", "scripts/check_site_links.py", ".github/workflows/pages.yml"]
+  push:
+    branches: [main]
+    paths: ["site/**", "tools/site_check/**", "scripts/check_site_links.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One deploy at a time, never cancelled half way; a pull request's newer push cancels its older check.
+  group: pages-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Accessibility and links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Accessibility, light and dark, 320 px and desktop (the runner's Chrome)
+        working-directory: tools/site_check
+        run: |
+          npm ci --ignore-scripts
+          node axe.mjs
+      - name: Broken links
+        run: python3 -I scripts/check_site_links.py --outside
+
+  deploy:
+    name: Deploy
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

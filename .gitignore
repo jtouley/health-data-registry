@@ -32,3 +32,4 @@ sitemaps/
 !.claude/skills/odcs-context/
 !.claude/skills/odcs-data-contracts/
 tools/jscpd/node_modules/
+tools/site_check/node_modules/
