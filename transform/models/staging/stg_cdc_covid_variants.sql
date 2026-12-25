@@ -8,9 +8,9 @@ select
   CASE WHEN trim("modeltype") <> '' THEN "modeltype" END AS "model_type",
   CASE WHEN trim("time_interval") <> '' THEN "time_interval" END AS "time_interval",
   TRY_CAST(TRY_CAST(NULLIF(trim("creation_date"), '') AS TIMESTAMP) AS DATE) AS "release_date",
-  TRY_CAST(NULLIF(trim("share"), '') AS DOUBLE) AS "share",
-  TRY_CAST(NULLIF(trim("share_lo"), '') AS DOUBLE) AS "share_lower",
-  TRY_CAST(NULLIF(trim("share_hi"), '') AS DOUBLE) AS "share_upper",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("share"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("share") END AS DOUBLE), 'inf'), '-inf') AS "share",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("share_lo"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("share_lo") END AS DOUBLE), 'inf'), '-inf') AS "share_lower",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("share_hi"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("share_hi") END AS DOUBLE), 'inf'), '-inf') AS "share_upper",
   "count_lt10" AS "reliability_flag",
   "_snapshot_id",
   "_raw_sha256"
