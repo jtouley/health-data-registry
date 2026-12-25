@@ -86,4 +86,5 @@ STORED = (
     "nchs_covid_deaths_age_state",
     "nchs_covid_deaths_week_state",
     "nchs_resp_deaths_pct",
+    "nchs_resp_deaths_week_age",
 )

@@ -13277,6 +13277,124 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: nchs_resp_deaths_week_age
+    description: 'Raw records of Provisional Death Counts for Influenza, Pneumonia, and COVID-19 by Week and Age
+      Group as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
+      pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group
+      - covid_19_deaths
+      - data_as_of
+      - end_week
+      - footnote
+      - group
+      - indicator
+      - influenza_deaths
+      - jurisdiction
+      - mmwrweek
+      - mmwryear
+      - pneumonia_deaths
+      - pneumonia_influenza_or_covid
+      - pneumonia_or_influenza
+      - start_week
+      - total_deaths
+      - week_ending_date
+      live_only: false
+    columns:
+    - name: age_group
+      data_type: varchar
+      description: 'Publisher field age_group, as text; read into age_group (The age group (column ''Age Group''):
+        ''All Ages'', ''0-17 years'', ''18-64 years'' or ''65 years and over''.)'
+    - name: covid_19_deaths
+      data_type: varchar
+      description: Publisher field covid_19_deaths, as text; read into covid_19_deaths (Deaths involving COVID-19
+        (ICD-10 code U07.1) in the week, jurisdiction and age group (column 'COVID-19 Deaths'). Empty where NCHS
+        suppressed a count from 1 to 9 (never shown as 0; a published 0 is a real 0).)
+    - name: data_as_of
+      data_type: varchar
+      description: 'Publisher field data_as_of, as text; read into data_as_of (The date NCHS drew these provisional
+        counts (column ''Data As Of'': date of analysis), written month/day/year by NCHS; the same in every row.)'
+    - name: end_week
+      data_type: varchar
+      description: 'Publisher field end_week, as text; read into end_date (The last day, a Saturday, of the week
+        (column ''End Week'': last date of data period).)'
+    - name: footnote
+      data_type: varchar
+      description: 'Publisher field footnote, as text; read into footnote (NCHS''s suppression note exactly as published
+        (column ''Footnote'': suppressed counts (1-9)). When present, one or more death counts in the row were suppressed
+        and are empty.)'
+    - name: group
+      data_type: varchar
+      description: 'Publisher field group, as text; read into period_group (The kind of period the row counts (column
+        ''Group''): ''By Week'' in every row of this table.)'
+    - name: indicator
+      data_type: varchar
+      description: 'Publisher field indicator, as text; read into indicator (How the week is dated (column ''Indicator''):
+        ''Week-ending'' in every row.)'
+    - name: influenza_deaths
+      data_type: varchar
+      description: Publisher field influenza_deaths, as text; read into influenza_deaths (Deaths with influenza
+        (ICD-10 codes J09-J11) in the week, jurisdiction and age group (column 'Influenza Deaths'). Empty where
+        NCHS suppressed a count from 1 to 9 (never shown as 0; a published 0 is a real 0).)
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (Where the people who died lived
+        (column ''Jurisdiction'': jurisdiction of residence): the United States, a state, the District of Columbia,
+        New York City or one of the ten HHS regions, as NCHS names it. Puerto Rico is not in the table.)'
+    - name: mmwrweek
+      data_type: varchar
+      description: Publisher field mmwrweek, as text; read into mmwr_week (The MMWR week number, 1 to 53 (column
+        'MMWRweek').)
+    - name: mmwryear
+      data_type: varchar
+      description: Publisher field mmwryear, as text; read into mmwr_year (The MMWR year of the week (column 'MMWRyear'),
+        2020 to 2023 in this table.)
+    - name: pneumonia_deaths
+      data_type: varchar
+      description: Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths with pneumonia
+        (ICD-10 codes J12.0-J18.9) in the week, jurisdiction and age group (column 'Pneumonia Deaths'). Empty where
+        NCHS suppressed a count from 1 to 9 (never shown as 0; a published 0 is a real 0).)
+    - name: pneumonia_influenza_or_covid
+      data_type: varchar
+      description: Publisher field pneumonia_influenza_or_covid, as text; read into pneumonia_influenza_or_covid
+        (Deaths with pneumonia, influenza or COVID-19 (ICD-10 codes J12.0-J18.9, J09-J11, U07.1) in the week, jurisdiction
+        and age group (column 'Pneumonia, Influenza, or COVID-19 Deaths'). Empty where NCHS suppressed a count from
+        1 to 9 (never shown as 0; a published 0 is a real 0).)
+    - name: pneumonia_or_influenza
+      data_type: varchar
+      description: Publisher field pneumonia_or_influenza, as text; read into pneumonia_or_influenza (Deaths with
+        pneumonia or influenza (NCHS gives no ICD codes for this column) in the week, jurisdiction and age group
+        (column 'Pneumonia or Influenza'). Empty where NCHS suppressed a count from 1 to 9 (never shown as 0; a
+        published 0 is a real 0).)
+    - name: start_week
+      data_type: varchar
+      description: 'Publisher field start_week, as text; read into start_date (The first day, a Sunday, of the week
+        (column ''Start Week'': first date of data period).)'
+    - name: total_deaths
+      data_type: varchar
+      description: Publisher field total_deaths, as text; read into total_deaths (Deaths from all causes in the
+        week, jurisdiction and age group (column 'Total Deaths'). Empty where NCHS suppressed a count from 1 to
+        9 (never shown as 0; a published 0 is a real 0).)
+    - name: week_ending_date
+      data_type: varchar
+      description: Publisher field week_ending_date, as text; read into week_ending_date (The Saturday that ends
+        the week (column 'Week Ending Date').)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: who_gho_country
     description: 'Raw records of WHO Global Health Observatory COUNTRY dimension: country and area codes, names
       and WHO region as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide

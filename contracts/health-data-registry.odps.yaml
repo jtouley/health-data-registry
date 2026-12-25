@@ -1035,6 +1035,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: nchs_resp_deaths_week_age
+    description: NCHS provisional weekly counts of deaths involving COVID-19, pneumonia and influenza by state, HHS region and age group of residence, weeks of 2020 to October 2023.
+    type: tables
+    version: 0.1.0
+    contractId: nchs_resp_deaths_week_age
+    customProperties:
+    - property: hosted
+      value: true
   - name: who_gho_country
     description: 'WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region'
     type: tables
