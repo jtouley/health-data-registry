@@ -1161,6 +1161,16 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_leprosy_new_cases
+    description: New leprosy cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_leprosy_new_cases
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_malaria_deaths
     description: WHO estimated number of malaria deaths. Listed, not hosted (WHO's dataset terms).
     type: tables
