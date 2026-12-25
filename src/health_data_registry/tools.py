@@ -1502,13 +1502,13 @@ def _with_review(calls: Iterable[str], used: Iterable[GbdCause]) -> list[str]:
 
 
 def _matches_to(registry: Registry, named: Iterable[tuple[str, str | None]]) -> list[GbdCause]:
-    """For each (cause, pathogen) a GBD call is built from, the catalog match it rests on: a reviewed one where any
-    source's entry for that pair is reviewed, else an unreviewed one."""
+    """For each (cause, pathogen) a GBD call is built from, the catalog match it rests on: an unreviewed one where any
+    source's entry for that pair is unreviewed, since the call doesn't say which source's match it came from."""
     rows = [g for ds in registry for g in ds.entry.gbd.causes]
     out: list[GbdCause] = []
     for cause, pathogen in named:
         same = [g for g in rows if g.cause == cause and pathogen in (None, g.pathogen)]
-        out += sorted(same, key=lambda g: g.reviewed is None)[:1]
+        out += sorted(same, key=lambda g: g.reviewed is not None)[:1]
     return out
 
 

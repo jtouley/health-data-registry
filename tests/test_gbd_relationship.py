@@ -9,6 +9,7 @@ as its counterpart. Synthetic rows only (hard rule 5); no IHME call is made.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import re
 from collections.abc import Callable
 from datetime import date
@@ -610,3 +611,14 @@ def test_several_unreviewed_causes_are_one_sentence_and_a_mixed_answer_names_the
     checked = hep_a.model_copy(update={"reviewed": date(2026, 12, 1)})
     assert tools.gbd_review_notes([checked, hep_b]) == [f"{UNREVIEWED[:-1]}: Acute hepatitis B."]
     assert tools.gbd_review_notes([checked]) == [] == tools.gbd_review_notes([])
+
+
+@pytest.mark.parametrize("reviewed_first", [True, False])
+def test_one_sources_review_does_not_stand_for_anothers_match(reviewed_first: bool, tmp_path: Path) -> None:
+    """A call built from a cause's name doesn't say whose match it rests on, so one unreviewed match is enough."""
+    reg, _ = _toy(tmp_path / "open")
+    done, _ = _toy(tmp_path / "reviewed", catalog=ALL_REVIEWED)
+    ds, checked = reg.get("toy_cases"), done.get("toy_cases")
+    two = {"a": checked, "b": ds} if reviewed_first else {"a": ds, "b": checked}
+    both = dataclasses.replace(reg, datasets=two)
+    assert _said(tools.gbd_burden_calls(both, "lower respiratory infections", [], 2023, "dalys")) == 1
