@@ -11,8 +11,16 @@ dataset: cdc_abcs_group_a_strep
 # in the label, as 0.2.0 said): get_series shows place_coverage beside every row, and pneumococcal's labels never had it.
 # 0.4.0: CDC's case rates by age and sex, declared as breakdowns, so get_series answers a question about an age group or women from CDC's own rows.
 # 0.6.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
-# 0.7.0: the case and death series and metrics say which years' counts CDC's reports print as national estimates.
+# 0.7.0: the case and death series and metrics say which years' counts CDC's reports print as national estimates. Other names clinicians use (condition_synonyms).
 version: 0.7.0
+# Other names clinicians use for the publisher's labels, each with CDC's words for it.
+condition_synonyms:
+  - synonym: "group A strep"
+    labels: ["group A Streptococcus", "Group A Streptococcus"]
+    kind: other_name
+    source: "https://www.cdc.gov/group-a-strep/about/index.html"
+    quote: "Group A Streptococcus (group A strep bacteria)"
+    note: "CDC calls group A Streptococcus 'group A strep'."
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the syndrome rows start in 2001 and the number of isolates tested in 2006, so an earlier answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: group A Streptococcus (written 'group A Streptococcus', or 'Group A Streptococcus' on some rows of 2019 to 2022)."}

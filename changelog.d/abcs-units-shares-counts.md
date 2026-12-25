@@ -10,4 +10,4 @@
 
 ### Added
 
-- ABCs group B streptococcus can be asked for as "GBS".
+- ABCs streptococci can be asked for as "group A strep", "group B strep" or "GBS".
