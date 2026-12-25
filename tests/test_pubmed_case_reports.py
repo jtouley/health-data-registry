@@ -580,10 +580,55 @@ def test_a_renamed_organism_is_found_under_either_name(
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
     assert len(_named(out)) == 1
     said = " ".join(out["notes"])  # type: ignore[index]
-    assert "Also searched as" in said and "https://pubmed.ncbi.nlm.nih.gov/?term=" in said
+    assert "was also searched as" in said and "https://pubmed.ncbi.nlm.nih.gov/?term=" in said
 
 
 def test_an_unrelated_condition_has_no_other_names(catalogue: Registry, tmp_path: Path) -> None:
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="Bartonella", fmt="json")
-    assert "Also searched as" not in " ".join(out["notes"])  # type: ignore[index]
+    assert "was also searched as" not in " ".join(out["notes"])  # type: ignore[index]
+
+
+def test_an_abbreviated_species_is_never_split_into_its_letter(catalogue: Registry, tmp_path: Path) -> None:
+    other = article(
+        "1", title="Aneurysm from Mycobacterium bovis", abstract=((None, "The patient's aneurysm."),)
+    )
+    _harvest(catalogue, tmp_path, {"1": (2024, other)})
+    for asked in ("Streptococcus gallolyticus aneurysm", "S. bovis aneurysm"):
+        out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
+        assert _named(out) == []
+
+
+def test_the_note_and_the_pubmed_search_cover_every_name_and_filter(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    records = {
+        "1": (2024, article("1", title="Streptococcus bovis endocarditis")),
+        "2": (2024, article("2", title="Endocarditis of the valve: Streptococcus bovis")),
+    }
+    _harvest(catalogue, tmp_path, records)
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="Streptococcus gallolyticus endocarditis",
+        years="2024", fmt="json",
+    )  # fmt: skip
+    said = " ".join(out["notes"])  # type: ignore[index]
+    assert "1 listed here hold 'Streptococcus gallolyticus endocarditis' or one of those names" in said
+    assert "not exact synonyms" in said and "same organism" not in said
+    link = re.search(r"https://pubmed\S+", said)
+    assert link is not None
+    term = parse_qs(urlsplit(link.group()).query)["term"][0]
+    assert "gallolyticus" in term and "Streptococcus bovis endocarditis" in term and "2024:2024[dp]" in term
+
+
+def test_two_renamed_names_are_both_searched_and_a_name_is_never_split(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    apart = article("2", title="Aortic repair", abstract=((None, "A transcatheter procedure on a valve."),))
+    records = {
+        "1": (2024, article("1", title="TAVI endocarditis due to Propionibacterium acnes")),
+        "2": (2024, apart),
+    }
+    _harvest(catalogue, tmp_path, records)
+    for asked in ("TAVR endocarditis due to Cutibacterium acnes", "TAVI"):
+        out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
+        assert len(_named(out)) == 1, asked

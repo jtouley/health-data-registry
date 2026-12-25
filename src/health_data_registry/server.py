@@ -729,7 +729,8 @@ def build_server(
         """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI
         and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with
         its link and where its record came from. record_type says which each one is. The case reports held are those about infections of the
-        heart, heart valves and large vessels; no match there doesn't mean none was published.
+        heart, heart valves, large vessels and their devices (and reports with a heart-assist device and any
+        infection); no match there doesn't mean none was published.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,

@@ -56,7 +56,7 @@ class Vocabulary:
     outlook_outcomes: tuple[str, ...]
     literature_words: frozenset[str]
     search_filler: frozenset[str]
-    search_names: tuple[tuple[tuple[str, ...], str], ...]  # (names meaning the same, source)
+    search_names: tuple[tuple[tuple[str, ...], str, str], ...]  # (names searched together, relation, source)
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
     place_lead: frozenset[str]
@@ -72,20 +72,25 @@ def _words_of(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
     return tuple(w.strip().lower() for w in got)
 
 
-def _name_groups(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], str], ...]:
+def _name_groups(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], str, str], ...]:
     groups = raw.get("search_names")
     if (
         not isinstance(groups, list)
         or not groups
         or not all(
-            isinstance(g, Mapping) and isinstance(g.get("source"), str) and len(g.get("names") or []) > 1
+            isinstance(g, Mapping)
+            and all(isinstance(g.get(k), str) and g[k] for k in ("relation", "source"))
+            and len(g.get("names") or []) > 1
             for g in groups
         )
     ):
         raise VocabularyError(
-            f"{VOCABULARY_FILE}: 'search_names' must list each group's names (two or more) and source"
+            f"{VOCABULARY_FILE}: 'search_names' must list each group's names (two or more), relation and source"
         )
-    return tuple((_words_of(g, "names"), g["source"]) for g in groups)
+    for g in groups:
+        _words_of(g, "names")  # refuses a name that isn't text
+    # As written in the file, so an answer says "S. bovis" and "TAVR", not the lower-cased form.
+    return tuple((tuple(g["names"]), g["relation"], g["source"]) for g in groups)
 
 
 def parse_vocabulary(raw: Any) -> Vocabulary:

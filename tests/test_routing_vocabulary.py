@@ -20,7 +20,7 @@ def _raw() -> dict[str, Any]:
         "outlook": {"verbs": list(v.outlook_verbs), "outcomes": list(v.outlook_outcomes)},
         "literature_words": sorted(v.literature_words),
         "search_filler": sorted(v.search_filler),
-        "search_names": [{"names": list(n), "source": s} for n, s in v.search_names],
+        "search_names": [{"names": list(n), "relation": r, "source": s} for n, r, s in v.search_names],
         "literature_connectors": [{"id": i, "name": n} for i, n in v.literature_connectors],
         "not_a_meeting": sorted(v.not_a_meeting),
         "place_lead": sorted(v.place_lead),
@@ -65,7 +65,10 @@ def test_a_missing_or_empty_word_list_is_refused(key: str) -> None:
         coverage.parse_vocabulary(raw)
 
 
-@pytest.mark.parametrize("bad", [None, [], [{"names": ["one"], "source": "x"}], [{"names": ["a", "b"]}]])
+@pytest.mark.parametrize(
+    "bad",
+    [None, [], [{"names": ["one"], "relation": "r", "source": "x"}], [{"names": ["a", "b"], "source": "x"}]],
+)
 def test_a_name_group_needs_two_names_and_a_source(bad: Any) -> None:
     raw = _raw()
     raw["search_names"] = bad
