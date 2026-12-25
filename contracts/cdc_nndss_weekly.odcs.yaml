@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.9.0
+version: 0.11.0
 status: draft
 domain: infectious_disease
 description:
@@ -103,7 +103,7 @@ schema:
           organismResistance: null
           period: [year, week]
           provisionalFlag: null
-        description: "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a column; for some conditions it is in the label (structural, from the publisher's own labels, read 24 Nov 2026): 14 labels end in ', Confirmed' and 11 in ', Probable', each its own series, and 5 end in ', Total' or ', total': 3 beside Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings, and Novel Influenza A virus infections), and 2 that name no case status (Q fever, Total beside Acute and Chronic, so a total of subtypes, not of case statuses; Carbapenemase-Producing Organisms (CPO), Total, with no parts published). That a Total label holds the series beside it is read from the label, not checked against the counts. Every other label does not say which case statuses its count includes, and whether some of them overlap a status or Total label of the same condition is not confirmed (see openQuestions). Organism is part of the label for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting year per the dataset footnote, not a column."
+        description: "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a column; for some conditions it is in the label (structural, from the publisher's own labels, read 24 Nov 2026): 14 labels end in ', Confirmed' and 11 in ', Probable', each its own series, and 5 end in ', Total' or ', total': 3 beside Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings, and Novel Influenza A virus infections), and 2 that name no case status (Q fever, Total beside Acute and Chronic, so a total of subtypes, not of case statuses; Carbapenemase-Producing Organisms (CPO), Total, with no parts published). That a Total label holds the series beside it was checked against the counts on 2026-12-25 (2022 to 2026): this week's counts (m1) match wherever the total and both parts have a number; year-to-date counts (m3) differ by 1 or 2 cases in six Coccidioidomycosis rows; Novel Influenza A virus infections can't be compared, because its Probable label has no number. Every other label does not say which case statuses its count includes, and whether some of them overlap a status or Total label of the same condition is not confirmed (see openQuestions). Organism is part of the label for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting year per the dataset footnote, not a column."
     quality:
       - id: rows_raw_to_staging
         type: custom
@@ -119,6 +119,13 @@ schema:
         dimension: consistency
         severity: error
         description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which joins each area's usual heading to the tables printedUnder lists as outOfOrder, one heading an area, and filters nothing, so it checks our code (that the join repeats no row), not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
+      - id: one_row_per_area_year_week_and_condition
+        dimension: uniqueness
+        severity: error
+        type: sql
+        query: "SELECT COUNT(*) FROM (SELECT states, year, week, label FROM {object} GROUP BY states, year, week, label HAVING count(*) > 1) AS d"
+        mustBe: 0
+        description: "A reporting area, MMWR year, week and condition that appears on more than one row, so a sum would take its count twice. CDC states no row key; no combination repeated in 2022 to 2026 (checked 2026-12-25)."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -227,9 +234,9 @@ schema:
             dimension: coverage
             severity: warn
             type: sql
-            query: "SELECT COUNT(DISTINCT label) FROM {object} WHERE label IN ('Candida auris, clinical', 'Candida auris, screening')"
+            query: "SELECT COUNT(DISTINCT label) FROM {object} WHERE label IN ('Candida auris, clinical', 'Candida auris, screening') AND year * 100 + week = (SELECT max(year * 100 + week) FROM {object})"
             mustBe: 2
-            description: "Both C. auris labels that the review queue flag_cauris_clinical_screening_swap, the notIncidence declaration and the incidenceCounterpart declaration read by name are still published (they were in the live data on 2026-11-24); if CDC renames one, the queue would go quiet, screening rates would lose their 'screening detections, not incidence' label, or the clinical rate given beside a screening rate would disappear, without this warning."
+            description: "Both C. auris labels are in the latest MMWR week of this copy. The review queue flag_cauris_clinical_screening_swap, notIncidence and incidenceCounterpart read them by exact name; if CDC renames one, screening rows would leave their series, or lose the 'screening detections, not incidence' label. A warning, not an error: a failed error rule only qualifies an answer and holds nothing back (ADR 0018), so raising it would change nothing but the wording (#307)."
       - name: m1
         physicalType: BIGINT
         logicalType: integer
@@ -247,6 +254,27 @@ schema:
             dimension: consistency
             severity: error
             description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which joins each area's usual heading to the tables printedUnder lists as outOfOrder, one heading an area, and filters nothing, so it checks our code (that the join repeats no row), not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
+          - id: m1_total_equals_its_areas
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT coalesce(max(abs(gap)), 0) FROM (SELECT sum(m1) FILTER (WHERE upper(location2) = 'TOTAL') - coalesce(sum(m1) FILTER (WHERE nullif(trim(location1), '') IS NOT NULL OR replace(upper(location2), '.', '') = 'NON-US RESIDENTS'), 0) AS gap FROM {object} GROUP BY year, week, label) AS t"
+            mustBe: 0
+            description: "The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents, for one condition and week (this week's cases, m1). Exact in every week checked on 2026-12-25; a difference means an area's count and the total were not updated together, so compare with CDC's own table."
+          - id: m1_heading_equals_its_areas
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM (SELECT year, week, label, block FROM (SELECT year, week, label, m1, location1, location2, count(nullif(trim(location2), '')) OVER (PARTITION BY year, week, label ORDER BY sort_order) AS block FROM {object} WHERE NOT (year = 2023 AND week = 12)) AS h GROUP BY year, week, label, block HAVING count(nullif(trim(location1), '')) > 0 AND max(m1) FILTER (WHERE nullif(trim(location2), '') IS NOT NULL) IS DISTINCT FROM sum(m1) FILTER (WHERE nullif(trim(location1), '') IS NOT NULL)) AS d"
+            mustBe: 0
+            description: "A census division or US Territories heading whose count for this week (m1) is not the sum of the areas CDC prints under it. An area with a flag has no number and is not read as 0; a heading with no number above areas that have none passes. MMWR 2023 week 12 is not judged: CDC printed its tables in alphabetical order, so no area sits under its heading there."
+          - id: m1_total_label_equals_its_parts
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM (SELECT states, year, week, CASE WHEN label LIKE 'Coccidioidomycosis,%' THEN 'c' WHEN label LIKE 'Novel Influenza A%' THEN 'n' ELSE 'q' END AS family, max(m1) FILTER (WHERE lower(label) LIKE '%, total') AS total, max(m1) FILTER (WHERE label LIKE '%, Confirmed' OR label = 'Q fever, Acute') AS first_part, max(m1) FILTER (WHERE label LIKE '%, Probable' OR label = 'Q fever, Chronic') AS second_part FROM {object} WHERE label IN ('Coccidioidomycosis, Total', 'Coccidioidomycosis, total', 'Coccidioidomycosis, Confirmed', 'Coccidioidomycosis, Probable', 'Novel Influenza A virus infections, Total', 'Novel Influenza A virus infections, Confirmed', 'Novel Influenza A virus infections, Probable', 'Q fever, Total', 'Q fever, Acute', 'Q fever, Chronic') GROUP BY states, year, week, family) AS t WHERE total <> first_part + second_part"
+            mustBe: 0
+            description: "An area and week whose count this week (m1) under a Total label is not the sum of its two parts: Coccidioidomycosis and Novel Influenza A virus infections (Confirmed and Probable) and Q fever (Acute and Chronic). Judged only where all three have a number. All matched on 2026-12-25; Novel Influenza A has never had all three, so it is not yet judged."
           - id: m1_empty_only_where_flagged
             dimension: consistency
             severity: warn
@@ -315,6 +343,13 @@ schema:
           - {property: sourceField, value: m3}
           - {property: unit, value: "1"}
         quality:
+          - id: m3_total_equals_its_areas
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT coalesce(max(abs(gap)), 0) FROM (SELECT sum(m3) FILTER (WHERE upper(location2) = 'TOTAL') - coalesce(sum(m3) FILTER (WHERE nullif(trim(location1), '') IS NOT NULL OR replace(upper(location2), '.', '') = 'NON-US RESIDENTS'), 0) AS gap FROM {object} GROUP BY year, week, label) AS t"
+            mustBe: 0
+            description: "The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents, for one condition and week (year-to-date cases, m3). Exact in every week checked on 2026-12-25; a difference means an area's count and the total were not updated together, so compare with CDC's own table."
           - id: m3_empty_only_where_flagged
             dimension: consistency
             severity: warn
@@ -402,9 +437,9 @@ schema:
             dimension: conformity
             severity: warn
             type: sql
-            query: "SELECT COUNT(*) FROM {object} WHERE sort_order IS NULL OR NOT regexp_full_match(sort_order, '[0-9]{11}')"
+            query: "SELECT COUNT(*) FROM {object} WHERE sort_order IS NULL OR NOT regexp_full_match(sort_order, '[0-9]{11}([.][0-9]{2})?')"
             mustBe: 0
-            description: "Every row's sort_order is filled and 11 digits, as it was in the live data on 2026-12-11 (Legionellosis 2024 week 52 and 2025 week 10). The states printedUnder declaration reads each row's heading in sort_order's text order, which is the printed order only while every value has the same 11 digits; an empty or differently sized sort_order would put a row under the wrong heading and so give it the wrong place level, so this warns on every load instead (#563's review)."
+            description: "Rows whose sort_order is empty or is not 11 digits (year, week and row position), optionally followed by a point and two digits. Only that shape makes its text order the printed order, which the area's heading, and so its place level, is read from. CDC added the two decimals in 2026 weeks 5 to 7 for two conditions (420 rows, checked 2026-12-25); those read in printed order."
 slaProperties:
   - {property: frequency, value: 1, unit: w, driver: analytics}
 customProperties:
@@ -534,7 +569,7 @@ customProperties:
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
       - "Is next year's prior-year year-to-date (m4) a like-for-like restatement of a year's own year-to-date (m3)? Nothing in the codebook says so, and for Candida auris, clinical they differ widely (m3 at the year's last week vs next year's m4 at its last week, live data 2026-11-24: California 2023 1275 vs 551; Georgia 2023 390 vs 191; Georgia 2024 651 vs 365; Michigan 2023 103 vs 110; live data 2026-11-25: United States 2022 1,319 at 2022 week 52 vs 1,001 in the 2023 table; Illinois 2022 165 vs 403). The 2022 gaps run both ways (down for the United States, up for Illinois) across the 2023 change from confirmed and probable to confirmed only (caseStatusByCondition), and CDC doesn't say which status its 2023 table counts for 2022, so the change alone doesn't explain them; no cause is read from a gap's direction. Until a domain reviewer answers (semantic resolution_policy: require_domain_review), both are returned as separate observations (year_end_ytd, provisional; subsequent_year_restatement, unverified_restatement) and neither is called final."
-      - "Supporting evidence for the reviewer on the m3/m4 question, not a verification: for Michigan 2024, CDC's C. auris tracking page shows 184 clinical cases; NNDSS clinical is 174 at year end (m3) and 184 in the next year's table (m4); NNDSS screening is 643 at year end and 689 restated (spec research, branch claude/cauris-source-contracts, commit 1e4740c, docs/sources/c-auris/; not in this branch, not re-checked here). One matching state-year does not show the two count the same thing, and the California 2023 gap (1275 vs 551) is unexplained, so resolution_policy stays require_domain_review."
+      - "Supporting evidence for the reviewer on the m3/m4 question, not a verification: for Michigan 2024, CDC's C. auris tracking page shows 184 clinical cases; NNDSS clinical is 174 at year end (m3) and 184 in the next year's table (m4); NNDSS screening is 643 at year end and 689 restated (docs/sources/c-auris/README.md; not re-checked here). One matching state-year does not show the two count the same thing, and the California 2023 gap (1275 vs 551) is unexplained, so resolution_policy stays require_domain_review."
       - "A year-to-date that had a number and later weeks show only '-' (e.g. Minnesota, Candida auris, clinical, 2025: 1 through week 38, '-' for weeks 39-53): withdrawn, reset or missing? Reported as incomplete until answered."
       - "Licence: the Socrata metadata has no licence field for this dataset; public-domain-us-federal rests on CDC's statement that most of its website's information is in the public domain, 'with a few exceptions' (the licence description). Maintainer to confirm this dataset is not one of the exceptions."
       - "The provisional footnote names reporting years 2024 and 2025; the provisional status of 2026 and the finalization date of earlier years are not stated in the dataset metadata."
@@ -543,6 +578,7 @@ customProperties:
       - "Three conditions are published under two spellings ('Salmonella Paratyphi infection' / 'SalmonellaParatyphi infection'; 'Hepatitis B, acute' / 'Hepatitis, B, acute'; 'Coccidioidomycosis, total' / 'Coccidioidomycosis, Total'), apparently in different years. Is each pair one condition, so the spellings can be read as one series? Until a maintainer declares it, every spelling is returned as its own series with a note naming the others, and they are never added."
       - "Earlier NNDSS weekly years (before 2022) sit in separate per-table Socrata datasets; not covered by this contract."
       - "Case definitions: which CSTE position statement and effective year applies to each condition and MMWR year (e.g. Legionellosis, syphilis stages, TB)? Not in the data. Only the 2023 Candida auris definitions (22-ID-05) are dated in caseDefinitions; the Notice to Data Users also lists revised 2023 definitions for animal rabies, carbapenemase-producing organisms, coccidioidomycosis, COVID-19, gonorrhea and melioidosis. Add the rest from https://ndc.services.cdc.gov/ after a maintainer reads it."
-      - "Case status for labels that don't name one: do those weekly counts include confirmed and probable cases together (per each condition's case definition)? The dataset does not say; until answered, they must be described as 'reported cases' with status unspecified. Labels ending in ', Confirmed' or ', Probable' name their status. A label ending in ', Total' reads as the total of the labels beside it (Confirmed and Probable for Coccidioidomycosis and Novel Influenza A virus infections; Acute and Chronic for Q fever; none published for CPO), so adding it to them may count the same cases twice; that is read from the label, not checked against the counts."
+      - "Case status for labels that don't name one: do those weekly counts include confirmed and probable cases together (per each condition's case definition)? The dataset does not say; until answered, they must be described as 'reported cases' with status unspecified. Labels ending in ', Confirmed' or ', Probable' name their status. A label ending in ', Total' reads as the total of the labels beside it (Confirmed and Probable for Coccidioidomycosis and Novel Influenza A virus infections; Acute and Chronic for Q fever; none published for CPO), so adding it to them may count the same cases twice. Checked against the counts on 2026-12-25 (2022 to 2026): m1 matches wherever all three have a number; m3 differs by 1 or 2 cases in six Coccidioidomycosis rows (why is not stated by CDC); Novel Influenza A virus infections can't be compared."
       - "Labels without a case status beside labels of the same condition that have one: 'Coccidioidomycosis' and 'Novel Influenza A virus infections' beside their Confirmed, Probable and Total labels; 'Carbapenemase-producing carbapenem-resistant Enterobacteriaceae' beside 'Carbapenemase-Producing Organisms (CPO), Total'; 'Hepatitis, A, acute' beside 'Hepatitis A, Confirmed'; 'Hepatitis B, acute' and 'Hepatitis, B, acute' beside 'Hepatitis B, acute, Confirmed' and 'Probable'; 'Hepatitis B, perinatal infection' beside 'Hepatitis B, perinatal, Confirmed'; 'Hepatitis C, perinatal infection' beside 'Hepatitis C, perinatal, Confirmed'. Do their counts overlap (the same cases under an older label in the same weeks, or one inside the other)? Not confirmed; until a maintainer declares it from CDC's codebook, each is returned as its own series and the caveat says adding them may count the same cases twice."
+      - "Does GBD place an imported measles infection (acquired abroad) in the state where the patient lives? NNDSS counts it in the jurisdiction that reports it (geographyBasis), so the GBD Measles crosswalk for a state may not count the same thing. No source cited here settles it."
       - "Is a provisional/final indicator published anywhere for this dataset (e.g. a finalized annual table)? Not a column here."

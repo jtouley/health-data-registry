@@ -4,8 +4,8 @@ models:
 - name: hepatitis_nndss_weekly
   description: 'One row per reporting area, MMWR year, MMWR week and hepatitis label: every row of fct_cdc_nndss_weekly
     whose condition is one of the sixteen labels its view declares, none removed among them, none changed or added.
-    The source contract declares no row key, so none is declared or tested here. Summary areas are marked by is_total_row
-    and are never added to the jurisdictions they sum.'
+    The mart''s key (candidateKey) is tested here as a warning. Summary areas are marked by is_total_row and are
+    never added to the jurisdictions they sum.'
   config:
     materialized: table
     contract:
@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/hepatitis_nndss_weekly.odcs.yaml
     contract_id: hepatitis_nndss_weekly
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -42,6 +42,16 @@ models:
           ''Hepatitis B, perinatal infection'', ''Hepatitis C, acute, Confirmed'', ''Hepatitis C, acute, Probable'',
           ''Hepatitis C, chronic, Confirmed'', ''Hepatitis C, chronic, Probable'', ''Hepatitis C, perinatal, Confirmed'',
           ''Hepatitis C, perinatal infection'')'
+  - one_row_per_key:
+      name: hepatitis_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: hepatitis_nndss_weekly_no_respelt_condition_left_out
       arguments:

@@ -719,11 +719,14 @@ def _sql_queries(node: object) -> Iterator[str]:
         yield from _sql_queries(child)
 
 
-def test_every_contract_sql_rule_is_a_count() -> None:
-    """#156: a sql rule counts rows, so it never returns NULL over an empty table (quality.py's docstring relies on
-    this): every query is SELECT COUNT(...) or a CASE over counts."""
+def test_every_contract_sql_rule_is_a_count_or_a_coalesced_gap() -> None:
+    """#156: a sql rule never returns NULL over an empty table (quality.py's docstring relies on this): every query
+    is SELECT COUNT(...), a CASE over counts, or the largest gap with 0 for none (#89)."""
     contracts = Path(__file__).resolve().parents[1] / "contracts"
-    counts = re.compile(r"SELECT\s+(COUNT\s*\(|CASE\s+WHEN\s+COUNT\s*\()", re.IGNORECASE)
+    counts = re.compile(
+        r"SELECT\s+(COUNT\s*\(|CASE\s+WHEN\s+COUNT\s*\(|COALESCE\(MAX\(ABS\(\w+\)\), 0\) FROM\b)",
+        re.IGNORECASE,
+    )
     odd = [
         (str(path), query[:80])
         for path in sorted(contracts.rglob("*.odcs.yaml"))

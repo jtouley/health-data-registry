@@ -35,6 +35,16 @@ models:
       name: nndss_weekly_cases_rows_match_fct_cdc_nndss_weekly
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
+  - one_row_per_key:
+      name: nndss_weekly_cases_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   columns:
   - name: source_id
     data_type: varchar

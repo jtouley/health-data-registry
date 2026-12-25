@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: hepatitis_nndss_weekly
 name: Data product view - viral hepatitis weekly cases from NNDSS
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -34,8 +34,8 @@ schema:
   physicalType: table
   logicalType: object
   description: 'One row per reporting area, MMWR year, MMWR week and hepatitis label: every row of fct_cdc_nndss_weekly whose
-    condition is one of the sixteen labels its view declares, none removed among them, none changed or added. The source
-    contract declares no row key, so none is declared or tested here. Summary areas
+    condition is one of the sixteen labels its view declares, none removed among them, none changed or added. The mart''s
+    key (candidateKey) is tested here as a warning. Summary areas
     are marked by is_total_row and are never added to the jurisdictions they sum.'
   customProperties:
   - property: layer

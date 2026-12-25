@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cauris_nndss_weekly
 name: Data product view - C. auris clinical and screening cases from NNDSS
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -68,7 +68,7 @@ schema:
     - mmwr_week
     - condition
     description: The grain this view states (one row per reporting area, MMWR year, MMWR week and C. auris label), not a
-      publisher's key (hard rule 1); fct_cdc_nndss_weekly declares none. A warning-level test watches it, so clinical and
+      publisher's key (hard rule 1); it is fct_cdc_nndss_weekly's key. A warning-level test watches it, so clinical and
       screening rows that repeat or merge show.
   - property: totalRows
     value: is_total_row

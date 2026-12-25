@@ -28,7 +28,7 @@ tags: [infectious-disease, notifiable-diseases, nndss, surveillance, weekly]
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.5.1
+    version: 0.6.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_nndss_annual
     version: 0.5.2

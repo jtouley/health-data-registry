@@ -3,8 +3,8 @@ version: 2
 models:
 - name: fct_cdc_nndss_weekly
   description: 'One row per reporting area, MMWR year, MMWR week and condition label: every row of int_cdc_nndss_weekly,
-    none removed, none added. The source contract declares no row key, so none is declared here. Summary areas (TOTAL,
-    US RESIDENTS, US TERRITORIES and the census divisions) sit beside the jurisdictions they add up and are marked
+    none removed, none added. No area, year, week and condition repeats (candidateKey). Summary areas (TOTAL, US
+    RESIDENTS, US TERRITORIES and the census divisions) sit beside the jurisdictions they add up and are marked
     by is_total_row; they are never added to them.'
   config:
     materialized: table
@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
-    contract_version: 0.5.1
+    contract_version: 0.6.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -34,6 +34,16 @@ models:
       name: fct_cdc_nndss_weekly_rows_match_int_cdc_nndss_weekly
       arguments:
         compare_model: ref('int_cdc_nndss_weekly')
+  - one_row_per_key:
+      name: fct_cdc_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - one_level_per_place:
       name: fct_cdc_nndss_weekly_one_level_per_place
       arguments:

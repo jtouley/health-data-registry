@@ -44,6 +44,16 @@ models:
           ''Shiga toxin-producing Escherichia coli (STEC)'', ''Shigellosis'', ''Trichinellosis'', ''Vibriosis (any
           species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed'', ''Vibriosis
           (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable'')'
+  - one_row_per_key:
+      name: enteric_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: enteric_nndss_weekly_no_respelt_condition_left_out
       arguments:

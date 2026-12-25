@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: vpd_nndss_weekly
 name: Data product view - vaccine-preventable diseases weekly cases from NNDSS
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -102,7 +102,7 @@ schema:
     - mmwr_week
     - condition
     description: The grain this view states (one row per reporting area, MMWR year, MMWR week and vaccine-preventable disease
-      label), not a publisher's key (hard rule 1); fct_cdc_nndss_weekly declares none. A warning-level test watches it, so
+      label), not a publisher's key (hard rule 1); it is fct_cdc_nndss_weekly's key. A warning-level test watches it, so
       rows that repeat or merge show, and the latest week's year-to-date count is one row.
   - property: totalRows
     value: is_total_row

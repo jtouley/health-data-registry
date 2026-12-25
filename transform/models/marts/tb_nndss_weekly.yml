@@ -36,6 +36,16 @@ models:
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
         compare_row_condition: '"condition" in (''Tuberculosis'')'
+  - one_row_per_key:
+      name: tb_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: tb_nndss_weekly_no_respelt_condition_left_out
       arguments:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.5.1
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
@@ -25,12 +25,21 @@ schema:
   physicalType: table
   logicalType: object
   description: 'One row per reporting area, MMWR year, MMWR week and condition label: every row of int_cdc_nndss_weekly, none
-    removed, none added. The source contract declares no row key, so none is declared here. Summary areas (TOTAL, US RESIDENTS,
+    removed, none added. No area, year, week and condition repeats (candidateKey). Summary areas (TOTAL, US RESIDENTS,
     US TERRITORIES and the census divisions) sit beside the jurisdictions they add up and are marked by is_total_row; they
     are never added to them.'
   customProperties:
   - property: layer
     value: marts
+  - property: candidateKey
+    value:
+    - reporting_area
+    - mmwr_year
+    - mmwr_week
+    - condition
+    description: 'One row per reporting area, condition, MMWR year and week. CDC states no row key; no combination repeated in
+      2022 to 2026 (checked 2026-12-25). The error-level check is upstream, the source contract''s rule
+      one_row_per_area_year_week_and_condition, so the warning-level key test here and in the views is a second look.'
   - property: conformedDimensions
     description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
       none. dim_place joins on place_key; dim_condition (#223) joins once it lands.'

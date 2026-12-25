@@ -129,7 +129,9 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
         "quote_values": False,
     }
     assert present["config"] == {"severity": "warn"}
-    respelt = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]
+    # The mart's key, carried into the view (#751).
+    assert tests[1]["one_row_per_key"]["name"] == "sti_nndss_weekly_candidate_key_holds"
+    respelt = tests[2]["dbt_expectations.expect_table_row_count_to_equal_other_table"]
     assert respelt["name"] == "sti_nndss_weekly_no_respelt_condition_left_out"
     assert respelt["arguments"]["compare_row_condition"].startswith(
         f"lower(trim({visible_text_sql('"condition"')})) in ('chancroid', 'chlamydia trachomatis infection'"
@@ -148,7 +150,7 @@ def test_the_respelling_warning_passes_over_another_label_the_catalog_lists() ->
     view = _contract(doc)
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     tests, _columns = tg.view_tests(view, mart, ds)
-    condition = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"][
+    condition = tests[2]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"][
         "compare_row_condition"
     ]
     db = duckdb.connect()
