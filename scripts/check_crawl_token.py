@@ -91,7 +91,7 @@ def main(api: Any = None) -> int:
     # A library's own log or warning could quote a request or an answer, and this log is public.
     logging.disable(logging.CRITICAL)
     warnings.simplefilter("ignore")
-    if api is None:  # pragma: no cover - the real Hub client; tests pass a fake
+    if api is None:
         from huggingface_hub import HfApi
 
         api = HfApi(token=token)
@@ -103,5 +103,5 @@ def main(api: Any = None) -> int:
     return 0 if passed else 1
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main())
