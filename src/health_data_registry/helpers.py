@@ -495,7 +495,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
             "Help me set up a Claude Project for my research. Write out the Project instructions for me to paste, "
             "then tell me exactly where to paste them (click by click). The instructions must say:\n"
             "- Use the IHME GBD connector for modelled burden, this public health data tool for observed and local "
-            "data and datasets, PubMed for papers, Data Commons for harmonised statistics and OpenEvidence for "
+            "data and datasets, PubMed (and OpenAlex, if I added it) for papers, Data Commons for harmonised statistics and OpenEvidence for "
             "clinical evidence, if I have them.\n"
             "- Cite every number to the tool it came from, with its source and date. Never fill a number from "
             "memory or the news.\n"
@@ -527,7 +527,7 @@ LANE_RULES = (
     "- Observed and reported data (surveillance counts, published rates, resistance percentages, years after 2023 "
     "where published): this public health data tool, health-data-registry. It never gives a GBD number and never "
     "says whether GBD is right; it lines its observed numbers up beside GBD's names.\n"
-    "- Papers and prior work: PubMed, then this tool's find_prior_work for conference abstracts PubMed misses and the published reports it holds.\n"
+    "- Papers and prior work: PubMed (and OpenAlex, if connected), then this tool's find_prior_work for conference abstracts PubMed misses and the published reports it holds.\n"
     "If a tool isn't connected, say so plainly and tell me how to add it; never answer its lane from memory."
 )
 

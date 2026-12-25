@@ -232,6 +232,13 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. These steps c
 3. Test it: type "use PubMed: recent studies on community-onset C. difficile in older adults".
    You should see a list of papers with links.
 
+**OpenAlex (optional)** is another search of published papers. Use it to check whether a conference abstract later
+became a paper. Claude's connector directory lists it, and it asks you to sign in to a free OpenAlex account
+(**not tested here**).
+
+1. In Claude, open Settings → Connectors, find **OpenAlex**, click Connect and sign in.
+2. Start a new chat and type "use OpenAlex: papers on Candida auris in Michigan".
+
 ## Put the rules in your Project
 
 Once your tools work, run the **Set up my Claude Project** helper (`set_up_my_project`, or copy it from the
