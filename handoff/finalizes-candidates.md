@@ -1,0 +1,176 @@
+# finalizes candidates: weekly 2023 label = annual header once footnote marks, invisibles and case are set aside
+93 candidates, none declared: no verbatim CDC sentence for 'finalized' was readable.
+
+- Anthrax = Anthrax
+- Arboviral diseases, Chikungunya virus disease = Arboviral diseases, Chikungunya virus disease
+- Botulism, Foodborne = Botulism, Foodborne
+- Botulism, Infant = Botulism, Infant
+- Botulism, Other (wound & unspecified) = Botulism, Other (wound & unspecified)
+- Brucellosis = Brucellosis
+- Campylobacteriosis = Campylobacteriosis
+- Candida auris, screening = Candida auris, Screening‡
+- Carbapenemase-Producing Organisms (CPO), Total = Carbapenemase-producing organisms (CPO), total§,¶
+- Chancroid = Chancroid
+- Chlamydia trachomatis infection = Chlamydia trachomatis infection
+- Cholera = Cholera
+- Coccidioidomycosis, Confirmed = Coccidioidomycosis†, Confirmed
+- Coccidioidomycosis, Probable = Coccidioidomycosis†, Probable
+- Coccidioidomycosis, total = Coccidioidomycosis†, Total
+- Cyclosporiasis = Cyclosporiasis
+- Dengue virus infections, Dengue = Dengue virus infections†, Dengue
+- Dengue virus infections, Dengue-like illness = Dengue virus infections†, Dengue-like illness
+- Dengue virus infections, Severe dengue = Dengue virus infections†, Severe dengue
+- Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum infection = Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum infection†
+- Ehrlichiosis and Anaplasmosis, Ehrlichia chaffeensis infection = Ehrlichiosis and Anaplasmosis, Ehrlichia chaffeensis infection†
+- Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection = Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection
+- Ehrlichiosis and Anaplasmosis, Undetermined ehrlichiosis/anaplasmosis = Ehrlichiosis and Anaplasmosis, Undetermined ehrlichiosis/anaplasmosis
+- Giardiasis = Giardiasis
+- Gonorrhea = Gonorrhea‡
+- Haemophilus influenzae, invasive disease, Age <5 years, Non-b serotype = Haemophilus influenzae, invasive disease, Age <5 years, Non-b serotype
+- Haemophilus influenzae, invasive disease, Age <5 years, Nontypeable = Haemophilus influenzae, invasive disease, Age <5 years, Nontypeable
+- Haemophilus influenzae, invasive disease, Age <5 years, Serotype b = Haemophilus influenzae, invasive disease, Age <5 years, Serotype b
+- Haemophilus influenzae, invasive disease, Age <5 years, Unknown serotype = Haemophilus influenzae, invasive disease, Age <5 years, Unknown serotype
+- Haemophilus influenzae, invasive disease, All ages, all serotypes = Haemophilus influenzae, invasive disease, All ages, all serotypes
+- Hansen's disease = Hansen's disease
+- Hantavirus infection, non-hantavirus pulmonary syndrome = Hantavirus infection, non-hantavirus pulmonary syndrome†
+- Hantavirus pulmonary syndrome = Hantavirus pulmonary syndrome
+- Hemolytic uremic syndrome post-diarrheal = Hemolytic uremic syndrome post-diarrheal
+- Influenza-associated pediatric mortality = Influenza-associated pediatric mortality
+- Invasive pneumococcal disease, age <5 years, Confirmed = Invasive pneumococcal disease, Age <5 years, Confirmed
+- Invasive pneumococcal disease, age <5 years, Probable = Invasive pneumococcal disease, Age <5 years, Probable
+- Invasive pneumococcal disease, all ages, Confirmed = Invasive pneumococcal disease, All ages, Confirmed
+- Invasive pneumococcal disease, all ages, Probable = Invasive pneumococcal disease, All ages, Probable
+- Legionellosis = Legionellosis
+- Leptospirosis = Leptospirosis
+- Listeriosis, Confirmed = Listeriosis†, Confirmed
+- Listeriosis, Probable = Listeriosis†, Probable
+- Malaria = Malaria
+- Measles, Imported = Measles†, Imported
+- Measles, Indigenous = Measles†, Indigenous
+- Melioidosis = Melioidosis‡
+- Meningococcal disease, All serogroups = Meningococcal disease, All serogroups
+- Meningococcal disease, Other serogroups = Meningococcal disease, Other serogroups
+- Meningococcal disease, Serogroup B = Meningococcal disease, Serogroup B
+- Meningococcal disease, Serogroups ACWY = Meningococcal disease, Serogroups ACWY
+- Meningococcal disease, Unknown serogroup = Meningococcal disease, Unknown serogroup
+- Mumps = Mumps
+- Novel Influenza A virus infections = Novel Influenza A virus infections
+- Pertussis = Pertussis
+- Plague = Plague†
+- Poliomyelitis, paralytic = Poliomyelitis, paralytic
+- Poliovirus infection, nonparalytic = Poliovirus infection, nonparalytic
+- Psittacosis = Psittacosis
+- Q fever, Acute = Q fever, Acute
+- Q fever, Chronic = Q fever, Chronic
+- Q fever, Total = Q fever, Total
+- Rabies, Human = Rabies, Human
+- Rubella = Rubella
+- Rubella, congenital syndrome = Rubella, congenital syndrome
+- Salmonella Paratyphi infection = Salmonella Paratyphi infection†
+- Salmonella Typhi infection = Salmonella Typhi infection‡
+- Severe acute respiratory syndrome-associated coronavirus disease = Severe acute respiratory syndrome-associated coronavirus disease
+- Shiga toxin-producing Escherichia coli (STEC) = Shiga toxin-producing Escherichia coli (STEC)
+- Shigellosis = Shigellosis
+- Smallpox = Smallpox
+- Streptococcal toxic shock syndrome = Streptococcal toxic shock syndrome
+- Syphilis, Congenital = Syphilis, Congenital†
+- Syphilis, Primary and secondary = Syphilis, Primary and secondary
+- Tetanus = Tetanus
+- Toxic shock syndrome (other than Streptococcal) = Toxic shock syndrome (other than Streptococcal)
+- Trichinellosis = Trichinellosis
+- Tuberculosis = Tuberculosis
+- Tularemia = Tularemia
+- Vancomycin-intermediate Staphylococcus aureus = Vancomycin-intermediate Staphylococcus aureus
+- Vancomycin-resistant Staphylococcus aureus = Vancomycin-resistant Staphylococcus aureus†
+- Varicella morbidity = Varicella morbidity†
+- Viral hemorrhagic fevers, Chapare virus = Viral hemorrhagic fevers, Chapare virus
+- Viral hemorrhagic fevers, Crimean-Congo hemorrhagic fever virus = Viral hemorrhagic fevers, Crimean-Congo hemorrhagic fever virus
+- Viral hemorrhagic fevers, Ebola virus = Viral hemorrhagic fevers, Ebola virus
+- Viral hemorrhagic fevers, Guanarito virus = Viral hemorrhagic fevers, Guanarito virus
+- Viral hemorrhagic fevers, Junin virus = Viral hemorrhagic fevers, Junin virus
+- Viral hemorrhagic fevers, Lassa virus = Viral hemorrhagic fevers, Lassa virus
+- Viral hemorrhagic fevers, Lujo virus = Viral hemorrhagic fevers, Lujo virus
+- Viral hemorrhagic fevers, Machupo virus = Viral hemorrhagic fevers, Machupo virus
+- Viral hemorrhagic fevers, Marburg virus = Viral hemorrhagic fevers, Marburg virus
+- Viral hemorrhagic fevers, Sabia virus = Viral hemorrhagic fevers, Sabia virus
+- Yellow fever = Yellow fever
+
+## Weekly 2023 labels left out (no identical header)
+- Arboviral diseases, Eastern equine encephalitis virus disease
+- Arboviral diseases, Jamestown Canyon  virus disease
+- Arboviral diseases, La Crosse  virus disease
+- Arboviral diseases, Powassan virus disease
+- Arboviral diseases, St. Louis encephalitis virus disease
+- Arboviral diseases, West Nile virus disease
+- Arboviral diseases, Western equine encephalitis virus disease
+- Babesiosis
+- Cryptosporidiosis
+- Hepatitis A, Confirmed
+- Hepatitis B, acute
+- Hepatitis B, perinatal infection
+- Hepatitis B, perinatal, Confirmed
+- Hepatitis C, acute, Confirmed
+- Hepatitis C, acute, Probable
+- Hepatitis C, perinatal infection
+- Hepatitis C, perinatal, Confirmed
+- Hepatitis, A, acute
+- Hepatitis, B, acute
+- Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection)
+- Varicella disease
+- Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed
+- Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable
+- Zika virus disease, non-congenital
+
+## Annual headers with no identical weekly 2023 label
+- Arboviral diseases, Eastern equine encephalitis virus disease, Neuroinvasive
+- Arboviral diseases, Eastern equine encephalitis virus disease, Non-neuroinvasive
+- Arboviral diseases, Jamestown Canyon virus disease, Neuroinvasive
+- Arboviral diseases, Jamestown Canyon virus disease, Non-neuroinvasive
+- Arboviral diseases, La Crosse virus disease, Neuroinvasive
+- Arboviral diseases, La Crosse virus disease, Non-neuroinvasive
+- Arboviral diseases, Powassan virus disease, Neuroinvasive
+- Arboviral diseases, Powassan virus disease, Non-neuroinvasive
+- Arboviral diseases, St. Louis encephalitis virus disease, Neuroinvasive
+- Arboviral diseases, St. Louis encephalitis virus disease, Non-neuroinvasive
+- Arboviral diseases, West Nile virus disease, Neuroinvasive
+- Arboviral diseases, West Nile virus disease, Non-neuroinvasive
+- Arboviral diseases, Western equine encephalitis virus disease, Neuroinvasive
+- Arboviral diseases, Western equine encephalitis virus disease, Non-neuroinvasive
+- Babesiosis, Confirmed
+- Babesiosis, Probable
+- Babesiosis, Total
+- Botulism, Total
+- Coronavirus Disease 2019 (COVID-19), Confirmed
+- Coronavirus Disease 2019 (COVID-19), Probable‡
+- Coronavirus Disease 2019 (COVID-19), Total
+- Cryptosporidiosis, Confirmed
+- Cryptosporidiosis, Probable
+- Cryptosporidiosis, Total
+- Diphtheria
+- Hepatitis, Viral Disease†, Hepatitis A, acute
+- Hepatitis, Viral Disease†, Hepatitis B, acute
+- Hepatitis, Viral Disease†, Hepatitis B, perinatal infection
+- Hepatitis, Viral Disease†, Hepatitis C, perinatal infection
+- Hepatitis, Viral Disease†, Hepatitis C, acute, Confirmed
+- Hepatitis, Viral Disease†, Hepatitis C, acute, Probable
+- Human immunodeficiency virus diagnoses
+- Listeriosis†, Total
+- Lyme disease‡, Confirmed
+- Lyme disease‡, Probable
+- Lyme disease‡, Total
+- Measles†, Total
+- Mpox
+- Rabies, Animal
+- Salmonellosis (excluding S. Typhi infection and S. Paratyphi infection)§
+- Spotted fever rickettsiosis, Confirmed
+- Spotted fever rickettsiosis, Probable
+- Spotted fever rickettsiosis, Total
+- Syphilis, Total‡
+- Varicella mortality
+- Vibriosis, Confirmed
+- Vibriosis, Probable
+- Vibriosis, Total
+- Zika virus, Zika virus disease, congenital†
+- Zika virus, Zika virus disease, non-congenital
+- Zika virus, Zika virus infection, congenital†
+- Zika virus, Zika virus infection, non-congenital
