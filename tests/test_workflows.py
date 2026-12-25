@@ -296,10 +296,11 @@ def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
     report = jobs["report"]
     assert report["needs"] == "fuzz"
     assert report["if"] == "${{ failure() && github.ref == 'refs/heads/main' }}"
-    assert report["permissions"] == {"actions": "read", "issues": "write"}
-    (step,) = report["steps"]
+    assert report["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    checkout, step = report["steps"]
+    assert checkout["with"]["sparse-checkout"] == "scripts/alert_issue.sh"
     assert step["env"]["TITLE"] == "Weekly fuzzing failed"
-    assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
+    assert "scripts/alert_issue.sh " in step["run"]
 
 
 def test_branch_hygiene_installs_only_pyyaml_from_the_lock() -> None:
@@ -375,8 +376,9 @@ def test_every_issue_a_workflow_opens_carries_its_triage_labels() -> None:
             for step in job.get("steps", []):
                 run, env = step.get("run", ""), step.get("env", {})
                 creates = run.count("gh issue create")
+                alerts = len(re.findall(r"^\s*scripts/alert_issue\.sh ", run, re.M))  # it labels with $LABELS
                 posts = re.findall(r'gh api "repos/\$GITHUB_REPOSITORY/issues" -f title="\$(\w+)"', run)
-                if not creates and not posts:
+                if not creates and not alerts and not posts:
                     continue
                 titles = {m for m in re.findall(r'title="([^"$]+)"', run)} | {env.get("TITLE", "")}
                 if any((path.name, t) in UNTRIAGED_ISSUES for t in titles):
@@ -386,7 +388,7 @@ def test_every_issue_a_workflow_opens_carries_its_triage_labels() -> None:
                 label_sets = _issue_labels(env, run)
                 assert label_sets, where
                 assert all(_is_triaged(s) for s in label_sets), (where, label_sets)
-                opened += creates + len(posts)
+                opened += creates + alerts + len(posts)
     assert opened >= 8  # the sweep found the workflows' issue steps
 
 

@@ -300,14 +300,14 @@ def test_a_red_main_opens_one_issue_and_gates_nothing() -> None:
         "${{ failure() && github.ref == 'refs/heads/main' && "
         "(github.event_name == 'push' || github.event_name == 'schedule') }}"
     )
-    assert report["permissions"] == {"issues": "write"}
+    assert report["permissions"] == {"contents": "read", "issues": "write"}
     assert _workflow("ci.yml")["permissions"] == {"contents": "read"}
     assert {j for j, job in jobs.items() if "issues" in job.get("permissions", {})} == {"report-red-main"}
     assert jobs["result"]["needs"] == ["changes", "checks", "dbt", "test"]
     assert all("report-red-main" not in str(job.get("needs", "")) for job in jobs.values())
     # Only the jobs that always ran before have an if: (none but CI result's always()).
     assert {j for j, job in jobs.items() if "if" in job} == {"result", "report-red-main"}
-    (step,) = report["steps"]
+    checkout, step = report["steps"]
+    assert checkout["with"]["sparse-checkout"] == "scripts/alert_issue.sh"
     assert step["env"]["TITLE"] == "main is red" and "${{" not in step["run"]
-    assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
-    assert "map(select(.title == " in step["run"]  # the exact title, not a search hit
+    assert "scripts/alert_issue.sh " in step["run"]  # tests/test_alert_issue.py: what it opens or comments on

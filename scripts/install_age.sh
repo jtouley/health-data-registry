@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Install one pinned age release, checked against its sha256, for the workflows that decrypt a sealed set
-# (.github/workflows/routing.yml and sealed-test.yml). They used to install whatever `age` the Ubuntu archive had
-# (#484); this is their one shared install step.
+# Install one pinned age release, checked against its sha256, for the workflows that seal or decrypt a sealed set
+# (.github/workflows/routing.yml, sealed-test.yml and golive-eval.yml). They used to install whatever `age` the
+# Ubuntu archive had (#484); this is their one shared install step.
 #
 #   scripts/install_age.sh
 #
@@ -9,7 +9,7 @@
 # whose Sigsum proof (age-<version>-linux-amd64.tar.gz.proof, checked with sigsum-verify against the keys in
 # age's SIGSUM.md, policy sigsum-generic-2025-1) verified. To bump: download the new tarball and its proof, verify
 # the proof the same way, then change VERSION and SHA256 together (tests/test_install_age.py checks the pair is
-# well formed and that both workflows call this script).
+# well formed and that each of those workflows calls this script).
 set -euo pipefail
 
 VERSION="v1.2.1"

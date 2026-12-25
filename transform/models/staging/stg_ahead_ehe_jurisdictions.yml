@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
-    contract_version: 0.3.3
+    contract_version: 0.3.4
     primary_key: []
   columns:
   - name: state
@@ -154,8 +154,9 @@ models:
       missing_codes: []
   - name: percentage_lower_95
     data_type: double
-    description: Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
-      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000.
+    description: 'Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the
+      incidence rate per 100,000''s, which isn''t confirmed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -165,10 +166,11 @@ models:
       missing_codes: []
   - name: percentage_upper_95
     data_type: double
-    description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows. On incidence rows it can pass 100, as a rate per 100,000 can
-      (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%.
-      No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.'
+    description: 'Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which
+      isn''t confirmed. On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb
+      County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status
+      bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.'
     meta:
       logical_type: number
       physical_type: DOUBLE

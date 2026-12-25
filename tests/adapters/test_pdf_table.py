@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,8 +10,16 @@ import pytest
 from pydantic import ValidationError
 
 from health_data_registry import deadline
-from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, pages, pdf_table, publisher_fields
+from health_data_registry.adapters import (
+    DOCUMENT_FIELDS,
+    LayoutError,
+    pages,
+    pdf_table,
+    pdf_tables,
+    publisher_fields,
+)
 from health_data_registry.adapters.row_guard import RowLevelRefused
+from tests.adapters import pdf_fixture
 from tests.adapters.helpers import HOST, Site, entry, flags_on_load_refuses_live, published
 from tests.adapters.pdf_fixture import Table, render
 
@@ -349,7 +358,6 @@ def test_a_failed_check_holding_a_semicolon_stays_one_entry() -> None:
 
 
 def test_two_value_columns_with_one_header_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from health_data_registry.adapters import pdf_table, pdf_tables
 
     real = pdf_tables.parse_tables
 
@@ -370,3 +378,32 @@ def test_document_provenance_is_on_every_row_with_keys_stripped() -> None:
     assert {r["document_url"] for r in rows} == {report("a.pdf") + "?v=2"}
     assert {r["document_sha256"] for r in rows} == {got[0].fetch.sha256}
     assert {r["document_retrieved_at"] for r in rows} == {"2026-11-24T12:00:00+00:00"}
+
+
+def test_a_last_page_holding_only_the_grand_total_is_read() -> None:
+    ops = pdf_fixture._ops(pdf_fixture.Table(("Cases 2024", "Cases 2025"), ()))  # a header band, no rows
+    top = (
+        60 + 2 * pdf_fixture.LINE + 2 * pdf_fixture.PAD + pdf_fixture.LINE + 3
+    )  # just under its lower border
+    for x, said in ((pdf_fixture.LABEL_X + 2, "Total"), (pdf_fixture.VALUES_X + 4, "12"),
+                    (pdf_fixture.VALUES_X + pdf_fixture.VALUE_W + 4, "34")):  # fmt: skip
+        y = pdf_fixture.HEIGHT - top - pdf_fixture.SIZE
+        ops.append(f"BT /F1 {pdf_fixture.SIZE:g} Tf {x:.2f} {y:.2f} Td ({said}) Tj ET")
+    pages = pdf_tables.read_pdf(pdf_fixture._pdf(ops))
+    [row] = pdf_tables.parse_tables(pages, pdf_tables.TableSpec(trailing_total=re.compile("^Total")))
+    assert row.trailing_total and [c.raw for c in row.cells] == ["12", "34"]
+
+
+def test_a_row_lost_above_a_lone_grand_total_still_refuses() -> None:
+    """A row with too few values is not read; with only the total left, its label must not pass unnoticed."""
+    bars = pdf_fixture._ops(
+        pdf_fixture.Table(("Cases 2023", "Cases 2024", "Cases 2025"), (("Toy", "Toy pox", ("7",)),))
+    )
+    under = 60 + 2 * pdf_fixture.LINE + 2 * (2 * pdf_fixture.PAD + pdf_fixture.LINE) + 3
+    xs = [pdf_fixture.LABEL_X + 2, *(pdf_fixture.VALUES_X + i * pdf_fixture.VALUE_W + 4 for i in range(3))]
+    for x, said in zip(xs, ("Total", "12", "34", "56"), strict=True):
+        y = pdf_fixture.HEIGHT - under - pdf_fixture.SIZE
+        bars.append(f"BT /F1 {pdf_fixture.SIZE:g} Tf {x:.2f} {y:.2f} Td ({said}) Tj ET")
+    pages = pdf_tables.read_pdf(pdf_fixture._pdf(bars))
+    with pytest.raises(pdf_tables.PdfLayoutError, match="Toy pox"):
+        pdf_tables.parse_tables(pages, pdf_tables.TableSpec(trailing_total=re.compile("^Total")))

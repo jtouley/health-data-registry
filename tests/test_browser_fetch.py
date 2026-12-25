@@ -562,8 +562,20 @@ def test_the_operators_egress_proxy_is_used_when_set(monkeypatch: pytest.MonkeyP
     monkeypatch.delenv("HDR_HTTPS_PROXY")
     rec2: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec2)
-    # without a proxy, Chromium connects to the page's host only at the address checked here
-    assert _but_env(rec2) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
+    # without a proxy, Chromium connects to the page's host only at the address checked here, and with one allowed
+    # host no other name resolves, so a redirect elsewhere is never requested
+    assert _but_env(rec2) == {
+        "args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC},MAP * ~NOTFOUND"]
+    }
+
+
+def test_a_page_allowed_a_second_host_still_resolves_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HDR_HTTPS_PROXY", raising=False)
+    rec: dict[str, Any] = {}
+    hosts = HOSTS | {"data.example.gov"}
+    bf.browser_fetch(VIEW, allowed_hosts=hosts, resolve=resolver(), capture_wait=0.3,
+                     playwright=fake_playwright(Script(responses=[Resp(VIEW)]), rec))  # fmt: skip
+    assert _but_env(rec) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
 
 
 def test_only_host_lets_no_other_name_resolve(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1241,3 +1253,28 @@ def test_an_uninstalled_run_opens_no_page(monkeypatch: pytest.MonkeyPatch) -> No
     with pytest.raises(NotInstalled, match="uv sync"):
         run(Script(responses=[Resp(VIEW)]), rec)
     assert "launch" not in rec
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_a_redirect_off_the_allowed_hosts_is_named_even_when_it_is_never_requested(fails: bool) -> None:
+    """With nothing else resolving, the 302 is all that is ever heard of where it pointed."""
+    hop = Resp(VIEW, status=302, headers={"location": "https://elsewhere.example.com/x"})
+    error = RuntimeError("net::ERR_NAME_NOT_RESOLVED") if fails else None
+
+    class Heard(FakePage):
+        def goto(self, url: str, *, wait_until: str, timeout: float) -> Any:
+            self.handler(hop)
+            if fails:
+                raise error or RuntimeError
+            return super().goto(url, wait_until=wait_until, timeout=timeout)
+
+    with pytest.MonkeyPatch.context() as mp, pytest.raises(FetchRefused) as e:
+        mp.setitem(globals(), "FakePage", Heard)
+        run(Script(responses=[Resp(VIEW)]))
+    named = str(e.value).partition("(")[2].partition(")")[0]
+    assert e.value.code == "redirect_refused" and named == "elsewhere.example.com"
+
+
+def test_a_redirect_within_the_allowed_host_is_followed() -> None:
+    hop = Resp(VIEW, status=302, headers={"location": "/moved"})
+    assert run(Script(responses=[hop, Resp(VIEW)])).page.status == 200
