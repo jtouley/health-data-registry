@@ -32,7 +32,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import row_status
+from health_data_registry.period_status import row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -4273,6 +4273,19 @@ def not_by_place(s: Series, locations: Sequence[str]) -> bool:
     return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
 
 
+def _fetched_in_a_year(engine: Engine, ds: Dataset, s: Series, rows: Sequence[object]) -> str:
+    """When the copy of a yearly read was fetched; "" for a read that isn't by year or holds no rows, a population
+    (one day's estimate) and a running total (which says so itself)."""
+    by_year = ds.semantic.dimension(s.time_dimension).grain == "year" and s.measure != "population"
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
+    return engine.manifest(ds.id).retrieved_at if by_year and not running and rows else ""
+
+
+def _part_year(status: str, year: object, fetched: str) -> str:
+    """The status, a year still running when the copy was fetched marked as a part year (period_status)."""
+    return year_not_over(status, int(str(year)), fetched) if fetched and str(year).isdigit() else status
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -4332,6 +4345,9 @@ def series_rows(
     told = breakdown_notes(
         out["rows"], out["columns"], n_keys, [d.name for d in ds.semantic.dimensions if d.per_figure]
     )
+    # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so
+    # (as the analysis tools mark it). A running total says so itself; a population is one day's estimate.
+    fetched = _fetched_in_a_year(engine, ds, s, out["rows"])
     for r, apart in zip(out["rows"], told, strict=True):
         label, partial = s.place_coverage or "as published", None
         if loc_col is not None:
@@ -4375,7 +4391,9 @@ def series_rows(
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
                 "earlier releases' figures for it are in the table (query_sql)"
             )
-        status += apart  # which of two published figures for one place and year this is
+        status = (
+            _part_year(status, year, fetched) + apart
+        )  # which of two published figures for one place and year this is
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)

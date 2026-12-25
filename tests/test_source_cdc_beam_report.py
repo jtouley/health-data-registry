@@ -208,3 +208,21 @@ def test_the_percent_labelled_column_is_never_checked_as_a_percent() -> None:
     """Values above 100 are published (2026-12-02); no rule may call them out of range until CDC says what it is."""
     contract = load_registry(ROOT).get(DS).contract
     assert not [r for r in quality.rules_for(contract) if PCT in str(getattr(r, "query", "") or "")]
+
+
+def test_a_year_still_running_when_fetched_is_marked_part_year(tmp_path: Path) -> None:
+    reg = load_registry(ROOT)
+    records = [{**r, "year": "2026"} for r in RECORDS]  # fetched 2026-11-24: 2026 isn't over
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/jbhn-e8xn.json", records)], [f]
+    )
+    eng = Engine(registry=reg, lake=lake)
+    out = _json(
+        tools.get_series(reg, eng, condition="Salmonella", locations=["Michigan"], source_id=DS, fmt="json")
+    )
+    status = dict(zip(out["columns"], out["rows"][0], strict=True))["period_status"]
+    assert "the year had not ended when this figure was fetched" in status, status
