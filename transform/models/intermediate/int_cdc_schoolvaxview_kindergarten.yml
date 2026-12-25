@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: int_cdc_schoolvaxview_kindergarten
-  description: 'One row per vaccine and dose (or exemption type), place and school year (the key: unique over the
-    whole table, 8,753 rows, on 2026-12-25).'
+  description: One row per vaccine and dose (or exemption type), place and school year (unique over the whole table,
+    8,753 rows, on 2026-12-25; not declared as a key, open question 'Grain'; rule grain_unique watches it).
   config:
     materialized: view
     contract:
@@ -31,18 +31,18 @@ models:
   - odcs_check:
       name: cdc_schoolvaxview_kindergarten_grain_unique
       arguments:
-        measure_sql: SELECT COUNT(*) - COUNT(DISTINCT vaccine || '|' || coalesce(dose, '') || '|' || geography ||
-          '|' || year_season) FROM {object}
+        measure_sql: SELECT COUNT(*) FROM (SELECT vaccine, coalesce(dose, '') AS dose, geography, year_season FROM
+          {object} GROUP BY ALL HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
-        severity: error
+        severity: warn
         meta:
           dimension: uniqueness
           rule: grain_unique
           contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
-          checks: 'The key, an exact structural fact: vaccine x dose x geography x school year was unique over all
-            8,753 rows on 2026-12-25. A repeat means CDC published two estimates for one group. Every row is still
-            kept and shown. An empty dose and a missing one are compared as one value.'
+          checks: 'An exact structural fact: vaccine x dose x geography x school year was unique over all 8,753
+            rows on 2026-12-25. A repeat means two estimates for one group: a warning that goes with the answers,
+            and every row is still shown. An empty dose and a missing one are compared as one value.'
   - odcs_check:
       name: cdc_schoolvaxview_kindergarten_vaccine_labels
       arguments:

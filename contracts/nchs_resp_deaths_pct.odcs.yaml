@@ -33,9 +33,9 @@ schema:
         - id: involved-not-caused
           constraint: "Do not call these deaths caused by the virus without saying that the virus was involved, not necessarily as the underlying cause."
         - id: causes-not-added
-          constraint: "Do not add deaths or percents across causes. One death can involve more than one virus, and Combined sits beside the three it names."
+          constraint: "Do not add deaths or percents across causes without saying that one death can involve more than one virus, and that Combined sits beside the three it names."
         - id: groups-not-added
-          constraint: "Do not add demographic groups together or give an all-ages or all-people figure. The table publishes none."
+          constraint: "Do not add demographic groups together without saying that the table publishes no all-ages or all-people figure, and that groups of different kinds cover the same people."
         - id: suppressed-not-zero
           constraint: "Do not read a suppressed week as zero, and do not give a sum of weeks without saying that suppressed weeks are left out, so it is a lower bound."
         - id: counts-are-provisional

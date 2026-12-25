@@ -44,6 +44,10 @@ schema:
             - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jqxy-cyu2.json"}
         - id: not-added
           constraint: "Do not add or average percents, or add counts across states or viruses, without saying that the result is not CDC's percent positive or a national figure."
+        - id: viruses-not-compared
+          constraint: "Do not compare viruses by tests or percent positive without saying that CDC says these measures should not be assumed to be directly comparable across conditions."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jqxy-cyu2.json"}
         - id: ranking-leaves-places-out
           constraint: "Do not rank states without saying which have no percent and are left out."
         - id: latest-week-may-change
@@ -215,7 +219,7 @@ schema:
             mustBe: 0
             description: "The dataset description defines the percent as (positive tests / tests classified positive or negative) x 100, so it lies between 0 and 100."
           - id: percent_matches_its_counts
-            dimension: accuracy
+            dimension: consistency
             severity: warn
             type: sql
             query: "SELECT COUNT(*) FROM {object} WHERE percent_pos IS NOT NULL AND test_count > 0 AND abs(percent_pos - 100.0 * positive_count / test_count) > 0.1"

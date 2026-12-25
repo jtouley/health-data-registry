@@ -147,8 +147,8 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
             _vax("United States", "2024-25", "MMR", "87.0"),
         ],
         [
-            [["Michigan", 81.0, "Census"]],
-            [["Michigan", 1.5, "*"]],
+            [["Michigan", 81.0, "Census", "*"]],
+            [["Michigan", 1.5, "Census", "*"]],
             [["United States", 86.0], ["U.S. Median", 85.0]],
         ],
     ),

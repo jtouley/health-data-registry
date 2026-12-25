@@ -139,7 +139,7 @@ models:
       config:
         severity: warn
         meta:
-          dimension: accuracy
+          dimension: consistency
           rule: percent_matches_its_counts
           contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
           checks: 'A published percent positive is more than 0.1 point from that week''s positive tests divided

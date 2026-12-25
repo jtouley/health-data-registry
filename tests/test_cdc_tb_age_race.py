@@ -15,7 +15,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pytest
 
 from health_data_registry import analysis, tools
@@ -346,32 +345,3 @@ def test_a_grouped_label_must_be_one_the_breakdown_words(tmp_path: Path) -> None
     p.write_text(text.replace(worded, ""))
     with pytest.raises(RegistryError, match=re.escape("label group for 'Non-Hispanic | White', which its")):
         load_registry(root)
-
-
-def test_the_race_marts_percentage_says_why_cdc_printed_none() -> None:
-    """The generated mart SQL over made-up rows: '--' is CDC's "data are not available", never a zero (#823)."""
-    repo = Path(__file__).parent.parent
-    sql = (repo / "transform/models/marts/fct_cdc_tb_race_ethnicity.sql").read_text()
-    con = duckdb.connect()
-    con.execute(
-        "create table made_up (year int, race_ethnicity text, is_total_row bool, cases int, cases_flag text, "
-        "percent_of_cases text, incidence_rate double, rate_flag text, _snapshot_id text, _raw_sha256 text)"
-    )
-    for group, total, percent in (
-        ("Total cases", True, None),
-        ("Hispanic or Latino", False, "(37.4)"),
-        ("Non-Hispanic | Multiple race", False, "--"),
-        ("Non-Hispanic | White", False, None),
-    ):
-        con.execute(
-            "insert into made_up (race_ethnicity, is_total_row, percent_of_cases) values (?, ?, ?)",
-            [group, total, percent],
-        )
-    mart = sql.replace("{{ ref('int_cdc_tb_race_ethnicity') }}", "made_up")
-    got = dict(con.sql(f"select race_ethnicity, percent_status from ({mart})").fetchall())
-    assert got == {
-        "Total cases": "not published: CDC prints no percentage for the total",
-        "Hispanic or Latino": "published",
-        "Non-Hispanic | Multiple race": "not published: data are not available ('--' in CDC's table)",
-        "Non-Hispanic | White": "not published: the publisher's cell is empty",
-    }

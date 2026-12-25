@@ -13,7 +13,7 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/ksfb-ug5d", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json", description: "Socrata metadata: dataset description, column descriptions and footnotes (custom_fields 'Data Quality' 'Footnotes'), read 2026-11-25"}
 context:
-  instructions: "Weekly, cumulative, self-reported COVID-19 vaccination coverage and intent among US adults 18 and older, by season, place and demographic group, from the National Immunization Survey-Fall Respiratory Virus Module. It measures vaccination, not disease."
+  instructions: "Weekly self-reported COVID-19 vaccination coverage (cumulative within a season) and vaccination intent (one week at a time) among US adults 18 and older, by season, place and demographic group, from the National Immunization Survey-Fall Respiratory Virus Module. It measures vaccination, not disease."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -28,30 +28,40 @@ schema:
     description: "One row per place, demographic group, measure, category and survey week."
     dataGranularityDescription: "geography x demographic level x demographic group x measure (Up-to-date or 4-level vaccination and intent) x category x week ending"
     context:
-      instructions: "Read one place, group, measure and week as the percent cumulative through that week of that season. CDC's '95% Confidence Interval Half Width' is beside it."
+      instructions: "Read one place, group, measure and week. Up-to-date and 'Received a vaccination' are cumulative through that week of the season. The other three intent levels come from that week's interviews only. CDC's '95% Confidence Interval Half Width' is beside it."
       constraints:
         - id: half-width-no-interval
           constraint: "Do not add the half width to the estimate or subtract it, or give it a unit. CDC states no unit for it."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
         - id: seasons-restart
-          constraint: "Do not add weeks or seasons, or read the drop at a new season as lost coverage. Each figure is cumulative from that season's vaccine availability."
+          constraint: "Do not add weeks or seasons, or give the drop at a new season, without saying that vaccination received is cumulative from that season's vaccine availability."
+        - id: intent-is-one-week
+          constraint: "Do not call an intent level (definitely will, probably will or unsure, will not) season-to-date. CDC bases it on that week's interviews."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
         - id: seasons-same-point
           constraint: "Do not compare seasons at different points without saying so; current_season_week_ending lines up the same point."
         - id: suppressed-is-not-zero
           constraint: "Do not read an empty estimate as 0. CDC suppresses estimates from small samples."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
         - id: parts-of-states
-          constraint: "Do not add a city, county or 'Rest of State' row to its state, or read these rows as a county breakdown."
+          constraint: "Do not add a city, county or 'Rest of State' row to its state without saying that the state already includes it. These rows are not a county breakdown."
         - id: national-includes-territories
           constraint: "Do not describe 'National' as the 50 states and DC only. CDC's footnotes say it also covers Puerto Rico and the US Virgin Islands."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
         - id: up-to-date-is-not-received
           constraint: "Do not swap the Up-to-date 'Yes' figure with the 'Received a vaccination' level of the intent measure. They differ for some places, groups and weeks."
         - id: earlier-weeks-change
           constraint: "Do not treat an earlier week's figure as fixed. CDC recalculates earlier weeks each week."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
       verifiedStatements:
         - question: "What percent of adults 65 and older have had this season's COVID-19 vaccine so far?"
         - question: "How does COVID-19 vaccination coverage this season compare with last season at the same week?"
-        - question: "What percent of adults in my state say they definitely will not get the vaccine?"
+        - question: "What percent of adults in my state say they definitely or probably will not get the vaccine?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
     customProperties:
@@ -181,7 +191,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 6
-        description: "The date the survey week ends (column 'Week Ending Date'); the estimate is cumulative through that week."
+        description: "The date the survey week ends (column 'Week Ending Date')."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: week_ending}
@@ -189,14 +199,14 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Percent of adults vaccinated (Up-to-date rows: received the season's COVID-19 vaccine), or in the vaccination and intent category, weighted to the population (column 'Estimate (%)'); cumulative through the week. Empty where CDC suppressed it, never zero."
+        description: "Percent of adults vaccinated (Up-to-date rows: received the season's COVID-19 vaccine), or in the vaccination and intent category, weighted to the population (column 'Estimate (%)'); cumulative through the week for vaccination received (Up-to-date, and 'Received a vaccination'); the three intent levels come from that week's interviews only. Empty where CDC suppressed it, never zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: estimate}
           - {property: unit, value: "%"}
           - property: measureMeaning
             value:
-              is: "The percent of adults, weighted to the population, who reported in CDC's telephone survey that they had received this season's COVID-19 vaccine (up to date), or who are in a vaccination and intent category; cumulative through the week."
+              is: "The percent of adults, weighted to the population, who reported in CDC's telephone survey that they had received this season's COVID-19 vaccine (up to date), or who are in a vaccination and intent category; cumulative through the week for vaccination received (Up-to-date, and 'Received a vaccination'); the three intent levels come from that week's interviews only."
               isNot: "Not a count or rate of COVID-19 cases, illness or deaths: it is vaccination, as adults reported it in a survey."
             description: "From this column's description and the contract's limitations (self-reported vaccination in a telephone survey, weighted). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
@@ -296,7 +306,7 @@ customProperties:
     value:
       - "Licence: the Socrata metadata licence is Public Domain U.S. Government; a maintainer confirms the wording."
       - "Suppression flag: the suppression_flag column has no description. On 2026-11-25 it was '1' exactly where the estimate was empty. Its codes are kept as published and not given a meaning until a maintainer reads CDC's documentation."
-      - "Half width: is ci_half_width_95pct in percentage points, so that the interval is the estimate minus and plus it? CDC's label ('95% Confidence Interval Half Width') and column description state no unit (read 2026-12-25). Until that is confirmed it is shown as published and no interval is computed from it (#555)."
+      - "Half width: is ci_half_width_95pct in percentage points, so that the interval is the estimate minus and plus it? Values above 1 (1.1085 beside an estimate of 18.2) rule out a proportion from 0 to 1. CDC's label ('95% Confidence Interval Half Width') and column description state no unit (read 2026-12-25). Until that is confirmed it is shown as published and no interval is computed from it (#555)."
       - "Week ending day: 545 rows of the 2023-2024 season end on a Sunday, every other week on a Saturday. Kept as published; no rule asserts the weekday."
       - "Up-to-date versus received: in the 4-level measure, 'Received a vaccination' differs from the Up-to-date 'Yes' estimate on 160 place, group and week combinations (2026-11-25). The series read the Up-to-date 'Yes' rows only; what makes the two differ is for CDC to say."
       - "Places: 'National' covers the 50 states, DC, Puerto Rico and the US Virgin Islands (footnotes). Substate rows (city or county and 'Rest of State') sit beside their state; never added to it."

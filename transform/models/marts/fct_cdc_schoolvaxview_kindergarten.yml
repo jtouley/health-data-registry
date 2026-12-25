@@ -4,8 +4,8 @@ models:
 - name: fct_cdc_schoolvaxview_kindergarten
   description: 'One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load,
     none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full
-    table (8,753 rows, checked live 2026-12-02) which the source contract declares as its key; the same columns
-    here (candidateKey) are watched by a warning-level dbt test.'
+    table (8,753 rows, checked live 2026-12-02) not declared as a key (the source contract''s open question ''Grain'');
+    its candidateKey is watched by a warning-level dbt test.'
   config:
     materialized: table
     contract:

@@ -58,9 +58,9 @@ schema:
             column: region
             places:
               X: {key: USA, level: nation}
-              New York City: {key: US-36/nyc}
+              New York City: {key: US-36/nyc, level: city}
           time: {mmwrYear: mmwr_year}
-        description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name, New York City to its own city key. Region 1 to Region 10 are queued."
+        description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name, New York City to its own city key. A name that matches no place, such as Region 1 to Region 10, is queued."
       - property: idDimensions
         value:
           condition: null

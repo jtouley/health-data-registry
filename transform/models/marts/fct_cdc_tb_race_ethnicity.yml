@@ -176,13 +176,20 @@ models:
           then: 'not published: data are not available (''--'' in CDC''s table)'
         - when:
             column: percent_of_cases
-            filled: true
+            matches: \(\d+(\.\d+)?\)
           then: published
         - when:
-            column: is_total_row
-            equals: true
+            all:
+            - column: percent_of_cases
+              blank: true
+            - column: is_total_row
+              equals: true
           then: 'not published: CDC prints no percentage for the total'
-        otherwise: 'not published: the publisher''s cell is empty'
+        - when:
+            column: percent_of_cases
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise: 'not published: CDC''s cell holds something other than a percentage'
     data_tests:
     - not_null:
         name: fct_cdc_tb_race_ethnicity_percent_status_not_null
@@ -194,6 +201,7 @@ models:
           - '''published'''
           - '''not published: CDC prints no percentage for the total'''
           - '''not published: the publisher''''s cell is empty'''
+          - '''not published: CDC''''s cell holds something other than a percentage'''
           quote: false
   - name: incidence_rate
     data_type: double

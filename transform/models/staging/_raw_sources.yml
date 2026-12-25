@@ -1836,8 +1836,9 @@ sources:
       data_type: varchar
       description: 'Publisher field estimate, as text; read into estimate (Percent of adults vaccinated (Up-to-date
         rows: received the season''s COVID-19 vaccine), or in the vaccination and intent category, weighted to the
-        population (column ''Estimate (%)''); cumulative through the week. Empty where CDC suppressed it, never
-        zero.)'
+        population (column ''Estimate (%)''); cumulative through the week for vaccination received (Up-to-date,
+        and ''Received a vaccination''); the three intent levels come from that week''s interviews only. Empty where
+        CDC suppressed it, never zero.)'
     - name: geographic_level
       data_type: varchar
       description: 'Publisher field geographic_level, as text; read into geographic_level (The kind of place, as
@@ -1881,7 +1882,7 @@ sources:
     - name: week_ending
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
-        'Week Ending Date'); the estimate is cumulative through that week.)
+        'Week Ending Date').)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

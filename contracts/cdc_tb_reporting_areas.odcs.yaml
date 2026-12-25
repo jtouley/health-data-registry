@@ -32,7 +32,7 @@ schema:
       instructions: "Read one reporting area's cases or rate in one year."
       constraints:
         - id: us-total-beside-areas
-          constraint: "Do not add the United States row to the areas listed with it. It is already the total of the 50 states and DC."
+          constraint: "Do not add the United States row to the areas listed with it without saying that it is already the total of the 50 states and DC."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
         - id: territories-outside-us-total
@@ -270,7 +270,7 @@ customProperties:
   - {property: geographyBasis, value: "U.S. reporting areas by the person's reported residence: the 50 states, DC (New York as New York State without New York City, and New York City), five U.S. territories and three freely associated states; the United States row is the 50 states and DC only"}
   - property: areasOutsideUsTotal
     value: [American Samoa, Federated States of Micronesia, Guam, Republic of the Marshall Islands, Northern Mariana Islands, Puerto Rico, Republic of Palau, U.S. Virgin Islands]
-    description: "The eight reporting areas CDC's table footnote 1 names as not in the U.S. totals: '...are not included in the U.S. totals and percentages' (read 2026-12-02; the full footnote is footnoteKey). Written here once: the mart fct_cdc_tb_reporting_areas reads it, and us_total_reconciles's query must list the same names (a test holds it)."
+    description: "The eight reporting areas CDC's table footnote 1 names as not in the U.S. totals: '...are not included in the U.S. totals and percentages' (read 2026-12-02; the full footnote is footnoteKey). The mart fct_cdc_tb_reporting_areas reads this list. The query of us_total_reconciles repeats it, and a test holds the two together."
   - {property: rateDenominator, value: "July 1 population estimates per 100,000: U.S. Census Bureau (Vintage 2024) for the states, DC and Puerto Rico; the International Data Base for the other territories; UN World Population Prospects 2024 for the freely associated states (the table's notes)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression for these counts and rates."}}
   - property: openQuestions

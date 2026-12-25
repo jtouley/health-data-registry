@@ -142,8 +142,7 @@ models:
         name: stg_cdc_covid_adult_coverage_month_week_not_null
   - name: week_ending
     data_type: date
-    description: The date the survey week ends (column 'Week Ending Date'); the estimate is cumulative through that
-      week.
+    description: The date the survey week ends (column 'Week Ending Date').
     meta:
       logical_type: date
       physical_type: DATE
@@ -158,7 +157,8 @@ models:
     data_type: double
     description: 'Percent of adults vaccinated (Up-to-date rows: received the season''s COVID-19 vaccine), or in
       the vaccination and intent category, weighted to the population (column ''Estimate (%)''); cumulative through
-      the week. Empty where CDC suppressed it, never zero.'
+      the week for vaccination received (Up-to-date, and ''Received a vaccination''); the three intent levels come
+      from that week''s interviews only. Empty where CDC suppressed it, never zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

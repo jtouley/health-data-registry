@@ -146,8 +146,8 @@ models:
         name: fct_cdc_covid_adult_coverage_category_not_null
   - name: week_end
     data_type: date
-    description: The date the survey week ends; the estimate is cumulative through that week, so weeks are never
-      added.
+    description: 'The date the survey week ends; weeks are never added: vaccination received is cumulative, and
+      intent is one week''s.'
     meta:
       logical_type: date
       physical_type: DATE
@@ -191,8 +191,9 @@ models:
   - name: estimate
     data_type: double
     description: 'Percent of adults vaccinated (Up-to-date rows: received the season''s COVID-19 vaccine), or in
-      the vaccination and intent category, exactly as CDC publishes it; cumulative through the week. Empty where
-      CDC suppressed it, never zero.'
+      the vaccination and intent category, exactly as CDC publishes it; cumulative through the week for vaccination
+      received (Up-to-date, and ''Received a vaccination''); the three intent levels come from that week''s interviews
+      only. Empty where CDC suppressed it, never zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

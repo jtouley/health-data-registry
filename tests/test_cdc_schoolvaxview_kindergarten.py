@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, tools
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -238,3 +238,24 @@ def test_a_declined_exemption_coverage_question_names_the_exemption_series_first
         f"Kindergartners with a non-medical exemption ({DS}): "
         "ask for 'Exemption'"
     )
+
+
+def test_cdcs_less_than_mark_is_on_the_row_it_qualifies(tmp_path: Path) -> None:
+    """CDC's '<' means fewer than 0.1% had the exemption, so the 0.1 printed is an upper limit: the mark is in the
+    row's flag, in a series and in a comparison, and its meaning goes with the answer."""
+    low, plain = (
+        row(place, "2023-24", "Exemption", value) | {"dose": "Medical Exemption", "foot_notes": notes}
+        for place, value, notes in (("Louisiana", "0.1", "<. †"), ("Ohio", "0.3", "†"))
+    )
+    engine, _ = fixture_built(tmp_path, DS, [*ROWS, low, plain])
+    asked = "Kindergartners with a medical exemption"
+    out = tools.get_series(
+        engine.registry, engine, condition=asked, locations=["Louisiana", "Ohio"], fmt="json"
+    )
+    assert {r["location"]: r["flag"] for r in _rows(out)} == {"Louisiana": "<. †", "Ohio": "†"}
+    compared = str(
+        analysis.compare_rates(
+            engine.registry, engine, condition=asked, location="Louisiana", year=2023, other_location="Ohio"
+        )
+    )
+    assert "publisher flag: <. †" in compared and "an upper limit, not an estimate" in compared
