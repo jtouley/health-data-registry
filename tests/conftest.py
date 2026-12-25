@@ -4,21 +4,30 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import textwrap
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from health_data_registry import registry as registry_loader
 from health_data_registry.registry import CONDITION_MATCHING, Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests import (
     registry_cache,  # caches the real registry before any test module imports it (#1001)
     sharding,
 )
+
+# The discovery settings and the sitemap list are private (private_settings.py): tests read invented ones from a
+# folder, and no token of the developer's or the runner's can send a test to the private dataset. Set here, before
+# any test module reads.
+os.environ["HDR_SETTINGS_DIR"] = str(Path(__file__).resolve().parent / "fixtures" / "settings")
+os.environ.pop("HDR_PRIVATE_HF_TOKEN", None)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -63,6 +72,7 @@ def pytest_configure(config: pytest.Config) -> None:
     weights = sharding.load_weights(Path(__file__).with_name("shard_weights.json"))
     keep, _ = sharding.split(files, shard, of, weights)
     config.stash[SHARD_FILES] = (frozenset(keep), frozenset(files))
+    config.pluginmanager.register(sharding.FileTimes(), "hdr-file-times")
 
 
 def _repo_path(path: Path, config: pytest.Config) -> str | None:
@@ -164,7 +174,7 @@ status: draft
 """
 
 CONTRACT = """\
-apiVersion: v3.0.2
+apiVersion: v3.2.0
 kind: DataContract
 id: toy_cases
 version: 0.1.0
@@ -179,6 +189,14 @@ schema:
     customProperties:
       - {property: totalRows, value: "reporting_area = 'US RESIDENTS'"}
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: reporting_area
+            places:
+              US RESIDENTS: {key: USA, level: nation}
     properties:
       - name: reporting_area
         physicalType: VARCHAR
@@ -284,6 +302,14 @@ def write_registry(
     return root
 
 
+def without_whole_load(reg: Registry, dataset_id: str) -> Registry:
+    """A few synthetic rows are never a publisher's whole load: the contract's wholeLoad rules are set aside."""
+    ds = reg.get(dataset_id)
+    quality = tuple(r for r in ds.contract.quality if not r.whole_load)
+    held = replace(ds, contract=replace(ds.contract, quality=quality))
+    return replace(reg, datasets={**reg.datasets, dataset_id: held})
+
+
 def raw_fetch(url: str, payload: object, when: datetime | None = None) -> RawFetch:
     body = json.dumps(payload).encode()
     return RawFetch(
@@ -377,6 +403,13 @@ def _no_straggler_outlives_its_test() -> Iterator[None]:
         time.sleep(0.02)
 
 
+@pytest.fixture(scope="module")
+def catalogue() -> Registry:
+    """The repository's own registry, loaded once a module: the checkout's, whatever HDR_REGISTRY says, and
+    through the module so the session's cache of it (registry_cache) is used."""
+    return registry_loader.load_registry(registry_cache.REPO)
+
+
 @pytest.fixture
 def registry(tmp_path: Path) -> Registry:
     return load_registry(write_registry(tmp_path / "reg"))
@@ -427,7 +460,7 @@ def pass_toy_build(registry: Registry, lake: Path, *, servable: bool = True) -> 
         models_built=1,
         tests_passed=1,
         passed=[{"test": "toy_cases_has_rows", "node": "test.toy.toy_cases_has_rows.1"}],
-        data_failures=[] if servable else [{"test": "toy_cases_codes", "failures": 2}],
+        rule_errors=[] if servable else [{"test": "toy_cases_codes", "error": "could not run"}],
     )
     bm.write_manifest(lake, bm.manifest_of(pinned, build))
     if servable:

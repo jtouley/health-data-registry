@@ -52,6 +52,8 @@ unit_tests:
 - name: fct_cdc_rsv_adult_coverage_keeps_every_row_and_names_the_flag_beside_each_estimate
   model: fct_cdc_rsv_adult_coverage
   given:
+  - input: ref('int_cdc_rsv_adult_coverage_place_keys')
+    rows: []
   - input: ref('int_cdc_rsv_adult_coverage')
     rows:
     - {vaccine: RSV, age_group: 75+ years, geography_level: Region, geography_name: Region 5, demographic_level: Overall, demographic_name: 75+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', estimate: 0.408344, ci_half_width_95pct: 1.9044, suppression_flag: '0', _snapshot_id: s1, _raw_sha256: h1 h2}

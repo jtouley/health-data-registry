@@ -16,5 +16,6 @@ select
   "geographyid" as "geography_id",
   'CDC gives no confidence interval for this share; the isolates are a convenience sample' as "interval_note",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_arln_cauris') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_arln_cauris') }} as src left join {{ ref('int_cdc_arln_cauris_place_keys') }} as pk on pk."state_abbreviation" = src."state_abbreviation") as base

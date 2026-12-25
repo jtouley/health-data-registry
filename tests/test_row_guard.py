@@ -1,6 +1,10 @@
-"""The row-level guard (hard rule 4): a table whose grain is one person is never read, by any adapter."""
+"""The row-level guard (hard rule 4): a table whose grain is one person is detected, whatever adapter reads it; a
+live read of it is refused, and a stored load carries the flag."""
 
 from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -16,6 +20,7 @@ from health_data_registry.adapters.row_guard import (
     person_kind,
     unwrap,
 )
+from tests.conftest import RECORDS, raw_fetch
 
 # Shaped like Macomb County's ArcGIS layer Recovered_Cases_0902: its fields, with made-up values. One row per
 # recovered case. It must never be ingested.
@@ -302,8 +307,10 @@ def test_every_portals_pages_pass_the_guard(portal: str, monkeypatch: pytest.Mon
     rows = [{"age": "40", "sex": "F", "onset_date": "2026-01-02", "cases": "1"}]
     page = adapters.Page(fetch=raw("https://dash.example.gov/x", b"x"), records=rows)
     _serve(monkeypatch, entry.source.kind, page)
+    (flagged,) = adapters.pages(entry, lambda u: page.fetch)  # ingestion: handed on whole, with the flag
+    assert "toy_dashboard (dash.example.gov)" in flagged.person_level and flagged.records == rows
     with pytest.raises(RowLevelRefused, match=r"toy_dashboard \(dash.example.gov\)"):
-        list(adapters.pages(entry, lambda u: page.fetch))
+        list(adapters.pages(entry, lambda u: page.fetch, live=True))
     fine = adapters.Page(fetch=page.fetch, records=[{"year": "2024", "cases": "1"}])
     _serve(monkeypatch, entry.source.kind, fine)
     assert list(adapters.pages(entry, lambda u: page.fetch)) == [fine]
@@ -323,11 +330,46 @@ def test_tableau_pages_are_guarded_per_worksheet_and_again_by_the_core(
         fetch=raw("https://dash.example.gov/x", b"x"), records=[{"year": "2024"}], tables=(sheet,)
     )
     _serve(monkeypatch, "tableau", page)
-    with pytest.raises(RowLevelRefused, match=r"TB/TByear"):
-        list(adapters.pages(_entry("tableau"), lambda u: page.fetch))
+    (flagged,) = adapters.pages(_entry("tableau"), lambda u: page.fetch)  # ingestion: handed on, flagged
+    assert "TB/TByear" in flagged.person_level and flagged.records == page.records
+    with pytest.raises(RowLevelRefused, match=r"TB/TByear"):  # a live read serves the page, so it is refused
+        list(adapters.pages(_entry("tableau"), lambda u: page.fetch, live=True))
     projected = adapters.Page(
         fetch=page.fetch, records=[{"ATTR(Age)": 1, "ATTR(Sex)": "F", "MDY(Onset Date)": "x"}]
     )
     _serve(monkeypatch, "tableau", projected)
+    (flagged,) = adapters.pages(_entry("tableau"), lambda u: page.fetch)
+    assert "Onset Date" in flagged.person_level
     with pytest.raises(RowLevelRefused):
-        list(adapters.pages(_entry("tableau"), lambda u: page.fetch))
+        list(adapters.pages(_entry("tableau"), lambda u: page.fetch, live=True))
+
+
+def test_a_person_level_load_keeps_its_bytes_and_is_flagged(tmp_path: Path, registry: Any) -> None:
+    """Ingestion gets the data in (ADR 0029): the guard's finding goes on the stored load; nothing is refused or
+    deleted. The flagged load is never LATEST, so it is not served or published, and the copy before it stays."""
+    from health_data_registry import landing
+    from health_data_registry.crawl import parse_landed, refresh_dataset
+    from health_data_registry.quality import PersonLevelFlagged
+    from health_data_registry.store import Manifest, latest_snapshot
+
+    def serve(records: list[dict[str, Any]]) -> Any:
+        return lambda url: raw_fetch(url, records if "offset=0" in url else [])
+
+    ds = registry.get("toy_cases")
+    lake = tmp_path / "lake"
+    clean = refresh_dataset(ds, lake, serve(RECORDS))
+    assert clean.person_level == ""
+    persons = [{**RECORDS[0], "patient_name": "Made Up"}, *RECORDS[1:]]
+    for load in (lambda: refresh_dataset(ds, lake, serve(persons)), lambda: parse_landed(ds, lake)):
+        with pytest.raises(PersonLevelFlagged, match=r"patient_name.*saved and flagged"):
+            load()
+    found = landing.latest_landed(lake, "toy_cases")
+    assert found is not None and found["fetches"]
+    saved = {f["sha256"] for f in found["fetches"]}
+    assert saved <= {p.name for p in (lake / "raw").iterdir()}
+    manifests = [Manifest.read(p) for p in lake.glob("datasets/toy_cases/run_date=*/*/manifest.json")]
+    (flagged,) = [m for m in manifests if m.person_level]
+    assert "patient_name" in flagged.person_level and "Made Up" not in flagged.person_level
+    assert flagged.row_count == len(persons)
+    latest = latest_snapshot(lake, "toy_cases")
+    assert latest is not None and latest[1].snapshot_id == clean.snapshot_id

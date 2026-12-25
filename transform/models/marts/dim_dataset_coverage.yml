@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/models/dim_dataset_coverage.odcs.yaml
     contract_id: dim_dataset_coverage
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - dataset_id
@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_dim_dataset_coverage_sk_not_null
   - name: dataset_id
     data_type: varchar
     description: The catalogued source.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_dataset_id_not_null
   - name: place_key
     data_type: varchar
     description: The declared place's conformed key (dim_place).
@@ -58,8 +60,14 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_place_key_not_null
+    - relationships:
+        name: dim_dataset_coverage_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: valid_from
     data_type: bigint
     description: 'First year (or season''s first year) this version holds: when it was true, on the publisher''s
@@ -71,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_valid_from_not_null
   - name: valid_to
     data_type: bigint
     description: Last year this version holds; empty while it is still in force.
@@ -93,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_is_current_not_null
   - name: coverage_kind
     data_type: varchar
     description: 'How the source covers its places, as its contract declares: full (every row is the whole place),
@@ -107,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_coverage_kind_not_null
   - name: part
     data_type: varchar
     description: whole (the whole place) or counties (only some of its counties).
@@ -119,8 +130,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_part_not_null
   - name: counties
     data_type: varchar
     description: The county keys a counties declaration lists, space-separated; empty for a whole place, or when
@@ -144,8 +156,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_denominator_not_null
   - name: time_unit
     data_type: varchar
     description: 'The unit of valid_from and valid_to: year or season.'
@@ -156,8 +169,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_time_unit_not_null
   - name: basis_url
     data_type: varchar
     description: The publisher's own page or file that states the coverage (hard rule 1).
@@ -168,8 +182,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_basis_url_not_null
   - name: basis_quote
     data_type: varchar
     description: What that page says, or the exact structural fact checked against the file, and when.
@@ -180,8 +195,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_basis_quote_not_null
   - name: contract_version
     data_type: varchar
     description: The source contract's version this row was built from.
@@ -192,8 +208,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_contract_version_not_null
   - name: declared_in_contract_version
     data_type: varchar
     description: 'The contract version that first declared this place: when we learned it (bitemporal, apart from
@@ -205,8 +222,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_declared_in_contract_version_not_null
   - name: declared_at
     data_type: date
     description: The date the declaration was made.
@@ -217,8 +235,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_declared_at_not_null
   - name: dataset_first_year
     data_type: bigint
     description: The source's first year (catalog years.start).
@@ -229,8 +248,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_dataset_first_year_not_null
   - name: dataset_last_year
     data_type: bigint
     description: The source's last year; empty while it is still published.
@@ -251,8 +271,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_dataset_coverage_reported_levels_not_null
   - name: national_scope
     data_type: varchar
     description: 'What the source''s own national (USA) row includes, from its codebook or an exact structural fact

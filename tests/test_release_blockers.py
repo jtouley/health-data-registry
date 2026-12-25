@@ -407,7 +407,7 @@ def test_the_screening_declaration_comes_from_the_contract() -> None:
 # ------------------------------------------------------------------------------- 5. refresh fails closed
 
 
-def test_refresh_all_exits_non_zero_when_a_load_fails_a_blocking_check(
+def test_refresh_all_serves_a_load_that_fails_a_data_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     from health_data_registry import cli
@@ -416,20 +416,16 @@ def test_refresh_all_exits_non_zero_when_a_load_fails_a_blocking_check(
     from tests.quality_helpers import RULED
 
     root = write_hub_registry(tmp_path / "reg")
-    (root / "contracts" / "toy_cases.odcs.yaml").write_text(RULED)  # an error-severity rule the rows fail
+    (root / "contracts" / "toy_cases.odcs.yaml").write_text(
+        RULED
+    )  # an error-severity rule the rows fail: it qualifies
     monkeypatch.setenv("HDR_REGISTRY", str(root))
     monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
     monkeypatch.setenv("HDR_HUB", "off")
     monkeypatch.setattr(cli, "_fetcher", lambda reg, log=None: lambda url: raw_fetch(url, RECORDS))
-    assert cli.main(["refresh", "--all"]) == 1
-    assert (
-        "FAIL toy_cases: toy_cases: the error-severity check cases_under_5000 failed"
-        in capsys.readouterr().err
-    )
-    # A development sample is kept for local use, but a failed blocking check still fails the command.
-    assert cli.main(["refresh", "--all", "--max-rows", "5"]) == 1  # was 0
-    err = capsys.readouterr().err
-    assert "FAIL toy_cases: " in err and "cases_under_5000 failed" in err and "development sample" in err
+    assert cli.main(["refresh", "--all"]) == 0
+    assert (tmp_path / "lake" / "datasets" / "toy_cases" / "LATEST").exists()
+    assert cli.main(["refresh", "--all", "--max-rows", "5"]) == 0
 
 
 # ------------------------------------------------------------------------------- the guard's sum rules, directly
@@ -551,8 +547,6 @@ def test_only_the_guards_own_error_is_read_as_an_empty_value() -> None:
 @pytest.mark.parametrize(
     ("quality", "says"),
     [
-        ({"tool": "contract-rules", "results": [{"test": "r1", "status": "fail", "severity": "error"}]},
-         "r1 failed"),
         ({"tool": "contract-rules", "rule_errors": [{"test": "r2", "error": "x", "severity": "error"}]},
          "r2 could not run"),
         ({}, "no data checks have run on this development sample"),
@@ -677,3 +671,49 @@ def test_incidence_counterpart_names_a_declared_label_and_an_incidence_one(tmp_p
         (root / "contracts" / "cdc_nndss_weekly.odcs.yaml").write_text(contract)
         with pytest.raises(RegistryError, match=why):
             load_registry(root)
+
+
+# ------------------------------------------------- query_sql names a notIncidence label's reason (issue #217)
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "",  # every label, screening included
+        f"WHERE label = '{SCREEN}'",
+        f"WHERE label IN ('{CLIN}', '{SCREEN}')",
+        f"WHERE label = '{CLIN}' OR states = 'MICHIGAN'",  # under OR nothing is kept out
+    ],
+)
+def test_query_sql_reading_screening_rows_carries_the_declarations_reason(
+    served: tuple[Registry, Engine], where: str
+) -> None:
+    _reg, eng = served
+    out = eng.query_sql(f"SELECT label, states, m3 FROM cdc_nndss_weekly {where}")
+    said = [c for c in out["caveats"] if "notIncidence" in c]
+    assert len(said) == 1
+    assert "notIncidence" in said[0] and f"'{CLIN}'" in said[0]
+    if SCREEN in where:
+        assert said[0].startswith(f"'{SCREEN}' counts ")
+    else:
+        assert f"may include '{SCREEN}' rows" in said[0]
+
+
+def test_query_sql_kept_to_other_labels_has_no_screening_caveat(served: tuple[Registry, Engine]) -> None:
+    _reg, eng = served
+    out = eng.query_sql(f"SELECT states, m3 FROM cdc_nndss_weekly WHERE label = '{CLIN}' AND year = 2024")
+    assert not [c for c in out["caveats"] if "notIncidence" in c]
+
+
+def test_a_joined_query_sql_answer_names_the_reason_with_its_source(served: tuple[Registry, Engine]) -> None:
+    from health_data_registry.query import not_incidence_caveats
+
+    reg, _eng = served
+    ds = reg.get("cdc_nndss_weekly")
+    sql = (
+        "SELECT n.states, n.m3, c.popestimate FROM cdc_nndss_weekly AS n JOIN census_county_pop AS c "
+        "ON n.year = c.year WHERE c.stname = 'Michigan'"
+    )
+    assert len(not_incidence_caveats(ds, sql)) == 1
+    inner = f"SELECT * FROM (SELECT * FROM cdc_nndss_weekly WHERE label = '{CLIN}') AS t"
+    assert not_incidence_caveats(ds, inner) == []

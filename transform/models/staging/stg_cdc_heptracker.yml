@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_heptracker.odcs.yaml
     contract_id: cdc_heptracker
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -38,8 +38,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_heptracker_condition_not_null
   - name: year
     data_type: bigint
     description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018).
@@ -50,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_heptracker_year_not_null
   - name: grouping
     data_type: varchar
     description: 'The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups,
@@ -68,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_heptracker_grouping_not_null
   - name: stratum
     data_type: varchar
     description: 'The value of the grouping (Value): for Area, Total (nationwide) or a state or DC; an age group
@@ -82,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_heptracker_stratum_not_null
   - name: case_or_death
     data_type: varchar
     description: 'Case (reported to NNDSS) or Death (from NVSS death certificates) (Type: ''Indicates Whether Case
@@ -95,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_heptracker_case_or_death_not_null
   - name: reported_count
     data_type: bigint
     description: Number of cases or deaths as CDC published it, its digit grouping removed (1,232 reads as 1232).

@@ -3,8 +3,8 @@ version: 2
 models:
 - name: fct_croi_abstract_tags
   description: 'One row per CROI abstract and tag: each ''; ''-separated value of the four tag columns of fct_croi_abstracts,
-    edge spaces trimmed. Grain: abstract_number x year x tag_kind x tag. An abstract with no tags has no row; counts
-    across tags overlap and are never added.'
+    edge spaces trimmed. Grain: page_url x tag_kind x tag. An abstract with no tags has no row; counts across tags
+    overlap and are never added.'
   config:
     materialized: table
     contract:
@@ -15,11 +15,10 @@ models:
   meta:
     contract: contracts/models/fct_croi_abstract_tags.odcs.yaml
     contract_id: fct_croi_abstract_tags
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
-    - abstract_number
-    - year
+    - page_url
     - tag_kind
     - tag
     conformed_dimensions:
@@ -34,13 +33,26 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_croi_abstract_tags_one_row_per_abstract_number_year_tag_kind_tag
+      name: fct_croi_abstract_tags_one_row_per_page_url_tag_kind_tag
       arguments:
         columns: *id001
   columns:
+  - name: page_url
+    data_type: varchar
+    description: 'The abstract''s page on CROI''s site: the source contract''s key.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: page_url
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_page_url_not_null
   - name: abstract_number
     data_type: varchar
-    description: 'The abstract''s number at its meeting: with year, the key of its row in fct_croi_abstracts.'
+    description: The abstract's number at its meeting, as printed; empty when its page shows none.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -48,8 +60,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_croi_abstract_tags_abstract_number_filled
+        config:
+          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at.
@@ -60,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_year_not_null
   - name: tag_kind
     data_type: varchar
     description: 'What the tag describes: condition (a disease or pathogen named), design (a study design), data_source
@@ -79,9 +95,9 @@ models:
       - data_source
       - geography
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_tag_kind_not_null
     - accepted_values:
         name: fct_croi_abstract_tags_tag_kind_codes
         arguments:
@@ -95,7 +111,7 @@ models:
           where: nullif(trim(tag_kind), '') is not null
   - name: tag
     data_type: varchar
-    description: One tag as our word rules wrote it (e.g. hiv, cohort, surveillance, kenya).
+    description: One tag as our word rules wrote it (for example hiv, cohort, surveillance, kenya).
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -103,8 +119,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_tag_not_null
   - name: conference
     data_type: varchar
     description: The conference, as its catalog entry names it.
@@ -115,8 +132,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_conference_not_null
   - name: store_version
     data_type: varchar
     description: The version of the private store the abstract was read from (hard rule 8).
@@ -127,5 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_store_version_not_null

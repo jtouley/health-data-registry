@@ -221,3 +221,10 @@ def test_no_dbt_period_model_is_generated_for_a_running_rate() -> None:
     reg = load_registry(ROOT)
     assert period_model_names(reg.get(RESP)) == []
     assert period_model_names(reg.get("cdc_nndss_weekly"))  # running counts still get theirs
+
+
+def test_a_season_rate_says_the_publisher_calls_the_data_preliminary(lake: tuple[Registry, Engine]) -> None:
+    reg, eng = lake
+    out = analysis.get_rate(reg, eng, condition="FluSurv-NET", year=2024, locations=["Overall"])
+    [status] = [r["period_status"] for r in _season_rows_of(out) if r["period"] == "2024-25"]
+    assert status.startswith("incomplete:") and "Data are preliminary and subject to change" in status

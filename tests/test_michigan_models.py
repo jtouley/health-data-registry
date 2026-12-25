@@ -1,4 +1,4 @@
-"""The four Michigan dashboards' semantic models, compiled and run on hand-written rows (adding-dbt-unit-test).
+"""The Michigan dashboards' semantic models, compiled and run on hand-written rows (adding-dbt-unit-test).
 
 These load the real registry (catalog/, contracts/, semantic/) and hold synthetic records in memory, the way a live
 read does (the sources are never stored). The numbers are made up; only the layout follows each dashboard. They
@@ -9,26 +9,24 @@ condition to another; rates and shares are never summed; outbreak measles cases 
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
+from health_data_registry import analysis, tools
+from health_data_registry.quality import run_rules
 from health_data_registry.query import QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
 
-
-@pytest.fixture(scope="module")
-def reg() -> Registry:
-    return load_registry(ROOT)
-
-
 # --------------------------------------------------------------------------------------------- COVID-19 archive
 
 
-def test_covid_a_week_with_a_suppressed_day_has_no_total(reg: Registry, tmp_path: Path) -> None:
-    eng = engine(reg, tmp_path, "detroit_dhd_covid_archive_daily", COVID_ROWS)
+def test_covid_a_week_with_a_suppressed_day_has_no_total(catalogue: Registry, tmp_path: Path) -> None:
+    eng = engine(catalogue, tmp_path, "detroit_dhd_covid_archive_daily", COVID_ROWS)
     out = eng.query_metric("detroit_dhd_covid_archive_daily", "daily_covid19_cases",
                            period={"start": "2021-01-10", "end": "2021-01-12"})  # fmt: skip
     """A suppressed day is never a number: the week's sum is of the reported days only (30 + 40), with the
@@ -40,8 +38,8 @@ def test_covid_a_week_with_a_suppressed_day_has_no_total(reg: Registry, tmp_path
     assert "the sum of its reported values only" in out["method"]
 
 
-def test_covid_a_clean_week_adds_only_the_daily_bars(reg: Registry, tmp_path: Path) -> None:
-    eng = engine(reg, tmp_path, "detroit_dhd_covid_archive_daily", COVID_ROWS)
+def test_covid_a_clean_week_adds_only_the_daily_bars(catalogue: Registry, tmp_path: Path) -> None:
+    eng = engine(catalogue, tmp_path, "detroit_dhd_covid_archive_daily", COVID_ROWS)
     out = eng.query_metric("detroit_dhd_covid_archive_daily", "daily_covid19_cases",
                            period={"start": "2021-01-03", "end": "2021-01-09"})  # fmt: skip
     got = dict(zip(out["columns"], out["rows"][0], strict=True))
@@ -78,15 +76,15 @@ EPI_ROWS = [
     ],
 )
 def test_epi_annual_cases_are_never_added_across_places_or_conditions(
-    reg: Registry, kw: dict[str, Any]
+    catalogue: Registry, kw: dict[str, Any]
 ) -> None:
     with pytest.raises(QueryRefused) as e:
-        compile_metric(reg.get("detroit_dhd_epi_annual"), "annual_cases", **kw)
+        compile_metric(catalogue.get("detroit_dhd_epi_annual"), "annual_cases", **kw)
     assert e.value.code == "needs_single_value" and "never added up across" in str(e.value)
 
 
-def test_epi_annual_cases_one_row_per_place_and_condition(reg: Registry, tmp_path: Path) -> None:
-    eng = engine(reg, tmp_path, "detroit_dhd_epi_annual", EPI_ROWS)
+def test_epi_annual_cases_one_row_per_place_and_condition(catalogue: Registry, tmp_path: Path) -> None:
+    eng = engine(catalogue, tmp_path, "detroit_dhd_epi_annual", EPI_ROWS)
     out = eng.query_metric("detroit_dhd_epi_annual", "annual_cases", filters={"condition": "TByear", "year": 2024},
                            group_by=["place"])  # fmt: skip
     assert [list(r[:2]) for r in out["rows"]] == [["Detroit Case Rate", 44], ["Michigan Case Rate", 150]]
@@ -98,11 +96,11 @@ def test_epi_annual_cases_one_row_per_place_and_condition(reg: Registry, tmp_pat
     assert got[2023]["flag"] == "<6"
 
 
-def test_epi_rates_are_never_summed(reg: Registry, tmp_path: Path) -> None:
-    cm = compile_metric(reg.get("detroit_dhd_epi_annual"), "annual_case_rate", filters={"condition": "TByear"},
+def test_epi_rates_are_never_summed(catalogue: Registry, tmp_path: Path) -> None:
+    cm = compile_metric(catalogue.get("detroit_dhd_epi_annual"), "annual_case_rate", filters={"condition": "TByear"},
                         group_by=["place", "year"])  # fmt: skip
     assert "sum(" not in cm.sql.lower() and "not summed" in cm.method
-    eng = engine(reg, tmp_path, "detroit_dhd_epi_annual", EPI_ROWS)
+    eng = engine(catalogue, tmp_path, "detroit_dhd_epi_annual", EPI_ROWS)
     # Detroit's and Michigan's rates, each as published on its own row, never added (was refused; ADR 0018).
     out = eng.query_metric(
         "detroit_dhd_epi_annual", "annual_case_rate", filters={"condition": "TByear", "year": 2024}
@@ -118,17 +116,17 @@ def ed(diagnosis: str, week: str, share: float) -> dict[str, Any]:
             "SUM(Percent)": share, "SUM(Percent) flag": None}  # fmt: skip
 
 
-def test_ed_shares_are_never_summed(reg: Registry, tmp_path: Path) -> None:
+def test_ed_shares_are_never_summed(catalogue: Registry, tmp_path: Path) -> None:
     rows = [
         ed("COVID", "2026-11-14", 0.0042),
         ed("RSV", "2026-11-14", 0.003),
         ed("COVID", "2026-11-07", 0.004),
     ]
     cm = compile_metric(
-        reg.get("detroit_dhd_resp_ed_weekly"), "weekly_share_of_ed_visits", group_by=["week_ending"]
+        catalogue.get("detroit_dhd_resp_ed_weekly"), "weekly_share_of_ed_visits", group_by=["week_ending"]
     )
     assert "sum(" not in cm.sql.lower()
-    eng = engine(reg, tmp_path, "detroit_dhd_resp_ed_weekly", rows)
+    eng = engine(catalogue, tmp_path, "detroit_dhd_resp_ed_weekly", rows)
     # COVID + RSV in one week: two shares, each on its own row, never one added share (was refused; ADR 0018).
     both = eng.query_metric(
         "detroit_dhd_resp_ed_weekly", "weekly_share_of_ed_visits", group_by=["week_ending"]
@@ -149,13 +147,173 @@ def measles(county: str, total: int, outbreak: int) -> dict[str, Any]:
             "SUM(c_Outbreak Cases) (alias)": outbreak}  # fmt: skip
 
 
-def test_outbreak_measles_cases_are_never_added_to_all_cases(reg: Registry, tmp_path: Path) -> None:
-    ds = reg.get("mdhhs_measles_county")
+def test_outbreak_measles_cases_are_never_added_to_all_cases(catalogue: Registry, tmp_path: Path) -> None:
+    ds = catalogue.get("mdhhs_measles_county")
     outbreak = compile_metric(ds, "outbreak_measles_cases_reported")
     total = compile_metric(ds, "measles_cases_reported")
     assert '"outbreak_cases"' in outbreak.sql and '"total_cases"' not in outbreak.sql
     assert '"total_cases"' in total.sql and '"outbreak_cases"' not in total.sql
-    eng = engine(reg, tmp_path, "mdhhs_measles_county",
+    eng = engine(catalogue, tmp_path, "mdhhs_measles_county",
                  [measles("Washtenaw", 30, 24), measles("St. Joseph", 7, 0), measles("Alcona", 0, 0)])  # fmt: skip
     assert eng.query_metric("mdhhs_measles_county", "measles_cases_reported")["rows"][0][0] == 37
     assert eng.query_metric("mdhhs_measles_county", "outbreak_measles_cases_reported")["rows"][0][0] == 24
+
+
+# ------------------------------------------------ COVID-19 deaths by day; cases and deaths by age, sex, race, ethnicity
+
+DAILY, GROUPS = "detroit_dhd_covid_deaths_daily", "detroit_dhd_covid_demographics"
+FIXTURES = ROOT / "tests" / "fixtures" / "transform" / "raw_records"
+
+
+def rows(dataset: str) -> list[dict[str, Any]]:
+    """The synthetic rows dbt is built on, so the tools and the marts are tested on the same ones."""
+    (path,) = (FIXTURES / dataset).glob("*.ndjson")
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def ask(catalogue: Registry, tmp_path: Path, dataset: str, **kw: Any) -> dict[str, Any]:
+    out = tools.get_series(catalogue, engine(catalogue, tmp_path, dataset, rows(dataset)), condition="COVID-19",
+                           locations=["Detroit"], source_id=dataset, fmt="json", **kw)  # fmt: skip
+    assert isinstance(out, dict)
+    return {**out, "rows": [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]}
+
+
+def figures(out: dict[str, Any]) -> dict[str, float | None]:
+    return {r["condition"]: r["value"] for r in out["rows"]}
+
+
+def test_a_day_shown_as_a_marker_has_no_number(catalogue: Registry, tmp_path: Path) -> None:
+    got = ask(catalogue, tmp_path, DAILY, measure="deaths")["rows"]
+    assert [(str(r["year"]), r["value"], r["flag"]) for r in got] == [
+        ("2021-01-03", 21, None), ("2021-01-04", 17, None), ("2021-01-05", None, "<16"),
+    ]  # fmt: skip
+
+
+def test_a_year_of_daily_deaths_says_how_many_days_had_no_number(catalogue: Registry, tmp_path: Path) -> None:
+    """With no population to divide by, the count is still shown, and so is why it may be too low."""
+    out = analysis.get_rate(catalogue, engine(catalogue, tmp_path, DAILY, rows(DAILY)), condition="COVID-19 deaths", year=2021,
+                            locations=["Detroit"], source_id=DAILY)  # fmt: skip
+    assert "38" in str(out) and "1 value in it had no number" in str(out)
+
+
+def test_the_all_time_totals_are_read_and_kept_apart(catalogue: Registry, tmp_path: Path) -> None:
+    out = ask(catalogue, tmp_path, GROUPS, measure="deaths")
+    got = figures(out)
+    assert {r["year"] for r in out["rows"]} == {"All Time"}
+    assert sorted(v for k, v in got.items() if "people" not in k and v is not None) == [20, 100]
+    # It does count cases, so the answer never says otherwise.
+    assert not any("counts no cases" in n for n in out["notes"])
+
+
+@pytest.mark.parametrize(
+    ("asked", "measure", "value"),
+    [
+        ({"sex": "women"}, "deaths", 40),
+        ({"sex": "men"}, "cases", 80),
+        ({"age_group": "80+"}, "deaths", 90),
+        # The race chart of deaths carries a share in 'Total Records': the count is read, never the share.
+        ({"race_ethnicity": "Black"}, "deaths", 70),
+        ({"race_ethnicity": "Black"}, "cases", 150),
+        ({"race_ethnicity": "Hispanic"}, "deaths", 35),
+        ({"race_ethnicity": "Hispanic"}, "cases", 25),
+    ],
+)
+def test_a_group_is_read_from_its_own_chart(
+    catalogue: Registry, tmp_path: Path, asked: dict[str, str], measure: str, value: int
+) -> None:
+    assert [r["value"] for r in ask(catalogue, tmp_path, GROUPS, measure=measure, **asked)["rows"]] == [value]
+
+
+def test_a_suppressed_group_keeps_its_marker(catalogue: Registry, tmp_path: Path) -> None:
+    (row,) = ask(catalogue, tmp_path, GROUPS, measure="deaths", age_group="< 20")["rows"]
+    assert row["value"] is None and row["flag"] == "<16"
+
+
+def test_an_all_time_figure_is_never_given_a_year_or_a_trend(catalogue: Registry, tmp_path: Path) -> None:
+    eng = engine(catalogue, tmp_path, GROUPS, rows(GROUPS))
+    s = next(s for s in catalogue.get(GROUPS).semantic.series if s.metric == "all_time_deaths")
+    with pytest.raises(QueryRefused, match="one figure for its whole period") as e:
+        analysis.read_series(eng, catalogue.get(GROUPS), s, ["Detroit"], None, None)
+    assert "Use get_series to see the figure" in str(e.value)
+    out = str(
+        analysis.get_trend(catalogue, eng, condition="COVID-19 deaths", location="Detroit", source_id=GROUPS)
+    )
+    assert "one figure for its whole period" in out
+
+
+@pytest.mark.parametrize(
+    "years", [{"year_start": 2021, "year_end": 2021}, {"year_start": 2023}, {"year_end": 2026}]
+)
+def test_a_year_asked_of_the_all_time_source_shows_the_total_and_what_it_covers(
+    catalogue: Registry, tmp_path: Path, years: dict[str, int]
+) -> None:
+    """Never dropped by a range, and never read as counted from, or up to, the years asked (ADR 0018)."""
+    out = ask(catalogue, tmp_path, GROUPS, measure="deaths", **years)
+    assert {r["year"] for r in out["rows"]} == {"All Time"}
+    assert all("one total for the whole period 'All Time'" in r["period_status"] for r in out["rows"])
+    assert any("They are not limited to the years you asked" in n for n in out["notes"])
+    assert not any(
+        "They are not limited" in n for n in ask(catalogue, tmp_path, GROUPS, measure="deaths")["notes"]
+    )
+
+
+def test_the_gbd_aligned_rows_of_an_all_time_total_say_so_for_years_asked(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    out = tools.get_aligned_with_gbd(catalogue, engine(catalogue, tmp_path, GROUPS, rows(GROUPS)), condition="COVID-19 deaths",
+                                     locations=["Detroit"], year_start=2023, fmt="json")  # fmt: skip
+    assert "All Time" in str(out) and "They are not limited to the years you asked" in str(out)
+
+
+def test_a_yearly_trend_from_an_all_time_total_is_declined_for_any_years(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    out = str(analysis.get_trend(catalogue, engine(catalogue, tmp_path, GROUPS, rows(GROUPS)), condition="COVID-19 deaths",
+                                 location="Detroit", year_start=2020, year_end=2026, source_id=GROUPS))  # fmt: skip
+    assert "one figure for its whole period" in out
+
+
+def _checked(catalogue: Registry, records: list[dict[str, Any]]) -> set[str]:
+    """The demographics contract's own rules that fail on these rows."""
+    contract = catalogue.get(GROUPS).contract
+    con = duckdb.connect()
+    cols = ", ".join(f'"{c.name}" {c.physical_type}' for c in contract.columns)
+    con.execute(f"create table t ({cols})")
+    for r in records:
+        values = [r.get(c.source_field) for c in contract.columns]
+        con.execute(f"insert into t values ({', '.join('?' for _ in values)})", values)
+    return {r["test"] for r in run_rules(con, "t", contract.quality).results if r["status"] == "fail"}
+
+
+def _headline(totals: dict[str, int]) -> list[dict[str, Any]]:
+    fields = {c.name: c.source_field for c in load_registry(ROOT).get(GROUPS).contract.columns}
+    measure = {"Cases": "total_records", "Deaths": "deaths", "Cases (probable) (2)": "probable_records",
+               "Deaths (probable) (3)": "probable_deaths"}  # fmt: skip
+    return [{fields["worksheet"]: sheet, fields["view"]: "v", fields["period"]: "All Time", fields[measure[sheet]]: n}
+            for sheet, n in totals.items()]  # fmt: skip
+
+
+ARCHIVED = {"Cases": 188357, "Deaths": 3855, "Cases (probable) (2)": 18031, "Deaths (probable) (3)": 232}
+
+
+def test_a_total_below_the_archive_means_a_shorter_period_is_shown(catalogue: Registry) -> None:
+    assert "all_time_totals_not_below_archive" not in _checked(catalogue, _headline(ARCHIVED))
+    for sheet, n in ARCHIVED.items():
+        assert "all_time_totals_not_below_archive" in _checked(
+            catalogue, _headline({**ARCHIVED, sheet: n - 1})
+        ), sheet
+
+
+def test_an_unread_probable_total_or_case_group_is_a_read_failure(catalogue: Registry) -> None:
+    fields = {c.name: c.source_field for c in catalogue.get(GROUPS).contract.columns}
+    short = {k: v for k, v in ARCHIVED.items() if k != "Deaths (probable) (3)"}
+    assert "headline_totals_present" in _checked(catalogue, _headline(short))
+    group = {
+        fields["worksheet"]: "Sex Donut",
+        fields["view"]: "v",
+        fields["period"]: "All Time",
+        fields["sex"]: "Male",
+    }
+    assert "empty_cases_only_where_flagged" in _checked(catalogue, [*_headline(ARCHIVED), group])
+    marked = {**group, fields["total_records_flag"]: "<16"}
+    assert "empty_cases_only_where_flagged" not in _checked(catalogue, [*_headline(ARCHIVED), marked])

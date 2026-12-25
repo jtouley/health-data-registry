@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_haicviz_isa.odcs.yaml
     contract_id: fct_cdc_haicviz_isa
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - year
@@ -37,8 +37,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_year_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures, exactly as CDC labels it: Case rates or Death rates, Syndromes (share
@@ -51,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_topic_not_null
   - name: view
     data_type: varchar
     description: Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source).
@@ -63,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_view_not_null
   - name: stratum
     data_type: varchar
     description: The group the figure is for, exactly as CDC labels it (series in the source); 'All cases' is CDC's
@@ -76,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_stratum_not_null
   - name: value
     data_type: double
     description: 'The published figure for the row''s topic and group, as CDC sent it, never rescaled: a rate for
@@ -107,8 +111,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_value_status_not_null
   - name: is_total_row
     data_type: boolean
     description: True for CDC's own 'All cases' rows in any view, which sit beside the groups they cover; never
@@ -120,8 +125,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -133,8 +139,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -146,5 +153,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_isa_raw_sha256_not_null

@@ -17,7 +17,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nhsn_ar_hai.odcs.yaml
     contract_id: fct_cdc_nhsn_ar_hai
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -72,8 +72,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_year_not_null
   - name: place_level
     data_type: varchar
     description: 'The geographic level of the row, exactly as CDC labels it (source in the source): national, region
@@ -86,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_place_level_not_null
   - name: place
     data_type: varchar
     description: United States, one of the nine census divisions, or a state (50 states, DC and Puerto Rico), exactly
@@ -100,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_place_not_null
   - name: infection_type
     data_type: varchar
     description: 'The healthcare-associated infection the isolate came from (event_type in the source): central
@@ -114,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_infection_type_not_null
   - name: phenotype
     data_type: varchar
     description: 'The organism and its resistance pattern, exactly as CDC labels it, such as methicillin-resistant
@@ -127,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_phenotype_not_null
   - name: age_group
     data_type: varchar
     description: Adults (18 and over) or pediatric patients (under 18), by age on the infection date (CLABSI, CAUTI)
@@ -140,8 +145,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_age_group_not_null
   - name: sex
     data_type: varchar
     description: Patient sex (male or female), or 'All Sexes (total)', as CDC labels it.
@@ -152,8 +158,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_sex_not_null
   - name: teaching_status
     data_type: varchar
     description: Whether the hospital trains medical students and residents, given only for general acute care hospitals;
@@ -165,8 +172,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_teaching_status_not_null
   - name: hospital_size
     data_type: varchar
     description: Large (200 or more beds) or small (under 200 beds), given only for general acute care hospitals;
@@ -178,8 +186,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_hospital_size_not_null
   - name: facility_type
     data_type: varchar
     description: Acute care hospital, inpatient rehabilitation facility or long-term acute care hospital; or all
@@ -191,8 +200,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_facility_type_not_null
   - name: surgical_procedure
     data_type: varchar
     description: The NHSN inpatient surgical procedure (surgical site infections only), or all procedures (procedure
@@ -204,8 +214,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_surgical_procedure_not_null
   - name: unit_type
     data_type: varchar
     description: 'The hospital unit: ICU, neonatal ICU, oncology unit or another unit (ward, step-down, mixed acuity);
@@ -217,8 +228,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_unit_type_not_null
   - name: isolates_tested
     data_type: bigint
     description: 'Isolates tested for susceptibility, as reported to NHSN: the denominator of percent_resistant.
@@ -365,9 +377,9 @@ models:
             equals: false
           then: 'not published: CDC gives no count, and its suppression indicator says not suppressed'
         otherwise: 'not published: CDC gives no count and no reason'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_value_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_ar_hai_value_status_declared
         arguments:
@@ -392,8 +404,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_is_total_row_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', a calendar year.'
@@ -406,8 +419,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_period_grain_not_null
   - name: coverage_note
     data_type: varchar
     description: 'Where the figures come from, on every row so no answer leaves it out: whether places are by facility
@@ -425,8 +439,9 @@ models:
       derived_by:
         value: 'unresolved: the dataset doesn''t say whether places are by facility location or patient residence
           (see the source contract''s openQuestions), so set them beside residence-based figures with care'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -438,8 +453,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -451,5 +467,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_ar_hai_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nhsn_ar_hai_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_nhsn_ar_hai_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

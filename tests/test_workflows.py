@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -240,6 +242,48 @@ def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run(
     )
 
 
+def _on_load(body: list[ast.stmt]) -> Iterator[ast.stmt]:
+    """The statements that run when a module loads: not a function's or a class's body, nor a TYPE_CHECKING block."""
+    for node in body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            continue
+        if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+            continue
+        yield node
+        for block in ("body", "orelse", "finalbody", "handlers"):
+            yield from _on_load(getattr(node, block, []))
+
+
+def _names(node: ast.stmt) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if isinstance(node, ast.ImportFrom) and node.module:
+        return [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+    return []
+
+
+def _src_imports(path: Path) -> Iterator[Path]:
+    """The src/ files a module imports as it loads."""
+    for node in _on_load(ast.parse(path.read_text(encoding="utf-8")).body):
+        for name in _names(node):
+            base = (ROOT / "src").joinpath(*name.split("."))
+            yield from (p for p in (base.with_suffix(".py"), base / "__init__.py") if p.is_file())
+
+
+def test_what_a_harness_imports_on_load_compiles_on_the_fuzz_images_python() -> None:
+    """PyInstaller on the fuzz image's Python 3.11 leaves out a module it can't compile, and the harness then fails
+    at startup. So a module a harness imports when it loads (not inside a function) keeps to 3.11's grammar."""
+    todo = [m for harness in sorted((ROOT / "fuzz").glob("fuzz_*.py")) for m in _src_imports(harness)]
+    seen: set[Path] = set()
+    while todo:
+        path = todo.pop()
+        if path not in seen:
+            seen.add(path)
+            ast.parse(path.read_text(encoding="utf-8"), str(path), feature_version=(3, 11))
+            todo.extend(_src_imports(path))
+    assert ROOT / "src" / "health_data_registry" / "sitemaps.py" in seen
+
+
 def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
     """cflite_batch.yml: a failed run on main opens or comments on one issue (#1047), and only that job may write
     issues; the fuzzing itself keeps its read-only token."""
@@ -256,3 +300,100 @@ def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
     (step,) = report["steps"]
     assert step["env"]["TITLE"] == "Weekly fuzzing failed"
     assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
+
+
+def test_branch_hygiene_installs_only_pyyaml_from_the_lock() -> None:
+    """branch-hygiene.yml's jobs hold contents: write, so each installs the locked hygiene group alone, never the
+    whole project (#134)."""
+    import tomllib
+
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "branch-hygiene.yml").read_text(encoding="utf-8")
+    )
+    installs = [
+        step["run"]
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if "uv sync" in str(step.get("run", ""))
+    ]
+    assert installs and all(
+        run == "uv sync --locked --only-group hygiene --no-install-project" for run in installs
+    ), installs
+    groups = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]
+    assert groups["hygiene"] == ["pyyaml>=6"]
+
+
+def test_dependabot_cools_down_where_it_can_and_keeps_the_space_on_its_python() -> None:
+    """A 7-day cooldown on every ecosystem whose registry gives a publication date (#304); the Space's Python moves
+    only with requires-python and the lock, never by a Dependabot minor or major bump (#355)."""
+    config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    by_dir = {(u["package-ecosystem"], u["directory"]): u for u in config["updates"]}
+    for key in (("github-actions", "/"), ("uv", "/"), ("docker", "/space")):
+        assert by_dir[key]["cooldown"] == {"default-days": 7}, key
+    assert "cooldown" not in by_dir[("docker", "/.clusterfuzzlite")]  # gcr.io gives no publication date
+    assert {
+        "dependency-name": "python",
+        "update-types": ["version-update:semver-major", "version-update:semver-minor"],
+    } in by_dir[("docker", "/space")]["ignore"]
+    dockerfile = (ROOT / ".clusterfuzzlite" / "Dockerfile").read_text(encoding="utf-8")
+    assert "base-builder-python:ubuntu-24-04@sha256:" in dockerfile  # the channel it tracks, and the digest
+
+
+# The repository's triage labels (CONTRIBUTING.md, "Issues"), as they exist on GitHub. A label a workflow names that
+# does not exist makes `gh issue create` fail, so a new one is created on GitHub first, then added here.
+TRIAGE_TYPES = {f"type: {t}" for t in ("bug", "ci", "data", "docs", "security", "enhancement", "question")}
+AREAS = ("accessibility", "analysis", "ci", "contracts", "control-plane", "data", "dbt", "eval", "hosted")
+TRIAGE_AREAS = {
+    f"area: {a}" for a in (*AREAS, "places", "refresh", "routing", "security", "tools", "transform")
+}
+TRIAGE_PRIORITIES = {f"priority: p{n}" for n in range(4)}
+# Opened by a workflow but kept out of triage on purpose: an append-only record, not a work item.
+UNTRIAGED_ISSUES = {("sealed-test.yml", "Sealed TEST use log")}
+
+
+def _issue_labels(env: dict[str, str], run: str) -> list[set[str]]:
+    """Each label set a step can open an issue with: its LABELS env, a LABELS="..." it assigns, or labels[]= fields."""
+    sets = [set(env["LABELS"].split(","))] if "LABELS" in env else []
+    sets += [set(m.split(",")) for m in re.findall(r'^\s*LABELS="([^"$]+)"$', run, re.M)]
+    fields = set(re.findall(r'-f "labels\[\]=([^"$]+)"', run))
+    return sets + ([fields] if fields else [])
+
+
+def _is_triaged(labels: set[str]) -> bool:
+    known = TRIAGE_TYPES | TRIAGE_AREAS | TRIAGE_PRIORITIES | {"needs-triage"}
+    full = bool(labels & TRIAGE_TYPES) and bool(labels & TRIAGE_AREAS) and bool(labels & TRIAGE_PRIORITIES)
+    return labels <= known and (full or "needs-triage" in labels)
+
+
+def test_every_issue_a_workflow_opens_carries_its_triage_labels() -> None:
+    """GitHub starts no issue-triage.yml run for an issue opened with GITHUB_TOKEN (#343), so every issue a workflow
+    opens names a type, an area and a priority (or needs-triage) itself, from labels that exist."""
+    opened = 0
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job_id, job in workflow["jobs"].items():
+            for step in job.get("steps", []):
+                run, env = step.get("run", ""), step.get("env", {})
+                creates = run.count("gh issue create")
+                posts = re.findall(r'gh api "repos/\$GITHUB_REPOSITORY/issues" -f title="\$(\w+)"', run)
+                if not creates and not posts:
+                    continue
+                titles = {m for m in re.findall(r'title="([^"$]+)"', run)} | {env.get("TITLE", "")}
+                if any((path.name, t) in UNTRIAGED_ISSUES for t in titles):
+                    continue
+                where = (path.name, job_id, step.get("name"))
+                assert run.count('--label "$LABELS"') == creates, where
+                label_sets = _issue_labels(env, run)
+                assert label_sets, where
+                assert all(_is_triaged(s) for s in label_sets), (where, label_sets)
+                opened += creates + len(posts)
+    assert opened >= 8  # the sweep found the workflows' issue steps
+
+
+def test_refresh_raw_job_requires_verify() -> None:
+    """refresh.yml's raw job touches HF tokens and must not run on an unverified commit."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "refresh.yml").read_text(encoding="utf-8"))
+    raw = workflow["jobs"]["raw"]
+    needs = raw.get("needs", [])
+    assert "verify" in ([needs] if isinstance(needs, str) else needs)
+    assert "needs.verify.result == 'success'" in str(raw.get("if", ""))

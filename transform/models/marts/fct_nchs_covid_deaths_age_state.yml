@@ -13,10 +13,10 @@ models:
   meta:
     contract: contracts/models/fct_nchs_covid_deaths_age_state.odcs.yaml
     contract_id: fct_nchs_covid_deaths_age_state
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
-    - place_key
+    - jurisdiction
     - period_kind
     - period_start
     - period_end
@@ -34,7 +34,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_nchs_covid_deaths_age_state_one_row_per_place_key_period_kind_period_start_period_end_sex_age_group
+      name: fct_nchs_covid_deaths_age_state_one_row_per_jurisdiction_period_kind_period_start_period_end_sex_age_group
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -47,8 +47,7 @@ models:
     description: 'The conformed place key in dim_place''s grammar (geo.py, ADR 0020): USA for the United States,
       US-<2-digit state FIPS> for a state, the District of Columbia (US-11) or Puerto Rico (US-72), and US-36/nyc
       for New York City, a declared part of New York State. New York here is New York State without New York City,
-      so it is not keyed as the whole state: its key says so. A jurisdiction not in this list says ''not keyed''
-      and names it as sent.'
+      so it is not keyed as the whole state. It, and any jurisdiction not in this list, has no key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -279,8 +278,16 @@ models:
           - text: 'not keyed: jurisdiction '
           - state
           - text: ' is not one this fact knows'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_nchs_covid_deaths_age_state_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_nchs_covid_deaths_age_state_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: jurisdiction
     data_type: varchar
     description: 'The jurisdiction where the deaths occurred, exactly as NCHS names it: the United States, a state,
@@ -292,8 +299,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_jurisdiction_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'Where the jurisdiction covers only part of the place of the same name, what it covers: New York
@@ -317,8 +325,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_is_total_row_not_null
   - name: sex
     data_type: varchar
     description: 'Sex as NCHS writes it: Female, Male or All Sexes (Female plus Male, published beside them; never
@@ -330,8 +339,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_sex_not_null
   - name: age_group
     data_type: varchar
     description: 'Age group as NCHS labels it: All Ages, one of the eleven standard groups (under 1 year to 85 and
@@ -343,8 +353,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_age_group_not_null
   - name: age_group_kind
     data_type: varchar
     description: 'What the age group is, from NCHS''s own labels: ''all ages''; ''one of the eleven standard age
@@ -430,9 +441,9 @@ models:
             equals: 50-64 years
           then: a wider group that overlaps the standard groups
         otherwise: 'not an age group this fact knows: review its label before reading it'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_age_group_kind_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_age_group_kind_declared
         arguments:
@@ -453,8 +464,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_period_kind_not_null
   - name: period_start
     data_type: date
     description: The first day of the period (NCHS's first date of the data period).
@@ -465,8 +477,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_period_start_not_null
   - name: period_end
     data_type: date
     description: The last day of the period (NCHS's last date of the data period). For September 2023, the 2023
@@ -479,8 +492,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_period_end_not_null
   - name: year
     data_type: integer
     description: The calendar year of a yearly or monthly row, 2020 to 2023 (2023 to 23 September only). Empty on
@@ -552,9 +566,9 @@ models:
             filled: true
           then: suppressed by NCHS (a count from 1 to 9), never a zero
         otherwise: 'not published: empty with no suppression note'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_covid_19_deaths_status_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_covid_19_deaths_status_declared
         arguments:
@@ -604,9 +618,9 @@ models:
             filled: true
           then: suppressed by NCHS (a count from 1 to 9), never a zero
         otherwise: 'not published: empty with no suppression note'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_pneumonia_deaths_status_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_pneumonia_deaths_status_declared
         arguments:
@@ -655,9 +669,9 @@ models:
             filled: true
           then: suppressed by NCHS (a count from 1 to 9), never a zero
         otherwise: 'not published: empty with no suppression note'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_influenza_deaths_status_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_influenza_deaths_status_declared
         arguments:
@@ -706,9 +720,9 @@ models:
             filled: true
           then: suppressed by NCHS (a count from 1 to 9), never a zero
         otherwise: 'not published: empty with no suppression note'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_pneumonia_and_covid_19_deaths_status_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_pneumonia_and_covid_19_deaths_status_declared
         arguments:
@@ -758,9 +772,9 @@ models:
             filled: true
           then: suppressed by NCHS (a count from 1 to 9), never a zero
         otherwise: 'not published: empty with no suppression note'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_pneumonia_influenza_or_covid_19_deaths_status_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_pneumonia_influenza_or_covid_19_deaths_status_declared
         arguments:
@@ -809,9 +823,9 @@ models:
             filled: true
           then: suppressed by NCHS (a count from 1 to 9), never a zero
         otherwise: 'not published: empty with no suppression note'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_all_cause_deaths_status_not_null
     - accepted_values:
         name: fct_nchs_covid_deaths_age_state_all_cause_deaths_status_declared
         arguments:
@@ -842,8 +856,23 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_data_as_of_not_null
+  - name: period_status
+    data_type: varchar
+    description: 'How final NCHS says the row is: its statement for the whole dataset, "Provisional COVID-19 Deaths
+      by Sex and Age", quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_period_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
@@ -855,8 +884,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -868,5 +898,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_covid_deaths_age_state_raw_sha256_not_null

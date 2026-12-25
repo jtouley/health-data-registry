@@ -31,6 +31,11 @@ from {{ ref('int_cdc_adult_vax_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('Pneumococcal', 'Tetanus', 'Zoster (Shingles)')
 group by "vaccine"
 union all
+select 'cdc_atlasplus_sti' as dataset, "indicator" as label, count(*) as row_count
+from {{ ref('int_cdc_atlasplus_sti') }}
+where "indicator" is not null and "indicator" not in ('Chlamydia', 'Gonorrhea', 'Primary and Secondary Syphilis', 'Early Non-Primary, Non-Secondary Syphilis', 'Unknown Duration or Late Syphilis', 'Congenital Syphilis')
+group by "indicator"
+union all
 select 'cdc_beam_report' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_cdc_beam_report') }}
 where "pathogen" is not null and "pathogen" not in ('Salmonella', 'STEC', 'Campylobacter', 'Shigella', 'Vibrio')
@@ -101,9 +106,19 @@ from {{ ref('int_cdc_nrevss_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV')
 group by "pathogen"
 union all
+select 'cdc_nssp_ed_demographics' as dataset, "pathogen" as label, count(*) as row_count
+from {{ ref('int_cdc_nssp_ed_demographics') }}
+where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV', 'Combined')
+group by "pathogen"
+union all
 select 'cdc_nssp_lab_positivity' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_cdc_nssp_lab_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV')
+group by "pathogen"
+union all
+select 'cdc_nvsn_positivity' as dataset, "pathogen" as label, count(*) as row_count
+from {{ ref('int_cdc_nvsn_positivity') }}
+where "pathogen" is not null and "pathogen" not in ('RSV', 'Influenza', 'Adenovirus', 'SARS-CoV-2', 'HMPV', 'HCOV', 'PIV', 'RV/EV', 'EV-D68')
 group by "pathogen"
 union all
 select 'cdc_nwss_wval' as dataset, "pathogen_target" as label, count(*) as row_count

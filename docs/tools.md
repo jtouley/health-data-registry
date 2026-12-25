@@ -37,7 +37,7 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place), hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
@@ -52,7 +52,7 @@ The same list, as the server itself describes each tool to Claude:
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
-| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -155,7 +155,7 @@ figures are read from the publisher's files.
 | Parameter | Required | What it does |
 |---|---|---|
 | `topic` | no | Words such as "legionella" or "syphilis in states" |
-| `id_area` | no | Research area: `infectious_disease`, `denominator` for population, or `covariate` for place measures such as social vulnerability, read beside an infectious-disease rate for the same places |
+| `id_area` | no | Research area: `infectious_disease`, `denominator` for population, `covariate` for place measures such as social vulnerability, read beside an infectious-disease rate for the same places, or `reference` for place-code lists used only to key places |
 | `geography` | no | Geography level, as for `list_sources` |
 | `year_start`, `year_end` | no | Only datasets that overlap these years |
 
@@ -207,7 +207,8 @@ source adds to your question:
   series for the condition (C. auris clinical cases and screening cases), `why` names the one you asked for.
 - `supporting`: read beside a direct answer, never on its own, so its `can_answer` stays no. A Census population
   is the denominator of a rate you asked for, and `why` says whether the ages of the case counts are known. A
-  covariate (such as social vulnerability) is read beside the disease source it fits.
+  covariate (such as social vulnerability) is read beside the disease source it fits. A place-code list is used
+  only to key places and never answers on its own.
 - `context`: related, but not the figure asked. For example, the state's figure when you asked about one of its
   counties, or case counts in people when you asked about lab isolates.
 - `unknown`: the source doesn't yet say enough (its places, for example) to tell.
@@ -453,7 +454,7 @@ many each year?".
 | `years` | no | A year or a span, e.g. "2023-2025" |
 | `conference` | no | IDWeek, SHEA, APIC, ICID or CROI |
 | `count_by` | no | Count instead of list: by conference, year or tag (or several) |
-| `with_text` | no | Add each abstract's text, with its authors, journal and licence, only where its licence (CC BY or CC0) allows; others are read at their link |
+| `with_text` | no | On by default: each abstract's text, where held. `false` gives the short list without it |
 
 The filters you give are all applied. A term that names one of our word rules (e.g. "GBD", "C. auris") matches the
 abstract's word-rule tags and the same rule read over its title and the text we hold; any other term matches as the
@@ -465,13 +466,14 @@ Every answer says, for each conference, which years were searched in full, which
 year's abstracts, not all of them) and which not at all. When nothing matches and a year you asked for isn't fully
 indexed, the answer says so instead of "no match", and points you to the conference's own site and PubMed.
 
-A CROI abstract comes with a short excerpt of its text beside its link: the opening words, cut to the excerpt limit
-(a few hundred characters; each answer gives the number), never the whole text. CROI Foundation owns that text, so
-read the abstract in full on CROI's site. The search index holds only CROI's titles, not its abstract text, so for
-CROI your words are matched in titles (and in word-rule tags, which our word rules set from each abstract's full
-text); the answer says so. Each conference's abstracts sit in their own private
-store, because their terms don't allow a public copy. When a store can't be reached, the answer names it and gives
-that conference's own page.
+Every abstract comes with the text held for it (the maintainer's decision of 23 Dec 2026: these abstracts are on
+public websites, and researchers cite and paraphrase them). Cite any abstract you use and put its findings in your own
+words; conference abstracts are usually preliminary. Where no text is held, the row says so and gives the link.
+
+CROI's abstract text sits in a second private store, read and searched together with its titles; CROI Foundation
+owns that text and shows it on its public website. Each conference's abstracts have their own private store and are
+never in the public data release. When a store can't be reached, the answer names it and gives that conference's own
+page.
 
 ### `get_publication_outlook`
 
@@ -573,7 +575,7 @@ its percents, weighted by the published intervals where they exist.
 | `condition` | yes | A condition, reported as counts or as the publisher's own rate, percent or estimate |
 | `location` | yes | One place |
 | `year_start`, `year_end` | no | The years to fit; all years by default |
-| `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly or yearly figures: `true` also fits a period still in progress, which is left out by default |
+| `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly figures: `true` also fits a week still in progress, which is left out by default. A part year is never fitted as a whole one |
 | `weeks` | no | For a weekly series: how many of the latest weeks to fit (default 8, at least 3) |
 | `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other. A trend in rates that may mislead (screening counts, animal counts, part of a place) is fitted with a note, as in [`get_rate`](#get_rate) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
@@ -583,7 +585,8 @@ its percents, weighted by the published intervals where they exist.
 `observation_type`, `computed`. The fit is split where the contract records a case-definition change; the parts
 are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
 open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
-change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
+change. Where the publisher advises against putting some years in a trend, a second row gives the same trend without
+them. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
 (Student's t replaces the normal there), so read the `dispersion` column beside it. A count of some ages only
 (as under [`get_rate`](#get_rate)) is fitted on the population of those ages when every year fitted has one;
@@ -693,13 +696,36 @@ behind each note:
 
 The columns beside a sum are named after the sum's own name (`AS n` gives `n_without_total_rows`), or, for an
 unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). They come only for a sum that is
-a whole item of the outer `SELECT`; for one inside an
-expression, a window or an inner query, the note says how to get the same figure. These notes cover sums only,
-not other ways of combining values (an average, a product, a largest value). A sum that only counts matching
-rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number, so it is allowed wherever
-`count_if` is. It is still a sum, though: on a table with total rows it takes them in, says so and puts the count
-without them beside it, while `count_if` counts them without a note. Prefer the named tools: they apply
-every rule of the contract for you.
+a whole item of the outer `SELECT`; for one inside an expression, a window or an inner query, the note says how to
+get the same figure.
+
+A query is refused if one of its own column names ends in `_without_total_rows`, `_values_with_no_number` or
+`_suppressed_rows`, or if two of its columns share a name when columns are being added. The refusal says which name
+to change.
+
+Other ways of combining rows are worked out as written and qualified the same way:
+
+- A count (`count(*)`, `count_if`, `count(m1)`), a largest or smallest value, an average, a product or a rank
+  across places that takes in the publisher's total rows says so: a count counts each total row as one more place,
+  and a largest value can be the national total rather than an area. A column beside it, `…_without_total_rows`,
+  gives the same figure without them (`count(*) AS n` gives `n_without_total_rows`; an unnamed one is named after
+  the function and what it reads, as `max_m1_without_total_rows`). For one inside an expression or a window, such
+  as a rank, the note gives the `WHERE` that leaves them out.
+- An average, a largest or smallest value or a product of a count with no number reads the reported values only,
+  and a column beside it, `…_values_with_no_number`, says how many there were. A count of a column, `count(m1)`,
+  counts the reported values: that is what it asks, so it gets no such note.
+- An average or a product of weekly counts across weeks (`avg(m1) * count(m1)` is a sum in all but name) says
+  that each week's count can be low because late reports go into the year-to-date count, not their week.
+- A count, average or other such figure worked out from an inner query or `WITH` table comes with a note that total
+  rows, weeks or counts with no number may be in it.
+- An answer that may read rows of a label the contract declares is not incidence (*C. auris* screening
+  detections) carries that declaration's reason in its caveats, unless the query keeps the condition to other
+  labels (`label = '...'` or `label IN (...)`).
+
+A sum that only counts matching rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number,
+so it is allowed wherever `count_if` is. On a table with total rows both take them in, say so and put the count
+without them beside it, so the two spellings give one answer. Prefer the named tools: they apply every rule of the
+contract for you.
 
 ## When a tool says no
 
@@ -730,7 +756,6 @@ The common ones:
 | "The abstract index holds no abstracts for …" or "… holds no abstracts yet" | `find_prior_work`: those years aren't indexed, or the conference's store is empty; the answer lists the years it holds | Ask for years listed, or search PubMed |
 | "'…' isn't a year or a span of years" | `find_prior_work` couldn't read `years` | Ask with a year (2024) or a span (2023-2025) |
 | "No abstract matched in the years the index holds in full. … not fully indexed for …, so this doesn't show that nothing was presented" | `find_prior_work`: nothing matched, and some years you asked for are held only in part or not at all | Search the conference's own abstract site for those years, or PubMed |
-| "…'s terms let this server quote its abstract text only briefly" | `query_sql` or a data tool on CROI's text store, which they never read | Use `find_prior_work`, which shows each abstract's link and a short excerpt |
 | "No conference abstracts could be read …" | `find_prior_work`: no conference's private store could be reached on this setup | Open the conference pages listed, or search PubMed |
 | "Prior work isn't searched here yet …" | This setup holds no conference abstract index | Search PubMed |
 | "The open data hub … could not be reached …" | The hub didn't answer just then (a passing outage or no internet) | Check the connection and try again in a few minutes |

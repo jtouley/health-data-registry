@@ -654,6 +654,8 @@ def read_pdf(
     max_pages: int = MAX_PDF_PAGES,
     ruled: bool = False,
     max_ruled_objects: int = MAX_RULED_OBJECTS,
+    char_spacing: bool = False,
+    skip_white_text: bool = False,
 ) -> list[PageGeometry]:
     """Word boxes and horizontal borders for every page (the only function that touches pdfplumber).
 
@@ -661,13 +663,30 @@ def read_pdf(
     more than ``max_ruled_objects`` lines, boxes and curves is then refused before its tables are looked for, and
     the time limit is checked again after the page's tables are found and after each is placed.
 
+    With ``char_spacing``, a PDF's character spacing is added after every glyph, as the PDF format says. The PDF
+    library drops it after the last glyph of each string, so a row written as one run of strings, each spaced out
+    to its column, comes out packed into one number.
+
+    With ``skip_white_text``, characters painted white are not read: for a report that hides text that way (a
+    second copy of a label, left over in the spreadsheet it was made from). Only for a report with no white text on
+    a dark background, which would be read by a person.
+
     The PDF is untrusted: one past MAX_PDF_BYTES or MAX_PDF_PAGES, or still parsing after `max_parse_s`, is
     refused, and anything the PDF library raises becomes a LayoutError, never a bare third-party exception.
     """
     if len(content) > max_bytes:
         raise PdfLayoutError(f"the PDF is {len(content):,} bytes, more than a report ({max_bytes:,})")
     try:
-        return _read_pdf(content, clock() + max_parse_s, clock, max_pages, ruled, max_ruled_objects)
+        return _read_pdf(
+            content,
+            clock() + max_parse_s,
+            clock,
+            max_pages,
+            ruled,
+            max_ruled_objects,
+            char_spacing,
+            skip_white_text,
+        )
     except PdfLayoutError:
         raise
     except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
@@ -681,6 +700,8 @@ def _read_pdf(
     max_pages: int,
     ruled: bool = False,
     max_ruled_objects: int = MAX_RULED_OBJECTS,
+    char_spacing: bool = False,
+    skip_white_text: bool = False,
 ) -> list[PageGeometry]:
     import io
 
@@ -693,6 +714,9 @@ def _read_pdf(
         for i, page in enumerate(pdf.pages, start=1):
             if clock() > deadline:
                 raise PdfLayoutError(f"the PDF took too long to read (stopped before page {i})")
+            if char_spacing:
+                _space_every_glyph(pdf, page)
+            seen = page.filter(_not_white) if skip_white_text else page
             words = tuple(
                 Word(
                     text=str(w["text"]),
@@ -701,7 +725,7 @@ def _read_pdf(
                     top=float(w["top"]),
                     bottom=float(w["bottom"]),
                 )
-                for w in page.extract_words(keep_blank_chars=False, use_text_flow=False)
+                for w in seen.extract_words(keep_blank_chars=False, use_text_flow=False)
             )
             # Borders are thin bars or drawn lines. The edges of filled boxes (Word shades the cell behind a
             # merged label) are not borders, and counting them splits merged cells.
@@ -713,6 +737,64 @@ def _read_pdf(
             grids = _ruled_grids(page, i, deadline, clock, max_ruled_objects) if ruled else ()
             out.append(PageGeometry(number=i, width=float(page.width), words=words, rules=rules, grids=grids))
     return out
+
+
+_WHITE_SPACES = frozenset({"DeviceGray", "CalGray", "DeviceRGB", "CalRGB", "DeviceCMYK", "ICCBased"})
+
+
+def _not_white(item: Any) -> bool:
+    """Whether an object on the page is anything but a character painted white. The numbers mean white only in a
+    grey, RGB, CMYK or ICC colour space: in a spot colour (Separation) 1 is full ink, and in an Indexed one it is
+    a palette entry, so those characters are kept."""
+    if item.get("object_type") != "char" or item.get("ncs") not in _WHITE_SPACES:
+        return True
+    colour = tuple(item.get("non_stroking_color") or ())
+    return colour not in ((1,), (1, 1, 1), (0, 0, 0, 0))
+
+
+def _space_every_glyph(pdf: Any, page: Any) -> None:
+    """Lay the page out with the character spacing after every glyph (read_pdf's ``char_spacing``), in place of
+    the layout pdfplumber would build itself. pdfminer adds it between the glyphs of one text operator only, so
+    text placed after that operator starts that much too far left."""
+    from pdfminer.pdfinterp import PDFPageInterpreter
+    from pdfplumber.page import PDFPageAggregatorWithMarkedContent
+
+    class _Spaced(PDFPageAggregatorWithMarkedContent):
+        def render_string_horizontal(
+            self,
+            seq: Any,
+            matrix: Any,
+            pos: Any,
+            font: Any,
+            fontsize: float,
+            scaling: float,
+            charspace: float,
+            wordspace: float,
+            rise: float,
+            dxscale: float,
+            ncs: Any,
+            graphicstate: Any,
+        ) -> Any:
+            x, y = super().render_string_horizontal(
+                seq,
+                matrix,
+                pos,
+                font,
+                fontsize,
+                scaling,
+                charspace,
+                wordspace,
+                rise,
+                dxscale,
+                ncs,
+                graphicstate,
+            )
+            printed = any(isinstance(obj, bytes) and obj for obj in seq)
+            return (x + charspace if printed else x), y
+
+    device = _Spaced(pdf.rsrcmgr, pageno=page.page_number, laparams=pdf.laparams)
+    PDFPageInterpreter(pdf.rsrcmgr, device).process_page(page.page_obj)
+    page._layout = device.get_result()
 
 
 def _ruled_grids(

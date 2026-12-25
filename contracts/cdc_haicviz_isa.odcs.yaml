@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_isa
 name: HAICViz - iSA
-version: 0.3.1
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,10 @@ schema:
         value: "series = 'All cases'"
         description: "Rows labelled 'All cases' by CDC (every distinct topic, viewby and series checked on the full table, 710 rows, 2026-11-25): the overall row (viewby 'All cases') and the 'All cases' row inside the Age, Sex, Race and Epi class views. The syndrome and PFGE rows and the Dialysis row have none. Whether the groups of a view add up to it is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: null

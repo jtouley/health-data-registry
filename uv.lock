@@ -2,6 +2,9 @@ version = 1
 revision = 3
 requires-python = "==3.13.*"
 
+[manifest]
+excludes = ["dbt-core-experimental-parser"]
+
 [[package]]
 name = "actionlint-py"
 version = "1.7.12.25"
@@ -397,7 +400,6 @@ dependencies = [
     { name = "daff" },
     { name = "dbt-adapters" },
     { name = "dbt-common" },
-    { name = "dbt-core-experimental-parser" },
     { name = "dbt-extractor" },
     { name = "dbt-protos" },
     { name = "jinja2" },
@@ -422,12 +424,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/67/89/516225f6dda3dfe7e
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c7/5f/2ceb60ea344a8ac40e99a97fbaeac673c9c2add926a02541969bd415595a/dbt_core-1.12.7-py3-none-any.whl", hash = "sha256:9e83a113858310b09bc3af336f1cf1afe2f49c115d86a46f89473ab0e81b9c01", size = 1141444, upload-time = "2026-11-12T09:53:41.082Z" },
 ]
-
-[[package]]
-name = "dbt-core-experimental-parser"
-version = "2.0.11"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ab/c0/f91711a1feedb71759b65d9bdfac7a42ef0cb15b4051f156fd45a582b43d/dbt_core_experimental_parser-2.0.11.tar.gz", hash = "sha256:3ad5c7a65bae2f5dfab4dfe1f3a6a224a12ede18dbd5274cf56d1b4ad69c5cb8", size = 4730, upload-time = "2026-11-03T09:25:33.285Z" }
 
 [[package]]
 name = "dbt-duckdb"
@@ -608,13 +604,14 @@ wheels = [
 
 [[package]]
 name = "health-data-registry"
-version = "0.1.2"
+version = "0.1.6"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
     { name = "duckdb" },
     { name = "google-re2" },
     { name = "huggingface-hub" },
+    { name = "jsonschema" },
     { name = "mcp" },
     { name = "pdfminer-six" },
     { name = "pdfplumber" },
@@ -650,6 +647,9 @@ dev = [
 eval = [
     { name = "anthropic" },
 ]
+hygiene = [
+    { name = "pyyaml" },
+]
 transform = [
     { name = "dbt-duckdb" },
 ]
@@ -660,6 +660,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.4,<3" },
     { name = "google-re2", specifier = ">=1.1,<2" },
     { name = "huggingface-hub", specifier = ">=1.0,<3" },
+    { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "pdfminer-six", specifier = ">=20251107" },
     { name = "pdfplumber", specifier = ">=0.11.8,<1" },
@@ -690,6 +691,7 @@ dev = [
     { name = "vulture", specifier = "==2.16" },
 ]
 eval = [{ name = "anthropic", specifier = ">=1,<3" }]
+hygiene = [{ name = "pyyaml", specifier = ">=6" }]
 transform = [{ name = "dbt-duckdb", specifier = ">=1.10,<2" }]
 
 [[package]]

@@ -1,6 +1,6 @@
 [project]
 name = "health-data-registry"
-version = "0.1.2"
+version = "0.1.6"
 description = "Ask Claude about observed public health data (CDC, WHO and more), alongside the GBD connector, in plain English: a read-only MCP server over reviewed dataset contracts."
 readme = "README.md"
 license = "Apache-2.0"
@@ -23,6 +23,8 @@ dependencies = [
     # Linear-time matching for catalogued patterns that run over publisher pages (no catastrophic backtracking).
     "google-re2>=1.1,<2",
     "huggingface-hub>=1.0,<3",
+    # `validate` checks the contracts against the vendored ODCS schema (odcs_schema.py). mcp installs it too.
+    "jsonschema>=4.23,<5",
     "mcp>=2.3,<3",
     "pdfminer-six>=20251107",  # CVE-2025-64512: older releases can load a pickled CMap from a crafted PDF
     "pdfplumber>=0.11.8,<1",
@@ -43,13 +45,18 @@ Repository = "https://github.com/jtouley/health-data-registry"
 health-data-registry = "health_data_registry.cli:main"
 
 [dependency-groups]
+# Branch hygiene (.github/workflows/branch-hygiene.yml) installs this group alone, from the lock: its script's only
+# third-party import is yaml, and its jobs hold contents: write (#134).
+hygiene = ["pyyaml>=6"]
 dev = [
     "actionlint-py==1.7.12.25",
     "complexipy==9.0.0",
     "hypothesis>=6.100",
     "mutmut>=3.3",
     "mypy>=1.13",
-    # Pinned to the Chromium build (revision 1243) the development containers ship in PLAYWRIGHT_BROWSERS_PATH.
+    # Pinned to the Chromium build (revision 1255) that Playwright's own v1.65.3 image ships; the browser jobs run
+    # in that image (tests/test_playwright_image.py), and tests/test_playwright_pin.py fails when the installed
+    # driver names another revision (#361).
     "playwright==1.65.3",
     "pre-commit>=4.7.0",
     "pytest>=8",
@@ -78,7 +85,14 @@ transform = [
 ]
 
 [tool.uv]
+# Minimum uv version for lockfile compatibility. This is a lower bound, not an exact pin, so Dependabot (which runs
+# its own newer bundled uv) and cross-commit workflows (routing.yml, sealed-test.yml) are not refused. The exact uv
+# version pinned for CI workflows and space/Dockerfile lives in .uv-version (checked by tests/test_uv_pin.py).
+required-version = ">=0.11.32"
 default-groups = ["dev", "transform"]
+# dbt-core's opt-in v2 parser (--use-v2-parser, off here) ships as a package whose install downloads a binary from a
+# GitHub release, so one refused download failed a whole refresh. Nothing here runs it, so it is never installed.
+exclude-dependencies = ["dbt-core-experimental-parser"]
 
 [build-system]
 requires = ["hatchling"]
@@ -166,7 +180,7 @@ branch = true
 [tool.mutmut]
 # Mutation tests run on the modules a change touches (scripts/mutate_changed.py, `make mutate`), not the whole tree.
 source_paths = ["src/health_data_registry/", "eval/", "scripts/branch_hygiene.py"]
-also_copy = [".github/", "eval/dev/", "eval/drive_prompt.md", "catalog/", "config/", "contracts/", "control_plane/", "semantic/", "docs/", "licenses/", "template/", "plugin/", ".claude-plugin/", "scripts/", "tools/", "assets/", "fuzz/", "transform/", "tests/fixtures/", "pyproject.toml", "README.md", "CLAUDE.md"]
+also_copy = [".github/", "eval/dev/", "eval/drive_prompt.md", "catalog/", "config/", "contracts/", "control_plane/", "semantic/", "docs/", "licenses/", "template/", "plugin/", ".claude-plugin/", "scripts/", "tools/", "assets/", "fuzz/", "transform/", "tests/fixtures/", "pyproject.toml", "README.md", "CLAUDE.md", "CHANGELOG.md", ".pre-commit-config.yaml"]
 pytest_add_cli_args = ["-m", "not network", "-x", "-q", "-p", "no:cacheprovider"]
 # The fuzz harness tests match known findings by the name of the sql_guard or adapter function an error is raised
 # in, which mutmut's trampolines rename; they test fuzz/ (never mutated), so mutmut leaves them out.

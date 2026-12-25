@@ -134,6 +134,41 @@ def test_one_unreadable_source_never_sinks_a_trend(one_unreadable: tuple[Registr
     assert any("was left out of this answer" in n and OTHER in n for n in out["notes"])
 
 
+@pytest.fixture
+def no_population(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Registry, Engine]:
+    reg, eng = _registry(tmp_path, {})
+    real = Engine.manifest
+
+    def manifest(self: Engine, dataset_id: str) -> Any:
+        if dataset_id == "toy_pop":
+            raise QueryRefused("publisher_unreachable", "The population file could not be reached.")
+        return real(self, dataset_id)
+
+    monkeypatch.setattr(Engine, "manifest", manifest)
+    return reg, eng
+
+
+def test_an_unreadable_population_still_leaves_the_counts(no_population: tuple[Registry, Engine]) -> None:
+    reg, eng = no_population
+    out = analysis.get_rate(
+        reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
+    )
+    mi = rows_by(out, "location")["Michigan"]
+    assert mi["cases"] == annual("MICHIGAN", 2023) and "population couldn't be read just now" in mi["flags"]
+    assert any("was left out of this answer" in n and "toy_pop" in n for n in out["notes"])
+
+
+def test_a_place_no_source_has_is_not_blamed_on_the_population(
+    no_population: tuple[Registry, Engine],
+) -> None:
+    """A tuberculosis trend for India was refused as an unreadable Census file; WHO simply has no row for India."""
+    reg, eng = no_population
+    out = analysis.get_trend(reg, eng, condition="legionellosis", location="India", fmt="json")
+    assert out["refused"] == "too_few_points" and "population file" not in str(out)
+    known = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
+    assert known["refused"] == "publisher_unreachable"  # here the counts do need it
+
+
 def test_when_no_source_can_be_read_the_refusal_says_why(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

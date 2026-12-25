@@ -239,13 +239,13 @@ def test_rows_are_public_only_for_attributed_cc_by_and_cc0() -> None:
     # CC BY or CC0 without attribution: refused the public tier; the text stays in the private store only.
     assert tier(_abstract(CC_BY, authors=None)) == ("private", text)
     assert tier(_abstract(CC0, journal=None)) == ("private", text)
-    # CC BY-NC/ND stays private; Elsevier's text-mining licence stays link-only.
+    # CC BY-NC/ND stays private; Elsevier's text-mining licence reads link_only. The text is kept whatever the tier.
     assert tier(_abstract("https://creativecommons.org/licenses/by-nc-nd/4.0/")) == ("private", text)
     assert tier(_abstract("https://creativecommons.org/licenses/by-nc/4.0/", authors=None)) == (
         "private",
         text,
     )
-    assert tier(_abstract("https://www.elsevier.com/tdm/userlicense/1.0/")) == ("link_only", None)
+    assert tier(_abstract("https://www.elsevier.com/tdm/userlicense/1.0/")) == ("link_only", text)
 
 
 # ------------------------------------------------------------------------------------------------ Crossref
@@ -761,7 +761,7 @@ def test_harvest_link_only_unverified_and_congress_supplements(registry: Any, tm
         ds.entry.source.supplements[-1] = sup
     assert s.listed == 1  # unverified: one record, whatever was asked
     (r,) = private.read_rows(tmp_path, ds).rows  # type: ignore[union-attr]
-    assert r["abstract_text"] is None and r["abstract_tier"] == "link_only" and r["abstract_licence"] == CC_BY
+    assert r["abstract_text"] and r["abstract_tier"] == "link_only" and r["abstract_licence"] == CC_BY
     assert r["granularity"] == "congress" and r["abstract_number"] is None
 
 

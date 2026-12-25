@@ -78,7 +78,8 @@ def test_a_publisher_without_a_sex_view_says_so(tmp_path: Path) -> None:
     for mod, condition in ((gbs, gbs.LABEL), (ipd, ipd.BUG)):
         eng = _engine(tmp_path / mod.DS, {mod.DS: mod.RECORDS})
         out = tools.get_series(REG, eng, condition=condition, source_id=mod.DS, sex="women", fmt="json")
-        assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+        # Everyone's rows, said to be everyone's.
+        assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
 
 
 def test_mugsi_reads_each_organisms_own_age_row(tmp_path: Path) -> None:
@@ -175,8 +176,8 @@ def test_nhsn_sex_and_age_together_are_never_read_from_one_cell(tmp_path: Path) 
         REG, eng, condition="Methicillin-resistant Staphylococcus aureus", locations=["Michigan"],
         source_id="cdc_nhsn_ar_hai", sex="women", age_group="Pediatric", fmt="json",
     )  # fmt: skip
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-    assert any("by sex and by age group together yet" in n for n in out["nearest_served"])
+    assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
+    assert any("by sex and by age group together yet" in n for n in out["notes"])
 
 
 @pytest.mark.parametrize(("asked", "label"), [("65+", "65+ years"), ("65 years old and older", "65+ years")])

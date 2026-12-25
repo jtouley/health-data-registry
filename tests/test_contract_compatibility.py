@@ -18,7 +18,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import duckdb
@@ -238,16 +238,35 @@ def test_the_repo_has_no_decision_problem() -> None:
     assert REAL.decision_problems == ()
 
 
+# Every version the owner-decision contract has had, oldest first. The export's manifest names the one it was written
+# under, and only the maintainer's `decide` writes it again, so after a contract change it names an earlier one (#331).
+EXPORT_CONTRACT_VERSIONS = ("0.1.0", "0.2.0")
+
+
+def _check_manifest(manifest: dict[str, Any], text: str, current: str) -> None:
+    assert current == EXPORT_CONTRACT_VERSIONS[-1]
+    assert manifest["contract_version"] in EXPORT_CONTRACT_VERSIONS
+    assert manifest["contract"] == str(decisions.EXPORT_CONTRACT)
+    assert manifest["sha256"] == decisions.sha256_text(text)
+
+
+@pytest.mark.parametrize(
+    "wrong", [{"contract_version": "0.1.1"}, {"contract_version": "0.3.0"}, {"sha256": "e" * 64}]
+)
+def test_a_manifest_of_no_such_version_or_another_text_is_caught(wrong: dict[str, str]) -> None:
+    text, manifest = decisions.read_export(REPO / decisions.EXPORT_DIR) or ("", {})
+    for version in EXPORT_CONTRACT_VERSIONS:
+        _check_manifest({**manifest, "contract_version": version}, text, EXPORT_CONTRACT_VERSIONS[-1])
+    with pytest.raises(AssertionError):
+        _check_manifest({**manifest, **wrong}, text, EXPORT_CONTRACT_VERSIONS[-1])
+
+
 def test_the_export_is_contracted_and_matches_its_manifest() -> None:
     contract = parse_contract(_doc(decisions.EXPORT_CONTRACT), expected_id=decisions.EXPORT_ID)
     assert [c.name for c in contract.columns] == list(decisions.FIELDS)
     text, manifest = decisions.read_export(REPO / decisions.EXPORT_DIR) or ("", {})
-    assert manifest["contract_version"] == contract.version and manifest["contract"] == str(
-        decisions.EXPORT_CONTRACT
-    )
-    assert manifest["sha256"] == decisions.sha256_text(text) and manifest["events"] == len(
-        REAL.decisions.events
-    )
+    _check_manifest(dict(manifest), text, contract.version)
+    assert manifest["events"] == len(REAL.decisions.events)
     current = parse_contract(
         _doc(Path("contracts/models/owner_decisions_current.odcs.yaml")),
         expected_id="owner_decisions_current",
@@ -895,36 +914,6 @@ def test_the_check_uses_the_stricter_config_and_the_config_lands_alone(tmp_path:
     assert any("change-class config" in f and "pull request of its own" in f for f in found)
 
 
-def test_the_limits_config_lands_alone(tmp_path: Path) -> None:
-    """Hard rule 16: control_plane/limits.yaml changes only in a pull request that changes nothing else."""
-    root, base = _repo(tmp_path)
-    path = root / contract_check.LIMITS_CONFIG
-    # Its own copy, never the repository's: no runtime code reads the file since #862, and the isolation check still
-    # guards it until it goes in a PR of its own (#863).
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("version: 1\nrate_limits:\n  overall: 300\n")
-    base = _commit(root, "the limits config")
-    path.write_text(path.read_text().replace("overall: 300", "overall: 600"))
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("limits config" in f for f in found)  # alone: fine
-    (root / "README.md").write_text("another file\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert any("the limits config" in f and "pull request of its own" in f for f in found)
-    # Deleting it in a pull request that changes nothing else is fine too (#863).
-    _git(root, "reset", "-q", "--hard", base)
-    path.unlink()
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("limits config" in f for f in found)
-    # Deleting it beside another change is held to the same rule: a deletion counts as a change to it.
-    (root / "README.md").write_text("another file\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert any("the limits config" in f and "pull request of its own" in f for f in found)
-
-
 def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
     """Hard rule 16 (#723): control_plane/research_tags.yaml changes only in a pull request that changes nothing
     else."""
@@ -932,13 +921,12 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
 
     root, base = _repo(tmp_path)
     path = root / research_tags.CONFIG_PATH
-    if not path.exists():  # the registry copy may leave control_plane/ out
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((REPO / research_tags.CONFIG_PATH).read_text())
-        base = _commit(root, "the tag rules config")
-    text, old = path.read_text(), "syphilis: ['syphilis']"
-    assert old in text  # the edit below must happen, or the first check would test nothing
-    path.write_text(text.replace(old, "syphilis: ['syphilis', 'treponema']"))
+    # Its own copy, never the repository's (#935), so a config-only PR that changes the real file still passes this
+    # test, as the limits and discovery tests do.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("version: 1\nconditions:\n  syphilis: ['syphilis']\n")
+    base = _commit(root, "a private tag rules config")
+    path.write_text("version: 1\nconditions:\n  syphilis: ['syphilis', 'treponema']\n")
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert not any("tag rules" in f for f in found)  # alone: fine
@@ -948,23 +936,59 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
     assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
 
 
-def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
-    """Hard rule 16 (#911): control_plane/discovery.yaml changes only in a pull request that changes nothing
-    else."""
+def test_deleting_the_discovery_settings_file_passes(tmp_path: Path) -> None:
+    """The discovery settings live in a private dataset (private_settings.py), so hard rule 16's check no longer
+    holds their old file: removing it passes beside any other change."""
     root, base = _repo(tmp_path)
-    path = root / contract_check.DISCOVERY_CONFIG
-    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path = root / "control_plane" / "discovery.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("version: 1\ncurrency:\n  recent_days: 90\n")
-    base = _commit(root, "the discovery config")
-    path.write_text("version: 1\ncurrency:\n  recent_days: 60\n")
-    _git(root, "add", "-A")
-    found, _ = contract_check.check(root, base)
-    assert not any("discovery config" in f for f in found)  # alone: fine
+    path.write_text("version: 1\n")
+    base = _commit(root, "the old settings file")
+    path.unlink()
     (root / "README.md").write_text("another file\n")
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
-    assert any("the discovery config" in f and "pull request of its own" in f for f in found)
+    assert not any("discovery" in f or "pull request of its own" in f for f in found)
+
+
+def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#526): control_plane/live_checks.yaml changes only in a pull request that changes nothing
+    else."""
+    root, base = _repo(tmp_path)
+    path = root / contract_check.LIVE_CHECKS_CONFIG
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("retry_wait_s: 60\n")
+    base = _commit(root, "the live checks' config")
+    path.write_text("retry_wait_s: 90\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("live checks' config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the live checks' config" in f and "pull request of its own" in f for f in found)
+
+
+@pytest.mark.parametrize(
+    ("config", "what"),
+    [
+        (contract_check.MUTATION_CONFIG, "the mutation run's sizing"),
+        (contract_check.INGESTION_CONFIG, "ingestion's limits"),
+    ],
+)
+def test_a_sizing_config_lands_alone_once_it_exists(tmp_path: Path, config: PurePosixPath, what: str) -> None:
+    """Hard rule 16: it changes only in a pull request that changes nothing else."""
+    root, base = _repo(tmp_path)
+    path = root / config
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("limit: 256\n")
+    base = _commit(root, what)
+    path.write_text("limit: 200\n")
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any(what in f and "pull request of its own" in f for f in found)
 
 
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:

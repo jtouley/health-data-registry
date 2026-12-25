@@ -15,7 +15,9 @@ model or a person. Two layers stand between that text and anything but a read of
    a join, a subquery, a CTE or a set operation alike), bounds how large a value it can build
    (:func:`_check_output_size`), and injects or clamps the outer ``LIMIT``. What runs is SQL regenerated from the checked tree
    (comments dropped), never the caller's text, and DuckDB's own parser must agree that it is a
-   single ``SELECT``.
+   single ``SELECT`` that reads only catalogued tables, its own WITH parts and subqueries, and calls only
+   reviewed functions, in DuckDB's names (:func:`_check_as_duckdb_reads_it`), so SQL sqlglot writes
+   differently from the tree it checked is refused, never run.
 2. :func:`harden` locks the connection the views live on: no file or network access (except the
    exact files the views read, via ``allowed_paths``), no extension install or autoload, capped
    memory, threads and temp spill, then ``lock_configuration`` so no statement can undo it. Even a
@@ -37,6 +39,7 @@ are ported. ``polars``/``structlog`` are replaced by plain tuples and stdlib ``l
 from __future__ import annotations
 
 import difflib
+import json
 import logging
 import re
 import threading
@@ -47,7 +50,7 @@ from typing import Final
 import duckdb
 import sqlglot
 from sqlglot import TokenType, exp
-from sqlglot.errors import SqlglotError
+from sqlglot.errors import OptimizeError, SqlglotError
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
 from health_data_registry.registry import label_key
@@ -84,6 +87,18 @@ class GuardedQuery:
 
 
 @dataclass(frozen=True)
+class GuardedResult:
+    """What a guarded query returned: its column names, its rows and the guard's notes on it (GuardedQuery.notes).
+
+    The notes travel with the rows (issue #546): with sum_rules nothing is refused, so they are the only place a sum's
+    or another aggregate's qualification lives, and a caller that serves ``rows`` has ``notes`` in the same value."""
+
+    columns: list[str]
+    rows: list[tuple[object, ...]]
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Suppressed:
     """A count the publisher leaves empty when it falls from `low` to `high` (its codebook's words), on rows it
     marks in the column `flag` (NCHS: 1 to 9, the ``suppressed`` note)."""
@@ -99,8 +114,10 @@ class SumRules:
     worked out when asked; where one of these rules applies, the answer says so in plain words, names the rule
     and, where it can, puts the figure without that problem beside it (hard rule 2, ADR 0018).
 
-    These rules apply to sums (``sum`` and the summing functions in _SUM_FUNCTIONS) only, like the
-    non-additive check; other aggregates are not looked at.
+    _apply_sum_rules holds sums (``sum`` and the summing functions in _SUM_FUNCTIONS) to every rule below;
+    _qualify_aggregates holds every other aggregate and window function to the same rules where they apply (total
+    rows taken in as more areas, counts with no number read as reported values only, and an average or product
+    across weeks), with the same notes and columns beside it (issues #214, #298).
 
     total_rows: the contract's totalRows predicate (registry.check_predicate checked it at load). A sum that adds
         up several areas (no column of `areas` filtered to one value or grouped by) takes the summary rows in with
@@ -187,7 +204,7 @@ _FUNCTIONS: Final = _classes(
     "Sign", "Greatest", "Least", "Coalesce", "Nullif", "SafeDivide", "IsNan", "IsInf",
     # text
     "Lower", "Upper", "Trim", "Length", "Substring", "Replace", "Concat", "ConcatWs", "Left",
-    "Right", "SplitPart", "StrPosition", "Pad", "Initcap", "Reverse", "StartsWith", "EndsWith",
+    "Right", "SplitPart", "StrPosition", "Pad", "Reverse", "StartsWith", "EndsWith",
     "Contains", "RegexpLike", "RegexpFullMatch", "RegexpILike", "RegexpExtract", "RegexpReplace",
     # dates and times
     "Year", "Quarter", "Month", "Week", "WeekOfYear", "Day", "DayOfMonth", "DayOfWeek",
@@ -200,21 +217,32 @@ _FUNCTIONS: Final = _classes(
 )  # fmt: skip
 
 # DuckDB functions sqlglot does not type (they parse as Anonymous), by lower-case name.
-_ANONYMOUS_FUNCTIONS: Final = frozenset(
+# Aggregates other than sums (issues #214, #298). A sum is held to every SumRules rule by _apply_sum_rules; any other
+# aggregate across areas, or of a count with no number, or across weeks, is qualified here the same way: worked out as
+# asked, with a note citing the rule and, for a whole output column, the figure without that problem beside it.
+_ANONYMOUS_AGGREGATES: Final = frozenset(
     {
-        "date_part", "datepart", "make_date", "make_timestamp", "epoch", "dayname", "monthname",
-        "yearweek", "isodow", "isoyear", "century", "decade", "era", "to_years", "to_months",
-        "to_days", "age", "try_strptime", "today", "now", "current_localtimestamp",
-        "ifnull", "round_even", "even", "pi", "isfinite", "gcd", "lcm", "factorial", "fdiv", "fmod",
-        "lcase", "ucase", "ltrim", "rtrim", "instr", "strpos", "position", "prefix",
-        "suffix", "strip_accents", "regexp_split_to_array", "string_split", "str_split",
-        "bit_length", "char_length", "len", "list_value", "array_length",
-        "fsum", "favg", "sumkahan", "kahan_sum", "product", "geomean", "geometric_mean", "entropy",
-        "mad", "quantile", "quantile_disc", "quantile_cont", "bool_and", "bool_or",
-        "max_by", "min_by", "arg_max_null", "arg_min_null", "count_star", "var_samp",
-        "var_pop", "stddev_samp", "stddev_pop", "regr_avgx", "regr_avgy", "regr_sxx", "regr_syy",
+        "favg", "product", "geomean", "geometric_mean", "entropy", "mad", "quantile", "quantile_disc",
+        "quantile_cont", "bool_and", "bool_or", "max_by", "min_by", "arg_max_null", "arg_min_null", "count_star",
+        "var_samp", "var_pop", "stddev_samp", "stddev_pop", "regr_avgx", "regr_avgy", "regr_sxx", "regr_syy",
         "regr_sxy",
     }
+)  # fmt: skip
+
+_ANONYMOUS_FUNCTIONS: Final = (
+    frozenset(
+        {
+            "date_part", "datepart", "make_date", "make_timestamp", "epoch", "dayname", "monthname",
+            "yearweek", "isodow", "isoyear", "century", "decade", "era", "to_years", "to_months",
+            "to_days", "age", "try_strptime", "today", "now", "current_localtimestamp",
+            "ifnull", "round_even", "even", "pi", "isfinite", "gcd", "lcm", "factorial", "fdiv", "fmod",
+            "lcase", "ucase", "ltrim", "rtrim", "instr", "strpos", "position", "prefix",
+            "suffix", "strip_accents", "regexp_split_to_array", "string_split", "str_split",
+            "bit_length", "char_length", "len", "list_value", "array_length",
+            "fsum", "sumkahan", "kahan_sum",
+        }
+    )
+    | _ANONYMOUS_AGGREGATES
 )  # fmt: skip
 
 # Keyword arguments sqlglot keeps as Var: units, and ALL in GROUP BY ALL / ORDER BY ALL.
@@ -259,6 +287,15 @@ _SELECT_CLAUSES: Final = frozenset(
 _TABLE_CLAUSES: Final = frozenset({"this", "alias"})
 
 READ_ONLY = "Only SELECT queries can run: the data is read-only."
+NOT_SQL = "The query is not valid SQL."
+NOT_TEXT = "The query holds a character that isn't valid text, so it can't be read. Type the query again."
+SHARED_NAME = (
+    "Each table in the query needs a name of its own, and two of them share one. Give each table a different "
+    "name after it, as in FROM deaths AS a JOIN deaths AS b."
+)
+UNCHECKABLE = (
+    "The query's structure could not be checked. Write it more simply, or split it into smaller questions."
+)
 ONE_STATEMENT = "Send one SELECT query at a time."
 TIMED_OUT = "The query took too long and was stopped. Narrow it with WHERE, or ask for fewer groups."
 
@@ -339,48 +376,137 @@ def guard_sql(
         _check_sums(scope, tables, loose, across)
     # Every catalogued table named anywhere, a CTE no scope reads included, is checked as one more scope.
     _check_pairs({t.name.casefold() for t in tree.find_all(exp.Table)} & set(tables), joins)
+    # Every other aggregate of each scope, found before any rewrite: the columns the guard adds beside a figure hold
+    # aggregates of their own, which are never qualified again.
+    others = {id(scope): _other_aggregates(scope) for scope in scopes} if rules else {}
+    asked = _check_output_names(tree) if rules else []
     for scope in scopes:  # after every check: these rewrite the tree the checks read
         notes += _apply_sum_rules(scope, tables, rules)
+        notes += _qualify_aggregates(scope, tables, rules, others.get(id(scope), []))
+    if isinstance(tree, exp.Select) and len(tree.expressions) > len(asked):
+        _refuse_shared_names(asked)
     limit = _apply_limit(tree, max_rows)
     if ordered:
-        _total_order(tree)
+        tree = _total_order(tree)
 
-    for node in tree.walk():
-        node.comments = None  # the generated SQL carries no caller text outside literals and names
-    generated = tree.sql(dialect=_DIALECT)
+    generated = _render_guarded_sql(tree)
     _require_single_select(generated)
+    _check_as_duckdb_reads_it(generated, tables)
     return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
 
 
-def _total_order(tree: exp.Query) -> None:
+def _render_guarded_sql(tree: exp.Query) -> str:
+    for node in tree.walk():
+        node.comments = None  # the generated SQL carries no caller text outside literals and names
+        if isinstance(node, exp.Neg | exp.BitwiseNot) and isinstance(node.this, exp.Neg | exp.BitwiseNot):
+            # sqlglot writes "- ~x" as "-~x" and "~ ~x" as "~~x", which DuckDB reads as one operator ("-~", "~~"):
+            # brackets keep the two signs apart, so DuckDB reads what was checked (issue #77).
+            node.set("this", exp.Paren(this=node.this))
+    try:
+        return tree.sql(dialect=_DIALECT)
+    except (SqlglotError, ValueError, RecursionError) as e:
+        # sqlglot's DuckDB writer parses its own templates for some functions (initcap() with no value failed
+        # there, issue #72): every failure is the guard's own refusal.
+        raise SqlRefused("parse_error", NOT_SQL) from e
+
+
+# The endings of the columns the guard adds beside a figure (_beside, _count_suppressed), with the _2, _3 it adds on a
+# clash. A name of the query's own that ends so could be read as the guard's column (issue #547).
+_GUARD_SUFFIXES: Final = ("_without_total_rows", "_values_with_no_number", "_suppressed_rows")
+_GUARD_NAME: Final = re.compile(rf".*({'|'.join(_GUARD_SUFFIXES)})(?:_\d+)?", re.IGNORECASE | re.DOTALL)
+
+
+def _refuse_guard_suffix(name: str) -> None:
+    if m := _GUARD_NAME.fullmatch(name):
+        suffix = m[1].casefold()
+        raise SqlRefused(
+            "forbidden_construct",
+            f"The column name {name[:_NAME_SHOWN]} ends like a column this server adds beside a figure "
+            f"({suffix}), so the two could be mistaken for each other. Choose another name.",
+        )
+
+
+def _check_output_names(tree: exp.Query) -> list[str]:
+    """Refuse any defined column name that ends like a column the guard adds beside a figure (at any depth, so
+    inner aliases and CTE column lists cannot carry a reserved suffix into the answer via bare columns or SELECT *);
+    return the outer select's own names (lower-cased; '' for an unnamed column), before the guard adds any."""
+    for alias in tree.find_all(exp.Alias):
+        _refuse_guard_suffix(alias.alias)
+    for table_alias in tree.find_all(exp.TableAlias):
+        for col in table_alias.columns:
+            _refuse_guard_suffix(col.name)
+    if not isinstance(tree, exp.Select):
+        return []
+    return [e.alias.casefold() if isinstance(e, exp.Alias) else "" for e in tree.expressions]
+
+
+def _refuse_shared_names(asked: Sequence[str]) -> None:
+    """With columns added beside a figure, two of the query's own columns may not share a name: the added ones are
+    named after it, so they couldn't be matched to their figure (issue #547)."""
+    named = [a for a in asked if a]
+    shared = sorted({a for a in named if named.count(a) > 1})
+    if shared:
+        raise SqlRefused(
+            "forbidden_construct",
+            f"Two columns are named {shared[0][:_NAME_SHOWN]}: give each its own name (AS ...), so the columns added "
+            "beside each figure can be matched to it.",
+        )
+
+
+def _total_order(tree: exp.Query) -> exp.Query:
     """Make the outer ORDER BY a total order, so ties never come back in a different order on another run.
 
     No ORDER BY: ``ORDER BY ALL``. An ORDER BY of its own (which may have ties, e.g. ``ORDER BY year`` over many
     places): its keys first, then every output column by position, or, when the select list has a star, every
-    input column (``COLUMNS(*)``), which decides every output column.
+    input column (``COLUMNS(*)``), which decides every output column. A set operation (UNION, INTERSECT, EXCEPT)
+    over a star has output columns that can't be counted here, so it becomes the one input of an outer
+    ``SELECT *`` that carries its ORDER BY keys, then ``COLUMNS(*)``, then its LIMIT and OFFSET. The set
+    operation itself is unchanged and already checked; the wrapper adds no table, column or function.
+
+    Returns the query to run: ``tree`` itself, changed in place, or the outer query around it.
     """
     order = tree.args.get("order")
     if order is None:
         tree.set("order", exp.Order(expressions=[exp.Ordered(this=exp.var("ALL"), nulls_first=False)]))
-        return
+        return tree
     if any(isinstance(o.this, exp.Var) and o.this.name.upper() == "ALL" for o in order.expressions):
-        return  # already total
+        return tree  # already total
     selects = tree.selects
+    star = exp.Anonymous(this="COLUMNS", expressions=[exp.Star()])
     if any(
         isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star))
         for e in selects
     ):
         if isinstance(tree, exp.Select):
-            star = exp.Anonymous(this="COLUMNS", expressions=[exp.Star()])
             order.append("expressions", exp.Ordered(this=star, nulls_first=False))
-        return  # a set operation over a star: its own order stands (its output columns can't be counted here)
+            return tree
+        if any(c.table for c in order.find_all(exp.Column)):
+            return (
+                tree  # a key such as a.n names one of several inputs; outside, "n" could be another's column
+            )
+        # A set operation over a star: order its output from outside, by its own keys and then every column.
+        limit, offset = tree.args.get("limit"), tree.args.get("offset")
+        for key in ("order", "limit", "offset"):
+            tree.set(key, None)
+        outer = exp.select(exp.Star()).from_(exp.Subquery(this=tree))
+        order.append("expressions", exp.Ordered(this=star, nulls_first=False))
+        outer.set("order", order)
+        outer.set("limit", limit)
+        outer.set("offset", offset)
+        return outer
     for i in range(1, len(selects) + 1):
         order.append("expressions", exp.Ordered(this=exp.Literal.number(i), nulls_first=False))
+    return tree
 
 
 def _parse(sql: str) -> exp.Query:
     if not sql.strip():
         raise SqlRefused("empty", "The query is empty.")
+    try:
+        sql.encode("utf-8")
+    except UnicodeEncodeError as e:
+        # A lone surrogate (a JSON "\\udcff" escape) is not text DuckDB's parser can take (issue #56).
+        raise SqlRefused("parse_error", NOT_TEXT) from e
     if len(sql) > MAX_SQL_CHARS:
         raise SqlRefused("too_long", f"The query is longer than {MAX_SQL_CHARS:,} characters. Split it up.")
     _refuse_missing_as(sql)
@@ -388,7 +514,7 @@ def _parse(sql: str) -> exp.Query:
     try:
         trees = sqlglot.parse(sql, read=_DIALECT)
     except (SqlglotError, ValueError, RecursionError) as e:
-        raise SqlRefused("parse_error", "The query is not valid SQL.") from e
+        raise SqlRefused("parse_error", NOT_SQL) from e
     statements = [t for t in trees if t is not None]
     if len(statements) != 1:
         raise SqlRefused("multiple_statements", ONE_STATEMENT)
@@ -470,7 +596,7 @@ def _require_single_select(sql: str) -> None:
     try:
         statements = duckdb.extract_statements(sql)
     except duckdb.Error as e:
-        raise SqlRefused("parse_error", "The query is not valid SQL.") from e
+        raise SqlRefused("parse_error", NOT_SQL) from e
     if len(statements) != 1:
         raise SqlRefused("multiple_statements" if statements else "empty", ONE_STATEMENT)
     try:
@@ -479,6 +605,193 @@ def _require_single_select(sql: str) -> None:
         raise SqlRefused("not_select", READ_ONLY) from e
     if kind != duckdb.StatementType.SELECT:
         raise SqlRefused("not_select", READ_ONLY)
+
+
+# What DuckDB's own parse of the SQL that runs may hold (issue #105). sqlglot checks one tree and DuckDB reads the
+# text sqlglot writes; where the two disagree (a function sqlglot rewrites into others, two signs DuckDB reads as one
+# operator), this re-read refuses, whatever the cause. Each list is fixed and reviewed, in DuckDB's own names.
+_DUCKDB_FUNCTIONS: Final = frozenset(
+    {
+        # aggregates
+        "count", "count_star", "count_if", "countif", "sum", "avg", "mean", "min", "max", "median",
+        "quantile", "quantile_cont", "quantile_disc", "approx_quantile", "approx_count_distinct",
+        "stddev", "stddev_pop", "stddev_samp", "variance", "var_pop", "var_samp", "corr", "covar_pop",
+        "covar_samp", "any_value", "arg_max", "arg_min", "argmax", "argmin", "max_by", "min_by",
+        "arg_max_null", "arg_min_null", "first", "last", "bool_and", "bool_or", "mode", "kurtosis",
+        "kurtosis_pop", "skewness", "regr_slope", "regr_intercept", "regr_r2", "regr_count", "regr_avgx",
+        "regr_avgy", "regr_sxx", "regr_syy", "regr_sxy", "fsum", "favg", "sumkahan", "kahan_sum", "product",
+        "geomean", "geometric_mean", "entropy", "mad",
+        # window
+        "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
+        "first_value", "last_value", "nth_value",
+        # numbers
+        "abs", "ceil", "ceiling", "floor", "round", "trunc", "sqrt", "cbrt", "exp", "ln", "log", "log2",
+        "log10", "sign", "greatest", "least", "coalesce", "nullif", "isnan", "isinf", "isfinite",
+        "round_even", "even", "pi", "gcd", "lcm", "factorial", "fdiv", "fmod", "ifnull", "pow", "power",
+        "divide",
+        # text
+        "lower", "upper", "lcase", "ucase", "trim", "ltrim", "rtrim", "length", "len", "char_length",
+        "bit_length", "substring", "substr", "replace", "concat", "concat_ws", "left", "right",
+        "split_part", "strpos", "instr", "position", "lpad", "rpad", "reverse",
+        "starts_with", "ends_with", "suffix", "prefix", "contains", "regexp_matches",
+        "regexp_full_match", "regexp_extract", "regexp_replace", "regexp_split_to_array",
+        "strip_accents", "string_split", "str_split",
+        # dates and times
+        "year", "quarter", "month", "week", "weekofyear", "day", "dayofmonth", "dayofweek", "isodow",
+        "dayofyear", "hour", "minute", "second", "date_part", "datepart", "date_trunc", "datetrunc",
+        "date_diff", "datediff", "date_add", "date_sub", "strftime", "strptime", "try_strptime",
+        "current_date", "current_timestamp", "get_current_timestamp", "now", "today",
+        "current_localtimestamp", "make_date", "make_timestamp", "last_day", "epoch", "epoch_ms",
+        "dayname", "monthname", "yearweek", "isoyear", "century", "decade", "era", "to_years",
+        "to_months", "to_days", "age", "time_bucket", "to_timestamp",
+        # INTERVAL n <unit>, as DuckDB reads it
+        "to_millennia", "to_centuries", "to_decades", "to_quarters", "to_weeks", "to_hours", "to_minutes",
+        "to_seconds", "to_milliseconds", "to_microseconds",
+        # lists and structs built inline
+        "list_value", "struct_pack", "row", "array_length", "list_contains", "array_contains",
+        "list_has", "array_has", "array_value",
+    }
+)  # fmt: skip
+# Operators DuckDB's parse names as functions (arithmetic, ||, bitwise, LIKE's ~~ forms, brackets on a list).
+_DUCKDB_OPERATORS: Final = frozenset(
+    {
+        "+", "-", "*", "/", "//", "%", "**", "^", "||", "&", "|", "<<", ">>", "~", "xor", "~~", "!~~",
+        "~~*", "!~~*", "~~~", "!~~~", "array_extract", "array_slice", "list_extract", "list_slice",
+        "struct_extract", "struct_extract_at", "like_escape", "not_like_escape", "ilike_escape",
+        "not_ilike_escape",
+    }
+)  # fmt: skip
+# Expression classes, and the table references a FROM may hold (a catalogued table, a WITH part or a subquery).
+_DUCKDB_CLASSES: Final = frozenset(
+    {
+        "CONSTANT", "COLUMN_REF", "FUNCTION", "WINDOW", "SUBQUERY", "COMPARISON", "CONJUNCTION", "OPERATOR",
+        "CASE", "CAST", "BETWEEN", "STAR", "TYPE",
+    }
+)  # fmt: skip
+_DUCKDB_TABLE_REFS: Final = frozenset({"BASE_TABLE", "JOIN", "SUBQUERY", "EMPTY"})
+_DUCKDB_NOT_TABLES: Final = frozenset(
+    {"TABLE_FUNCTION", "EXPRESSION_LIST", "PIVOT", "SHOW_REF", "COLUMN_DATA", "DELIM_GET"}
+)
+NOT_AS_CHECKED = (
+    "The query was not run: DuckDB, the engine that runs it, would read part of it differently from how it was "
+    "checked. Write that part more simply (plain functions and brackets around each sign), or split the question up."
+)
+
+TABLES_ONLY = "Only catalogued tables can be read: table functions and file or web reads are not allowed."
+
+_reader = threading.local()
+
+
+def _duckdb_reading(sql: str) -> dict[str, object]:
+    """DuckDB's own parse of ``sql`` (json_serialize_sql), on a connection of this thread's that reads no file."""
+    con = getattr(_reader, "con", None)
+    if con is None:
+        con = duckdb.connect(":memory:")
+        con.execute("SET enable_external_access = false")
+        con.execute("SET lock_configuration = true")
+        _reader.con = con
+    row = con.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()
+    doc: dict[str, object] = json.loads(row[0]) if row else {"error": True}
+    return doc
+
+
+def _cte_names(cur: dict[str, object]) -> frozenset[str]:
+    cte_map = cur.get("cte_map")
+    if isinstance(cte_map, dict) and isinstance(cte_map.get("map"), list):
+        return frozenset(
+            str(item.get("key", "")).casefold() for item in cte_map["map"] if isinstance(item, dict)
+        )
+    return frozenset()
+
+
+def _scoped(node: object, ctes: frozenset[str]) -> Iterator[tuple[dict[str, object], frozenset[str]]]:
+    """Every dict in DuckDB's tree, with the WITH names visible at it: iterative so deep operator chains never hit
+    Python's recursion limit."""
+    stack: list[tuple[object, frozenset[str]]] = [(node, ctes)]
+    while stack:
+        cur, cur_ctes = stack.pop()
+        if isinstance(cur, dict):
+            cur_ctes = cur_ctes | _cte_names(cur)
+            yield cur, cur_ctes
+            children: Iterable[object] = cur.values()
+        elif isinstance(cur, list):
+            children = cur
+        else:
+            continue
+        stack.extend((v, cur_ctes) for v in children if isinstance(v, (dict, list)))
+
+
+def _table_leaves(ref: object) -> Iterator[object]:
+    stack: list[object] = [ref]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, dict) and cur.get("type") == "JOIN":
+            stack.append(cur.get("right"))
+            stack.append(cur.get("left"))
+        else:
+            yield cur
+
+
+def _check_duckdb_from_table(from_table: object) -> None:
+    for leaf in _table_leaves(from_table):
+        leaf_kind = leaf.get("type") if isinstance(leaf, dict) else None
+        if leaf_kind in _DUCKDB_NOT_TABLES:
+            raise SqlRefused("table_function", TABLES_ONLY)
+        if leaf_kind not in _DUCKDB_TABLE_REFS:
+            raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+
+
+def _check_duckdb_ref(
+    d: dict[str, object], ctes: frozenset[str], tables: Mapping[str, frozenset[str]]
+) -> None:
+    if d.get("type") == "BASE_TABLE":
+        name = str(d.get("table_name", "")).casefold()
+        if d.get("schema_name") or d.get("catalog_name") or (name not in tables and name not in ctes):
+            raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+    if d.get("class") in ("FUNCTION", "WINDOW"):
+        name = str(d.get("function_name", "")).casefold()
+        if d.get("schema") or d.get("catalog") or name not in _DUCKDB_FUNCTIONS | _DUCKDB_OPERATORS:
+            raise SqlRefused("forbidden_function", NOT_AS_CHECKED)
+
+
+def _check_duckdb_node(
+    d: dict[str, object], ctes: frozenset[str], tables: Mapping[str, frozenset[str]]
+) -> None:
+    cls, kind = d.get("class"), d.get("type")
+    if isinstance(cls, str) and cls not in _DUCKDB_CLASSES:
+        raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+    if isinstance(kind, str) and kind.endswith("_NODE") and kind not in ("SELECT_NODE", "SET_OPERATION_NODE"):
+        raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+    if d.get("sample") is not None:
+        raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+    if kind in _DUCKDB_NOT_TABLES:
+        raise SqlRefused("table_function", TABLES_ONLY)
+    if "from_table" in d:
+        _check_duckdb_from_table(d["from_table"])
+    _check_duckdb_ref(d, ctes, tables)
+
+
+def _check_as_duckdb_reads_it(sql: str, tables: Mapping[str, frozenset[str]]) -> None:
+    """Refuse unless DuckDB's own parse of the SQL that runs reads only catalogued tables, the query's WITH parts and
+    subqueries (never a table function, a VALUES list or a schema-qualified name), and calls only reviewed functions
+    and operators (issue #105). It is checked on DuckDB's tree, not sqlglot's, so a rewrite or a misreading between
+    the two (issues #71, #77, #171) is refused rather than run."""
+    try:
+        doc = _duckdb_reading(sql)
+    except duckdb.Error as e:
+        raise SqlRefused("parse_error", NOT_SQL) from e
+    except RecursionError as e:
+        raise SqlRefused(
+            "too_complex", "This query is too deeply nested to check safely. Simplify it."
+        ) from e
+    statements = doc.get("statements")
+    if doc.get("error") or not isinstance(statements, list) or len(statements) != 1:
+        raise SqlRefused("parse_error", NOT_SQL)
+    root = statements[0].get("node") if isinstance(statements[0], dict) else None
+    if not isinstance(root, dict) or root.get("type") not in ("SELECT_NODE", "SET_OPERATION_NODE"):
+        raise SqlRefused("not_select", READ_ONLY)
+    for d, ctes in _scoped(root, frozenset()):
+        _check_duckdb_node(d, ctes, tables)
 
 
 def _function_name(node: exp.Expr) -> str:
@@ -571,10 +884,7 @@ def _check_nodes(tree: exp.Expr) -> None:
         if isinstance(node, exp.Identifier):
             _check_name(node)
         if isinstance(node, exp.Table) and not isinstance(node.this, exp.Identifier):
-            raise SqlRefused(
-                "table_function",
-                "Only catalogued tables can be read: table functions and file or web reads are not allowed.",
-            )
+            raise SqlRefused("table_function", TABLES_ONLY)
         if isinstance(node, exp.Fetch | exp.LimitOptions):
             raise SqlRefused("bad_limit", "Use a plain LIMIT with a whole number of rows.")
         if isinstance(node, exp.Placeholder | exp.Parameter):
@@ -584,7 +894,7 @@ def _check_nodes(tree: exp.Expr) -> None:
         if isinstance(node, exp.Star) and isinstance(node.parent, exp.Neg | exp.BitwiseNot | exp.Not):
             # A sign on * names no column, and sqlglot writes "- *" back as "-*", which DuckDB reads as one
             # unknown operator (found by fuzz_sql_guard).
-            raise SqlRefused("parse_error", "The query is not valid SQL.")
+            raise SqlRefused("parse_error", NOT_SQL)
         if isinstance(node, exp.Var):
             if isinstance(node.parent, _VAR_PARENTS):
                 continue
@@ -595,6 +905,7 @@ def _check_nodes(tree: exp.Expr) -> None:
             raise SqlRefused("too_large", _UNBOUNDED_MESSAGE)
         if isinstance(node, _SLOW_CLASSES):
             raise SqlRefused("slow_function", _SLOW_MESSAGE)
+        _check_rewritten(node)
         if isinstance(node, exp.Anonymous):
             if str(node.name).casefold() in _ANONYMOUS_FUNCTIONS:
                 continue
@@ -613,6 +924,43 @@ def _check_nodes(tree: exp.Expr) -> None:
             raise SqlRefused("not_select", READ_ONLY)
         raise SqlRefused(
             "forbidden_construct", f"This part of the query is not supported: {node.key.upper()}."
+        )
+
+
+# What sqlglot's DuckDB writer turns into other functions (issue #71): length(x, y) into typeof and octet_length,
+# current_date(x) and current_timestamp(x) into AT TIME ZONE (timezone). Refused here with the plain form, before the
+# check of what DuckDB reads (_check_as_duckdb_reads_it) would refuse them by the names the query never wrote.
+_NO_ARGUMENTS: Final = _classes("CurrentDate", "CurrentTimestamp")
+_ONE_ARGUMENT: Final = _classes("Length")
+# A name DuckDB reads without quotes: letters, digits, _ and $, not starting with a digit or $.
+_BARE_NAME: Final = re.compile(r"[^\W\d][\w$]*")
+
+
+def _check_rewritten(node: exp.Expr) -> None:
+    """Refuse the calls sqlglot would write as functions nobody reviewed, and names DuckDB would read as operators."""
+    if isinstance(node, _NO_ARGUMENTS) and any(v not in (None, [], False) for v in node.args.values()):
+        name = "current_date (or today())" if isinstance(node, exp.CurrentDate) else "current_timestamp"
+        raise SqlRefused(
+            "forbidden_function", f"{name} takes no value here: write it on its own, with nothing in it."
+        )
+    if isinstance(node, _ONE_ARGUMENT) and any(
+        v not in (None, [], False) for k, v in node.args.items() if k != "this"
+    ):
+        raise SqlRefused(
+            "forbidden_function", "length() (or len, char_length) takes one value here, as in length(state)."
+        )
+    if (
+        isinstance(node, exp.Identifier)
+        and not node.args.get("quoted")
+        and not _BARE_NAME.fullmatch(node.name)
+    ):
+        # sqlglot read "-////x" as a negated column named "//", written back as "-// //x", which DuckDB reads as one
+        # operator "-//" (issue #171).
+        shown = node.name[:_NAME_SHOWN]
+        raise SqlRefused(
+            "parse_error",
+            f"The query is not valid SQL: {shown} is not a name. Check the query for a stray symbol, or put a name "
+            "that has symbols in it in double quotes.",
         )
 
 
@@ -651,19 +999,22 @@ def _is_splitter(node: exp.Expr) -> bool:
 def _node_size(node: exp.Expr, children: list[int], column_size: int) -> int:
     """How large one node's value can be, in units of the largest value a table cell holds, from its children's.
 
-    A cell is 1 and a constant 0 (the query's own text is short). Joining values (||, concat, concat_ws, lists,
-    structs) adds their sizes; replace, regexp_replace and the splitters multiply; every other node is no larger
-    than its largest input.
+    A cell is 1, a padded string is at least 1, and a constant 0 (the query's own text is short). Joining values
+    (||, concat, concat_ws, lists, structs) adds their sizes; replace, regexp_replace (on at least 1 unit so
+    constant or padded inputs cannot multiply by 0) and the splitters multiply; every other node is no larger than
+    its largest input.
     """
     if isinstance(node, exp.Column | exp.Star):
         return column_size
+    if isinstance(node, exp.Pad):
+        return max(1, max(children, default=0))
     if isinstance(node, exp.ConcatWs):
         separator, *values = children or [0]
         return sum(values) + separator * max(0, len(values) - 1)
     if isinstance(node, exp.DPipe | exp.Concat | exp.Array | exp.Struct):  # after ConcatWs, a Concat
         return sum(children)
     if isinstance(node, exp.Replace | exp.RegexpReplace):
-        return children[0] * _factor(node) if children else 0
+        return max(1, children[0]) * _factor(node) if children else 0
     if _is_splitter(node):
         return (children[0] if children else 0) * SPLIT_GROWTH
     return max(children, default=0)
@@ -807,10 +1158,19 @@ def _check_tables(tree: exp.Expr, tables: Mapping[str, frozenset[str]]) -> None:
 
 
 def _scopes(tree: exp.Expr) -> list[Scope]:
+    """Every scope of the query, with its sources resolved here: sqlglot works them out lazily, and two sources
+    sharing one name fail there (OptimizeError, issue #57), which must be the guard's own refusal."""
     try:
-        return list(traverse_scope(tree))
-    except (SqlglotError, ValueError, RecursionError) as e:  # pragma: no cover - defensive
-        raise SqlRefused("parse_error", "The query's structure could not be checked.") from e
+        scopes = list(traverse_scope(tree))
+        for scope in scopes:
+            _ = scope.selected_sources
+    except OptimizeError as e:
+        if str(e).startswith("Alias already used"):
+            raise SqlRefused("forbidden_construct", SHARED_NAME) from e
+        raise SqlRefused("parse_error", UNCHECKABLE) from e
+    except (SqlglotError, ValueError, RecursionError) as e:
+        raise SqlRefused("parse_error", UNCHECKABLE) from e
+    return scopes
 
 
 def _check_scope_sources(scope: Scope, tables: Mapping[str, frozenset[str]], used: set[str]) -> None:
@@ -959,7 +1319,8 @@ def _check_pairs(names: Iterable[str], joins: frozenset[frozenset[str]]) -> None
                 )
 
 
-# Aggregates that add values up. Other aggregates (count, avg, min, max) don't add a column's values together.
+# Aggregates that add values up. Other aggregates (count, avg, min, max) don't add a column's values together; they
+# are qualified by _qualify_aggregates.
 _SUM_FUNCTIONS: Final = frozenset({"fsum", "sumkahan", "kahan_sum"})
 
 
@@ -1137,14 +1498,7 @@ def _check_sums(
         cols = loose.get(source.name.casefold(), frozenset())
         excused = (across or {}).get(source.name.casefold(), {})
         for n in sums:
-            window = n.find_ancestor(exp.Window)
-            held = set(grouped)
-            if window is not None and window.find_ancestor(exp.Select) is select:
-                held |= {
-                    (p.table.casefold(), p.name.casefold())
-                    for p in (_bare(x) for x in window.args.get("partition_by") or [])
-                    if isinstance(p, exp.Column)
-                }
+            _, held = _window_held(n, select, frozenset(), grouped)
             # Only a plain sum of one of this table's columns, sum(deaths), may add across a column `across`
             # names: sum(deaths / total_deaths) adds ratios, which never add up.
             arg = _summed_column(n)
@@ -1179,11 +1533,11 @@ def _sum_columns(node: exp.Expr, alias: str, owners: Mapping[str, str]) -> list[
     ]
 
 
-def _select_item(select: exp.Select, node: exp.Expr) -> tuple[exp.Expr, str] | None:
+def _select_item(select: exp.Select, node: exp.Expr, prefix: str = "sum") -> tuple[exp.Expr, str] | None:
     """For a sum that is a whole select-list item of the outer query (with its own FILTER and alias), the sum with
-    its FILTER and the name its column has; None for a sum inside an expression, a window or an inner query, which
-    gets no column beside it."""
-    if select.parent is not None or node.find_ancestor(exp.Window) is not None:
+    its FILTER and the name its column has; None for a sum inside an expression, a window, a DISTINCT select or an
+    inner query, which gets no column beside it."""
+    if select.parent is not None or select.args.get("distinct") or node.find_ancestor(exp.Window) is not None:
         return None
     top = node.parent if isinstance(node.parent, exp.Filter) and node.parent.this is node else node
     item = top.parent if isinstance(top.parent, exp.Alias) else top
@@ -1194,7 +1548,7 @@ def _select_item(select: exp.Select, node: exp.Expr) -> tuple[exp.Expr, str] | N
     # Unaliased: named from the columns it adds up (sum(cases) -> sum_cases), so two sums' columns never share
     # a name that says nothing about which sum they go with.
     inside = list(dict.fromkeys(c.name for c in node.find_all(exp.Column)))
-    return top, "_".join(["sum", *inside])
+    return top, "_".join([prefix, *inside])
 
 
 # Operations that give an empty result for an empty input, so a value with no number stays empty through them. Any
@@ -1337,10 +1691,7 @@ def _apply_sum_rules(
         # WHERE m1 IS NOT NULL (or m1 > 0) before sum(m1) can drop the counts with no number before the sum sees
         # them, so a count of them beside the sum would read 0 as fact: it is left empty instead.
         # A JOIN's ON reads rows the same way, so it counts as well.
-        filters = [
-            *([where] if where is not None else []),
-            *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
-        ]
+        filters = _select_filters(select, where)
         where_measures = {
             c.name.casefold()
             for f in filters
@@ -1348,14 +1699,7 @@ def _apply_sum_rules(
             if c.name.casefold() in rule.measures and own(c)
         }
         for n in sums:
-            held = set(pinned) | grouped
-            window = n.find_ancestor(exp.Window)
-            if window is not None and window.find_ancestor(exp.Select) is select:
-                held |= {
-                    (p.table.casefold(), p.name.casefold())
-                    for p in (_bare(x) for x in window.args.get("partition_by") or [])
-                    if isinstance(p, exp.Column)
-                }
+            _, held = _window_held(n, select, pinned, grouped)
 
             def is_held(col: str, held: set[tuple[str, str]] = held, a: str = a) -> bool:
                 return bool({("", col), (a, col)} & held)
@@ -1406,19 +1750,9 @@ def _apply_sum_rules(
                 if item is None:
                     empties_unseen |= {c.name for c in measured}
                 else:
-                    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
                     # A WHERE or the sum's own FILTER that reads the count can drop its empty values first, so a
                     # count of them would read 0 as fact: it is left empty instead.
-                    own_filter = {
-                        x.name.casefold()
-                        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
-                    }
-                    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
-                    counted = (
-                        exp.cast(exp.Null(), "BIGINT")
-                        if hidden
-                        else _filtered(item[0], exp.Count(this=exp.Star()), empty)
-                    )
+                    counted = _empty_count_expr(item[0], n, measured, where_measures)
                     empties_beside.append(_beside(select, counted, f"{item[1]}_values_with_no_number"))
         notes += _sum_notes(
             source.name,
@@ -1455,6 +1789,487 @@ def _apply_sum_rules(
     # The publisher's suppressed counts each plain lower-bound sum left out, counted beside it.
     notes += _count_suppressed(select, bounded)
     return notes
+
+
+# Window functions: they read the rows of their window (a rank, the row before), take no FILTER, and get the WHERE
+# that leaves total rows out as their next step.
+_WINDOW_ONLY: Final = _classes(
+    "RowNumber", "Rank", "DenseRank", "PercentRank", "CumeDist", "Ntile", "Lag", "Lead", "FirstValue", "LastValue",
+    "NthValue",
+)  # fmt: skip
+# Aggregates that combine a column's values into one figure as a sum does: across weeks they undercount (weekly
+# counts) or count each case again (running totals) just as a sum would. avg(m) * count(m) is a sum in all but name.
+_COMBINING: Final = _classes("Avg")
+_ANONYMOUS_COMBINING: Final = frozenset({"favg", "product", "geomean", "geometric_mean"})
+
+
+def _is_other_aggregate(node: exp.Expr) -> bool:
+    if _is_sum(node):
+        return False
+    if isinstance(node, exp.Anonymous):
+        return str(node.name).casefold() in _ANONYMOUS_AGGREGATES
+    return isinstance(node, exp.AggFunc | exp.RowNumber)
+
+
+def _other_aggregates(scope: Scope) -> list[exp.Expr]:
+    """The aggregates and window functions of one SELECT that are not sums, outermost first."""
+    select = scope.expression
+    if not isinstance(select, exp.Select):
+        return []
+    return [
+        n
+        for n in select.walk()
+        if _is_other_aggregate(n)
+        and n.find_ancestor(exp.Select, exp.SetOperation) is select
+        and not any(_is_other_aggregate(a) or _is_sum(a) for a in _ancestors(n, select))
+    ]
+
+
+def _ancestors(node: exp.Expr, top: exp.Expr) -> Iterator[exp.Expr]:
+    parent = node.parent
+    while parent is not None and parent is not top:
+        yield parent
+        parent = parent.parent
+
+
+def _shown(node: exp.Expr) -> str:
+    """How a note names an aggregate: count(*), count(), max(), product()."""
+    name = _function_name(node)
+    return "count(*)" if isinstance(node, exp.Count) and isinstance(node.this, exp.Star) else f"{name}()"
+
+
+# Aggregates that are DuckDB macros and reject FILTER clauses (CR #1): qualify with the unseen note instead.
+_NO_FILTER_AGGREGATES: Final = frozenset({"geomean", "geometric_mean"})
+
+
+@dataclass
+class _AggQualifications:
+    totals_beside: list[str]
+    totals_unseen: list[str]
+    empties_beside: list[str]
+    empties_hidden: list[str]
+    empties_unseen: dict[str, set[str]]
+    replaced: set[str]
+    weekly: dict[str, list[str]]
+    read_measures: set[str]
+
+
+def _window_held(
+    n: exp.Expr, select: exp.Select, pinned: frozenset[tuple[str, str]], grouped: set[tuple[str, str]]
+) -> tuple[exp.Window | None, set[tuple[str, str]]]:
+    window = n.find_ancestor(exp.Window)
+    if window is not None and window.find_ancestor(exp.Select) is select:
+        # A window runs after GROUP BY, so GROUP BY columns do not hold areas apart for the window; only WHERE pins
+        # and the window's own PARTITION BY do.
+        held = set(pinned) | {
+            (p.table.casefold(), p.name.casefold())
+            for p in (_bare(x) for x in window.args.get("partition_by") or [])
+            if isinstance(p, exp.Column)
+        }
+        return window, held
+    return window, set(pinned) | grouped
+
+
+def _strip_table(expr: exp.Expr) -> exp.Expr:
+    copy = expr.copy()
+    for c in copy.find_all(exp.Column):
+        c.set("table", None)
+    return copy
+
+
+def _total_null_col(pred: exp.Expr) -> str | None:
+    un = pred.unnest()
+    if (
+        isinstance(un, exp.Not)
+        and isinstance(un.this, exp.Is)
+        and isinstance(un.this.this, exp.Column)
+        and isinstance(un.this.expression, exp.Null)
+    ):
+        return un.this.this.name.casefold()
+    return None
+
+
+def _is_total_exclusion(conjunct: exp.Expr, target_sql: str, null_col: str | None) -> bool:
+    c = _strip_table(conjunct.unnest())
+    if c.sql(dialect=_DIALECT).casefold() == target_sql:
+        return True
+    if (
+        null_col
+        and isinstance(c, exp.Is)
+        and isinstance(c.this, exp.Column)
+        and isinstance(c.expression, exp.Null)
+    ):
+        return c.this.name.casefold() == null_col
+    return False
+
+
+def _excludes_total_rows(
+    condition: exp.Expr | None, total_rows: str, alias: str, owners: Mapping[str, str]
+) -> bool:
+    """Whether a condition leaves out the total rows of the table read as `alias`. In a self-join, a condition on
+    the other copy says nothing about this one."""
+    if condition is None:
+        return False
+    pred = sqlglot.parse_one(total_rows, dialect=_DIALECT)
+    target = exp.Not(this=exp.Coalesce(this=exp.Paren(this=pred), expressions=[exp.false()]))
+    target_sql = _strip_table(target).sql(dialect=_DIALECT).casefold()
+    null_col = _total_null_col(pred)
+    parts = [condition]
+    while parts:
+        cur = parts.pop().unnest()
+        if isinstance(cur, exp.And):
+            parts += [cur.left, cur.right]
+            continue
+        here = all(
+            (c.table or owners.get(c.name.casefold(), alias)).casefold() == alias
+            for c in cur.find_all(exp.Column)
+        )
+        if here and _is_total_exclusion(cur, target_sql, null_col):
+            return True
+    return False
+
+
+def _select_filters(select: exp.Select, where: exp.Expr | None) -> list[exp.Expr]:
+    return [
+        *([where] if where is not None else []),
+        *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
+    ]
+
+
+def _is_empty_hidden(
+    base: exp.Expr, n: exp.Expr, measured: Sequence[exp.Column], where_measures: set[str]
+) -> bool:
+    own_filter = {
+        x.name.casefold() for x in (base.args["expression"].find_all(exp.Column) if base is not n else ())
+    }
+    return any(c.name.casefold() in where_measures | own_filter for c in measured)
+
+
+def _empty_count_expr(
+    base: exp.Expr, n: exp.Expr, measured: Sequence[exp.Column], where_measures: set[str]
+) -> exp.Expr:
+    hidden = _is_empty_hidden(base, n, measured, where_measures)
+    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
+    return exp.cast(exp.Null(), "BIGINT") if hidden else _filtered(base, exp.Count(this=exp.Star()), empty)
+
+
+def _qualify_agg_empty(
+    select: exp.Select,
+    n: exp.Expr,
+    item: tuple[exp.Expr, str] | None,
+    shown: str,
+    measured: list[exp.Column],
+    where_measures: set[str],
+    acc: _AggQualifications,
+) -> None:
+    acc.read_measures |= {c.name for c in measured}
+    acc.replaced |= {c.name for c in measured if _replaced(c, n)}
+    if item is None:
+        acc.empties_unseen.setdefault(shown, set()).update(c.name for c in measured)
+        return
+    hidden = _is_empty_hidden(item[0], n, measured, where_measures)
+    counted = _empty_count_expr(item[0], n, measured, where_measures)
+    col = _beside(select, counted, f"{item[1]}_values_with_no_number")
+    if hidden:
+        acc.empties_hidden.append(col)
+    else:
+        acc.empties_beside.append(col)
+
+
+def _qualify_agg_total(
+    select: exp.Select,
+    n: exp.Expr,
+    alias: str,
+    total_rows: str,
+    item: tuple[exp.Expr, str] | None,
+    shown: str,
+    acc: _AggQualifications,
+) -> None:
+    if item is None:
+        acc.totals_unseen.append(shown)
+        return
+    acc.totals_beside.append(
+        _beside(
+            select,
+            _filtered(item[0], n.copy(), _not_total(total_rows, alias)),
+            f"{item[1]}_without_total_rows",
+        )
+    )
+
+
+def _qualify_agg_weekly(
+    n: exp.Expr,
+    a: str,
+    rule: SumRules,
+    held: set[tuple[str, str]],
+    shown: str,
+    cols: Sequence[exp.Column],
+    acc: _AggQualifications,
+) -> None:
+    combining = isinstance(n, _COMBINING) or (
+        isinstance(n, exp.Anonymous) and str(n.name).casefold() in _ANONYMOUS_COMBINING
+    )
+    if not (combining and rule.within) or ({("", rule.within), (a, rule.within)} & held):
+        return
+    for c in cols:
+        if c.name.casefold() in rule.per_week:
+            acc.weekly.setdefault(shown, []).append(c.name)
+
+
+def _agg_filter_cond(n: exp.Expr) -> exp.Expr | None:
+    parent = n.parent
+    if isinstance(parent, exp.Filter) and parent.this is n:
+        expr = parent.args.get("expression")
+        return expr.this if isinstance(expr, exp.Where) else expr
+    return None
+
+
+def _is_no_filter_aggregate(n: exp.Expr) -> bool:
+    return isinstance(n, _WINDOW_ONLY) or (
+        isinstance(n, exp.Anonymous) and str(n.name).casefold() in _NO_FILTER_AGGREGATES
+    )
+
+
+def _agg_measured_columns(n: exp.Expr, inside: Sequence[exp.Column], rule: SumRules) -> list[exp.Column]:
+    # count(m) counts the reported values (that is what it asks), count_if and a column read only to pick a
+    # CASE branch test a count rather than read its value, and a window function reads its row's value.
+    if isinstance(n, (exp.Count, exp.CountIf, *_WINDOW_ONLY)):
+        return []
+    return [c for c in inside if c.name.casefold() in rule.measures and not _in_condition(c, n)]
+
+
+def _qualify_one_aggregate(
+    select: exp.Select,
+    n: exp.Expr,
+    alias: str,
+    rule: SumRules,
+    pinned: frozenset[tuple[str, str]],
+    grouped: set[tuple[str, str]],
+    single_source: bool,
+    owners: Mapping[str, str],
+    where_measures: set[str],
+    where_excludes_totals: bool,
+    acc: _AggQualifications,
+) -> None:
+    a = alias.casefold()
+    window, held = _window_held(n, select, pinned, grouped)
+    own_cond = _agg_filter_cond(n)
+    if own_cond is not None:
+        held = held | pinned_columns(own_cond)
+    reads = window if window is not None and isinstance(n, _WINDOW_ONLY) else n
+    inside = _sum_columns(reads, a, owners)
+    item = None if _is_no_filter_aggregate(n) else _select_item(select, n, _function_name(n))
+    shown = _shown(n)
+    area_held = any(bool({("", c), (a, c)} & held) for c in rule.areas)
+    excluded = where_excludes_totals or (
+        bool(rule.total_rows) and _excludes_total_rows(own_cond, rule.total_rows or "", a, owners)
+    )
+    touches_source = bool(inside) or single_source or isinstance(n, (exp.Count, *_WINDOW_ONLY))
+    if rule.total_rows and touches_source and not area_held and not excluded:
+        _qualify_agg_total(select, n, alias, rule.total_rows, item, shown, acc)
+    measured = _agg_measured_columns(n, inside, rule)
+    if measured:
+        _qualify_agg_empty(select, n, item, shown, measured, where_measures, acc)
+    _qualify_agg_weekly(n, a, rule, held, shown, measured or inside, acc)
+
+
+def _qualify_indirect_source(
+    aggregates: Sequence[exp.Expr],
+    source: Scope,
+    tables: Mapping[str, frozenset[str]],
+    rules: Mapping[str, SumRules],
+) -> list[str]:
+    ruled = sorted(t for t in _reachable(source, tables) if rules.get(t))
+    if not ruled:
+        return []
+    shown = ", ".join(dict.fromkeys(_shown(n) for n in aggregates))
+    return [
+        f"This query's {shown} read{'s' if len(aggregates) == 1 else ''} rows of an inner query or WITH "
+        f"table built from {', '.join(ruled)}, so it can't be said here whether total rows, weeks or counts "
+        "with no number are among them. Leave them out in the inner query, or ask the table directly to "
+        "see what the answer takes in."
+    ]
+
+
+def _qualify_aggregates(
+    scope: Scope,
+    tables: Mapping[str, frozenset[str]],
+    rules: Mapping[str, SumRules],
+    aggregates: Sequence[exp.Expr],
+) -> list[str]:
+    """Each catalogued table's SumRules, on the aggregates of one SELECT that are not sums (issues #214, #298).
+    Nothing is refused: a count, count_if, max, min, avg, product or rank across areas takes in the total rows as
+    more areas, an aggregate of a count reads its reported values only, and a mean or product of weekly counts across
+    weeks undercounts as their sum does. Each runs as asked; the notes say so, citing the rule, and an aggregate that
+    is a whole item of the outer select list gets the figure without the total rows, and how many values had no
+    number, in columns beside it (ADR 0018)."""
+    select = scope.expression
+    if not isinstance(select, exp.Select) or not rules or not aggregates:
+        return []
+    where = select.args.get("where")
+    where_cond = where.this if where is not None else None
+    filters = _select_filters(select, where)
+    pinned = pinned_columns(where_cond)
+    grouped = _grouped_columns(select)
+    owners = _owners(scope, tables)
+    sources = scope.selected_sources
+    notes: list[str] = []
+    for alias, (_node, source) in sources.items():
+        if not isinstance(source, exp.Table):
+            notes += _qualify_indirect_source(aggregates, source, tables, rules)
+            continue
+        rule = rules.get(source.name.casefold())
+        if not rule:
+            continue
+        a = alias.casefold()
+        where_measures = {
+            c.name.casefold()
+            for f in filters
+            for c in f.find_all(exp.Column)
+            if c.name.casefold() in rule.measures
+            and (c.table.casefold() == a or (not c.table and owners.get(c.name.casefold()) == a))
+        }
+        where_excludes = bool(rule.total_rows) and _excludes_total_rows(
+            where_cond, rule.total_rows or "", a, owners
+        )
+        acc = _AggQualifications([], [], [], [], {}, set(), {}, set())
+        for n in aggregates:
+            _qualify_one_aggregate(
+                select,
+                n,
+                alias,
+                rule,
+                pinned,
+                grouped,
+                len(sources) == 1,
+                owners,
+                where_measures,
+                where_excludes,
+                acc,
+            )
+        notes += _aggregate_notes(source.name, rule, acc)
+    return notes
+
+
+def _not_total(total_rows: str, alias: str) -> exp.Expr:
+    """NOT coalesce((totalRows), false), its columns read from `alias`: true on every row that is not a total row."""
+    predicate = sqlglot.parse_one(total_rows, dialect=_DIALECT)
+    for c in predicate.find_all(exp.Column):
+        c.set("table", exp.to_identifier(alias))
+    return exp.Not(this=exp.Coalesce(this=exp.Paren(this=predicate), expressions=[exp.false()]))
+
+
+def _aggregate_total_notes(
+    table: str, rule: SumRules, totals_beside: Sequence[str], totals_unseen: Sequence[str]
+) -> list[str]:
+    if not (totals_beside or totals_unseen):
+        return []
+    without = (
+        f" {', '.join(totals_beside)} beside it give{'s' if len(totals_beside) == 1 else ''} the same figure "
+        "without them."
+        if totals_beside
+        else ""
+    )
+    unseen = (
+        f" For {', '.join(dict.fromkeys(totals_unseen))} without them, leave them out in the query's WHERE: "
+        f"NOT coalesce(({rule.total_rows}), false) (joined with AND to any condition already there)."
+        if totals_unseen
+        else ""
+    )
+    return [
+        f"This query reads {table}'s total rows (summary rows such as national or regional totals, which the "
+        "source's contract names as totalRows) as if they were more areas: a count counts each of them as one "
+        "more place, and a largest, smallest, average or ranked value can be a total rather than an area."
+        f"{without}{unseen}"
+    ]
+
+
+def _empty_count_clause(empties_beside: Sequence[str]) -> str:
+    if not empties_beside:
+        return ""
+    verb = "says" if len(empties_beside) == 1 else "say"
+    return f" {', '.join(empties_beside)} {verb} how many values had no number."
+
+
+def _aggregate_empty_notes(table: str, rule: SumRules, acc: _AggQualifications) -> list[str]:
+    if not (acc.empties_beside or acc.empties_hidden or acc.empties_unseen):
+        return []
+    meaning = f" {rule.empty_meaning}" if rule.empty_meaning else ""
+    count = _empty_count_clause(acc.empties_beside)
+    hidden = (
+        f" {', '.join(acc.empties_hidden)} {'is' if len(acc.empties_hidden) == 1 else 'are'} left empty (not 0) "
+        "because WHERE or FILTER tests the count and can drop missing values before the figure sees them."
+        if acc.empties_hidden
+        else ""
+    )
+    cols = sorted({c for cs in acc.empties_unseen.values() for c in cs})
+    unseen = (
+        f" count(*) FILTER (WHERE {' OR '.join(f'{c} IS NULL' for c in cols)}) counts them." if cols else ""
+    )
+    replaced = sorted(acc.replaced)
+    if replaced:
+        lead = (
+            f"This query replaces empty counts in {table} ({', '.join(replaced)}) before combining them, so a count "
+            "with no number (not reported, unavailable or suppressed; the flag column next to it gives the "
+            "publisher's reason) may count as a value rather than being left out."
+        )
+    else:
+        lead = (
+            f"A count in {table} with no number (not reported, unavailable or suppressed; the flag column next to it "
+            "gives the publisher's reason) is never counted as 0: an average, largest or smallest value of it (or any "
+            "other figure worked out from it) reads the reported values only."
+        )
+    notes = [f"{lead}{meaning}{count}{hidden}{unseen}"]
+    for c in sorted(acc.read_measures):
+        sup = rule.lower_bound.get(c.casefold())
+        if sup is not None:
+            notes.append(
+                f"{table}.{c} is empty where the publisher suppressed a count from {sup.low} to {sup.high} (its "
+                f"flag in {sup.flag}), so an average, largest or smallest value of it reads only the counts shown, "
+                "never those rows."
+            )
+    return notes
+
+
+def _aggregate_weekly_notes(table: str, rule: SumRules, weekly: Mapping[str, Sequence[str]]) -> list[str]:
+    if not weekly:
+        return []
+    why = (
+        f" (semantic model for {table}: weeks are non-additive, because {rule.within_reason})"
+        if rule.within_reason
+        else ""
+    )
+    ytd = f"the year-to-date count ({rule.year_to_date})" if rule.year_to_date else "the year-to-date count"
+    what = ", ".join(f"{fn} of {', '.join(dict.fromkeys(cs))}" for fn, cs in weekly.items())
+    running = sorted({c for cs in weekly.values() for c in cs if c.casefold() in rule.running})
+    if running:
+        return [
+            f"This query combines running totals across weeks ({what}), so each case counts again in every later "
+            f"week{why}. A running total read at one week is the figure without that problem; get_series gives "
+            "the year's for each year."
+        ]
+    only_avg = all(fn in ("avg()", "favg()") for fn in weekly)
+    if only_avg:
+        return [
+            f"This averages weekly counts across weeks ({what}). Each week's count can be low, because reports that "
+            f"arrive late are added to the year-to-date count, not to their week{why}, so the average can be low "
+            f"too. For the year's total, read {ytd} at the year's last week; get_series gives it for each year."
+        ]
+    return [
+        f"This query combines weekly counts across weeks ({what}). Weekly counts can be low because reports that "
+        f"arrive late are added to the year-to-date count, not to the week they belong to{why}. For the year's "
+        f"total, read {ytd} at the year's last week; get_series gives it for each year."
+    ]
+
+
+def _aggregate_notes(table: str, rule: SumRules, acc: _AggQualifications) -> list[str]:
+    """The plain-words notes on one table's aggregates other than sums: what each may mislead about, the rule it
+    comes from, and the figure without that problem (a column beside it, or how to get it)."""
+    return [
+        *_aggregate_total_notes(table, rule, acc.totals_beside, acc.totals_unseen),
+        *_aggregate_empty_notes(table, rule, acc),
+        *_aggregate_weekly_notes(table, rule, acc.weekly),
+    ]
 
 
 def _sum_notes(
@@ -1512,11 +2327,7 @@ def _sum_notes(
         )
     if empties_beside or empties_unseen:
         meaning = f" {rule.empty_meaning}" if rule.empty_meaning else ""
-        count = (
-            f" {', '.join(empties_beside)} say{'s' if len(empties_beside) == 1 else ''} how many values had no number."
-            if empties_beside
-            else ""
-        )
+        count = _empty_count_clause(empties_beside)
         unseen = (
             f" count(*) FILTER (WHERE {' OR '.join(f'{c} IS NULL' for c in empties_unseen)}) counts them."
             if empties_unseen
@@ -1705,10 +2516,9 @@ _COULD_NOT_RUN: Final[tuple[tuple[type[duckdb.Error], str, str], ...]] = (
 )
 
 
-def run_guarded(
-    con: duckdb.DuckDBPyConnection, q: GuardedQuery, *, timeout_s: float = 20.0
-) -> tuple[list[str], list[tuple[object, ...]]]:
-    """Run a guarded query on a hardened connection; return (column names, rows).
+def run_guarded(con: duckdb.DuckDBPyConnection, q: GuardedQuery, *, timeout_s: float = 20.0) -> GuardedResult:
+    """Run a guarded query on a hardened connection; return its column names and rows with the guard's notes on it
+    (``q.notes``), so no caller serves the rows without them (issue #546).
 
     A timer thread calls ``con.interrupt()`` at the deadline. At most ``q.limit`` rows are fetched (every row when
     it is None).
@@ -1759,4 +2569,4 @@ def run_guarded(
         with lock:
             finished = True
         timer.cancel()
-    return columns, rows
+    return GuardedResult(columns=columns, rows=list(rows), notes=q.notes)

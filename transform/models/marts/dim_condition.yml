@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/models/dim_condition.odcs.yaml
     contract_id: dim_condition
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - dataset
@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_dataset_not_null
   - name: name
     data_type: varchar
     description: 'A name a question may use: the publisher''s label itself, or a declared other name for it.'
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_name_not_null
   - name: label
     data_type: varchar
     description: The publisher's own condition label the name reads as, exactly as published.
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_label_not_null
   - name: name_key
     data_type: varchar
     description: 'The name reduced to its letters and digits, lower case: two names with the same key are the same
@@ -71,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_name_key_not_null
   - name: name_words
     data_type: varchar
     description: The name's words, lower case, joined by single spaces (punctuation dropped), for matching words
@@ -84,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_name_words_not_null
   - name: name_kind
     data_type: varchar
     description: 'What the name is: the publisher''s label, or how a declared other name relates to the label. Values:
@@ -108,9 +113,9 @@ models:
       - part_of
       - catalog_alias
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: dim_condition_name_kind_not_null
     - accepted_values:
         name: dim_condition_name_kind_codes
         arguments:
@@ -136,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_source_not_null
   - name: quote
     data_type: varchar
     description: For another name, the publisher's words on that page that tie the name to the label; empty for
