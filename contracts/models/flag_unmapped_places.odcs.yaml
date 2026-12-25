@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: flag_unmapped_places
 name: Review queue - place labels that do not reach dim_place
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -21,12 +21,16 @@ schema:
       - {property: tableShape, value: registry}
     properties:
       - name: dataset
+        primaryKey: true
+        primaryKeyPosition: 1
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "The catalogued source that publishes the label."
         customProperties: [{property: role, value: dimension}]
       - name: label
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: VARCHAR
         logicalType: string
         required: true

@@ -389,6 +389,21 @@ def test_only_a_dashboard_is_read_again_after_a_stopped_fill(
     assert len(get.urls) == asked and marts == []
 
 
+def test_a_page_that_couldnt_be_read_is_asked_for_again_and_the_run_is_incomplete(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    filled(monkeypatch, written=["p1"], rows=7, unread={"p2": "the layout changed"})
+    get = Recording()
+    for _ in range(2):
+        assert ingest.ingest(job(catalogue, tmp_path, FILLED, get)) == 1
+    said = capsys.readouterr()
+    assert len(get.urls) == 2  # never the saved page again, which would read the same way for good
+    assert (
+        "p2 couldn't be read: the layout changed" in said.out
+        and "partitions couldn't be read (p2)" in said.err
+    )
+
+
 @pytest.mark.parametrize(
     ("source", "scheduled", "if_due"),
     [(DASHBOARD, True, True), (DASHBOARD, False, False), (FILLED, True, False)],
