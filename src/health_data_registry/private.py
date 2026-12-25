@@ -39,9 +39,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Literal
 
-from health_data_registry import __version__, history, naming
+from health_data_registry import __version__, history, naming, research_tags
 from health_data_registry.history import METADATA, Read
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
@@ -677,6 +677,27 @@ def _rows_kept(ds: Dataset) -> Keep:
     return keep
 
 
+def served_rows(entry: CatalogEntry, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stored rows of a source that are served: all of them, unless its catalog entry names infection_tags; then
+    only the abstracts that carry one (hard rule 11). Every reader of a store of rows goes through here (read_rows,
+    and dbt_raw for the private-tier models); the harvest and the publish leak check read the store whole.
+
+    The tags are worked out again from each row's title and text, by today's word rules, not taken from the tag
+    columns stored at harvest: a rule added since reaches the abstracts already held without a new harvest, and a
+    rule tightened since stops serving what it no longer matches. The served row carries those tags, so what an
+    answer shows is why the row is there. The stored files are never changed."""
+    if entry.infection_tags is None:
+        return rows
+    wanted = set(entry.infection_tags)
+    text = entry.research_columns.text if entry.research_columns else ""
+    out = []
+    for r in rows:
+        tagged = research_tags.tag_record(str(r.get("title") or ""), str(r.get(text) or ""))
+        if wanted & set(tagged["condition_tags"].split("; ")):
+            out.append({**r, **tagged})
+    return out
+
+
 def held_rows(lake: Path, ds: Dataset) -> list[dict[str, Any]]:
     """Every row of the source held on this machine, in its local area and in its hub cache, read as files: nothing
     is downloaded and the hub cache's freshness is not touched (for export-public's leak check, publish.py)."""
@@ -846,7 +867,7 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
     if ds.entry.history is None:
         keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
         rows, manifests, skipped = _read_folder(folder, keep)
-        return PrivateRows(rows, origin, manifests, revision, skipped)
+        return PrivateRows(served_rows(ds.entry, rows), origin, manifests, revision, skipped)
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
     said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
