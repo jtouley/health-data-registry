@@ -77,7 +77,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
+from health_data_registry.registry import Dataset, Registry, as_fact, data_notes, load_yaml
 from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.store import (
     SNAPSHOT_FILES,
@@ -249,8 +249,7 @@ def _suppression(ds: Dataset) -> list[str]:
 
 def _caveats(ds: Dataset) -> list[str]:
     out = [f"- {c}" for c in ds.entry.labelled_caveats()]
-    out += [f"- {n}" for n in standing_notes(ds)]
-    out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]
+    out += [f"- {n}" for n in data_notes(ds)]
     return out
 
 
@@ -369,7 +368,7 @@ def hosted_card(
     }
     where = f"hf://datasets/{repo}/{path}" if repo else path
     cols = ["| Column | What it means | Unit |", "|---|---|---|"]
-    cols += [f"| `{c.name}` | {c.description} | {c.unit or ''} |" for c in ds.contract.columns]
+    cols += [f"| `{c.name}` | {as_fact(c.description)} | {c.unit or ''} |" for c in ds.contract.columns]
     body = [
         f"# {e.title}",
         "",
@@ -878,6 +877,23 @@ def unpublishable(registry: Registry, ds: Dataset, lake: Path) -> str | None:
     return None
 
 
+def release_snapshots(
+    registry: Registry, lake: Path, golive_by_id: Mapping[str, golive.GoLive]
+) -> tuple[dict[str, tuple[Path, Manifest]], dict[str, str]]:
+    """The snapshots a release publishes, and why each source without one has none. One list for the release id and
+    the files, so the id the plan compares with the published tags is the id the release carries."""
+    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
+    skipped: dict[str, str] = {}
+    for k, v in golive_by_id.items():
+        if v.ready:
+            continue
+        if why := unpublishable(registry, registry.get(k), lake):
+            skipped[k] = why
+        else:
+            snaps[k] = lake_snapshots(registry, lake, only=[k])[k]
+    return snaps, skipped
+
+
 def lake_snapshots(
     registry: Registry, lake: Path, only: Iterable[str] | None = None
 ) -> dict[str, tuple[Path, Manifest]]:
@@ -948,19 +964,8 @@ def stage(
     """
     ports = load_ports(registry.root)
     golive_by_id = golive_plan(registry)
-    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
-    skipped: dict[str, str] = {}
-    for k, v in golive_by_id.items():
-        if v.ready:
-            continue
-        if why := unpublishable(registry, registry.get(k), lake):
-            skipped[k] = why
-        else:
-            snaps[k] = lake_snapshots(registry, lake, only=[k])[k]
-    rid = release_id(
-        run_date,
-        [m.snapshot_id for _, m in snaps.values()],
-    )
+    snaps, skipped = release_snapshots(registry, lake, golive_by_id)
+    rid = release_id(run_date, [m.snapshot_id for _, m in snaps.values()])
     plan = plan or ReleasePlan(tag=release_tag(run_date))
     prepare_staging(out)
     build_ref = None
@@ -1492,16 +1497,8 @@ def export_public(
             from huggingface_hub import HfApi
 
             api = HfApi(token=os.environ.get("HF_TOKEN"))
-        plan_ids = golive_plan(registry)
-        rid = release_id(
-            run_date,
-            [
-                m.snapshot_id
-                for _, m in lake_snapshots(
-                    registry, lake, only=[k for k, v in plan_ids.items() if v.ready]
-                ).values()
-            ],
-        )
+        held, _ = release_snapshots(registry, lake, golive_plan(registry))
+        rid = release_id(run_date, [m.snapshot_id for _, m in held.values()])
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
         last = last_release(api, repo, published)

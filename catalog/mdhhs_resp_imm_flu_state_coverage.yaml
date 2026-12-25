@@ -54,6 +54,8 @@ caveats:
 - Coverage is never added across weeks.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- 'MDHHS doesn''t say clearly whether the cumulative count is people or doses: its Summary tab words it as people
+  vaccinated, and its doses charts are titled Doses Administered.'
 gbd:
   location_column: null
   causes:

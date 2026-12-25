@@ -410,3 +410,12 @@ def test_flag_and_intermediate_models_are_contract_backed_and_generated_where_pe
         ValueError, match="declares its layer once, as one of reference, intermediate, flag, marts"
     ):
         tg.model_layer(reg.get("cdc_nndss_weekly").contract)
+
+
+def test_a_sql_rule_that_returns_no_row_is_an_error_in_dbt_too() -> None:
+    """A check that judged nothing must not look like a pass (quality.measure raises for the same query)."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1 AS cases")
+    arguments = {"measure_sql": "SELECT cases FROM {object} WHERE cases > 5", "condition": "measured = 0"}
+    with pytest.raises(duckdb.Error, match="could not be judged"):
+        con.execute(_macro_sql(arguments, "t")).fetchall()

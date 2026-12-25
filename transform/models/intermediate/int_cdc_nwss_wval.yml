@@ -195,7 +195,7 @@ models:
           checks: 'No row has a value for CDC''s category for the site''s WVAL in the week, exactly as written:
             Very Low, Low, Moderate, High or Very High, ordinal, on cut-offs of its own for each virus; the column
             description adds a ''limited/no data'' category for weeks with too little data to calculate a WVAL (not
-            seen on 2026-12-02; its exact wording is an open question).'
+            seen on 2026-12-02; its exact wording isn''t established).'
   - odcs_check:
       name: cdc_nwss_wval_fill_rate_date_included_in_wval
       arguments:
@@ -249,7 +249,7 @@ models:
     data_type: varchar
     description: The state, District of Columbia, US territory or Freely Associated State the treatment plant is
       in, by full name as published (such as Michigan, District of Columbia, Guam). The column description says
-      a 2-letter abbreviation, but every row had the full name on 2026-12-02 (see openQuestions).
+      a 2-letter abbreviation, but every row had the full name on 2026-12-02.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -316,7 +316,7 @@ models:
     description: 'CDC''s category for the site''s WVAL in the week, exactly as written: Very Low, Low, Moderate,
       High or Very High, ordinal, on cut-offs of its own for each virus; the column description adds a ''limited/no
       data'' category for weeks with too little data to calculate a WVAL (not seen on 2026-12-02; its exact wording
-      is an open question). Cut-offs on CDC''s WVAL methods page (read 2026-12-02), each category up to and including
+      isn''t established). Cut-offs on CDC''s WVAL methods page (read 2026-12-02), each category up to and including
       its upper value. SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to
       11.6, Very High above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7,
       3.4, 5.4, 8.1, Very High above 8.1. CDC set them by Jenks natural breaks on the latest 24 months in August

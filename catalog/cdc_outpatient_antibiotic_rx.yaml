@@ -54,6 +54,10 @@ caveats:
   - "National age groups: CDC's 2021 annual report prints rates for people under 20 and for 20 and older that differ widely from this data's 0-19 and 20+ rates, though the all-ages national rate matches. CDC doesn't say why, so check the annual report before quoting an age group."
   - "CDC's 2024 stewardship report prints a 2023 national total 4 per 1,000 higher than this data file and the portal pages give."
   - "These figures are built from IQVIA's commercial data. No reuse terms are stated."
+  - Some rates for class Other, ages 0-19, are 0.0 in 2019-2023. CDC doesn't say whether that is rounding of a small
+    rate or no prescriptions.
+  - Five national 2024 rows have no rate (class Other, ages 0-19; and all classes by sex for ages 0-19 and 20 and
+    older); no reason is given.
 gbd:
   # A covariate has no GBD cause. States are keyed by name to GBD's US states.
   location_column: location

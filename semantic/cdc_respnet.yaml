@@ -38,7 +38,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Week Ending Date'", "data_type = 'Weekly Rate'", "rate_type = 'Observed'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates."
   - name: cumulative_hospitalization_rate
     description: "Crude (observed) cumulative season-to-date rate of laboratory-confirmed hospitalizations per 100,000 as of a week. A season's rate is this rate at the season's last published week; never add weekly rates into a season."
     measure: hospitalization_rate
@@ -46,7 +46,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Week Ending Date'", "data_type = 'Cumulative Rate'", "rate_type = 'Observed'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates."
   - name: age_adjusted_weekly_hospitalization_rate
     description: "Age-adjusted weekly hospitalization rate per 100,000 (standard population not yet confirmed; do not compare with GBD age-standardised rates)."
     measure: hospitalization_rate
@@ -54,7 +54,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Week Ending Date'", "data_type = 'Weekly Rate'", "rate_type = 'Age-Adjusted'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates."
   - name: season_hospitalization_rate
     description: "Crude (observed) rate of laboratory-confirmed hospitalizations per 100,000 for a season: the cumulative rate at the season's last published week, labelled with that week; for the current season, the rate so far (provisional)."
     measure: season_cumulative_rate
@@ -63,7 +63,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Week Ending Date'", "data_type = 'Cumulative Rate'", "rate_type = 'Observed'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates."
   - name: age_adjusted_season_hospitalization_rate
     description: "Age-adjusted rate of laboratory-confirmed hospitalizations per 100,000 for a season, published by race and ethnicity group: the age-adjusted cumulative rate at the season's last published week (standard population not yet confirmed; do not compare with GBD age-standardised rates)."
     measure: season_cumulative_rate
@@ -72,7 +72,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Week Ending Date'", "data_type = 'Cumulative Rate'", "rate_type = 'Age-Adjusted'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates."
   - name: percent_admitted_to_icu
     description: "Percent of hospitalized patients in the season who were admitted to intensive care."
     measure: clinical_outcome_percent
@@ -81,7 +81,7 @@ metrics:
     filters: ["date_type = 'Season'", "data_type = 'Admitted to Intensive Care Unit'"]
     uncertainty: none
     # Structural: the contract has no interval column; whether CDC publishes one elsewhere is an open question there.
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents."
   - name: percent_in_hospital_death
     description: "Percent of hospitalized patients in the season who died in hospital."
     measure: clinical_outcome_percent
@@ -90,7 +90,7 @@ metrics:
     filters: ["date_type = 'Season'", "data_type = 'In-Hospital Death'"]
     uncertainty: none
     # Structural: the contract has no interval column; whether CDC publishes one elsewhere is an open question there.
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents."
   - name: percent_invasive_mechanical_ventilation
     description: "Percent of hospitalized patients in the season who were given invasive mechanical ventilation."
     measure: clinical_outcome_percent
@@ -98,7 +98,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Season'", "data_type = 'Invasive Mechanical Ventilation'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents."
   - name: percent_with_underlying_condition
     description: "Percent of hospitalized patients in the season with at least one underlying medical condition."
     measure: clinical_outcome_percent
@@ -106,7 +106,7 @@ metrics:
     exclude_total_rows: false
     filters: ["date_type = 'Season'", "data_type = '≥1 Underlying Condition'"]
     uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents; we have not yet checked whether CDC publishes one elsewhere."
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents."
 series:
   - condition: "FluSurv-NET"
     label: "Influenza hospitalisations"
