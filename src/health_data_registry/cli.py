@@ -1,6 +1,6 @@
-"""Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
-caps-report, and the analysis tools."""
+"""Command line: serve [--http], refresh, fetch, fill-private, build-private-marts, discover, export-public, check-contracts, validate, eval,
+publication-outlook, choose-output-format, sitemaps snapshot, dashboard-scan, harvest-doi, crawl-listing, pin-build, digest-build, gate,
+decide, caps-report, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -8,11 +8,19 @@ import argparse
 import os
 import sys
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
+from health_data_registry.registry import (
+    Hosting,
+    Registry,
+    RegistryError,
+    load_registry,
+    load_yaml,
+    sources_without_place,
+)
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -23,21 +31,35 @@ def _fetcher(registry: Registry, log: FetchLog | None = None):  # type: ignore[n
     return fetcher(registry, log, robots=shared_robots(registry))
 
 
-def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lake: Path) -> int:
+def _retry_waits(root: Path, source: str | None) -> list[float]:
+    """The waits before a passing publisher error is tried again, for one named source (a refresh's own job): none
+    for a run over many, or where there is no control plane."""
+    from health_data_registry.landing import ingestion
+
+    config = ingestion(root)
+    return [] if config is None or source is None else config.crawl.retry_waits_s
+
+
+def refresh(
+    registry: Registry, ids: Sequence[str], *, max_rows: int | None, lake: Path, waits: Sequence[float] = ()
+) -> int:
     from health_data_registry.crawl import LiveOnly, refresh_dataset
     from health_data_registry.quality import expected_ids, sample_blocked_message
+    from health_data_registry.retries import say_refused
 
     failed = 0
     for dataset_id in ids:
         try:
             ds = registry.get(dataset_id)
-            m = refresh_dataset(ds, lake, _fetcher(registry, FetchLog(lake, ds.id)), max_rows=max_rows)
+            get = _fetcher(registry, FetchLog(lake, ds.id))  # one for every try: its pace and blocks hold
+            m = refresh_dataset(ds, lake, get, max_rows=max_rows, waits=waits)
         except LiveOnly as e:  # restricted terms: never stored, read live by the server
             print(f"skip {dataset_id}: {e}")
             continue
         except Exception as e:  # report and carry on with the next dataset
             failed += 1
             print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+            say_refused(e)
             continue
         # A development sample is kept even when a blocking check fails on it, but the command still fails.
         if m.partial and (
@@ -50,14 +72,44 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
     return 1 if failed else 0
 
 
-def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -> int:
+def parse(registry: Registry, dataset_id: str, *, lake: Path) -> int:
+    from health_data_registry.crawl import parse_landed
+
+    try:
+        m = parse_landed(registry.get(dataset_id), lake)
+    except Exception as e:
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: {m.row_count} rows, snapshot {m.snapshot_id}")
+    return 0
+
+
+# The commands that work on one named source: fetch it, or read its saved responses again.
+ONE_SOURCE: dict[str, Callable[[Registry, argparse.Namespace, Path], int]] = {
+    "fetch": lambda registry, a, lake: refresh(
+        registry, [a.source], max_rows=a.max_rows, lake=lake, waits=_retry_waits(registry.root, a.source)
+    ),
+    "parse": lambda registry, a, lake: parse(registry, a.source, lake=lake),
+}
+
+
+def discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None = None) -> int:
+    from health_data_registry import private_settings
+
+    with (
+        private_settings.quiet_logs()
+    ):  # the fetch code's warnings quote hosts, and this command's log is public
+        return _discover(registry, out, previous, settings)
+
+
+def _discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None) -> int:
     """The weekly discovery job (discovery.py, ADR 0025): list the portals, mark what the catalog holds, screen what
     is new or changed when GEMINI_API_KEY is set, and write the run to ``out``. The key is never printed."""
-    from health_data_registry import discovery
+    from health_data_registry import discovery, private_settings
     from health_data_registry.fetch import FetchRefused
 
     try:
-        config = discovery.load_config(root)
+        config = discovery.load_config(settings)
         candidates, rows, report = discovery.run(
             config,
             discovery.known_ids(ds.entry for ds in registry),
@@ -65,8 +117,14 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
             os.environ.get(discovery.KEY_ENV) or None,
             fields=discovery.catalog_fields(registry),
         )
-    except (discovery.DiscoveryError, FetchRefused) as e:
-        print(f"Discovery stopped: {e}", file=sys.stderr)
+    except (discovery.DiscoveryError, private_settings.SettingsUnavailable) as e:
+        print(f"Discovery stopped: {e}", file=sys.stderr)  # neither quotes a setting
+        return private_settings.SETTINGS_FAILED
+    except FetchRefused as e:
+        print(f"Discovery stopped: a fetch was refused ({e.code}).", file=sys.stderr)
+        return 1
+    except Exception as e:  # a traceback's message could quote a setting: the type and the line only
+        print(f"Discovery stopped: {private_settings.where(e)}.", file=sys.stderr)
         return 1
     discovery.write_run(out, config, candidates, rows, report)
     print(
@@ -74,26 +132,20 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
         f"{report.kept_from_last_run} earlier answers, {report.not_screened} not screened yet, {report.screen_errors} "
         f"with no usable answer; {report.tokens} tokens. Written to {out}."
     )
-    if report.no_key:
-        print("No GEMINI_API_KEY: nothing was screened this run.", file=sys.stderr)
-    if report.screen_stopped:
-        print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
     if report.listing_wait_seconds:
         print(
             f"The listings waited {report.listing_wait_seconds:g} s for busy catalog pages, out of the run's "
             f"{config.max_run_minutes} minutes.",
             file=sys.stderr,
         )
-    for domain in report.listings_cut_short:
-        print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
-    for domain, why in report.listings_failed.items():
-        print(
-            f"The listing of {domain} failed ({why}); its rows from the last run are kept.", file=sys.stderr
-        )
+    for note in report.public_notes:
+        print(note, file=sys.stderr)
     return 0
 
 
-def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path) -> int:
+def fill_private(
+    registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path, if_due: bool = False
+) -> int:
     """Read a private-store source's pages into its own private store, a partition at a time (private_fill)."""
     from health_data_registry.access import CrawlStopped
     from health_data_registry.private import PrivateRefused
@@ -101,11 +153,17 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
 
     try:
         ds = registry.get(dataset_id)
-        summary = fill(lake, ds, _fetcher(registry, FetchLog(lake, ds.id)), only=only or None)
+        get = _fetcher(registry, FetchLog(lake, ds.id))
+        summary = fill(lake, ds, get, only=only or None, if_due=if_due)
     except (PrivateRefused, CrawlStopped, ValueError) as e:  # CrawlStopped: another crawler holds the host
         print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
         return 1
+    if summary.not_due is not None:
+        print(f"ok   {dataset_id}: last read {summary.not_due}, so no read is due yet; nothing was fetched")
+        return 0
     print(f"ok   {dataset_id}: {len(summary.written)} partitions stored, {summary.rows} records")
+    for warning in summary.warnings:  # a GitHub annotation in the fill workflow
+        print(f"::warning::{dataset_id}: {warning}")
     if only:  # private.read_rows reads a local store before the hub's, whatever it holds
         print(
             f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "
@@ -119,6 +177,81 @@ def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | N
         )
         return 1
     return 0
+
+
+def _missing_place_or_apa(registry: Registry) -> int:
+    missing_place = sources_without_place(registry)
+    if missing_place:
+        print(
+            f"FAIL {', '.join(missing_place)}: the source contract does not say how its place labels reach "
+            "dim_place (conformedDimensions.place)",
+            file=sys.stderr,
+        )
+        return 1
+    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
+    if missing_apa:
+        print(
+            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
+            "(and apa.publisher where it isn't the author)",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> int:
+    """Save the marts that read a private-store source, built from its stored reads (derived_marts.py)."""
+    from health_data_registry.derived_marts import materialize
+    from health_data_registry.private import PrivateRefused
+
+    try:
+        written = materialize(lake, registry, dataset_id)
+    except (PrivateRefused, KeyError, ValueError) as e:
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: marts written: {', '.join(written) or 'none (unchanged, or none reads it)'}")
+    return 0
+
+
+def private_command(registry: Registry, a: argparse.Namespace) -> int:
+    """The private-store jobs: ingest (ingest.py), fill a source's reads, or build the marts over them."""
+    if a.cmd in ("ingest", "ingest-jobs"):
+        return ingest_command(registry, a)
+    if a.cmd == "build-private-marts":
+        return build_private_marts(registry, a.dataset, lake=lake_root())
+    return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
+
+
+def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
+    """The config-driven ingest job (ingest.py): the job list, or one source's run."""
+    import json
+
+    from health_data_registry import ingest
+
+    if a.cmd == "ingest-jobs":
+        print(f"sources={json.dumps(ingest.jobs(registry, a.kind, scheduled=a.scheduled))}")
+        return 0
+    return ingest.command(registry, lake_root(), a.dataset, years=a.years, scheduled=a.scheduled,
+                          store=not a.no_store, max_requests=a.max_requests)  # fmt: skip
+
+
+def _outside_odcs(root: Path) -> bool:
+    """Print how the contracts fit the official ODCS schema (odcs_schema.py); True when one doesn't."""
+    from health_data_registry.odcs_schema import API_VERSION, SchemaUnusable, check_contracts
+
+    try:
+        problems, count = check_contracts(root)
+    except SchemaUnusable as e:
+        problems, count = [str(e)], 0
+    for line in problems:
+        print(f"FAIL ODCS schema: {line}", file=sys.stderr)
+    if not problems:
+        print(f"ok   ODCS schema {API_VERSION}: {count} contracts checked")
+    return bool(problems)
+
+
+def _contracts_unfit(registry: Registry) -> bool:
+    return bool(_missing_place_or_apa(registry)) or _outside_odcs(registry.root)
 
 
 def validate(registry: Registry, lake: Path) -> int:
@@ -137,13 +270,7 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
-    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
-    if missing_apa:
-        print(
-            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
-            "(and apa.publisher where it isn't the author)",
-            file=sys.stderr,
-        )
+    if _contracts_unfit(registry):
         return 1
     try:
         models = model_contracts(registry.root)
@@ -168,14 +295,11 @@ def validate(registry: Registry, lake: Path) -> int:
     print(f"ok   dim_gbd_scope: {len(scopes.rows)} declared scopes")
     # Topic data products (contracts/products/): each port against the model contracts.
     from health_data_registry.product import load_products, product_problems
-    from health_data_registry.transform_gen import mart_view, view_mart
+    from health_data_registry.transform_gen import mart_view, ports_of, view_mart
 
     try:
         products = load_products(registry.root)
-        bad = product_problems(
-            products,
-            {c.id: (c.version, (mart_view(c) or {}).get("model")) for _p, c in models},
-        )
+        bad = product_problems(products, ports_of(models))
     except ValueError as e:
         bad = [str(e)]
     # Each view against its mart, as `make contracts` checks it: labels, columns, source_id, conformed dimensions.
@@ -307,6 +431,47 @@ def pin_build(a: Any) -> int:
     return 0
 
 
+def digest_build(a: Any) -> int:
+    """After dbt runs: write the content digest of every table the build wrote (build_manifest.output_digest), which
+    the gate records in build.json and checks again at confirm (#538)."""
+    from health_data_registry import build_manifest as bm
+
+    try:
+        run = bm.run_identity(a.target)
+        digest = bm.write_outputs(a.out, bm.output_digest(_transform_db(a.db), **run))
+    except (OSError, bm.BuildManifestError) as e:
+        print(f"The build's tables were not digested: {e}.", file=sys.stderr)
+        return 1
+    print(f"Digested the build's tables in {a.out} (sha256 {digest}).")
+    return 0
+
+
+def _transform_db(given: Path | None) -> Path:
+    """The build's DuckDB file: --db, else $HDR_TRANSFORM_DB as dbt reads it (dbt runs in transform/, so a relative
+    value is relative to transform/), else dbt's default, transform/target/transform.duckdb."""
+    if given is not None:
+        return given
+    value = os.environ.get("HDR_TRANSFORM_DB", "target/transform.duckdb")
+    path = Path(value)
+    return path if path.is_absolute() else Path("transform") / path
+
+
+def _outputs_or_problem(a: Any, problems: list[str], build_id: str) -> dict[str, Any] | None:
+    """The digest of the tables the build wrote (`digest-build`), checked against this build and its run record
+    (release_gate.digest_problems), or None with the reason in `problems`, which holds the build."""
+    from health_data_registry import build_manifest as bm
+    from health_data_registry.release_gate import digest_problems
+
+    try:
+        outputs = bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
+    except bm.BuildManifestError as e:
+        problems.append(str(e))
+        return None
+    found = digest_problems(a.target, outputs, build_id)
+    problems.extend(found)
+    return None if found else outputs
+
+
 def gate(a: Any) -> int:
     """The release gate: the expected models and tests come from the contracts; the build id from the pin made
     before dbt ran, which must match the pin made here from this checkout and lake. Anything unreadable holds the
@@ -356,9 +521,17 @@ def gate(a: Any) -> int:
     ]
     if pinned["code"]["uncommitted_sha256"]:
         problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
+    outputs = _outputs_or_problem(a, problems, bm.build_id_of(pinned))
     if a.confirm:
         ok, message = run_confirm(
-            a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
+            a.target,
+            ops,
+            a.confirm,
+            expected=expected,
+            inputs=pinned,
+            problems=problems,
+            lake=lake,
+            outputs=outputs,
         )
     else:
         from health_data_registry.release_gate import golive_summary
@@ -372,6 +545,7 @@ def gate(a: Any) -> int:
             problems=problems,
             lake=lake,
             golive=golive_summary(registry),
+            outputs=outputs,
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
@@ -400,22 +574,28 @@ def export_public(
     return 0
 
 
-def check_contracts(registry: Registry, hosting: str | None = None) -> int:
+def check_contracts(registry: Registry, hosting: str | None = None, source: str | None = None) -> int:
     """Does each publisher still serve every field its contract reads? (The weekly drift check.)
 
-    With `hosting`, only the sources whose catalog entry declares that hosting: the weekly refresh's publish job
-    checks `public`, exactly the sources its plan job fetched, and not the live-only ones it never reads (which
-    need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
+    With `hosting`, only the sources whose catalog entry declares that hosting. With `source`, only that one: the
+    weekly refresh checks each source beside its own fetch, so one that changed costs only its own pull; one whose
+    adapter checks the layout on every read was checked by that fetch, so it passes here. Otherwise a run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
     from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
+    if source is not None:
+        datasets = [ds for ds in datasets if ds.id == source]
+        which = f"named {source}"
     if not datasets:
         print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
         return 1
+    from health_data_registry.retries import again, fetch_passing, say_refused
+
     get = _fetcher(registry)
+    waits = _retry_waits(registry.root, source)
     bad = 0
     read = 0
     for ds in datasets:
@@ -424,10 +604,14 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             continue
         read += 1
         try:
-            served = publisher_fields(ds.entry, get)
+            served = again(
+                partial(publisher_fields, ds.entry, get), waits, fetch_passing, what=ds.id,
+                between=getattr(get, "new_try", None),
+            )  # fmt: skip
         except Exception as e:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
+            say_refused(e)
             continue
         # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
         # year), and the fields each extension reads in their place.
@@ -438,7 +622,7 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
             print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
-    if not read:
+    if not read and source is None:
         print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
         return 1
     return 1 if bad else 0
@@ -561,7 +745,8 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
                      ("--location", {"action": "append"}), ("--source-id", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
-                          ("--other-location", {}), ("--other-year", {"type": int}), ("--source-id", {})],
+                          ("--other-location", {}), ("--other-year", {"type": int}), ("--week", {"type": int}),
+                          ("--other-week", {"type": int}), ("--source-id", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
                       ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
@@ -602,7 +787,8 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
-            other_location=a.other_location, other_year=a.other_year, source_id=a.source_id, **pg,
+            other_location=a.other_location, other_year=a.other_year, week=a.week, other_week=a.other_week,
+            source_id=a.source_id, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,
@@ -951,6 +1137,26 @@ def _git_dirty(root: Path, path: Path) -> bool:
         return True
 
 
+def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | None:
+    """Commands that read copies already kept, not the registry."""
+    if a.cmd == "sitemaps":
+        from health_data_registry import sitemaps
+
+        return sitemaps.snapshot(a, error=error)
+    if a.cmd == "dashboard-scan":
+        from health_data_registry import dashboard_scan
+        from health_data_registry.registry import default_root
+
+        return dashboard_scan.command(
+            default_root().resolve(),
+            a.settings,
+            a.sitemaps,
+            a.out,
+            a.previous,
+        )
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="health-data-registry", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -970,23 +1176,52 @@ def main(argv: Sequence[str] | None = None) -> int:
     r.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
     )
-    fe = sub.add_parser("fetch", help="refresh one source from its publisher (same as refresh <source>)")
+    fe = sub.add_parser(
+        "fetch", help="refresh one source from its publisher, trying a passing error again after a wait"
+    )
     fe.add_argument("source")
     fe.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
     )
+    pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
+    pa.add_argument("source")
+    ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
+    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard"])
+    ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
+    ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
+    ig.add_argument("dataset")
+    ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
+    ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
+    ig.add_argument("--max-requests", type=int, help="one slice of a listing crawl (default: the config's)")
+    ig.add_argument("--no-store", action="store_true", help="read without restoring or keeping anything")
     fp = sub.add_parser(
         "fill-private",
         help="the maintainer's fill: read a private-store source's pages into its own private store (never public)",
     )
     fp.add_argument("dataset")
     fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
+    fp.add_argument(
+        "--if-due",
+        action="store_true",
+        help="for a source with dated reads (catalog history): read only when its declared days have passed",
+    )
+    bm = sub.add_parser(
+        "build-private-marts",
+        help="save the marts over a private source's stored reads (weekly totals, changes between reads) beside them",
+    )
+    bm.add_argument("dataset")
     dc = sub.add_parser(
         "discover",
-        help="the weekly discovery job: list the portals in control_plane/discovery.yaml, mark what the catalog holds "
+        help="the weekly discovery job: list the portals the private settings name, mark what the catalog holds "
         "and screen what is new (an automated suggestion, never a fact)",
     )
     dc.add_argument("--out", type=Path, required=True, help="the folder the run is written to")
+    dc.add_argument(
+        "--settings",
+        type=Path,
+        default=None,
+        help="a folder holding discovery.yaml (default: HDR_SETTINGS_DIR)",
+    )
     dc.add_argument(
         "--previous", type=Path, default=None, help="the last run's folder, whose answers are kept"
     )
@@ -1015,7 +1250,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--hosting",
         choices=get_args(Hosting),
         default=None,
-        help="only the sources whose catalog entry declares this hosting (the refresh checks public)",
+        help="only the sources whose catalog entry declares this hosting",
+    )
+    cc.add_argument(
+        "--source", default=None, help="only this source id (the refresh checks each beside its fetch)"
     )
     sub.add_parser("validate", help="load and cross-check every catalog entry, contract and semantic model")
     ev = sub.add_parser(
@@ -1088,8 +1326,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "snapshot", help="take this week's copy of each seed sitemap and upload it to the private ops dataset"
     )
     sitemaps.add_arguments(snap)
+    from health_data_registry import dashboard_scan
+
+    ds_scan = sub.add_parser(
+        "dashboard-scan",
+        help="open this week's health pages named in the private settings and record Tableau, Power BI and ArcGIS dashboards "
+        "in the private source index; finding a dashboard never loads it",
+    )
+    dashboard_scan.add_arguments(ds_scan)
     g = sub.add_parser(
-        "gate", help="serve a hub release only if its transform build passed every error-severity test"
+        "gate", help="serve a hub release only if its transform build is complete and every check ran"
     )
     g.add_argument("--target", type=Path, default=Path("transform/target"), help="dbt's target directory")
     g.add_argument("--ops", type=Path, default=None, help="where builds and the serving log live (lake/ops)")
@@ -1114,6 +1360,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         default=None,
         help="the pin `pin-build` wrote before dbt ran (default: <target>/build-pin.json)",
+    )
+    g.add_argument(
+        "--outputs",
+        type=Path,
+        default=None,
+        help="the digest `digest-build` wrote after dbt ran (default: <target>/build-outputs.json)",
+    )
+    db = sub.add_parser(
+        "digest-build",
+        help="after dbt runs: write a content digest of every table the build wrote, for the release gate",
+    )
+    db.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="the build's DuckDB file (default: $HDR_TRANSFORM_DB as dbt reads it, relative to transform/, else "
+        "transform/target/transform.duckdb)",
+    )
+    db.add_argument(
+        "--target",
+        type=Path,
+        default=Path("transform/target"),
+        help="dbt's target directory, whose run record names the build and the dbt run the digest describes",
+    )
+    db.add_argument(
+        "--out",
+        type=Path,
+        default=Path("transform/target") / "build-outputs.json",
+        help="where to write the digest",
     )
     pb = sub.add_parser(
         "pin-build",
@@ -1243,23 +1518,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="a saved copy of the server's log (default: standard input)",
     )
     a = p.parse_args(argv)
-    if a.cmd == "caps-report":  # reads only the log it is given, not the registry
-        return caps_report(a)
-    if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
-        return publication_outlook(a)
-    if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates
-        return choose_output_format(a)
-    if a.cmd == "gate":
-        return gate(a)
-    if a.cmd == "pin-build":
-        return pin_build(a)
+    # Commands that load what they need themselves: caps-report reads only the log it is given,
+    # publication-outlook and choose-output-format only the packaged base rates and rubric, and the build
+    # commands (gate, pin-build, digest-build) their own inputs.
+    own_inputs: dict[str, Callable[[Any], int]] = {
+        "caps-report": caps_report,
+        "publication-outlook": publication_outlook,
+        "choose-output-format": choose_output_format,
+        "gate": gate,
+        "pin-build": pin_build,
+        "digest-build": digest_build,
+    }
+    if (command := own_inputs.get(a.cmd)) is not None:
+        return command(a)
 
     if (
         a.cmd == "access-audit"
     ):  # offline: a reviewer's tables and the fetch log, never the registry or a fetch
         return access_audit.run(a.folder, a.lake, a.as_of)
-    if a.cmd == "sitemaps":  # reads only the seed list, not the registry
-        return sitemaps.snapshot(a, error=snap.error)
+    early = _sitemap_or_dashboard_scan(a, snap.error)
+    if early is not None:
+        return early
     if a.cmd == "decide" and a.decide_cmd == "export":  # rewrites a damaged export, so never loads it first
         from health_data_registry.registry import default_root
 
@@ -1308,9 +1587,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "eval":
         return run_eval(a.sealed, a.run)
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
-        return run_analysis(registry, a)
+        return run_analysis(registry.served(), a)
     if a.cmd == "check-contracts":
-        return check_contracts(registry, a.hosting)
+        return check_contracts(registry, a.hosting, a.source)
     if a.cmd == "harvest-doi":
         return harvest_doi(
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,
@@ -1323,11 +1602,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
         )
     if a.cmd == "discover":
-        return discover(registry, registry.root, a.out, a.previous)
-    if a.cmd == "fill-private":
-        return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
-    if a.cmd == "fetch":
-        return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
+        return discover(registry, a.out, a.previous, a.settings)
+    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs"):
+        return private_command(registry, a)
+    if a.cmd in ONE_SOURCE:
+        return ONE_SOURCE[a.cmd](registry, a, lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)
     if not ids:
         p.error("name datasets to refresh, or --all")

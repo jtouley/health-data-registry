@@ -1,8 +1,10 @@
-"""Refuse any table or map layer whose grain is one person (hard rule 4), whatever adapter reads it.
+"""Detect any table or map layer whose grain is one person (hard rule 4), whatever adapter reads it.
 
 Dashboards and open-data portals sometimes publish a case list behind an aggregate chart: one row per case with
 that person's age, sex, onset date, town or address (Macomb County's ArcGIS layer Recovered_Cases_0902 is one).
-This registry serves population-level counts only, so such a table is never read, even when it is public.
+This registry serves population-level counts only, so such a table is never served, even when it is public.
+``check_grain`` raises on one. What the raise means is its caller's: a live read is refused; a load being stored
+keeps everything and carries the finding as a flag (adapters.guard_page, ADR 0029).
 ``adapters.pages`` runs this check on every page of every portal (Socrata, https_csv, WHO GHO); the Tableau
 adapter runs it on each worksheet, by its captions, before anything is projected.
 
@@ -37,7 +39,7 @@ from typing import Any, Final
 
 
 class RowLevelRefused(ValueError):
-    """The table's grain is one person, so it is not read (hard rule 4)."""
+    """The table's grain is one person (hard rule 4)."""
 
 
 # Tableau's aggregation and date-part wrappers: "ATTR(Sex)", "MDY(Onset Date)", "AGG(Age)" describe the field
@@ -162,7 +164,7 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
     ids = [f for f in fields if is_identifier(f)]
     if ids:
         raise RowLevelRefused(
-            f"{name} identifies individual people ({', '.join(ids)}), so it is not read: this registry serves "
+            f"{name} identifies individual people ({', '.join(ids)}), so its rows aren't served: this registry serves "
             "population counts only."
         )
     kinds = {f: k for f in fields if (k := person_kind(f)) is not None}
@@ -181,13 +183,13 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
     ]
     if not measures:
         raise RowLevelRefused(
-            f"{name} has one row per case ({', '.join(person)} for each row, and no count), so it is not read: "
+            f"{name} has one row per case ({', '.join(person)} for each row, and no count), so its rows aren't served: "
             "this registry serves population counts only."
         )
     if dates and traits:
         raise RowLevelRefused(
             f"{name} gives a person's date ({', '.join(dates)}) next to their {', '.join(traits)}, which is close "
-            "to one row per person, so it is not read: this registry serves population counts only."
+            "to one row per person, so its rows aren't served: this registry serves population counts only."
         )
     counts = [m for m in measures if not _NOT_A_COUNT.search(_norm(m))]
     ones = seen = 0
@@ -196,5 +198,5 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
         ones, seen = ones + o, seen + n
     if seen and ones * 2 > seen:
         raise RowLevelRefused(
-            f"{name} counts 1 on most rows next to {', '.join(person)}, so each row is one case; it is not read."
+            f"{name} counts 1 on most rows next to {', '.join(person)}, so each row is one case; its rows aren't served."
         )

@@ -182,16 +182,20 @@ def test_a_county_question_reads_four_pages_and_the_analyses_reuse_them(reg: Reg
     assert {r[0] for r in got["rows"]} == {"Wayne County, Michigan"}
     cmp = analysis.compare_rates(
         reg, eng, condition="Primary and secondary syphilis", location="Wayne County, Michigan", year=2023,
-        other_location="Michigan", fmt="json",
+        other_location="Michigan", source_id=DS, fmt="json",
     )  # fmt: skip
     trend = analysis.get_trend(
         reg, eng, condition="Primary and secondary syphilis", location="Wayne County, Michigan",
-        year_start=2015, year_end=2024, fmt="json",
+        year_start=2015, year_end=2024, source_id=DS, fmt="json",
     )  # fmt: skip
     assert len(site.calls) == 4  # the same read: nothing fetched again
     text = json.dumps([cmp, trend])
     assert "ratio (Wayne County, Michigan 2023 / Michigan 2023)" in text
     assert "computed here" in text and "michigan.gov/som/footer/policies" in json.dumps(got)
+
+
+def _chlamydia(reg: Registry, eng: Engine, *places: str) -> None:
+    tools.get_series(reg, eng, condition="Chlamydia", locations=list(places), source_id=DS, fmt="json")
 
 
 def test_another_countys_question_reads_its_own_pages(reg: Registry) -> None:
@@ -257,9 +261,7 @@ def test_held_pages_are_kept_only_within_live_max_pages(reg: Registry) -> None:
     assert len(five_pages) == tpl.live_max_pages  # Michigan and five counties: as many as one read may hold
     site = Site({**site_pages(), **dict.fromkeys(five_pages, page("S", "0", "N"))})
     eng = _engine(reg, site)
-    tools.get_series(
-        reg, eng, condition="Chlamydia", locations=["Wayne County, Michigan"], source_id=DS, fmt="json"
-    )
+    _chlamydia(reg, eng, "Wayne County, Michigan")
     assert len(site.calls) == 4
     tools.get_series(reg, eng, condition="Chlamydia", locations=five, source_id=DS, fmt="json")
     # Wayne's pages with these would be 14: the question's own 12 are read, Michigan's again among them.

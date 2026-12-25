@@ -7,76 +7,49 @@ Synthetic records only (hard rule 5): the counts and rates below are made up; th
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pytest
 
-from health_data_registry import quality, tools
+from health_data_registry import quality
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
+from health_data_registry.tools import get_series, series_for
+from tests import conftest as snapshot_fetch
+from tests.source_cdc_atlasplus_hiv_historic_helpers import (
+    DNA,
+    DS,
+    RECORDS,
+    URL,
+    A,
+    G,
+    R,
+    T,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "cdc_atlasplus_hiv_historic"
-URL = "https://www.cdc.gov/nchhstp/media/files/2025/05/AtlasPlus_historic-data-extract_20250430_1.csv"
-A, R, G, T = (
-    "Ages 13 years and older",
-    "All races/ethnicities",
-    "All gender identities",
-    "All transmission categories",
-)
-DNA = "Data not available"
-
-
-def _row(ind: str, year: str, age: str, race: str, sex: str, cases: str, rate: str, pop: str = "NULL",
-         lci: str = "NULL", uci: str = "NULL") -> dict[str, str]:  # fmt: skip
-    return {"Indicator": ind, "Year": year, "Geography": "US", "Age Group": age, "Race/Ethnicity": race, "Sex": sex,
-            "Transmission Category": T, "Cases": cases, "Rate per 100000": rate, "Rate LCI": lci, "Rate UCI": uci,
-            "Population": pop, "document_url": URL, "document_sha256": "1" * 64,
-            "document_retrieved_at": "2026-12-12T00:00:00+00:00"}  # fmt: skip
-
-
-RECORDS = [
-    _row("HIV diagnoses", "2021", A, R, G, "1000", "10.0", "10000000"),
-    _row("HIV diagnoses", "2022", A, R, G, "1100", "11.0", "10000000"),
-    _row("HIV diagnoses", "2024", A, R, G, "1200", DNA),
-    _row("HIV diagnoses", "2022", A, R, "Woman", "200", DNA),
-    _row("HIV diagnoses", "2022", A, R, "Man", "800", DNA),
-    _row("HIV diagnoses", "2022", A, R, "Transgender woman", "30", DNA),
-    _row("HIV diagnoses", "2022", A, R, "Additional gender identity (AGI)", DNA, DNA),
-    _row("HIV diagnoses", "2022", "13-24", R, G, "300", "8.0", "3750000"),
-    _row("HIV diagnoses", "2022", "13–19", R, G, "90", "4.0", "2250000"),
-    _row("HIV diagnoses", "2022", A, "Black/African American", G, "450", "35.0", "1285714"),
-    _row("HIV diagnoses", "2022", A, "White", G, "250", "4.0", "6250000"),
-    _row("HIV diagnoses", "2022", A, "Hispanic/Latino", G, "300", "15.0", "2000000"),
-    _row("HIV diagnoses", "2022", A, "American Indian/Alaska Native", G, "10", "5.0", "200000"),
-    _row("HIV deaths", "2022", A, R, G, "500", "5.0", "10000000"),
-    _row("Linkage to HIV care", "2022", A, R, G, "880", "80.0", "1100"),
-    _row("Unstable Housing or Homelessness", "2022", A, R, "Man", DNA, "17.0", lci="15.0", uci="19.0"),
-    _row(
-        "Unstable Housing or Homelessness", "2022", A, R, "Transgender", DNA, "40.0", lci="30.0", uci="50.0"
-    ),
-    _row("HIV Stigma", "2022", A, R, "Transgender", DNA, "30.5", lci="25.0", uci="36.0"),
-]
 
 
 @pytest.fixture
 def real(tmp_path: Path) -> tuple[Registry, Engine]:
-    reg = load_registry(ROOT)
-    lake = tmp_path / "lake"
+    registry = load_registry(ROOT)
+    lake = tmp_path / "atlasplus-historic-lake"
     lake.mkdir()
-    f = tmp_path / "a.ndjson"
-    write_ndjson(f, RECORDS)
-    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, RECORDS)], [f])
-    return reg, Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    records_path = tmp_path / "atlasplus_historic.ndjson"
+    write_ndjson(records_path, RECORDS)
+    build_snapshot(lake, registry.get(DS), [snapshot_fetch.raw_fetch(URL, RECORDS)], [records_path])
+    engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
+    return registry, engine
 
 
 def _table(out: Any) -> list[dict[str, Any]]:
-    assert isinstance(out, dict) and "rows" in out, out
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert isinstance(out, Mapping) and "rows" in out, out
+    columns = list(out["columns"])
+    return [{name: value for name, value in zip(columns, row, strict=True)} for row in out["rows"]]
 
 
 def test_the_catalog_says_the_file_is_discontinued_and_pinned() -> None:
@@ -95,12 +68,12 @@ def test_every_series_pins_every_group_to_cdcs_all_groups_category() -> None:
 
 def test_a_plain_hiv_question_reads_diagnoses_and_cdcs_rate(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
-    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+    rows = _table(get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
                                    measure="cases", fmt="json"))  # fmt: skip
     # A pinned source reads its gated series too (deaths, prevalence, AIDS), each under its own label.
     diag = [r for r in rows if r["condition"].startswith("HIV diagnoses,")]
     assert sorted((r["year"], r["value"]) for r in diag) == [(2021, 1000.0), (2022, 1100.0), (2024, 1200.0)]
-    rates = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+    rates = _table(get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
                                     measure="rate", fmt="json"))  # fmt: skip
     # CDC's own rates, never recomputed; 2024 has CDC's text in place of a rate, shown, never a zero.
     got = {r["year"]: r["value"] for r in rates if r["condition"].startswith("HIV diagnosis rate")}
@@ -112,7 +85,7 @@ def test_women_reads_cdcs_gender_identity_row_and_says_so(real: tuple[Registry, 
     """'in women' reads CDC's 'Woman' gender identity row, and the answer says the figures are by gender identity,
     the category CDC's column 'Sex' holds in this file."""
     reg, eng = real
-    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+    rows = _table(get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
                                    measure="cases", sex="women", fmt="json"))  # fmt: skip
     assert [(r["year"], r["value"]) for r in rows if r["condition"].startswith("HIV diagnoses,")] == [
         (2022, 200.0)
@@ -122,7 +95,7 @@ def test_women_reads_cdcs_gender_identity_row_and_says_so(real: tuple[Registry, 
 
 def test_transgender_women_reads_cdcs_own_category(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
-    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+    rows = _table(get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
                                    measure="cases", sex="transgender women", fmt="json"))  # fmt: skip
     assert [(r["year"], r["value"]) for r in rows if r["condition"].startswith("HIV diagnoses,")] == [
         (2022, 30.0)
@@ -132,7 +105,7 @@ def test_transgender_women_reads_cdcs_own_category(real: tuple[Registry, Engine]
 
 def test_an_age_group_reads_cdcs_own_row_never_a_sum(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
-    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+    rows = _table(get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
                                    measure="cases", age_group="13-24", fmt="json"))  # fmt: skip
     assert [(r["year"], r["value"]) for r in rows if r["condition"].startswith("HIV diagnoses,")] == [
         (2022, 300.0)
@@ -142,10 +115,10 @@ def test_an_age_group_reads_cdcs_own_row_never_a_sum(real: tuple[Registry, Engin
 def test_deaths_and_care_answer_only_when_asked() -> None:
     """Asked across sources, a plain HIV question reads diagnoses; a source pinned by id reads its gated series too."""
     reg = load_registry(ROOT)
-    plain = {s.metric for d, s in tools.series_for(reg, "HIV", None, None) if d.id == DS}
+    plain = {s.metric for d, s in series_for(reg, "HIV", None, None) if d.id == DS}
     assert "hiv_deaths" not in plain and "linkage_to_care" not in plain
     assert "hiv_diagnoses" in plain
-    deaths = {s.metric for d, s in tools.series_for(reg, "HIV deaths", None, None) if d.id == DS}
+    deaths = {s.metric for d, s in series_for(reg, "HIV deaths", None, None) if d.id == DS}
     assert "hiv_deaths" in deaths
 
 
@@ -205,7 +178,7 @@ def test_a_race_group_reads_cdcs_own_row_under_cdcs_label(real: tuple[Registry, 
     """CDC's 'Black/African American' row, read as CDC writes it, with CDC's note that each race group is
     non-Hispanic beside it; never a figure worked out here."""
     reg, eng = real
-    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+    rows = _table(get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
                                    measure="cases", race_ethnicity="Black/African American", fmt="json"))  # fmt: skip
     diag = [r for r in rows if r["condition"].startswith("HIV diagnoses,")]
     assert [(r["year"], r["value"]) for r in diag] == [(2022, 450.0)]
@@ -213,8 +186,8 @@ def test_a_race_group_reads_cdcs_own_row_under_cdcs_label(real: tuple[Registry, 
     assert all("non-Hispanic" in r["condition"] for r in rows), rows
 
 
-def _diag(reg: Registry, eng: Engine, race: str) -> Any:
-    return tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, measure="cases",
+def _diag(reg: Registry, eng: Engine, race: str | None) -> Any:
+    return get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, measure="cases",
                             race_ethnicity=race, fmt="json")  # fmt: skip
 
 
@@ -233,7 +206,8 @@ def test_a_group_of_any_origin_is_not_read_as_cdcs_non_hispanic_group(real: tupl
     of them; the answer names CDC's own groups instead (hard rule 1; the semantic model's label_groups)."""
     reg, eng = real
     out = _diag(reg, eng, race)
-    assert _diag_values(out) == [], out
+    assert "for everyone, not for the group asked" in out["notes"][0], out
+    assert _diag_values(out) == _diag_values(_diag(reg, eng, None)), out  # everyone's figures, no group's
     assert "Black/African American" in str(out), out
 
 
@@ -282,7 +256,7 @@ def test_a_pinned_source_that_answers_with_case_counts_is_never_said_to_count_no
     """#818, 1: a plain HIV question pinned to this source reads its diagnoses (cases) beside its gated series
     (deaths, prevalence); the answer never says the source counts no cases."""
     reg, eng = real
-    out = tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, fmt="json")
+    out = get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, fmt="json")
     assert isinstance(out, dict) and "cases" in {r[8] for r in out["rows"]}, out
     assert not any("counts no cases" in n for n in out["notes"]), out["notes"]
 
@@ -295,7 +269,7 @@ def test_a_subgroup_only_another_series_has_is_named_as_the_subgroup_not_the_pla
     matches 'United States'. The labels are read from the series' own rows, so the answer says the subgroup asked
     isn't published for it and names the labels it has; it never blames the place."""
     reg, eng = real
-    out = tools.get_series(reg, eng, condition="HIV housing", locations=["United States"], source_id=DS,
+    out = get_series(reg, eng, condition="HIV housing", locations=["United States"], source_id=DS,
                            sex="transgender women", fmt="json")  # fmt: skip
     assert isinstance(out, dict) and out.get("refused") == "no_breakdown", out
     said = json.dumps(out)
@@ -361,18 +335,18 @@ def test_get_rate_divides_the_national_count_by_the_real_census_population_aged_
     divides by the whole population and says so; both real Census files start in 2020."""
     from health_data_registry import analysis
     from tests.smoke.fixtures import CENSUS, CENSUS_URL
-    from tests.test_source_census_state_pop_age import _load as load_census
-    from tests.test_source_census_state_pop_age import expected
+    from tests.source_census_state_pop_age_helpers import _load as load_census
+    from tests.source_census_state_pop_age_helpers import expected
 
     lake = tmp_path / "lake"
     lake.mkdir()
     reg = load_census(ROOT, lake)
     f = tmp_path / "a.ndjson"
     write_ndjson(f, RECORDS)
-    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, RECORDS)], [f])
+    build_snapshot(lake, reg.get(DS), [snapshot_fetch.raw_fetch(URL, RECORDS)], [f])
     p = tmp_path / "pop.ndjson"
     write_ndjson(p, POP)
-    build_snapshot(lake, reg.get(CENSUS), [raw_fetch(CENSUS_URL, POP)], [p])
+    build_snapshot(lake, reg.get(CENSUS), [snapshot_fetch.raw_fetch(CENSUS_URL, POP)], [p])
     eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
     out = analysis.get_rate(reg, eng, condition="HIV diagnoses", year=2021, year_end=2022,
                             locations=["United States"], source_id=DS, fmt="json")  # fmt: skip

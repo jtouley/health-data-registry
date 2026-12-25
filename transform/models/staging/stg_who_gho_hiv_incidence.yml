@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_id: who_gho_hiv_incidence
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   columns:
@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_hiv_incidence_id_not_null
   - name: indicator_code
     data_type: varchar
     description: GHO indicator code; always SDGHIV (new HIV infections per 1000 uninfected population).
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_hiv_incidence_indicator_code_not_null
   - name: spatial_dim_type
     data_type: varchar
     description: 'Kind of place: COUNTRY, REGION (WHO region) or GLOBAL, the only kinds this indicator had on 2026-11-25
@@ -52,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_hiv_incidence_spatial_dim_type_not_null
   - name: spatial_dim
     data_type: varchar
     description: 'Place code: ISO 3166-1 alpha-3 for countries (for example ZAF), WHO region code (for example AFR
@@ -65,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_hiv_incidence_spatial_dim_not_null
   - name: parent_location_code
     data_type: varchar
     description: WHO region code of the country (for example AFR); empty for aggregate rows.
@@ -107,8 +111,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_who_gho_hiv_incidence_time_dim_not_null
   - name: dim1
     data_type: varchar
     description: 'Sex, as a code of WHO''s SEX dimension: SEX_BTSX both sexes, SEX_FMLE female, SEX_MLE male. Both

@@ -1,0 +1,32 @@
+dataset: mdhhs_hiv_deaths_by_year
+version: 0.1.0
+dimensions:
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: Year.
+- name: category
+  column: category
+  type: categorical
+  non_additive: true
+  non_additive_reason: all-cause deaths already include the other two
+  description: Category of death.
+measures:
+- name: total_deaths
+  column: total_deaths
+  kind: count
+  unit: deaths
+  description: All deaths among persons with HIV in the year.
+metrics:
+- name: all_cause_deaths
+  description: All deaths among persons with HIV in a year, read from one category row.
+  measure: total_deaths
+  aggregation: sum
+  exclude_total_rows: false
+  filters:
+  - category = 'All-cause deaths'
+  uncertainty: none
+  uncertainty_reason: A count of deaths, with no interval.
+series: []

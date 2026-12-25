@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import logging
 import random
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -25,15 +27,20 @@ from urllib.robotparser import RobotFileParser
 from health_data_registry.registry import Dataset, Registry, Source, is_government_host
 
 if TYPE_CHECKING:
+    from health_data_registry.adapters import Page
     from health_data_registry.browser_fetch import BrowserResult
     from health_data_registry.fetch import FetchRefused, FetchResult
 
+from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
     FetchLog,
     Manifest,
     RawFetch,
     build_snapshot,
+    latest_snapshot,
     refuse_method_keys,
+    sha256_file,
+    verify_raw,
     write_ndjson,
     write_raw,
 )
@@ -41,6 +48,14 @@ from health_data_registry.store import (
 logger = logging.getLogger(__name__)
 
 RETRIES = 4
+# Answers that mean "ask again shortly", for a declared POST (False) and a plain read (True): a gateway's 502 or 504
+# can follow the publisher's receipt of a POST, so only a plain read is sent again after one.
+BUSY = {False: frozenset({503}), True: frozenset({502, 503, 504})}
+# Server failures after which a declared POST may already have been received, so it is never sent again.
+POST_UNSURE = frozenset({500, 502, 504})
+# Failures without a status that are tried again, and the tries each gets in all. A dashboard that opened without its
+# data is opened once more: the next load usually has them.
+AGAIN = {"timeout": RETRIES, "connect_failed": RETRIES, "no_data": 2}
 FETCH_TIMEOUT_S = 180.0
 ROBOTS_TIMEOUT_S = 30.0
 # The most a run will wait in total to honour publishers' robots.txt crawl delays; a robots.txt asking for
@@ -56,11 +71,23 @@ BLOCK_STATUSES = frozenset({401, 403})
 # "Too many requests" (owner decision, 25 Nov 2026): on every host, government or not, a 429 is backed off and
 # asked again (its Retry-After when given, else exponential back-off with jitter, never sooner than the host's
 # pace), at most RATE_LIMIT_TRIES times; only then does the host count as blocked for the run, with its status.
+# A file refused to the browser is the exception: any refusal of it, a 429 included, is final (FetchRefused.final).
 RATE_LIMITED = 429
 RATE_LIMIT_TRIES = 5
 # The longest single wait a fetch makes for a busy publisher (a 429's or 503's Retry-After, or a back-off); a longer
 # one stops the fetch in plain words so it can be asked again later.
 MAX_RETRY_AFTER_S = 300.0
+
+
+def _keep_unsure_post(refusal: FetchRefused, request: int | None) -> None:
+    """A declared POST the publisher may have received is final, so nothing sends its body again (retries.py)."""
+    if request is not None and refusal.code == "http_error" and refusal.status in POST_UNSURE:
+        refusal.final = True
+
+
+def _backed_off(refusal: FetchRefused) -> bool:
+    """Whether a refusal is asked again after a wait: a 429, unless the browser was refused a file."""
+    return refusal.status == RATE_LIMITED and not refusal.final
 
 
 def backoff(
@@ -447,6 +474,11 @@ class PoliteGetter:
         policy, which reads none."""
         return self.policy.read_robots(host) if self.policy is not None else True
 
+    def new_try(self) -> None:
+        """Before the same load is tried again: its crawl-delay waits start from nothing; pace and blocks hold."""
+        if self.policy is not None:
+            self.policy.waited = 0.0
+
     def close_redirects(self, reason: str) -> None:
         """Log each redirect handed back to a source's type (#642) that the type never asked for as an error naming
         ``reason``: a hop is `redirected` in the fetch log only once its address is requested. Called when a refresh
@@ -475,8 +507,8 @@ def fetcher(
     view's own URL (the session URL it was captured from is kept in the fetch log beside it).
 
     A 429, on every host, is asked again after its Retry-After (else exponential back-off with ``jitter``), never
-    sooner than the host's pace; after RATE_LIMIT_TRIES of them the host is blocked for the run. A 503 is retried
-    after its Retry-After (or the usual back-off). A wait longer than ``max_retry_after_s`` stops the fetch in plain
+    sooner than the host's pace; after RATE_LIMIT_TRIES of them the host is blocked for the run. A 503, or a
+    gateway's 502 or 504 on a plain read, is retried after its Retry-After (or the usual back-off). A wait longer than ``max_retry_after_s`` stops the fetch in plain
     words. ``hosts`` narrows the allowlist to one dataset's hosts (a DOI harvest's enrich hosts are reachable only
     from its own fetcher).
 
@@ -488,6 +520,7 @@ def fetcher(
     from health_data_registry.access import redact_url
     from health_data_registry.fetch import FetchRefused, fetch
 
+    limits = _ingesting(registry, log)
     hosts = registry.hosts if hosts is None else hosts
     policy = policy_for(registry, sleep=sleep) if robots is True else robots or None
     blocked = policy.blocked if policy is not None else set()
@@ -511,6 +544,7 @@ def fetcher(
             if src is not None and src.read_timeout_s is not None
             else fetch
         )
+        spooled, ceiling = limits(src)
         # Every hop of a source's fetch stays on that source's own hosts, never another source's (access.py).
         reach = hosts & src.hosts if src is not None else hosts
         if request is None and src is not None and _is_endpoint(src, url):
@@ -526,6 +560,7 @@ def fetcher(
                 headers={"Accept": kind.accept if kind is not None else "application/json"},
                 timeout=timeout,
                 max_redirects=0,
+                **spooled,
                 method="POST",
                 body=body,
                 content_type=content_type,
@@ -533,9 +568,9 @@ def fetcher(
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
             if not _hands_back_redirects(src):
-                return send(url, allowed_hosts=reach, headers=accept, timeout=timeout)
+                return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, **spooled)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
-            return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
+            return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0, **spooled)
         from health_data_registry.browser_fetch import browser_fetch
 
         capture = list(kind.browser_capture) if kind is not None else []
@@ -546,6 +581,7 @@ def fetcher(
             capture=capture,
             timeout=timeout,
             allow=policy.allowed if policy is not None else None,
+            **ceiling,
         )
         if not capture:
             return got.page
@@ -564,11 +600,12 @@ def fetcher(
         try:
             r = _get(url, bound, request)
         except FetchRefused as e:
+            _keep_unsure_post(e, request)
             if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
                 # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
                 # the same body would take as long again; the source keeps its last snapshot, if it has one.
                 raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status, location=e.location,
-                                   retry_after=e.retry_after) from None  # fmt: skip
+                                   retry_after=e.retry_after, final=e.final) from None  # fmt: skip
             if request is None or not _endpoint_changed(e):
                 raise
             # A declared request refused by the publisher or the access policy (ADR 0021 section 3): say what it
@@ -577,9 +614,9 @@ def fetcher(
                                retry_after=e.retry_after) from None  # fmt: skip
         # Provenance never carries a key or token the URL held (hard rule 8, sharp edges): the manifest, the fetch
         # log and every answer cite the address without it.
-        return RawFetch(url=redact_url(r.url), content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                        capture_url=redact_url(r.capture_url) if r.capture_url else None, method=r.method,
-                        request_sha256=r.request_sha256, request_index=request)  # fmt: skip
+        return replace(r, url=redact_url(r.url),
+                       capture_url=redact_url(r.capture_url) if r.capture_url else None,
+                       request_index=request)  # fmt: skip
 
     def _get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
         """One URL through the access policy. For a declared request, every attempt is sent with identical bytes,
@@ -649,12 +686,11 @@ def fetcher(
                         "from it in this run. This is recorded and not worked around.",
                         status=e.status,
                     )
-                if e.code == "blocked" and e.status != RATE_LIMITED:
-                    block(
-                        host, e.status
-                    )  # a 429, even one called a block (browser_fetch), is backed off below
+                # A 429, even one called a block (browser_fetch), is backed off below.
+                if e.code == "blocked" and not _backed_off(e):
+                    block(host, e.status)
                 record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note, code=e.code)
-                if e.status == RATE_LIMITED:
+                if _backed_off(e):
                     # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
                     # blocked for the run only after RATE_LIMIT_TRIES of them, with its status recorded.
                     limited += 1
@@ -680,9 +716,9 @@ def fetcher(
                     continue
                 # A slow, busy or briefly unreachable publisher is retried, never sooner than the pace allows; a
                 # refused URL or host, and a block, never are.
-                busy = e.code == "http_error" and e.status == 503
+                busy = e.code == "http_error" and e.status in BUSY[request is None]
                 slow += 1
-                if (e.code not in ("timeout", "connect_failed") and not busy) or slow >= RETRIES:
+                if not (busy or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
                     left = deadline.remaining()
                     if e.code == "timeout" and left is not None and left <= 0:
                         raise deadline.DeadlineExceeded() from e
@@ -705,13 +741,14 @@ def fetcher(
                        note=note)  # fmt: skip
                 raise RuntimeError(f"{shown}: {msg}")
             capture = r.final_url if r.final_url != url else None
-            record(shown, ok=True, when=when, http_status=r.status, size=len(r.content), sha256=r.sha256,
+            content, path, size = _received(r, registry, bound, url)
+            record(shown, ok=True, when=when, http_status=r.status, size=size, sha256=r.sha256,
                    note=note, capture_url=capture)  # fmt: skip
             # The catalogued address is the source URL (hard rule 8): for a dashboard that is the view, never the
             # one-time session URL the data were captured from, which is kept beside it.
-            return RawFetch(url=url, content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
+            return RawFetch(url=url, content=content, sha256=r.sha256, retrieved_at=r.retrieved_at,
                             capture_url=capture, method=r.method, request_sha256=r.request_sha256,
-                            request_index=request)  # fmt: skip
+                            request_index=request, path=path)  # fmt: skip
 
     def bind(source: Source) -> Getter:
         return lambda url: get(url, source)
@@ -753,6 +790,66 @@ def fetcher(
         declarer=declarer,
         closer=close_redirects,
     )
+
+
+def _ingesting(
+    registry: Registry, log: FetchLog | None
+) -> Callable[[Source | None], tuple[dict[str, Any], dict[str, Any]]]:
+    """Ingestion into a lake (there is a fetch log to keep) has no small caps. Returns, for one source's fetch, the
+    arguments of a plain fetch and of the browser fetcher:
+
+    - a type that parses from disk (adapters.AdapterType.reads_files) streams to lake/raw/ under the one ceiling;
+    - every other type holds its body in memory, so it has the in-memory ceiling;
+    - a private-tier source never streams to lake/raw/: its bytes go only to its own private folder.
+
+    Each ceiling is lowered to what the disk can hold, and a full disk says so. A live read keeps the fetcher's own
+    limits (server memory)."""
+    from health_data_registry.adapters import TYPES
+    from health_data_registry.fetch import FetchRefused
+    from health_data_registry.landing import ingestion
+
+    root = getattr(registry, "root", None)
+    config = ingestion(root) if log is not None and root is not None else None
+    held = None if log is None else getattr(registry, "datasets", {}).get(log.source)
+    private = held is not None and held.entry.tier == "private"
+
+    def limits(src: Source | None) -> tuple[dict[str, Any], dict[str, Any]]:
+        if config is None or log is None:
+            return {}, {}
+        room = config.room(log.lake)
+        if room < 1:
+            raise FetchRefused(
+                "disk_full",
+                "The disk this runs on is full, so nothing was fetched. Free space and run it again.",
+            )
+        spool = not private and src is not None and TYPES[src.kind].reads_files
+        most = config.max_response_bytes if spool else config.max_in_memory_bytes
+        ceiling = {"max_bytes": min(most, config.max_response_bytes, room)}
+        streamed = {} if private else {"spool": log.lake / "raw"}
+        return {**ceiling, **streamed}, ceiling
+
+    return limits
+
+
+def _received(
+    r: FetchResult, registry: Registry, bound: Source | None, url: str
+) -> tuple[bytes, Path | None, int]:
+    """A response's bytes, where they were left on disk and their size. A file streamed to disk is read back into
+    memory unless it is large and its type parses from disk (adapters.AdapterType.reads_files)."""
+    from health_data_registry.adapters import TYPES
+
+    path = getattr(r, "path", None)
+    if path is None:
+        return r.content, None, len(r.content)
+    size = path.stat().st_size
+    src = bound if bound is not None else _source_for(registry, url)
+    from health_data_registry.landing import ingestion
+
+    config = ingestion(registry.root)
+    large = config is not None and size > config.parse_in_chunks_over_bytes
+    if large and src is not None and TYPES[src.kind].reads_files:
+        return b"", path, size
+    return path.read_bytes(), None, size
 
 
 # What a refused declared request means for the clinician's answer and who acts on it (ADR 0021 section 3), for a
@@ -905,15 +1002,19 @@ def override_notes(get: Getter) -> list[str]:
     return notes
 
 
-def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None = None) -> Manifest:
+def refresh_dataset(
+    ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None = None, waits: Sequence[float] = ()
+) -> Manifest:
     """Page through one source, keep its raw bytes, and build its snapshot (partial when max_rows is set).
 
     The 8-week stop rule (owner decision, 25 Nov 2026): a run's failure is recorded in the source's failure streak
     and a success resets it; only 8 weeks of continuous failure makes the source dormant, and a dormant source is
-    not crawled until the owner reactivates it (access.FailureStreaks).
+    not crawled until the owner reactivates it (access.FailureStreaks). A passing failure is tried again after each
+    of ``waits`` (retries.again), and counts once, after the last try.
     """
     from health_data_registry.access import FailureStreaks
     from health_data_registry.adapters import capabilities
+    from health_data_registry.retries import again, fetch_passing
 
     if ds.entry.tier == "private":
         command = capabilities(ds.entry).build_command
@@ -937,7 +1038,15 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
     streaks.check(ds.id, datetime.now(UTC))
     close = getattr(get, "close_redirects", None)
     try:
-        manifest = _refresh(ds, lake, get, max_rows=max_rows)
+        manifest = again(
+            partial(_refresh, ds, lake, get, max_rows=max_rows),
+            list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
+        )  # fmt: skip
+    except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
+        if callable(close):
+            close("the load was stored and flagged")
+        streaks.succeeded(ds.id)
+        raise
     except Exception as e:
         if callable(close):
             close(str(e)[:300])
@@ -949,34 +1058,173 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
     return manifest
 
 
-def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> Manifest:
-    from health_data_registry.adapters import pages
+def parse_landed(ds: Dataset, lake: Path) -> Manifest:
+    """A snapshot of the newest load's saved responses, read with no network: what to run after a fix to how a
+    source is read, when the load itself got the files in but couldn't be parsed."""
+    from health_data_registry.landing import latest_landed
 
+    landed = latest_landed(lake, ds.id)
+    if landed is None or not landed["fetches"]:
+        raise CantRebuild(f"{ds.id}: nothing has been saved to read")
+    saved = [f["sha256"] for f in landed["fetches"]]
+    verify_raw(lake, saved)
+    return _refresh(ds, lake, _replay(ds, lake, landed, ()), max_rows=None, land=False)
+
+
+class CantRebuild(ValueError):
+    """A kept load can't be read again from its own saved bytes."""
+
+
+def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
+    """A new snapshot in ``out`` of the load ``kept``'s LATEST names, read again under the current contract from
+    that load's own raw bytes: nothing is fetched. Each fetch keeps its URL, sha256 and retrieved_at, so the copy
+    is dated as it was pulled, and its manifest names the snapshot it was rebuilt from. The load's checks on the data
+    run on it; check-contracts, which asks the publisher, does not. ``kept`` is only read.
+
+    Raises when the load can't answer a request the current catalog entry makes, a check fails, a saved fetch is
+    left unread, or the raw-layer records come out differently (hard rule 15: that needs a new pull)."""
+    if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
+        raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+    if getattr(ds.entry.source.config(), "listing", None) is not None:
+        # A listing paces itself item by item whatever answers it (listing.py), so it would sleep through a replay.
+        raise CantRebuild(f"{ds.id}: a listing is read page by page by its own crawl, so it isn't read again")
+    found = latest_snapshot(kept, ds.id)
+    if found is None:
+        raise CantRebuild(f"{ds.id}: there is no kept load to read again")
+    old = found[1]
+    meta_file = kept / "raw_records" / ds.id / f"{old.snapshot_id}.meta.json"
+    records = kept / "raw_records" / ds.id / f"{old.snapshot_id}.ndjson"
+    if old.partial or not meta_file.is_file() or not records.is_file():
+        raise CantRebuild(
+            f"{ds.id}: the kept load is partial or doesn't record when each of its files was fetched"
+        )
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
+        raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
+    verify_raw(kept, old.raw_sha256)
+    new = _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None, rebuilt_from=old.snapshot_id)
+    if new.raw_sha256 != old.raw_sha256:
+        raise CantRebuild(f"{ds.id}: reading it again does not use the same saved files as the kept load did")
+    if absent := new.silver.get("absent"):  # a field the contract now reads: only a new pull can have it
+        raise CantRebuild(f"{ds.id}: its kept load has no {', '.join(absent)}, which the contract now reads")
+    if sha256_file(out / "raw_records" / ds.id / f"{new.snapshot_id}.ndjson") != sha256_file(records):
+        raise CantRebuild(f"{ds.id}: its raw records come out differently from the kept load's")
+    return new
+
+
+def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[str]) -> PoliteGetter:
+    """A getter that answers only from one kept load's saved fetches, each once, and refuses anything else."""
+    from health_data_registry.access import redact_url
+
+    saved: dict[tuple[str, int | None], list[Mapping[str, Any]]] = {}
+    for f in meta["fetches"]:
+        saved.setdefault((f["url"], f.get("request_index")), []).append(f)
+
+    def get(url: str, request: int | None = None) -> RawFetch:
+        shown = redact_url(url)
+        left = saved.get((shown, request))
+        sent = (
+            None
+            if request is None
+            else hashlib.sha256(_declared(ds.entry.source, url, request)[0]).hexdigest()
+        )
+        if not left or left[0].get("request_sha256") != sent:
+            raise CantRebuild(f"{shown} is not among the kept load's saved fetches")
+        f = left.pop(0)
+        return RawFetch(url=shown, content=(kept / "raw" / f["sha256"]).read_bytes(), sha256=f["sha256"],
+                        retrieved_at=datetime.fromisoformat(f["retrieved_at"]), capture_url=f.get("capture_url"),
+                        method=f.get("method", "GET"), request_sha256=sent, request_index=request)  # fmt: skip
+
+    def declarer(source: Source) -> Callable[[str], Iterator[RawFetch]]:
+        request = getattr(source.config(), "request", None)
+        count = 0 if request is None else len(request.payloads())
+        return lambda url: (get(url, i) for i in range(count))
+
+    # The access notes of the original pull are part of its provenance, so the new snapshot carries them too.
+    return PoliteGetter(
+        get=get,
+        overridden=list(meta.get("robots_overrides") or []),
+        robots_overrides=[n for n in notes if n.startswith("robots_overridden")],
+        bound=lambda _source: get,
+        declarer=declarer,
+    )
+
+
+def _refresh(
+    ds: Dataset,
+    lake: Path,
+    get: Getter,
+    *,
+    max_rows: int | None,
+    rebuilt_from: str | None = None,
+    land: bool = True,
+) -> Manifest:
+    from health_data_registry.adapters import pages
+    from health_data_registry.landing import Landing
+
+    # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
+    landing = Landing(lake, ds.entry) if land and rebuilt_from is None else None
+    get = get if landing is None else landing.wrap(get)
+    read = _Read()
     with tempfile.TemporaryDirectory() as tmp:
-        fetches, files = [], []
-        layouts: dict[str, str] = {}
-        provenance: dict[str, str] = {}
         fields = sorted({c.source_field for c in ds.contract.columns})
-        for i, page in enumerate(pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake)):
+        try:
+            read.take(ds, lake, pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake), Path(tmp))
+            if landing is not None:
+                landing.save(fetched_all=True)
+            return build_snapshot(
+                lake,
+                ds,
+                read.fetches,
+                read.files,
+                partial=max_rows is not None,
+                layouts=read.layouts,
+                notes=override_notes(get),
+                provenance=read.provenance,
+                robots_overrides=list(getattr(get, "overridden", []) or []),
+                rejected=read.rejected,
+                unread=read.unread,
+                rebuilt_from=rebuilt_from,
+                person_level=read.person_level,
+            )
+        except Exception as e:
+            if landing is not None and not landing.doc["fetched_all"]:
+                # What arrived stays saved and listed; only a refused fetch means not everything was asked for.
+                landing.save(fetched_all=False, problem=f"{type(e).__name__}: {str(e)[:300]}")
+            raise
+
+
+@dataclass
+class _Read:
+    """What a load's pages hold, gathered as they arrive."""
+
+    fetches: list[RawFetch] = field(default_factory=list)
+    files: list[Path] = field(default_factory=list)
+    rejected: list[dict[str, str]] = field(default_factory=list)
+    unread: int = 0  # every rejected record, the ones past the kept list too
+    layouts: dict[str, str] = field(default_factory=dict)
+    provenance: dict[str, str] = field(default_factory=dict)
+    person_level: str = ""  # the first page's reason the row guard read it as one row per person
+
+    def take(self, ds: Dataset, lake: Path, got: Iterable[Page], tmp: Path) -> None:
+        from health_data_registry.landing import ingestion
+
+        config = ingestion(ds.root) if ds.root is not None else None
+        last: RawFetch | None = None
+        for i, page in enumerate(got):
             refuse_method_keys(
                 ds.entry, page.provenance
             )  # at the first page that clashes, before its bytes land
-            write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
-            f = page.fetch
-            layouts.update(page.layout)
-            provenance.update(page.provenance)
-            fetches.append(without_bytes(f))
-            nd = Path(tmp) / f"page-{i:05d}.ndjson"
+            self.person_level = self.person_level or page.person_level
+            self.layouts.update(page.layout)
+            self.unread += len(page.rejected)
+            room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
+            self.rejected.extend(page.rejected[:room])
+            self.provenance.update(page.provenance)
+            if page.fetch is not last:  # a file parsed in chunks is one fetch behind several pages
+                write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
+                self.fetches.append(without_bytes(page.fetch))
+            last = page.fetch
+            nd = tmp / f"page-{i:05d}.ndjson"
             write_ndjson(nd, page.records)
-            files.append(nd)
-        return build_snapshot(
-            lake,
-            ds,
-            fetches,
-            files,
-            partial=max_rows is not None,
-            layouts=layouts,
-            notes=override_notes(get),
-            provenance=provenance,
-            robots_overrides=list(getattr(get, "overridden", []) or []),
-        )
+            self.files.append(nd)

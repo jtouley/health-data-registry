@@ -24,8 +24,8 @@ unit_tests:
   given:
   - input: ref('fct_cdc_nndss_annual')
     rows:
-    - {place_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end, restated_cases: 340, restated_kind: published, snapshot_id: s1}
-    - {place_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2025, ytd_cases: 120, value_kind: running_total, restated_cases: null, restated_kind: no_next_table, snapshot_id: s1}
+    - {place_label_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end, restated_cases: 340, restated_kind: published, snapshot_id: s1}
+    - {place_label_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2025, ytd_cases: 120, value_kind: running_total, restated_cases: null, restated_kind: no_next_table, snapshot_id: s1}
   expect:
     rows:
     - {source_id: cdc_nndss_weekly, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end, restated_cases: 340, restated_kind: published, snapshot_id: s1}

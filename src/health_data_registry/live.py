@@ -27,13 +27,14 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from datetime import UTC
+from datetime import UTC, datetime
 from importlib import resources
 from typing import Any, Final
 
 import duckdb
 
-from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_rules
+from health_data_registry import geo, history
+from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
@@ -62,12 +63,6 @@ def kept_note(ds: Dataset, retrieved_at: str) -> str:
         f"Read live from the publisher at {retrieved_at[:16].replace('T', ' ')} UTC; {why}this read is kept in this "
         f"server's memory (never on disk) for up to {minutes} minutes and reused by answers in that time."
     )
-
-
-def is_live(ds: Dataset) -> bool:
-    """A source whose terms forbid redistribution is served live, unless it is kept in its own private store
-    (``private_store`` set, read through private.read_rows)."""
-    return ds.entry.tier == "live"
 
 
 def attribution(ds: Dataset) -> str:
@@ -99,6 +94,41 @@ def asked_places() -> tuple[str, ...] | None:
     return _ASKED.get()
 
 
+# The first and last year the current question asks about, where it gives them (year_start, year_end): a source that
+# declares socrata.ask_by asks its publisher for those years only.
+_YEARS: ContextVar[tuple[int, int] | None] = ContextVar("hdr_asked_years", default=None)
+
+
+@contextmanager
+def asking_years(start: Any, end: Any) -> Iterator[None]:
+    """Run the body as one question about the years `start` to `end` (an open end runs to this year; no first year:
+    every year)."""
+    first = start if isinstance(start, int) and 1000 <= start <= 9999 else None
+    last = end if isinstance(end, int) and 1000 <= end <= 9999 else datetime.now(UTC).year
+    token = _YEARS.set(None if first is None or last < first else (first, last))
+    try:
+        yield
+    finally:
+        _YEARS.reset(token)
+
+
+def ask_by(ds: Dataset) -> Any:
+    """The source's socrata.ask_by declaration (SocrataAskBy), or None."""
+    return getattr(ds.entry.source.config(), "ask_by", None)
+
+
+def narrows_years(held: Scope | None, ds: Dataset) -> bool:
+    """Whether a read holds only some years of a source that is asked by year."""
+    narrow = ask_by(ds)
+    return narrow is not None and held is not None and narrow.date_field in held
+
+
+NAME_A_STATE = (
+    "is read from the publisher for the states a question names, because the whole table is too large to read for "
+    "one answer, and this question names no state, so nothing was read."
+)
+
+
 def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """A tool whose keyword arguments `params` name its question's places (one place, or a list): its body runs
     inside `asking` them, so a live read fetches only their pages. It goes outside `paging.paged`, so a later page's
@@ -118,7 +148,7 @@ def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, 
                     places += list(v)  # asking drops a None or blank member
                 else:
                     raise TypeError(f"{name} names a place or a list of places, not {type(v).__name__}")
-            with asking(places):
+            with asking(places), asking_years(kwargs.get("year_start"), kwargs.get("year_end")):
                 return fn(*args, **kwargs)
 
         inner.__dict__["asks_places"] = params  # read by the test that every tool taking a place records it
@@ -127,17 +157,30 @@ def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, 
     return wrap
 
 
+def _place_pages(ds: Dataset) -> tuple[Any, Any]:
+    """(the source's page template, its parameter set that names places); None for each it doesn't declare."""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    tpl = cfg.pages if isinstance(cfg, HtmlTableConfig) else None
+    return tpl, tpl.place_set() if tpl is not None else None
+
+
 def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | None:
     """The pages a live read needs for `places`: the declared place set's values whose place matches one asked
     (compared with `key`, the answer's own place matching), plus the set's `always` places. None reads every page:
     the source declares no places, or the question names none. A question naming none of its places scopes to the
     comparison places alone (the answer then says which places it has)."""
-    from health_data_registry.source_config import HtmlTableConfig
-
-    cfg = ds.entry.source.config()
-    tpl = cfg.pages if isinstance(cfg, HtmlTableConfig) else None
-    pset = tpl.place_set() if tpl is not None else None
+    tpl, pset = _place_pages(ds)
     asked = list(places or ())
+    if (narrow := ask_by(ds)) is not None:
+        if not asked:
+            return None
+        states = frozenset(p.postal.lower() for a in asked if (p := geo.place(a)) and p.level == "state")
+        scope = {narrow.place_field: states}
+        if (years := _YEARS.get()) is not None:
+            scope[narrow.date_field] = frozenset(str(y) for y in range(years[0], years[1] + 1))
+        return scope
     if pset is None or pset.places is None or not asked:
         return None
     wanted = {key(p) for p in asked}
@@ -169,6 +212,16 @@ SCOPE_NOTE = "This read holds only the publisher's pages for "
 
 def scope_note(ds: Dataset, scope: Scope | None) -> list[str]:
     """What a scoped read's manifest says of itself, so no answer over it reads as the whole source."""
+    if (narrow := ask_by(ds)) is not None:
+        if scope is None:
+            return []
+        states = ", ".join(sorted(v.upper() for v in scope[narrow.place_field]))
+        years = sorted(scope.get(narrow.date_field, ()))
+        span = f" from {years[0]} to {years[-1]}" if years else ""
+        return [
+            f"This read holds only the publisher's rows for {states}{span}: what the question asked about. "
+            f"{ds.entry.title} has other states and years, each read when a question names it."
+        ]
     held = scope_places(ds, scope)
     if not held:
         return []
@@ -185,7 +238,8 @@ def covers(held: Scope | None, wanted: Scope | None) -> bool:
         return True
     if wanted is None:
         return False
-    return all(wanted.get(f, frozenset()) <= held.get(f, frozenset()) for f in set(held) | set(wanted))
+    # A field a read isn't narrowed by holds all of it: a read narrowed there never covers one that isn't.
+    return all(f in wanted and wanted[f] <= held[f] for f in held)
 
 
 @dataclass(frozen=True)
@@ -218,12 +272,12 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
     and nothing it holds read again; None when the two together would be more pages than the catalog's
     live_max_pages, so the caller reads `wanted` alone. The table returned holds both reads, its manifest names
     every place and page in it, and it is kept only as long as `held` was (its first page sets the time)."""
-    from health_data_registry.source_config import HtmlTableConfig
-
-    cfg = ds.entry.source.config()
-    tpl = cfg.pages if isinstance(cfg, HtmlTableConfig) else None
-    pset = tpl.place_set() if tpl is not None else None
+    tpl, pset = _place_pages(ds)
     if tpl is None or pset is None or held.scope is None or not held.fresh():
+        return None
+    if (
+        ds.entry.history is not None
+    ):  # held.records are already the served rows: never serve them a second time
         return None
 
     def rows(scope: Scope) -> list[tuple[str, ...]]:
@@ -265,6 +319,12 @@ def _read_pages(
     ds: Dataset, get: Any, scope: Scope | None
 ) -> tuple[list[dict[str, Any]], list[RawFetch], dict[str, str], dict[str, str]]:
     from health_data_registry.adapters import pages
+    from health_data_registry.adapters.errors import PageScopeRefused
+
+    if (narrow := ask_by(ds)) is not None and not (scope or {}).get(narrow.place_field):
+        raise PageScopeRefused(
+            f"{ds.entry.title} {NAME_A_STATE}", "Ask again naming a US state or territory, such as Michigan."
+        )
 
     fields = sorted({c.source_field for c in ds.contract.columns})
     records: list[dict[str, Any]] = []
@@ -301,6 +361,9 @@ def _table(
 
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
     first = min(f.retrieved_at for f in fetches).astimezone(UTC)  # when the reuse time started (fetched)
+    if ds.entry.history is not None:  # one dated read, as the private store would hold it (history.py)
+        read = history.Read(retrieved.date().isoformat(), records)
+        records = history.serve(ds.entry.history, [read]).rows
     digest = hashlib.sha256("".join(f.sha256 for f in fetches).encode()).hexdigest()[:12]
     m = Manifest(
         dataset=ds.id,
@@ -415,7 +478,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
     """One of a mart's dbt tests (transform_gen.mart_checks) as a quality rule over the mart table, which passes
     when dbt's test would. A count of the rows that break it, which must be 0, except not_all_empty, which counts
     the rows with a value and must find one (an empty table passes, as in dbt). Its id is the dbt test's name, or
-    for a not-null column (an enforced constraint in dbt, not a test) <mart>_<column>_not_null. Each query passes
+    for an enforced not-null column (a constraint in dbt, not a test) <mart>_<column>_not_null. Each query passes
     query_sql's guard here, before it runs, over the mart's own columns and the source's own intermediate only."""
     kind, sev = check.get("test"), check.get("severity")
     column = check.get("column")
@@ -484,7 +547,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
         raise LiveModelsUnavailable(f"{mart}: a data check needs a name and an error or warn severity")
     try:  # the guard contract rules pass when the contract loads: allowlisted functions, these relations only
         guard_sql(
-            query.replace("{object}", GUARD_TABLE),
+            object_sql(query, GUARD_TABLE),
             allowed_tables={GUARD_TABLE: frozenset(names), inter: frozenset()},
             # rows_match compares two counts, each a scalar subquery: no rows are lined up between them.
             declared_joins=frozenset({frozenset({GUARD_TABLE, inter})}),

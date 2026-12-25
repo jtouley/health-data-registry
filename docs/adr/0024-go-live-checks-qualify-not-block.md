@@ -51,8 +51,8 @@ about our own process, not their data.
   `pending`. The value `live` now means passed, not served; renaming it touches stored release manifests, so it is
   a follow-up.
 - A restricted source (not `hosting: public`: read live from its publisher, or from a private store) that hasn't
-  passed is still not read by the hosted server, as before this decision. Whether it should be is the maintainer's
-  to decide, in a follow-up.
+  passed is still not read by the hosted server, as before this decision. (Superseded on 22 Dec 2026:
+  [ADR 0027](0027-every-source-served-off-switch-per-source.md) serves it.)
 - An export whose go-live records can't be read publishes nothing, so the kept sources are never rebuilt by
   accident. A source that hasn't passed and has no usable lake copy that week is listed, not hosted, so it never
   holds back every other source's new data.

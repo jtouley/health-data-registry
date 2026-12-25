@@ -1,0 +1,10 @@
+{"week_end": "2026-12-05T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Age Group", "demographics_values": "5-17 years", "percent_visits": "3.1"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Age Group", "demographics_values": "5-17 years", "percent_visits": "4.7"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Age Group", "demographics_values": "1-4 years", "percent_visits": "5.2"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Age Group", "demographics_values": "65+ years", "percent_visits": "0.6"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Sex", "demographics_values": "Female", "percent_visits": "2.2"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Sex", "demographics_values": "Invalid", "percent_visits": "0.0"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Influenza", "demographics_type": "Race/Ethnicity", "demographics_values": "Hispanic", "percent_visits": "3.4"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "COVID-19", "demographics_type": "Age Group", "demographics_values": "<1 year", "percent_visits": "1.3"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "RSV", "demographics_type": "Age Group", "demographics_values": "<1 year", "percent_visits": "6.8"}
+{"week_end": "2026-12-12T00:00:00.000", "geography": "United States", "pathogen": "Combined", "demographics_type": "Sex", "demographics_values": "Male", "percent_visits": "4.0"}

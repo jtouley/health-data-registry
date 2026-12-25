@@ -1,0 +1,1691 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: hhs_hospital_capacity_facility
+name: COVID-19 Reported Patient Impact and Hospital Capacity by Facility (HHS), Michigan hospitals, read from Carnegie Mellon
+  University's copy
+version: 0.4.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'What each Michigan hospital reported to HHS each week from August 2020 to February 2024: inpatient and ICU beds
+    and how many were in use, patients in hospital with COVID-19 and influenza, admissions and emergency department visits.
+    The figures are HHS''s. They are read from the copy kept by Carnegie Mellon University''s Delphi group, because HHS took
+    its own file down (healthdata.gov shut on 10 December 2026).'
+  usage: Read one figure for one hospital and week, or follow one hospital over the weeks, with its days reported beside it.
+    Columns ending in _avg are averages per day of who was in hospital; admissions and visits are totals for the week. Never
+    set one beside the other as the same thing, never add the averages across weeks, and never read a suppressed figure as
+    zero.
+  limitations: Michigan only. A hospital's patients may live anywhere, so its figures are not its city's or county's. HHS
+    hides every sum or average under four. Hospitals reported to HHS themselves and HHS filled some gaps with earlier values.
+    Only the last release in the copy (8 March 2024) is read. HHS's own data dictionary is offline, so its wording comes from
+    Connecticut's state portal, which republished it.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://healthdata.gov/Hospital/COVID-19-Reported-Patient-Impact-and-Hospital-Capa/anag-cw7u
+    description: 'The original HHS dataset. Offline since healthdata.gov shut on 10 December 2026: its address answered ''not
+      found, endpoint retired'' on 2026-12-23'
+  - type: businessDefinition
+    url: https://cmu-delphi.github.io/delphi-epidata/api/covid_hosp_facility.html
+    description: Carnegie Mellon Delphi's documentation of its copy (columns, the licence 'Public Domain US Government', 'a
+      mirror of the ... dataset provided by HHS via healthdata.gov', the four-day fill), read 2026-12-23
+  - type: businessDefinition
+    url: https://data.ct.gov/d/vvtn-9xef
+    description: Connecticut's republication of the same HHS dataset, with HHS's description and column definitions (suppression,
+      coverage, sums, averages), read 2026-12-23
+  - type: businessDefinition
+    url: docs/adr/0002-primary-sources-only.md
+    description: The maintainer's dated exception that lets this one source be read from a copy
+context:
+  instructions: "Weekly figures for single hospitals in Michigan, from the last release in the copy (8 March 2024). HHS calls the data preliminary."
+  constraints:
+    - id: not-a-place-figure
+      constraint: "Do not give a hospital's figures as its city's or county's. Its patients may live anywhere."
+servers:
+- id: api_delphi_cmu_edu
+  server: api.delphi.cmu.edu
+  type: api
+  location: https://api.delphi.cmu.edu/epidata/covid_hosp_facility/
+  description: 'Carnegie Mellon University''s Delphi Epidata API, one CSV per request, no key. The request names 144 Michigan
+    hospitals and one HHS release (publication_dates=20240308). The answer is kept whole; staging reads the columns below.
+    Its own headers call this address deprecated, with an end date of 22 September 2026 that has passed, so it may stop answering:
+    the stored load is then the only one.'
+schema:
+- name: hhs_hospital_capacity_facility
+  physicalName: hhs_hospital_capacity_facility
+  physicalType: table
+  logicalType: object
+  description: 'Wide table: one row per hospital and week, with a column per figure, a flag column where HHS wrote its suppression
+    code instead, and how many days the hospital reported it. The copy also holds weekly sums of the bed and patient figures,
+    adult-only bed counts, admissions by age band, suspected-only admissions and vaccination counts. They are kept in the
+    stored file and not read here.'
+  dataGranularityDescription: hospital x reporting week
+  context:
+    instructions: "Read one figure for one hospital and week, with the days reported beside it. Columns ending in _avg are averages per day; admissions and visits are totals for the week."
+    constraints:
+      - id: suppressed-is-not-zero
+        constraint: "Do not read a suppressed figure as 0. HHS hides every sum or average under four."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.ct.gov/d/vvtn-9xef"}
+      - id: averages-are-not-totals
+        constraint: "Do not set a daily average beside a weekly total as the same thing, or add averages across weeks without saying what the sum is."
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.ct.gov/d/vvtn-9xef
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'No total row: every row is one hospital. HHS published state figures as a separate dataset. Checked on the
+      full Michigan load 2026-12-23: 26,211 rows, 144 hospitals, no hospital and week repeated.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "A hospital is one building, not the place its patients live in.", column: county_fips}
+    description: "How a row's place reaches dim_place."
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_start
+      provisionalFlag: null
+      datasetStatus:
+        status: provisional
+        statement: "This data is preliminary and subject to change as more data become available."
+        source: "https://catalog.data.gov/dataset/covid-19-reported-patient-impact-and-hospital-capacity-by-facility"
+    description: COVID-19 and influenza have their own columns, so there is no condition column. HHS calls the data preliminary
+      and gives no mark per row.
+  quality:
+  - id: archived_row_count
+    dimension: completeness
+    severity: error
+    type: library
+    metric: rowCount
+    mustBe: 26211
+    description: 'A finished release: 26,211 hospital-weeks on the full Michigan load of 2026-12-23. Another count means the
+      copy sent part of it, or changed it.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  - id: archived_hospital_count
+    dimension: completeness
+    severity: error
+    type: sql
+    query: SELECT COUNT(DISTINCT hospital_id) FROM {object}
+    mustBe: 144
+    description: 'A finished release: the 144 hospitals asked for, all on the load of 2026-12-23. Fewer means the copy sent
+      part of the answer.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  - id: archived_week_count
+    dimension: completeness
+    severity: error
+    type: sql
+    query: SELECT COUNT(DISTINCT week_start) FROM {object}
+    mustBe: 186
+    description: 'A finished release: 186 weeks, from the week of 2 August 2020 to that of 18 February 2024, on the load of
+      2026-12-23.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  - id: archived_admission_totals
+    dimension: accuracy
+    severity: error
+    type: sql
+    query: SELECT COUNT(*) FROM (SELECT SUM(adult_covid_admissions) AS covid, SUM(influenza_admissions) AS flu FROM {object})
+      WHERE covid IS DISTINCT FROM 191407 OR flu IS DISTINCT FROM 12118
+    mustBe: 0
+    description: 'A checksum of a finished release, never a figure to quote: the published admissions on the load of 2026-12-23
+      add to 191,407 (adults with COVID-19) and 12,118 (influenza), suppressed weeks left out. Another sum means values in
+      the copy changed.'
+    customProperties:
+    - property: wholeLoad
+      value: true
+  properties:
+  - name: hospital_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'HHS''s key for one hospital (hospital_pk): here always the hospital''s six-character CMS Certification Number,
+      such as 230024. It identifies a building, never a patient.'
+    examples:
+    - '230024'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hospital_pk
+  - name: week_start
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: The first day of the seven-day reporting week (collection_week). Every week in this release starts on a Sunday,
+      although HHS's description says weeks run Friday to Thursday; an earlier release of the same figures does start on Fridays
+      (see openQuestions). Written YYYYMMDD in the copy.
+    examples:
+    - '2021-01-03'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: collection_week
+    - property: dateFormat
+      value: '%Y%m%d'
+    quality:
+    - id: week_starts_on_a_sunday
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE dayofweek(week_start) <> 0
+      mustBe: 0
+      description: 'Exact structural fact of the release read here (publication date 2024-03-08): all 186 weeks start on a
+        Sunday (checked 2026-12-23). Another day means a second release, whose Friday weeks overlap these, was mixed in.'
+  - name: hospital_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The hospital's name exactly as HHS wrote it, in capitals. One name per hospital across every week of this
+      release, so an earlier week can show a name the hospital did not use then.
+    examples:
+    - SINAI-GRACE HOSPITAL
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hospital_name
+    quality:
+    - id: one_name_per_hospital
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM (SELECT hospital_name FROM {object} GROUP BY hospital_name HAVING COUNT(DISTINCT hospital_id)
+        > 1)
+      mustBe: 0
+      description: Each name stands for one hospital (144 names for 144 hospitals on 2026-12-23), so a question by name reads
+        one hospital's figures. Two hospitals under one name would mix.
+    - id: one_name_per_hospital_number
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM (SELECT hospital_id FROM {object} GROUP BY hospital_id HAVING COUNT(DISTINCT hospital_name)
+        > 1)
+      mustBe: 0
+      description: Each hospital has one name across every week. A question reads a series by name, so a hospital under two
+        names would have its weeks split and a trend would cover only part of them.
+  - name: city
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The city in the hospital's address, as HHS wrote it. Where the building is, not where its patients live.
+    examples:
+    - DETROIT
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: city
+  - name: state
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The state the hospital is in, by postal code. Only Michigan (MI) is loaded.
+    examples:
+    - MI
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: state
+  - name: zip
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code in the hospital's address, as text.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: zip
+  - name: county_fips
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The five-digit FIPS code of the county the hospital is in (fips_code), as text, such as 26163 for Wayne County,
+      Michigan. Where the building is, not where its patients live.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: fips_code
+  - name: hospital_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s hospital subtype, as written: Short Term, Long Term, Critical Access Hospitals or Childrens Hospitals.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hospital_subtype
+  - name: ccn
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The hospital's CMS Certification Number. The same as hospital_id in every row loaded (checked 2026-12-23).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ccn
+  - name: serves_metro_or_micro_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Whether the hospital serves a metropolitan or micropolitan area (is_metro_micro): 1 for yes, 0 for no, as
+      the copy writes HHS''s true and false.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: is_metro_micro
+  - name: is_corrected
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s mark that a field in the row was altered from what the hospital sent, to smooth out data anomalies
+      (is_corrected): 1 for yes, 0 for no, as the copy writes HHS''s true and false. It does not say which field.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: is_corrected
+  - name: release_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: 'The date of the HHS release the row comes from (publication_date). One release is read: 8 March 2024, the
+      last one in the copy.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: publication_date
+    - property: dateFormat
+      value: '%Y%m%d'
+    quality:
+    - id: one_release
+      dimension: consistency
+      severity: error
+      type: sql
+      query: SELECT COUNT(DISTINCT release_date) FROM {object}
+      mustBe: 1
+      description: The catalog asks for one HHS release. Two releases would hold each week twice, on calendars that start
+        on different days.
+  - name: inpatient_beds_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient beds, all ages, including
+      overflow, observation and surge beds used for inpatients and all ICU beds. Empty where HHS suppressed it (see inpatient_beds_avg_flag)
+      or sent nothing, never a zero. Read it with inpatient_beds_days_reported beside it. On 2026-12-23, 60 of 26,211 rows
+      were suppressed and 26 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: inpatient_beds_7_day_avg
+    - property: unit
+      value: beds (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: inpatient_beds_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE inpatient_beds_avg < 0 OR (inpatient_beds_avg > 0 AND inpatient_beds_avg
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: inpatient_beds_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for inpatient_beds_avg, as written: -999999 (or -999999.0) means
+      suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: inpatient_beds_7_day_avg
+    - property: flagFor
+      value: inpatient_beds_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: inpatient_beds_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: inpatient_beds_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in inpatient_beds_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: inpatient_beds_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: inpatient_beds_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE inpatient_beds_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: inpatient_beds_used_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient beds that were occupied,
+      by any patient. Empty where HHS suppressed it (see inpatient_beds_used_avg_flag) or sent nothing, never a zero. Read
+      it with inpatient_beds_used_days_reported beside it. On 2026-12-23, 2,410 of 26,211 rows were suppressed and 26 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: inpatient_beds_used_7_day_avg
+    - property: unit
+      value: beds (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: inpatient_beds_used_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE inpatient_beds_used_avg < 0 OR (inpatient_beds_used_avg > 0 AND inpatient_beds_used_avg
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: inpatient_beds_used_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for inpatient_beds_used_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: inpatient_beds_used_7_day_avg
+    - property: flagFor
+      value: inpatient_beds_used_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: inpatient_beds_used_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: inpatient_beds_used_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in inpatient_beds_used_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: inpatient_beds_used_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: inpatient_beds_used_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE inpatient_beds_used_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: icu_beds_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient ICU beds, all ages.
+      Empty where HHS suppressed it (see icu_beds_avg_flag) or sent nothing, never a zero. Read it with icu_beds_days_reported
+      beside it. On 2026-12-23, 1,066 of 26,211 rows were suppressed and 1 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: total_icu_beds_7_day_avg
+    - property: unit
+      value: beds (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: icu_beds_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE icu_beds_avg < 0 OR (icu_beds_avg > 0 AND icu_beds_avg < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: icu_beds_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for icu_beds_avg, as written: -999999 (or -999999.0) means suppressed
+      because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_icu_beds_7_day_avg
+    - property: flagFor
+      value: icu_beds_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: icu_beds_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: icu_beds_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in icu_beds_avg (HHS''s coverage column):
+      7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s last
+      report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_icu_beds_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: icu_beds_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE icu_beds_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: icu_beds_used_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: staffed inpatient ICU beds that were
+      occupied, by any patient. Empty where HHS suppressed it (see icu_beds_used_avg_flag) or sent nothing, never a zero.
+      Read it with icu_beds_used_days_reported beside it. On 2026-12-23, 3,130 of 26,211 rows were suppressed and 175 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: icu_beds_used_7_day_avg
+    - property: unit
+      value: beds (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: icu_beds_used_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE icu_beds_used_avg < 0 OR (icu_beds_used_avg > 0 AND icu_beds_used_avg < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: icu_beds_used_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for icu_beds_used_avg, as written: -999999 (or -999999.0) means
+      suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: icu_beds_used_7_day_avg
+    - property: flagFor
+      value: icu_beds_used_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: icu_beds_used_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: icu_beds_used_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in icu_beds_used_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: icu_beds_used_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: icu_beds_used_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE icu_beds_used_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: adult_covid_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in an adult inpatient bed
+      with laboratory-confirmed COVID-19, including observation beds and patients who also had confirmed influenza. Empty
+      where HHS suppressed it (see adult_covid_patients_avg_flag) or sent nothing, never a zero. Read it with adult_covid_patients_days_reported
+      beside it. On 2026-12-23, 9,052 of 26,211 rows were suppressed and 15 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: total_adult_patients_hospitalized_confirmed_covid_7_day_avg
+    - property: unit
+      value: patients (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    - property: measureMeaning
+      value:
+        is: The average number of adults in this one hospital's inpatient beds with laboratory-confirmed COVID-19 on the days
+          it reported that week.
+        isNot: 'Not new cases or new admissions, and not per population: the same patient is counted again on each day in
+          hospital, so it is never added across weeks. The patients may live anywhere.'
+    quality:
+    - id: adult_covid_patients_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_patients_avg < 0 OR (adult_covid_patients_avg > 0 AND adult_covid_patients_avg
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+    - id: zero_patients_beside_admissions
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_patients_avg = 0 AND (adult_covid_admissions > 0 OR adult_covid_admissions_flag
+        IS NOT NULL)
+      mustBe: 0
+      description: A hospital that admitted adults with COVID-19 in a week can hardly have had none in its beds all week,
+        so a zero beside admissions may be a figure the hospital did not send (364 rows on 2026-12-23, 171 of them from June
+        2023 on). The rows are kept as HHS published them and this warning goes with the answer.
+    - id: adult_covid_patients_avg_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_patients_avg IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would
+        move to the flag column and value checks would still pass.'
+  - name: adult_covid_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_covid_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_adult_patients_hospitalized_confirmed_covid_7_day_avg
+    - property: flagFor
+      value: adult_covid_patients_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: adult_covid_patients_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: adult_covid_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_covid_patients_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_adult_patients_hospitalized_confirmed_covid_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: adult_covid_patients_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_patients_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: adult_covid_or_suspected_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in an adult inpatient bed
+      with laboratory-confirmed or suspected COVID-19, including observation beds. Empty where HHS suppressed it (see adult_covid_or_suspected_patients_avg_flag)
+      or sent nothing, never a zero. Read it with adult_covid_or_suspected_patients_days_reported beside it. On 2026-12-23,
+      7,535 of 26,211 rows were suppressed and 3,897 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: total_adult_patients_hosp_confirmed_suspected_covid_7d_avg
+    - property: unit
+      value: patients (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: adult_covid_or_suspected_patients_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_or_suspected_patients_avg < 0 OR (adult_covid_or_suspected_patients_avg
+        > 0 AND adult_covid_or_suspected_patients_avg < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: adult_covid_or_suspected_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_covid_or_suspected_patients_avg, as written: -999999
+      (or -999999.0) means suppressed because the figure is less than four. Empty beside a published figure, and where HHS
+      sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_adult_patients_hosp_confirmed_suspected_covid_7d_avg
+    - property: flagFor
+      value: adult_covid_or_suspected_patients_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: adult_covid_or_suspected_patients_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: adult_covid_or_suspected_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_covid_or_suspected_patients_avg
+      (HHS''s coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day
+      with the hospital''s last report for up to four days (the copy''s documentation), and whether those days count here
+      is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_adult_patients_hosp_confirmed_suspected_covid_7d_cov
+    - property: unit
+      value: days
+    quality:
+    - id: adult_covid_or_suspected_patients_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_or_suspected_patients_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: pediatric_covid_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in a pediatric inpatient bed
+      (including NICU, PICU, newborn and nursery) with laboratory-confirmed COVID-19. Empty where HHS suppressed it (see pediatric_covid_patients_avg_flag)
+      or sent nothing, never a zero. Read it with pediatric_covid_patients_days_reported beside it. On 2026-12-23, 2,036 of
+      26,211 rows were suppressed and 15 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: total_pediatric_patients_hospitalized_confirmed_covid_7_day_avg
+    - property: unit
+      value: patients (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: pediatric_covid_patients_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pediatric_covid_patients_avg < 0 OR (pediatric_covid_patients_avg > 0 AND
+        pediatric_covid_patients_avg < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: pediatric_covid_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for pediatric_covid_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_pediatric_patients_hospitalized_confirmed_covid_7_day_avg
+    - property: flagFor
+      value: pediatric_covid_patients_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: pediatric_covid_patients_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: pediatric_covid_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in pediatric_covid_patients_avg (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_pediatric_patients_hosp_confirmed_covid_7d_cov
+    - property: unit
+      value: days
+    quality:
+    - id: pediatric_covid_patients_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pediatric_covid_patients_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: adult_icu_covid_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients in a designated adult ICU
+      bed with laboratory-confirmed COVID-19, including those who also had confirmed influenza. Empty where HHS suppressed
+      it (see adult_icu_covid_patients_avg_flag) or sent nothing, never a zero. Read it with adult_icu_covid_patients_days_reported
+      beside it. On 2026-12-23, 8,335 of 26,211 rows were suppressed and 175 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: staffed_icu_adult_patients_confirmed_covid_7_day_avg
+    - property: unit
+      value: patients (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    - property: measureMeaning
+      value:
+        is: The average number of adults in this one hospital's intensive care beds with laboratory-confirmed COVID-19 on
+          the days it reported that week.
+        isNot: 'Not new cases or new admissions, and not per population: the same patient is counted again on each day in
+          intensive care, so it is never added across weeks. The patients may live anywhere.'
+    quality:
+    - id: adult_icu_covid_patients_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_icu_covid_patients_avg < 0 OR (adult_icu_covid_patients_avg > 0 AND
+        adult_icu_covid_patients_avg < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: adult_icu_covid_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_icu_covid_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: staffed_icu_adult_patients_confirmed_covid_7_day_avg
+    - property: flagFor
+      value: adult_icu_covid_patients_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: adult_icu_covid_patients_avg_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_icu_covid_patients_avg IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would move
+        to the flag column and value checks would still pass.'
+    - id: adult_icu_covid_patients_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: adult_icu_covid_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_icu_covid_patients_avg (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: staffed_icu_adult_patients_confirmed_covid_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: adult_icu_covid_patients_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_icu_covid_patients_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: influenza_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients of all ages in an inpatient
+      bed with laboratory-confirmed influenza, including observation beds. Empty where HHS suppressed it (see influenza_patients_avg_flag)
+      or sent nothing, never a zero. Read it with influenza_patients_days_reported beside it. On 2026-12-23, 3,911 of 26,211
+      rows were suppressed and 1,609 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: total_patients_hospitalized_confirmed_influenza_7_day_avg
+    - property: unit
+      value: patients (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    - property: measureMeaning
+      value:
+        is: The average number of patients in this one hospital's inpatient beds with laboratory-confirmed influenza on the
+          days it reported that week.
+        isNot: 'Not new cases or new admissions, and not per population: the same patient is counted again on each day in
+          hospital, so it is never added across weeks. The patients may live anywhere.'
+    quality:
+    - id: influenza_patients_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_patients_avg < 0 OR (influenza_patients_avg > 0 AND influenza_patients_avg
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: influenza_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for influenza_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_patients_hospitalized_confirmed_influenza_7_day_avg
+    - property: flagFor
+      value: influenza_patients_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: influenza_patients_avg_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_patients_avg IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would move
+        to the flag column and value checks would still pass.'
+    - id: influenza_patients_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: influenza_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in influenza_patients_avg (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: total_patients_hospitalized_confirmed_influenza_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: influenza_patients_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_patients_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: icu_influenza_patients_avg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The average of the hospital''s reports in the week, average per day: patients of all ages in a designated
+      ICU bed with laboratory-confirmed influenza. Empty where HHS suppressed it (see icu_influenza_patients_avg_flag) or
+      sent nothing, never a zero. Read it with icu_influenza_patients_days_reported beside it. On 2026-12-23, 1,610 of 26,211
+      rows were suppressed and 1,601 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: icu_patients_confirmed_influenza_7_day_avg
+    - property: unit
+      value: patients (average per day)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: icu_influenza_patients_avg_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE icu_influenza_patients_avg < 0 OR (icu_influenza_patients_avg > 0 AND icu_influenza_patients_avg
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: icu_influenza_patients_avg_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for icu_influenza_patients_avg, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: icu_patients_confirmed_influenza_7_day_avg
+    - property: flagFor
+      value: icu_influenza_patients_avg
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: icu_influenza_patients_avg_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: icu_influenza_patients_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in icu_influenza_patients_avg (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: icu_patients_confirmed_influenza_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: icu_influenza_patients_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE icu_influenza_patients_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: adult_covid_admissions
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: patients admitted to an adult
+      inpatient bed on the previous calendar day who had confirmed COVID-19 at admission. Empty where HHS suppressed it (see
+      adult_covid_admissions_flag) or sent nothing, never a zero. Read it with adult_covid_admissions_days_reported beside
+      it. On 2026-12-23, 5,898 of 26,211 rows were suppressed and 9 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_day_admission_adult_covid_confirmed_7_day_sum
+    - property: unit
+      value: admissions (total for the week)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    - property: measureMeaning
+      value:
+        is: The number of adults admitted to this one hospital during the week with confirmed COVID-19 at admission, from
+          the days it reported.
+        isNot: 'Not all COVID-19 cases, not per population and not the city''s or state''s total: it covers one hospital,
+          whose patients may live anywhere.'
+    quality:
+    - id: adult_covid_admissions_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_admissions < 0 OR (adult_covid_admissions > 0 AND adult_covid_admissions
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+    - id: adult_covid_admissions_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_admissions IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would
+        move to the flag column and value checks would still pass.'
+  - name: adult_covid_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for adult_covid_admissions, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_admission_adult_covid_confirmed_7_day_sum
+    - property: flagFor
+      value: adult_covid_admissions
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: adult_covid_admissions_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: adult_covid_admissions_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in adult_covid_admissions (HHS''s coverage
+      column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the hospital''s
+      last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_admission_adult_covid_confirmed_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: adult_covid_admissions_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE adult_covid_admissions_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: pediatric_covid_admissions
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: pediatric patients admitted
+      to an inpatient bed (including NICU, PICU, newborn and nursery) on the previous calendar day who had confirmed COVID-19
+      at admission. Empty where HHS suppressed it (see pediatric_covid_admissions_flag) or sent nothing, never a zero. Read
+      it with pediatric_covid_admissions_days_reported beside it. On 2026-12-23, 1,332 of 26,211 rows were suppressed and
+      63 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_day_admission_pediatric_covid_confirmed_7_day_sum
+    - property: unit
+      value: admissions (total for the week)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: pediatric_covid_admissions_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pediatric_covid_admissions < 0 OR (pediatric_covid_admissions > 0 AND pediatric_covid_admissions
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: pediatric_covid_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for pediatric_covid_admissions, as written: -999999 (or -999999.0)
+      means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_admission_pediatric_covid_confirmed_7_day_sum
+    - property: flagFor
+      value: pediatric_covid_admissions
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: pediatric_covid_admissions_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: pediatric_covid_admissions_days_reported
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'How many times in the seven days the hospital reported the figure in pediatric_covid_admissions (HHS''s
+      coverage column): 7 is a full week, and fewer means the figure rests on fewer days. HHS filled a missing day with the
+      hospital''s last report for up to four days (the copy''s documentation), and whether those days count here is not stated.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_admission_pediatric_covid_confirmed_7_day_coverage
+    - property: unit
+      value: days
+    quality:
+    - id: pediatric_covid_admissions_days_reported_0_to_7
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pediatric_covid_admissions_days_reported NOT BETWEEN 0 AND 7
+      mustBe: 0
+      description: A count of reports in a seven-day period (HHS's description) is 0 to 7.
+  - name: influenza_admissions
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: patients of all ages admitted
+      to an inpatient bed on the previous calendar day who had laboratory-confirmed influenza at admission. Empty where HHS
+      suppressed it (see influenza_admissions_flag) or sent nothing, never a zero. The file gives no days-reported column
+      for this figure. On 2026-12-23, 2,053 of 26,211 rows were suppressed and 1,601 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_day_admission_influenza_confirmed_7_day_sum
+    - property: unit
+      value: admissions (total for the week)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    - property: measureMeaning
+      value:
+        is: The number of patients admitted to this one hospital during the week with laboratory-confirmed influenza, from
+          the days it reported.
+        isNot: 'Not all influenza cases, not per population and not the city''s or state''s total: it covers one hospital,
+          whose patients may live anywhere.'
+    quality:
+    - id: influenza_admissions_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_admissions < 0 OR (influenza_admissions > 0 AND influenza_admissions
+        < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: influenza_admissions_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for influenza_admissions, as written: -999999 (or -999999.0) means
+      suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_admission_influenza_confirmed_7_day_sum
+    - property: flagFor
+      value: influenza_admissions
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: influenza_admissions_has_values
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE influenza_admissions IS NOT NULL
+      mustBeGreaterThan: 0
+      description: 'Presence check: at least one figure is published. If the column''s format changed, every figure would move
+        to the flag column and value checks would still pass.'
+    - id: influenza_admissions_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: covid_ed_visits
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: emergency department visits
+      on the previous calendar day related to COVID-19 (meets the suspected or confirmed definition, or came for COVID testing).
+      Empty where HHS suppressed it (see covid_ed_visits_flag) or sent nothing, never a zero. The file gives no days-reported
+      column for this figure. On 2026-12-23, 1,328 of 26,211 rows were suppressed and 441 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_day_covid_ed_visits_7_day_sum
+    - property: unit
+      value: visits (total for the week)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: covid_ed_visits_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE covid_ed_visits < 0 OR (covid_ed_visits > 0 AND covid_ed_visits < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: covid_ed_visits_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for covid_ed_visits, as written: -999999 (or -999999.0) means suppressed
+      because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_covid_ed_visits_7_day_sum
+    - property: flagFor
+      value: covid_ed_visits
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: covid_ed_visits_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+  - name: ed_visits
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The sum of the hospital''s daily reports over the week, total for the week: emergency department visits
+      on the previous calendar day for any reason, including patients who left before being seen. Empty where HHS suppressed
+      it (see ed_visits_flag) or sent nothing, never a zero. The file gives no days-reported column for this figure. On 2026-12-23,
+      1 of 26,211 rows were suppressed and 422 blank.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_day_total_ed_visits_7_day_sum
+    - property: unit
+      value: visits (total for the week)
+    - property: missingCodes
+      value:
+      - '-999999'
+      - '-999999.0'
+    quality:
+    - id: ed_visits_in_range
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE ed_visits < 0 OR (ed_visits > 0 AND ed_visits < 4)
+      mustBe: 0
+      description: HHS suppresses every sum and average under four, so a published figure is 0 or at least 4. Anything between,
+        or below zero, was not suppressed as HHS describes.
+  - name: ed_visits_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'HHS''s code where it published no figure for ed_visits, as written: -999999 (or -999999.0) means suppressed
+      because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_day_total_ed_visits_7_day_sum
+    - property: flagFor
+      value: ed_visits
+    - property: inlineCodes
+      value: true
+    quality:
+    - id: ed_visits_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-999999'
+        - '-999999.0'
+      mustBe: 0
+      description: HHS describes one code, -999,999 for a figure under four. Any other text in place of a number is kept and
+        reported here.
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: 'Carnegie Mellon Delphi''s documentation of its copy states ''License: Public Domain US Government'' (https://cmu-delphi.github.io/delphi-epidata/api/covid_hosp_facility.html,
+    read 2026-12-23).'
+- property: readFromCopy
+  value:
+    readFrom: Carnegie Mellon University's Delphi group, Epidata API, covid_hosp_facility
+    original: COVID-19 Reported Patient Impact and Hospital Capacity by Facility, U.S. Department of Health and Human Services
+    originalUrl: https://healthdata.gov/Hospital/COVID-19-Reported-Patient-Impact-and-Hospital-Capa/anag-cw7u
+    approved: '2026-12-23'
+    decision: Use it, but note the source until we replace the prominence with the actual source
+    replaceWhen: HHS's own file can be downloaded again
+  description: The figures are HHS's, read from a copy (ADR 0002's exception for this one source). Replace the address with
+    HHS's own file as soon as it can be reached, then remove this property and the catalog's copy_of.
+- property: citation
+  value: U.S. Department of Health and Human Services. COVID-19 Reported Patient Impact and Hospital Capacity by Facility
+    [Data set], release of March 8, 2024. Read from the copy held by the Delphi Group, Carnegie Mellon University, https://api.delphi.cmu.edu/epidata/covid_hosp_facility/.
+    Accessed <date>.
+- property: refresh
+  value: irregular
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the whole answer as a dated load. The release is fixed, so loads should be the same; a
+    later load that differs means the copy was changed.
+- property: geographyBasis
+  value: the hospital that reported, never where its patients live (fips_code, city and zip are the hospital's address)
+- property: unreliableRule
+  value:
+    kind: none
+    description: HHS states a suppression rule (under four) and no threshold for an unreliable figure. Days reported are kept
+      beside each figure and never used to hide a row.
+- property: openQuestions
+  value:
+  - 'HHS''s own file: when HHS puts this dataset in its digital archives, read it there and compare it with the copy. Until
+    then nothing here has been checked against HHS''s own bytes.'
+  - HHS's own data dictionary is offline. The definitions here are HHS's text as Connecticut's portal republished it, and
+    the copy shortens some column names; the match between the two was made by name.
+  - 'The week: HHS''s description says Friday to Thursday, but every week in this release starts on a Sunday, while the 23
+    June 2023 release in the same copy starts its weeks on Fridays. Did HHS recalculate every week as Sunday to Saturday?
+    The two releases'' figures differ and are never mixed.'
+  - 'Zero patients beside admissions: from the week of 18 June 2023 four hospitals (230024 Sinai-Grace, 230104 Harper University,
+    230273 Detroit Receiving, 230277 Huron Valley-Sinai) have an average of 0 adults in hospital with confirmed COVID-19 in
+    all 36 weeks, with 7 days reported, while most of those weeks have COVID-19 admissions. Did they stop sending the figure,
+    and was a zero filled in?'
+  - Patients with confirmed or suspected COVID-19 (adult_covid_or_suspected_patients_avg) is blank for most hospitals from
+    the week of 25 June 2023 (98 of 140 that week, 8 the week before). HHS probably stopped asking for it; no page read says
+    so.
+  - 'What a blank cell means: not asked for that week, not reported, or withheld. HHS describes only -999,999. Blanks stay
+    blank, with no reason given.'
+  - Does the days-reported count include days HHS filled with the hospital's last report (up to four days)?
+  - Which fields were altered in a row marked is_corrected? The mark covers the whole row.
+  - For how many hospitals do reports after 1 October 2022 rest on a yearly rather than weekly submission? The copy's documentation
+    says some facilities report only once a year from then.
+  - The copy's own list of Michigan hospitals has about 70 garbled entries with shifted columns, whose id is part of an address.
+    They were left out; whether any hides a real hospital is not known.
+  - 'How far HHS''s hospitals cover all care in a place: HHS leaves out psychiatric, rehabilitation, Indian Health Service,
+    Veterans Affairs, Defense Health Agency and religious non-medical facilities.'
+  - 'Proposed GBD keys (catalog gbd.causes): COVID-19 to COVID-19, influenza to Lower respiratory infections with pathogen
+    Influenza. A hospital''s patients are no GBD measure, so the keys align by cause only.'

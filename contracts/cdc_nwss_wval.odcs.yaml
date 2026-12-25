@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_wval
 name: CDC Wastewater Viral Activity Level for SARS-CoV-2, Influenza A and RSV
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,10 @@ schema:
         value: none
         description: "No state, regional, national or all-virus row: every row is one sampling site and one virus (585,303 rows on 2026-12-02, one per site, virus and week; no key repeated). CDC's state level is the median of a state's site WVALs and its national level the median of the state levels (WVAL methods page); neither is in this table, and neither is computed here."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "A wastewater sampling site is a sewershed, not a whole place. The plant's state is not the sewershed.", column: state_territory}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: pathogen_target

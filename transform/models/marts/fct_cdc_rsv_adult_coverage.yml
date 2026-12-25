@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_rsv_adult_coverage.odcs.yaml
     contract_id: fct_cdc_rsv_adult_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - age_group
@@ -62,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_vaccine_not_null
   - name: age_group
     data_type: varchar
     description: 75+ years, or 50-74 years (high risk).
@@ -74,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_age_group_not_null
   - name: place
     data_type: varchar
     description: 'The place, as CDC names it: ''National'' or ''Region 1'' to ''Region 10'' on 2026-11-25 (the metadata
@@ -87,8 +89,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_place_not_null
   - name: place_kind
     data_type: varchar
     description: 'The kind of place, as published: National or Region (HHS region); State if CDC publishes state
@@ -100,8 +103,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_place_kind_not_null
   - name: group_kind
     data_type: varchar
     description: 'The kind of group the estimate is for, as published: Overall, an age breakdown, race and ethnicity,
@@ -114,8 +118,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_group_kind_not_null
   - name: demographic_group
     data_type: varchar
     description: The group within that kind, as CDC labels it ('18+ years', 'Female', 'Hispanic').
@@ -126,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_demographic_group_not_null
   - name: measure_kind
     data_type: varchar
     description: Up-to-date (coverage) or 4-level vaccination and intent.
@@ -138,8 +144,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_measure_kind_not_null
   - name: category
     data_type: varchar
     description: Yes for coverage, or a vaccination and intent level.
@@ -150,8 +157,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_category_not_null
   - name: week_end
     data_type: date
     description: The date the survey week ends; the estimate is cumulative through that week, so weeks are never
@@ -163,14 +171,15 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_week_end_not_null
   - name: estimate
     data_type: double
     description: 'Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination
-      and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 is about 41%) although CDC''s
-      column is labelled %, never rescaled (open question ''Scale'' in the source contract). Empty where CDC suppressed
-      it, never zero.'
+      and intent category, exactly as CDC publishes it: a proportion from 0 to 1 (0.41 would be about 41%, not confirmed
+      by CDC) although CDC''s column is labelled %, never rescaled (open question ''Scale'' in the source contract).
+      Empty where CDC suppressed it, never zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -263,8 +272,9 @@ models:
           concat:
           - text: 'empty; publisher flag '
           - suppression_flag
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage_value_status_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -276,8 +286,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -289,5 +300,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_rsv_adult_coverage__raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_rsv_adult_coverage_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_rsv_adult_coverage_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

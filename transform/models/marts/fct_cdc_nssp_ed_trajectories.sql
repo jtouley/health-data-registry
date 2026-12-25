@@ -36,5 +36,6 @@ select
   "ed_rsv_level" as "level_rsv",
   "buildnumber" as "build_number",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  cast(null as varchar) as "place_key"
 from (select src.*, cal."mmwr_year" as "calendar.mmwr_year", cal."mmwr_week" as "calendar.mmwr_week", cal."week_start" as "calendar.week_start" from {{ ref('int_cdc_nssp_ed_trajectories') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."week_end" = src."week_end") as base

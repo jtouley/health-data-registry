@@ -16,7 +16,8 @@ from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch
-from tests.test_doi_abstracts import FakeApis, cr_item, crossref_body, raw, two_pages
+from tests.doi_abstracts_helpers import FakeApis, cr_item, crossref_body, raw, two_pages
+from tests.private_store_helpers import a_row
 
 DOI_A, DOI_B = "10.1093/ofid/ofaf695.001", "10.1093/ofid/ofaf695.002"
 
@@ -24,17 +25,6 @@ DOI_A, DOI_B = "10.1093/ofid/ofaf695.001", "10.1093/ofid/ofaf695.002"
 @pytest.fixture
 def reg() -> Registry:
     return load_registry()
-
-
-def a_row(doi_: str, **over: Any) -> dict[str, Any]:
-    r: dict[str, Any] = {
-        "doi": doi_, "conference": "IDWeek", "year": 2025, "granularity": "abstract", "title": "T",
-        "doi_url": f"https://doi.org/{doi_}", "page_url": f"https://doi.org/{doi_}", "abstract_tier": "link_only",
-        "metadata_sources": "crossref", "metadata_terms": "x", "source_url": "https://api.crossref.org/x",
-        "raw_sha256": "0" * 64, "retrieved_at": "2026-11-24T12:00:00+00:00",
-    }  # fmt: skip
-    r.update(over)
-    return r
 
 
 # ------------------------------------------------------------------------------------------------ write
@@ -229,7 +219,6 @@ def test_a_degraded_rerun_keeps_what_the_missing_api_gave_before(reg: Registry, 
 
 
 def test_keep_stored_rules(reg: Registry) -> None:
-    sup = reg.get("idweek_abstracts").entry.source.supplements[-1]
     cols = doi_harvest.columns(reg.get("idweek_abstracts"))
     new = a_row(DOI_A, title="Antiseptic bathing", abstract_text=None, pubmed_pmid="9")
     old = a_row(
@@ -237,9 +226,9 @@ def test_keep_stored_rules(reg: Registry) -> None:
         pmcid="PMC1", metadata_sources="crossref; europepmc", europepmc_source_url="https://www.ebi.ac.uk/x",
         europepmc_raw_sha256="1" * 64, europepmc_retrieved_at="t",
     )  # fmt: skip
-    assert doi_harvest.keep_stored(new, None, sup=sup, missed={"europepmc"}, cols=cols) is new
-    assert doi_harvest.keep_stored(new, old, sup=sup, missed=set(), cols=cols) is new
-    out = doi_harvest.keep_stored(new, old, sup=sup, missed={"europepmc"}, cols=cols)
+    assert doi_harvest.keep_stored(new, None, missed={"europepmc"}, cols=cols) is new
+    assert doi_harvest.keep_stored(new, old, missed=set(), cols=cols) is new
+    out = doi_harvest.keep_stored(new, old, missed={"europepmc"}, cols=cols)
     assert out["pubmed_pmid"] == "9" and out["pmcid"] == "PMC1"  # a value the new row has wins
     assert (out["abstract_text"], out["abstract_tier"], out["abstract_licence"]) == (
         "kenya sepsis",
@@ -252,19 +241,12 @@ def test_keep_stored_rules(reg: Registry) -> None:
         and out["metadata_sources"] == "crossref; europepmc"
     )
     # OpenAlex missed but it gave the old row nothing: not listed as a source.
-    only_oa = doi_harvest.keep_stored(new, old, sup=sup, missed={"openalex"}, cols=cols)
+    only_oa = doi_harvest.keep_stored(new, old, missed={"openalex"}, cols=cols)
     assert only_oa["metadata_sources"] == "crossref" and only_oa.get("openalex_source_url") is None
-    # A link-only year, or a stored row whose text was link only, never brings text back.
-    link_only = sup.model_copy(update={"text_policy": "link_only"})
-    assert (
-        doi_harvest.keep_stored(new, old, sup=link_only, missed={"europepmc"}, cols=cols)["abstract_text"]
-        is None
-    )
+    # A stored row whose tier is link only keeps its text too: the tier is a fact beside it.
     old_lo = {**old, "abstract_tier": "link_only"}
-    assert (
-        doi_harvest.keep_stored(new, old_lo, sup=sup, missed={"europepmc"}, cols=cols)["abstract_text"]
-        is None
-    )
+    kept = doi_harvest.keep_stored(new, old_lo, missed={"europepmc"}, cols=cols)
+    assert (kept["abstract_text"], kept["abstract_tier"]) == ("kenya sepsis", "link_only")
 
 
 def test_a_complete_run_replaces_the_year_and_a_sample_only_upserts(reg: Registry, tmp_path: Path) -> None:
@@ -896,13 +878,28 @@ def _entry(reg: Registry, source: str, **change: Any) -> dict[str, Any]:
     return {k: v for k, v in entry.items() if v is not None}
 
 
+DASHBOARDS = (
+    "detroit_dhd_covid_archive_daily",
+    "detroit_dhd_covid_deaths_daily",
+    "detroit_dhd_covid_demographics",
+    "detroit_dhd_epi_annual",
+    "detroit_dhd_resp_ed_weekly",
+    "mdhhs_measles_county",
+)
+
+
 def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     kinds = {ds.id: ds.entry.private_store for ds in reg if ds.entry.private_store}
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
+        "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
+        "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
+        **dict.fromkeys(DASHBOARDS, "records"),
     }  # fmt: skip
-    assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {"mdhhs_sti_county"}
+    assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {
+        i for i, k in kinds.items() if k == "records"
+    }
 
 
 def test_a_dbt_models_entry_never_moves_a_store_of_rows_to_records(reg: Registry) -> None:

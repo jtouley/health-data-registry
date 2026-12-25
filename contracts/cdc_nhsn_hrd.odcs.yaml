@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_hrd
 name: Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction, National Healthcare Safety Network (NHSN)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,15 @@ schema:
         value: "jurisdiction = 'USA' OR jurisdiction LIKE 'Region %'"
         description: "The USA row and the Region 1 to Region 10 rows are CDC's own aggregates over the hospitals of the whole nation or region (column Geographic aggregation: 'Name of country, region, or state'). Structural fact checked on the full table 2026-12-02: 67 places, 329 weeks each; USA, ten Region rows and 56 two-letter codes (50 states, DC, AS, GU, MP, PR, VI). They are never summed with the state rows; whether the USA row equals the sum of the states and territories is not stated (see openQuestions). The rule jurisdiction_is_usa_a_region_or_a_postal_code checks that no other label appears."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: jurisdiction
+            places:
+              USA: {key: USA, level: nation}
+        description: "USA is the nation; a state or territory is a postal code. Region 1 to Region 10 are queued."
       - property: idDimensions
         value:
           condition: null

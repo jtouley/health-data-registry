@@ -67,10 +67,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --only-group hygiene --no-install-project
       - name: Tag, verify, then delete
         env:
           GH_TOKEN: ${{ github.token }}
@@ -107,10 +108,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --only-group hygiene --no-install-project
       - name: List what a live run would do
         env:
           GH_TOKEN: ${{ github.token }}
@@ -150,6 +152,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Branch hygiene: archived and deleted branches"
+          LABELS: "type: ci,area: ci,priority: p3"
         # The report comes from scripts/branch_hygiene.py, which limits branch names to [A-Za-z0-9._/-] and
         # strips backticks, @ and angle brackets from free text, so it can't mention anyone.
         # The issue is found through the REST list (not the search index, which lags) and only among issues this
@@ -162,7 +165,7 @@ jobs:
             if [ -n "$number" ]; then
               gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file out/report.md
             else
-              url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file out/report.md)
+              url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file out/report.md --label "$LABELS")
               number="${url##*/}"
             fi
             if [ -s out/changes.md ]; then
@@ -175,7 +178,7 @@ jobs:
             if [ -n "$number" ]; then
               gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file note.md
             else
-              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file note.md
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file note.md --label "$LABELS"
             fi
           fi
 
@@ -199,10 +202,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --only-group hygiene --no-install-project
       - name: Tag the merged head
         env:
           GH_TOKEN: ${{ github.token }}

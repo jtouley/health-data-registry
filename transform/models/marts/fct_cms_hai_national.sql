@@ -14,5 +14,6 @@ select
   "end_date" as "period_end",
   "is_total_row" as "is_total_row",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'USA' as "place_key"
 from {{ ref('int_cms_hai_national') }}

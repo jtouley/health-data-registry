@@ -16,5 +16,6 @@ select
   "percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance" as "clinically_important_resistance_as_published",
   "number_of_sequenced_isolates_analyzed_by_narms" as "isolates_analysed_by_narms",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_beam_report') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_beam_report') }} as src left join {{ ref('int_cdc_beam_report_place_keys') }} as pk on pk."state" = src."state") as base

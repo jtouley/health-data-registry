@@ -452,7 +452,7 @@ def test_section_and_field_name_refusals_at_catalog_load(over: dict[str, Any], m
 
 
 def test_pages_and_sections_are_for_tables_only() -> None:
-    from tests.adapters.test_listing import LISTING
+    from tests.adapters.listing_helpers import LISTING
 
     for extra in (
         {"pages": {"url_template": TEMPLATE, "parameters": [AREAS, STATS]}},

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/dim_census_state_pop_age.odcs.yaml
     contract_id: dim_census_state_pop_age
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -55,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_year_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text so the leading zero stays (for example 26 for Michigan).
@@ -67,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_state_fips_not_null
   - name: state_name
     data_type: varchar
     description: State name as the Census Bureau writes it (for example Michigan, District of Columbia).
@@ -79,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_state_name_not_null
   - name: census_region
     data_type: varchar
     description: 'Census region code, as published: 1 Northeast, 2 Midwest, 3 South, 4 West.'
@@ -91,8 +94,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_census_region_not_null
   - name: census_division
     data_type: varchar
     description: 'Census division code, as published: 1 New England to 9 Pacific.'
@@ -103,8 +107,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_census_division_not_null
   - name: sex
     data_type: varchar
     description: 'Sex code, as published: 0 both sexes (the total of 1 and 2), 1 male, 2 female.'
@@ -115,8 +120,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_sex_not_null
   - name: hispanic_origin
     data_type: varchar
     description: 'Hispanic origin code, as published: 0 everyone (the total of 1 and 2), 1 not Hispanic, 2 Hispanic.
@@ -128,8 +134,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_hispanic_origin_not_null
   - name: race
     data_type: varchar
     description: 'Race group code, as published: 1 White alone, 2 Black or African American alone, 3 American Indian
@@ -142,8 +149,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_race_not_null
   - name: age
     data_type: bigint
     description: 'Age in completed years on July 1, as published: single years 0 to 84, and 85 for 85 years and
@@ -155,8 +163,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_age_not_null
   - name: age_group
     data_type: varchar
     description: 'The 2000 US standard population''s age group the row''s age falls in (Under 1 year, 1-4 years,
@@ -220,9 +229,9 @@ models:
             filled: true
           then: 85 years and over
         otherwise: not in a declared group
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_age_group_not_null
     - accepted_values:
         name: dim_census_state_pop_age_age_group_declared
         arguments:
@@ -252,8 +261,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_population_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True on a row whose sex is 0 or whose Hispanic origin is 0: a total of other rows by the publisher''s
@@ -265,13 +275,14 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_is_total_row_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>.
-      Every row of this file is a state (summary level 040); a row of any other level is not keyed: its key says
-      ''not keyed (summary level ...)'', so it never joins as a state.'
+      Every row of this file is a state (summary level 040); a row of any other level has no key, so it never joins
+      as a state.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -293,8 +304,14 @@ models:
           - text: 'not keyed (summary level '
           - sumlev
           - text: )
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_place_key_not_null
+    - relationships:
+        name: dim_census_state_pop_age_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', the population on July 1 of that year.'
@@ -307,8 +324,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_period_grain_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -320,8 +338,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -333,5 +352,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_census_state_pop_age_raw_sha256_not_null

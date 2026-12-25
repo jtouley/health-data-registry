@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/nndss_annual_cases.odcs.yaml
     contract_id: nndss_annual_cases
-    contract_version: 0.1.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -38,7 +38,7 @@ models:
       name: nndss_annual_cases_candidate_key_holds
       arguments:
         columns:
-        - place_key
+        - place_label_key
         - condition_key
         - mmwr_year
       config:
@@ -57,28 +57,30 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_nndss_weekly
-    constraints:
-    - type: not_null
-  - name: place_key
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_source_id_not_null
+  - name: place_label_key
     data_type: varchar
     description: 'The reporting area as the key it is matched on across years: upper case, without dots, with a
       renamed territory under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan''
-      in 2025 are one place. dim_place joins here once it lands (#223).'
+      in 2025 are one place. Join to dim_place on place_key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_key
+      source_field: place_label_key
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_place_label_key_not_null
   - name: reporting_area
     data_type: varchar
     description: The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown
       under its earlier name (the 2025 'Commonwealth of Northern Mariana Islands' reads as Northern Mariana Islands).
       Its case can change between years ('MICHIGAN' in 2024, 'Michigan' in 2025), so match an area across years
-      on place_key, never on this column.
+      on place_label_key, never on this column.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -86,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_reporting_area_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'Where the area covers only part of the place of the same name, what it covers: New York is New
@@ -116,8 +119,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_place_level_not_null
   - name: condition_key
     data_type: varchar
     description: The condition label the year is read for, exactly as CDC wrote it; a spelling CDC changed is its
@@ -130,8 +134,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_condition_key_not_null
   - name: condition
     data_type: varchar
     description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (',
@@ -144,8 +149,24 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_condition_not_null
+  - name: counts_what
+    data_type: varchar
+    description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric
+      mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else ''cases''.
+      It names what is counted; it changes no number.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: counts_what
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_counts_what_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR year the year-to-date count is read for.
@@ -156,8 +177,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_mmwr_year_not_null
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''year'', an MMWR year, as the semantic model''s time grain declares
@@ -169,8 +191,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_period_grain_not_null
   - name: period_start
     data_type: date
     description: The Sunday that starts the MMWR year's first week (the MMWR calendar); empty only for a year outside
@@ -213,13 +236,16 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_is_total_row_not_null
   - name: ytd_cases
     data_type: bigint
     description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the
       year''s total only where value_kind is ''year_end''. Empty where no week of the year has a number; never a
-      zero, and weekly counts are never added up in its place (late reports reach only the year-to-date count).'
+      zero, and weekly counts are never added up in its place (late reports reach only the year-to-date count).
+      Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths
+      of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -257,8 +283,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_label_last_week_not_null
   - name: ytd_cases_flag
     data_type: varchar
     description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year
@@ -305,8 +332,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_rows_per_week_not_null
   - name: calendar_weeks
     data_type: bigint
     description: How many MMWR weeks the year has (52, or 53 in a year such as 2025), from the MMWR calendar.
@@ -333,8 +361,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_table_last_week_not_null
   - name: year_complete
     data_type: boolean
     description: 'True when CDC''s tables for the year reach its last MMWR week (table_last_week equals calendar_weeks):
@@ -346,8 +375,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_year_complete_not_null
   - name: value_kind
     data_type: varchar
     description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s
@@ -361,14 +391,16 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_value_kind_not_null
   - name: restated_cases
     data_type: bigint
     description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week
       with a number: an unverified restatement, shown beside ytd_cases and never in its place, because CDC doesn''t
       say the two count the same thing and for some conditions they differ widely (the source contract''s open question).
-      Empty where none was published, never a zero.'
+      Empty where none was published, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated
+      pediatric mortality, this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -445,8 +477,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_restated_kind_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) the year was read from; its manifest gives the source address, retrieval
@@ -458,8 +491,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the rows were parsed from: the exact bytes the publisher
@@ -471,5 +505,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: nndss_annual_cases_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: nndss_annual_cases_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: nndss_annual_cases_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

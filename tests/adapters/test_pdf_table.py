@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from health_data_registry import deadline
 from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, pages, publisher_fields
 from health_data_registry.adapters.row_guard import RowLevelRefused
-from tests.adapters.helpers import HOST, Site, entry, published
+from tests.adapters.helpers import HOST, Site, entry, flags_on_load_refuses_live, published
 from tests.adapters.pdf_fixture import Table, render
 
 INDEX = f"https://{HOST}/toy/data"
@@ -123,6 +123,8 @@ CASES = [
 def test_pdf_table(case: Case) -> None:
     e = entry("pdf_table", {**BLOCK, **case.block}, **case.source)
     site = Site(case.site)
+    if case.refused is RowLevelRefused:
+        return flags_on_load_refuses_live(e, site)
     if case.refused is not None:
         with pytest.raises(case.refused, match=case.match):
             list(pages(e, site))
@@ -280,8 +282,11 @@ def test_long_layout_publisher_fields_are_fixed_and_the_guard_reads_the_printed_
     e = entry("pdf_table", {**BLOCK, "layout": "long"}, **SCOPE)
     assert publisher_fields(e, site) == {"Group", "Disease", "column_header", "cell_text", *DOCUMENT_FIELDS}
     row_level = render(Table(headers=("Age", "Sex"), rows=(("x", "y", ("40", "1")), ("x", "z", ("41", "2")))))
+    persons = Site({INDEX: index("/files/reports/a.pdf"), report("a.pdf"): row_level})
+    long = entry("pdf_table", {**BLOCK, "layout": "long"}, **SCOPE)
+    assert any(p.person_level for p in pages(long, persons))
     with pytest.raises(RowLevelRefused):
-        _one({"layout": "long"}, row_level)
+        list(pages(long, persons, live=True))
 
 
 def test_a_label_column_named_like_a_long_field_is_refused() -> None:

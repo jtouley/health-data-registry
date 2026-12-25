@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_covid_adult_coverage.odcs.yaml
     contract_id: fct_cdc_covid_adult_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - place
@@ -61,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_vaccine_not_null
   - name: place
     data_type: varchar
     description: The place, as CDC names it ('National', 'Region 5', 'Michigan', 'Illinois-City of Chicago').
@@ -73,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_place_not_null
   - name: place_kind
     data_type: varchar
     description: National, Region, State or Substate, as published.
@@ -85,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_place_kind_not_null
   - name: group_kind
     data_type: varchar
     description: 'The kind of group the estimate is for, as published: Overall, an age breakdown, race and ethnicity,
@@ -99,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_group_kind_not_null
   - name: demographic_group
     data_type: varchar
     description: The group within that kind, as CDC labels it ('18+ years', 'Female', 'Hispanic').
@@ -111,8 +115,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_demographic_group_not_null
   - name: measure_kind
     data_type: varchar
     description: Up-to-date (coverage) or 4-level vaccination and intent.
@@ -123,8 +128,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_measure_kind_not_null
   - name: category
     data_type: varchar
     description: Yes for coverage, or a vaccination and intent level.
@@ -135,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_category_not_null
   - name: week_end
     data_type: date
     description: The date the survey week ends; the estimate is cumulative through that week, so weeks are never
@@ -148,8 +155,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_week_end_not_null
   - name: season
     data_type: varchar
     description: The vaccination season the week belongs to, as CDC writes it ('2025-2026'); coverage counts vaccination
@@ -161,8 +169,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_season_not_null
   - name: season_week_end
     data_type: date
     description: 'The matching week ending date in the current season''s calendar, so the same point in different
@@ -275,8 +284,9 @@ models:
           concat:
           - text: 'empty; publisher flag '
           - suppression_flag
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage_value_status_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -288,8 +298,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -301,5 +312,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_covid_adult_coverage__raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_covid_adult_coverage_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_covid_adult_coverage_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

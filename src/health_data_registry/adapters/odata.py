@@ -11,7 +11,7 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
-from health_data_registry.adapters import Fetcher, LayoutError, Page
+from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.registry import CatalogEntry
 
 MAX_PAGES = 200
@@ -30,11 +30,11 @@ def pages(
         values = doc.get("value")
         if not isinstance(values, list):
             raise LayoutError(f"{entry.id}: expected an OData 'value' array from {raw.url}")
-        records = [_scalars(v) for v in values]
+        records = [_scalars(v) for v in values if isinstance(v, dict)]
         if max_rows is not None:
             records = records[: max(0, max_rows - seen)]
         seen += len(records)
-        yield Page(fetch=raw, records=records)
+        yield Page(fetch=raw, records=records, rejected=not_objects(values))
         if max_rows is not None and seen >= max_rows:
             return
         nxt = doc.get("@odata.nextLink")

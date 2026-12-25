@@ -7,11 +7,14 @@ and a one-line method, so a clinician (or a grader) can check the number without
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +22,18 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import deadline
+from health_data_registry import deadline, derived_marts
+from health_data_registry.period_status import (
+    PART_YEAR,
+    PART_YEARS,
+    PERIOD_END_UNSTATED,
+    period_status_sql,
+    select_period_status,
+    summed_period_status_sql,
+)
 from health_data_registry.registry import (
     Column,
+    Contract,
     Dataset,
     Dimension,
     Metric,
@@ -31,11 +43,13 @@ from health_data_registry.registry import (
     is_single_value,
     label_key,
     standing_notes,
+    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
 from health_data_registry.sql_guard import (
     GuardedQuery,
+    GuardedResult,
     SumRules,
     Suppressed,
     guard_sql,
@@ -45,6 +59,7 @@ from health_data_registry.sql_guard import (
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
+_ops_log = logging.getLogger("health_data_registry.ops")  # content passes the hosted privacy filter
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
@@ -92,6 +107,8 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_settings": "Use suggest_datasets or search_datasets for the sources that are loaded. To have "
+    "this list set up here, run the Something's wrong helper and mention this message.",
     "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
     "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
     "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "
@@ -101,10 +118,7 @@ NEXT_STEPS: dict[str, str] = {
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
     "index_incomplete": "Search the conference's own abstract site for the years not fully indexed, or search PubMed.",
-    "excerpt_only": "Use find_prior_work to find these abstracts, each with its link and a short excerpt, and read "
-    "the full text at the link.",
     "multi_valued_running_total": "Ask without grouping by that list, or filter it to the values you want.",
-    "no_excerpt": "Read each abstract at its link.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
     "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
@@ -151,6 +165,7 @@ NEXT_STEPS: dict[str, str] = {
     "hub_missing_file": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "hub_hash_mismatch": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "hub_bad_manifest": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_bad_build": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "no_rows": "Use describe_dataset to see the years, places and conditions the source holds, and ask for one of them.",
     "unknown_column": "Use describe_dataset to see the source's columns, and ask again with one of them.",
     "unknown_dimension": "Use describe_dataset to see the values you can filter on, and ask again with one of them.",
@@ -282,6 +297,97 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
     )
 
 
+def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, *tuple[Column, ...]]:
+    """The columns that qualify a published figure: its text as printed, the number printed beside it, and its
+    notes."""
+    c = ds.contract
+    return c.display_column(column), c.margin_column(column), *c.note_columns(column)
+
+
+def _cell_flag_sql(
+    m_col: str,
+    flag: Column | None,
+    note: Column | None,
+    shown_as: Column | None = None,
+    margin: Column | None = None,
+    *said: Column,
+) -> str:
+    """What a published cell's flag column says, as SQL: the publisher's flag; its row note, where the cell is empty;
+    and, where the text it prints for the figure ('<0.01 [<0.01 - <0.1]') makes it a limit, that text and what it
+    means: a figure printed as "less than" is never passed on as if it were exact (hard rule 1)."""
+    parts = []
+    if flag is not None:
+        parts.append(_q(flag.name))
+    elif note is not None:
+        parts.append(f"CASE WHEN {m_col} IS NULL THEN {_q(note.name)} END")
+    if shown_as is not None:
+        text = _q(shown_as.name)
+        parts.append(
+            f"CASE WHEN regexp_matches({text}, '[<>]') THEN 'published as ' || {text} || "
+            "': a figure with < or > is a limit, not an exact value' END"
+        )
+    if margin is not None:
+        parts.append(
+            f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
+            f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
+        )
+    parts += [_q(c.name) for c in said]
+    return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
+
+
+def _week_ending_sql(column: str) -> str:
+    """The Saturday that ends the MMWR week (Sunday to Saturday) holding the day in `column`."""
+    return f"CAST({_q(column)} + CAST(6 - dayofweek({_q(column)}) AS INTEGER) AS DATE)"
+
+
+def _mmwr_year_bounds(start: Any, end: Any) -> tuple[Any, Any]:
+    """Years asked of a weekly dimension, as the Saturdays that end the MMWR year's first and last weeks. MMWR week 1
+    is the first Sunday-to-Saturday week with four or more days in the year, so it ends on the first Saturday on or
+    after 4 January. Anything that isn't a year is left as asked."""
+
+    def first(year: int) -> date:
+        fourth = date(year, 1, 4)
+        return fourth + timedelta(days=(5 - fourth.weekday()) % 7)
+
+    if isinstance(start, int):
+        start = first(start).isoformat()
+    if isinstance(end, int):
+        end = (first(end + 1) - timedelta(days=7)).isoformat()
+    return start, end
+
+
+def _dimension_sql(dimension: Dimension, column: Column) -> str:
+    """A dimension's column as SQL: its MMWR week (Dimension.bucket), else its declared group or the column."""
+    return (
+        _week_ending_sql(column.name)
+        if dimension.bucket
+        else value_band_sql(column)
+        if column.value_bands
+        else _q(column.name)
+    )
+
+
+def _weeks_grouped(dims: Mapping[str, Dimension], group_by: Sequence[str]) -> list[str]:
+    """The day columns this query groups into weeks."""
+    return [dims[g].column for g in group_by if g in dims and dims[g].bucket]
+
+
+def _with_week_mark(mark_sel: list[str], weeks: Sequence[str]) -> list[str]:
+    """A week the source lists only part of is not a whole week's count: say so, unless a mark is already there."""
+    if not weeks or mark_sel:
+        return mark_sel
+    days = f"count(DISTINCT {_q(weeks[0])})"
+    return [
+        f"CASE WHEN {days} < 7 THEN 'incomplete week: the source lists ' || {days} || ' of its 7 days' END "
+        "AS period_mark"
+    ]
+
+
+def _week_words(weeks: Sequence[str]) -> str:
+    words = " (days added into MMWR weeks, Sunday to Saturday, each named by its Saturday; a year is its MMWR year)"
+    return words if weeks else ""
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -354,8 +460,7 @@ def compile_metric(
         label of the declared group its value falls in (valueBands)."""
         if name in multi_grouped:
             return _q(_multi_alias(name))
-        column = ds.contract.column(dim(name))
-        return value_band_sql(column) if column.value_bands else _q(column.name)
+        return _dimension_sql(dims[name], ds.contract.column(dim(name)))
 
     where: list[str] = [f"({f})" for f in metric.filters]
     params: list[Any] = []
@@ -410,9 +515,11 @@ def compile_metric(
             raise QueryRefused("no_time_dimension", f"{ds.id}: period needs a time dimension")
         tcol = dims[pname].column
         period_col = pname
-        col = _q(tcol)
+        col = _dimension_sql(dims[pname], ds.contract.column(tcol))
         is_date = ds.contract.column(tcol).physical_type in ("DATE", "TIMESTAMP")
         start, end = period.get("start"), period.get("end")
+        if dims[pname].bucket:  # a weekly figure belongs to its MMWR year, not its Saturday's calendar year
+            start, end = _mmwr_year_bounds(start, end)
         # A year asked of a date dimension means that whole calendar year.
         if is_date and isinstance(start, int):
             start = f"{start}-01-01"
@@ -431,6 +538,7 @@ def compile_metric(
         if end is not None:
             period_where.append(f"{col} <= {cast}")
             period_params.append(end)
+        period_where, period_params = _or_spans(ds.contract.column(tcol), period_where, period_params)
 
     group_cols = [dim(g) for g in group_by]
     # A sum never adds across a dimension the semantic model declares non-additive (its values overlap or count
@@ -477,7 +585,9 @@ def compile_metric(
         if flag is None and measure.suppressed is not None
         else None
     )
-    out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
+    beside = _beside(ds, measure.column) if metric.aggregation == "none" else ()
+    said = flag or note or any(beside)
+    out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if said else [])]
     if metric.aggregation == "cumulative_latest":
         if multi_grouped:
             # The running-total path reads raw columns; it can't read a row once per value it holds.
@@ -504,6 +614,9 @@ def compile_metric(
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
+    mark_sel += _span_marks(ds, dims, group_by)
+    weeks = _weeks_grouped(dims, group_by)
+    mark_sel = _with_week_mark(mark_sel, weeks)
     # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
     through = [
         ds.contract.column(dims[g].column)
@@ -556,6 +669,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        # The intermediate model's per-row period_status (period_status.py), told for the rows this total adds:
+        # how many the publisher marks provisional, or its statement for the whole dataset.
+        select_period_status(sel, out_cols, summed_period_status_sql(ds.contract))
         sql = _select(sel, table, where_sql)
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -563,6 +679,7 @@ def compile_metric(
             f"{'Count' if measure.kind == 'record_count' else 'Sum'} of {measure.name} "
             f"({measure.description or measure.kind})"
             + (f" by {', '.join(group_by)}" if group_by else "")
+            + _week_words(weeks)
             + (
                 ", publisher total rows excluded"
                 if metric.exclude_total_rows and ds.contract.total_rows
@@ -607,10 +724,8 @@ def compile_metric(
                 fixed.add(each_dim.column)
                 breakdown.append((each_dim.name, each_dim.column))
         sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
-        if flag:
-            sel.append(f"{_q(flag.name)} AS flag")
-        elif note:
-            sel.append(f"CASE WHEN {m_col} IS NULL THEN {_q(note.name)} END AS flag")
+        if said:
+            sel.append(f"{_cell_flag_sql(m_col, flag, note, *beside)} AS flag")
         # An empty published cell is a gap, never a silent blank (hard rule 2, ADR 0018): not_published says so per
         # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
@@ -618,6 +733,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        # The intermediate model's period_status column (period_status.py), read with the same generated SQL
+        # until answers read the gate-passed build (ADR 0020): never derived here.
+        select_period_status(sel, out_cols, period_status_sql(ds.contract))
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]
@@ -918,6 +1036,32 @@ def period_mark_sql(column: Column, expr: str) -> str:
     return f"CASE {whens} END" if whens else "NULL"
 
 
+def _or_spans(column: Column, where: list[str], params: list[Any]) -> tuple[list[str], list[Any]]:
+    """A year filter that also keeps the column's whole spans ("All Time"): no year to compare, so each is kept for
+    any years asked, and its row says what it covers (period_span_sql)."""
+    spans = [label for label, _ in column.period_spans]
+    if not (spans and where):
+        return where, params
+    holds = ", ".join("?" for _ in spans)
+    return [f"(({' AND '.join(where)}) OR {_q(column.name)} IN ({holds}))"], [*params, *spans]
+
+
+def _span_marks(ds: Dataset, dims: Mapping[str, Any], group_by: Sequence[str]) -> list[str]:
+    """The period_mark of each time dimension grouped by that holds whole spans."""
+    columns = (ds.contract.column(dims[g].column) for g in group_by if g in dims and dims[g].type == "time")
+    return [period_span_sql(c, _q(c.name)) + " AS period_mark" for c in columns if c.period_spans]
+
+
+def period_span_sql(column: Column, expr: str) -> str:
+    """SQL for what a whole-span period covers, from the contract's periodSpans, else NULL."""
+    whens = " ".join(
+        f"WHEN CAST({expr} AS VARCHAR) = {_lit(label)} THEN "
+        f"{_lit(f'one total for the whole period {label!r} ({covers}), not a figure for any one year or range of years')}"
+        for label, covers in column.period_spans
+    )
+    return f"CASE {whens} END"
+
+
 # The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or
 # put in a neighbouring group. The dbt marts that label the same column use the same words.
 NOT_IN_A_BAND = "not in a declared group"
@@ -968,13 +1112,7 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 # through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
-# The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
-# stated: every analysis treats either as a period still in progress, as it does a running total.
-PART_YEAR = "provisional: covers only through"
-PERIOD_END_UNSTATED = (
-    "provisional: the last day this figure covers is not stated, so it may not be the whole year"
-)
-PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED)
+PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, *PART_YEARS)
 PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
 
@@ -1074,6 +1212,12 @@ def newest_release_gaps_sql(
 def _one(value: FilterValue) -> Any:
     """The one value a single-value filter holds, whether it came alone or as a one-item list."""
     return value[0] if isinstance(value, list | tuple) else value
+
+
+def _with_table_status(status: str, contract: Contract) -> str:
+    """A running total's status, then the publisher's statement for the whole table, when it makes one."""
+    wide = period_status_sql(contract)
+    return f"{status} || '; ' || {wide}" if wide else status
 
 
 def _compile_cumulative(
@@ -1194,6 +1338,7 @@ def _compile_cumulative(
         f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
         f"{final_words}' END"
     )
+    status = _with_table_status(status, ds.contract)
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
     ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
     sel = [*(f"c.{_q(g)}" for g in group_by), f"c.v AS {_q(metric.name)}"]
@@ -1361,6 +1506,44 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
+    """What an answer says when it reads a dashboard live because no stored read is usable. A dashboard the catalog
+    marks blocked isn't read: the question is told the figures aren't available here."""
+    e = ds.entry
+    if e.history is not None and e.history.blocked:
+        raise QueryRefused(
+            "private_store_unavailable",
+            f"The figures from {e.title} aren't available here. See {e.publisher}'s own page, {e.source.landing_url}.",
+            f"Open {e.publisher}'s page named above, or ask suggest_datasets which other sources cover the question.",
+        ) from refused
+    return (
+        f"This answer read {e.publisher}'s dashboard live, in memory only: it shows what the dashboard showed "
+        "today, without earlier reads, and nothing was kept."
+    )
+
+
+def _unreached_words(ds: Dataset, fallback: str | None) -> str:
+    """Why a live read gave nothing. `fallback` says why a private store's source was read live."""
+    publisher, title = ds.entry.publisher, ds.entry.title
+    if fallback is None:
+        return (
+            f"{publisher} could not be reached for {title}, which is read live from the publisher because its terms "
+            "don't allow us to keep a copy."
+        )
+    if ds.entry.history is not None:
+        return f"{publisher}'s dashboard could not be reached for {title}, so there are no figures to show."
+    return f"{fallback.split(', so ')[0]}, and {publisher} could not be reached either."
+
+
+@dataclass(frozen=True)
+class _Built:
+    """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
+
+    rows: list[dict[str, Any]]
+    table: Any  # isolation.Table
+    manifest: Manifest
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1398,13 +1581,17 @@ class Engine:
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
-    # dataset id -> the manifest of an excerpt-only text store as last read (Engine.excerpts, Engine.source_manifest):
-    # its provenance only, never a table; the text itself is never kept
-    _text_manifests: dict[str, Manifest] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
+    _private_at: dict[str, float] = field(
+        default_factory=dict
+    )  # dataset id -> when its private copy was read
+    store_notes: dict[str, str] = field(
+        default_factory=dict
+    )  # about a private copy's state: get_provenance only
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
     _unchecked: dict[str, str] = field(default_factory=dict)
+    _marts_read: set[str] = field(default_factory=set)  # marts over stored reads query_sql has asked for
     # Lake snapshots to read instead of LATEST (dataset id -> snapshot id): a later page pinned to older data.
     lake_pins: dict[str, str] = field(default_factory=dict)
     # The sources the current call has read, in order (paging.respond clears it per call and reads it after).
@@ -1415,11 +1602,11 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
-    # The hosted server (hosted.build_hosted). ADR 0024 serves every `hosting: public` source whether or not it has
-    # passed the go-live checks; a restricted source (read live, or from a private store) that hasn't passed is still
-    # not read there, until the maintainer decides it (RESTRICTED_NOT_CHECKED). An engine at() builds inherits it.
+    # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
+    # dataset id -> its finished table: connect() loads it again instead of rerunning the models and checks
+    _built: dict[str, _Built] = field(default_factory=dict)
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
     # pairs), kept while the connection is (distinct_values).
@@ -1442,8 +1629,6 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import live_provenance, load_live
-        from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
         parquet: list[str] = []
@@ -1451,76 +1636,11 @@ class Engine:
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
-                held = self._private.get(ds.id)
-                if held is None:
-                    continue  # read from its private store (private.read_rows) when first asked
-                try:  # in memory only, like a live table; a store with models runs them as a live read does
-                    prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
-                    staged = load_live(con, ds, held[0], provenance=prov)
-                except Exception:  # noqa: BLE001 - one bad store must not break the other sources
-                    del self._private[ds.id]
-                    continue
-                # A check that did not run is never answered (#222); run_rules reports on every rule, so this
-                # holds against a rule error, and against a missing result as defence in depth.
-                if why := unchecked_message(
-                    ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)
-                ):
-                    con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
-                    del self._private[ds.id]
-                    self._unchecked[ds.id] = why
-                    continue
-                self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
-                manifest = replace(  # its data checks reach answers as caveats, as a live table's do
-                    held[1],
-                    notes=[*held[1].notes, *staged.notes()],
-                    silver=staged.staging.as_dict(),
-                    quality=staged.quality.as_dict(),
-                )
-                if prov is not None:  # the hosted server's isolated child loads it the same way, in memory
-                    sources.append(Source("live", ds.id, ds=ds, records=held[0], provenance=prov))
+                self._private_table(con, ds, sources)
+                continue
             elif not ds.entry.licence.redistribution:
-                table = self._live.get(ds.id)
-                if table is None:
-                    continue  # restricted sources are never read from disk, even a maintainer's lake
-                try:
-                    report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
-                except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
-                    del self._live[ds.id]
-                    self._live_failed.add(ds.id)
-                    self._live_layout.add(ds.id)
-                    self._unchecked.pop(ds.id, None)
-                    continue
-                except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
-                    del self._live[ds.id]
-                    self._live_failed.add(ds.id)
-                    self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
-                    continue
-                if why := unchecked_message(  # as for a private table above
-                    ds.id,
-                    report.quality.as_dict(),
-                    expected=expected_ids(ds.contract),
-                    publisher=ds.entry.publisher,
-                ):
-                    con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
-                    del self._live[ds.id]
-                    self._unchecked[ds.id] = why
-                    continue
-                self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
-                manifest = replace(
-                    table.manifest,
-                    notes=[*table.manifest.notes, *report.notes()],
-                    silver=report.staging.as_dict(),
-                    quality=report.quality.as_dict(),
-                )
-                sources.append(
-                    Source(
-                        "live",
-                        ds.id,
-                        ds=ds,
-                        records=table.records,
-                        provenance=live_provenance(table.manifest),
-                    )
-                )
+                self._live_table(con, ds, sources)
+                continue
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):
@@ -1540,10 +1660,139 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
+        self._built = {s.dataset_id: self._built[s.dataset_id] for s in sources if s.kind == "table"}
+        sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
+
+    def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+        """Put a private store's table on the connection, built and checked, when its rows are held."""
+        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        held = self._private.get(ds.id)
+        if held is None:
+            return  # read from its private store (private.read_rows) when first asked
+        if self._load_built(con, ds.id, held[0], sources):
+            return
+        try:  # in memory only, like a live table; a store with models runs them as a live read does
+            prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
+            staged = load_live(con, ds, held[0], provenance=prov)
+        except Exception:  # noqa: BLE001 - one bad store must not break the other sources
+            del self._private[ds.id]
+            return
+        # A check that did not run is never answered (#222); run_rules reports on every rule, so this
+        # holds against a rule error, and against a missing result as defence in depth.
+        if why := unchecked_message(ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)):
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._private[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
+        manifest = replace(  # its data checks reach answers as caveats, as a live table's do
+            held[1],
+            notes=[*held[1].notes, *staged.notes()],
+            silver=staged.staging.as_dict(),
+            quality=staged.quality.as_dict(),
+        )
+        if not self._keep_built(con, ds.id, held[0], manifest, sources):
+            del self._private[ds.id]
+
+    def _live_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+        """Put a restricted source's live read on the connection, built and checked, when one is held."""
+        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        table = self._live.get(ds.id)
+        if table is None:
+            return  # restricted sources are never read from disk, even a maintainer's lake
+        if self._load_built(con, ds.id, table.records, sources):
+            return
+        try:
+            report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
+        except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            self._live_layout.add(ds.id)
+            self._unchecked.pop(ds.id, None)
+            return
+        except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
+            return
+        if why := unchecked_message(  # as for a private table above
+            ds.id,
+            report.quality.as_dict(),
+            expected=expected_ids(ds.contract),
+            publisher=ds.entry.publisher,
+        ):
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._live[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
+        manifest = replace(
+            table.manifest,
+            notes=[*table.manifest.notes, *report.notes()],
+            silver=report.staging.as_dict(),
+            quality=report.quality.as_dict(),
+        )
+        if not self._keep_built(con, ds.id, table.records, manifest, sources):
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+
+    def _load_built(
+        self, con: duckdb.DuckDBPyConnection, dataset_id: str, rows: list[dict[str, Any]], sources: list[Any]
+    ) -> bool:
+        """Put a table already built from exactly these rows on the connection; False when there is none."""
+        from health_data_registry.isolation import Source, load_table
+
+        built = self._built.get(dataset_id)
+        if built is None or built.rows is not rows:
+            return False
+        load_table(con, dataset_id, built.table)
+        self.manifests[dataset_id] = built.manifest
+        sources.append(Source("table", dataset_id, table=built.table))
+        return True
+
+    def _keep_built(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        dataset_id: str,
+        rows: list[dict[str, Any]],
+        manifest: Manifest,
+        sources: list[Any],
+    ) -> bool:
+        """Keep a freshly built and checked table (_load_built), in the form a child is handed, which also replaces
+        it here when that holds a repeated column once. False, leaving nothing, when it can't be kept."""
+        from health_data_registry.isolation import Source, load_table, read_table
+
+        try:
+            table = read_table(con, dataset_id)
+            if table.fixed:
+                con.execute(f"DROP TABLE {_q(dataset_id)}")
+                load_table(con, dataset_id, table)
+        except (duckdb.Error, ValueError):  # one bad table must not break the other sources
+            con.execute(f"DROP TABLE IF EXISTS {_q(dataset_id)}")
+            return False
+        self._built[dataset_id] = _Built(rows, table, manifest)
+        self.manifests[dataset_id] = manifest
+        sources.append(Source("table", dataset_id, table=table))
+        return True
+
+    def _mart_views(self, con: duckdb.DuckDBPyConnection) -> list[Any]:  # isolation.Source each
+        """A view for each mart over stored reads that query_sql asked for and whose sources are all loaded."""
+        from health_data_registry.isolation import Source
+
+        views = []
+        for name, mart in derived_marts.marts().items():
+            if name in self._marts_read and all(source in self.manifests for source in mart["sources"]):
+                derived_marts.create_view(con, name, mart["sql"])
+                views.append(Source("view", name, path=mart["sql"]))
+        return views
 
     def _lake_refusal(self, ds: Dataset, message: str) -> QueryRefused:
         """A lake_unverified refusal whose next step names this lake's folder for the source."""
@@ -1630,8 +1879,8 @@ class Engine:
         con = self.connect()
         if self.isolation is None:
             if guarded is not None:
-                cols, got = run_guarded(con, guarded)
-                return cols, list(got)
+                result = run_guarded(con, guarded)
+                return result.columns, result.rows
             cur = con.execute(sql, list(params))
             cols = [d[0] for d in cur.description or []]
             return cols, cur.fetchall() if limit is None else cur.fetchmany(limit)
@@ -1649,6 +1898,12 @@ class Engine:
                 raise deadline.DeadlineExceeded() from e  # the call's own budget ran out: its own message
             raise QueryRefused(e.code, e.message) from e
 
+    def run_guarded(self, q: GuardedQuery) -> GuardedResult:
+        """Run a query that passed sql_guard (in a child process when this engine has an Isolation) and return its
+        rows with the guard's notes on it, so the notes travel with the rows on both paths (issue #546)."""
+        cols, rows = self._run(q.sql, guarded=q)
+        return GuardedResult(columns=list(cols), rows=list(rows), notes=q.notes)
+
     def _reconnect(self) -> None:
         self._distinct.clear()
         self._profiles.clear()
@@ -1662,15 +1917,10 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.hub import HubError
 
-        if ds.contract.excerpt_only:
-            # A table holding text that is only ever quoted briefly is never read whole (Engine.excerpts).
-            raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise restricted_not_checked(ds)
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
-                self._private[ds.id] = self._read_private(ds)
+                self._hold_private(ds, self._read_private(ds))
                 return True
             fallback = self._store_or_why_live(ds)
             if fallback is None:
@@ -1695,8 +1945,6 @@ class Engine:
         would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            return False  # refused by _obtain without a read (RESTRICTED_NOT_CHECKED)
         held = self._live.get(ds.id)
         return held is None or not held.fresh() or not self._live_covers(ds, held)
 
@@ -1810,12 +2058,7 @@ class Engine:
                 "a maintainer's fix, so no numbers are shown.",
             ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
-            why = (
-                f"{fallback.split(', so ')[0]}, and {ds.entry.publisher} could not be reached either."
-                if fallback is not None
-                else f"{ds.entry.publisher} could not be reached for {ds.entry.title}, which is read live from the "
-                "publisher because its terms don't allow us to keep a copy."
-            )
+            why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
 
     def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
@@ -1834,6 +2077,8 @@ class Engine:
         try:
             got = private.read_rows(self.lake, ds)
         except private.PrivateRefused as err:
+            # The ops logger passes the hosted privacy filter: a catalog id and a code, never a path or a question.
+            _ops_log.error("the private store of %s was refused (%s), so it was not read", ds.id, err.code)
             raise QueryRefused(
                 # A refused read token keeps its own code, so the hosted counters show it apart from other store
                 # settings (#769); the clinician's words are the same either way.
@@ -1887,6 +2132,8 @@ class Engine:
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
             notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
+        from health_data_registry.hub import full_commit
+
         m = Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -1902,6 +2149,7 @@ class Engine:
             partial=not got.complete or bool(got.skipped),
             origin="private",
             release_ref=got.revision,
+            release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
             notes=notes,
         )
         return records, m
@@ -1911,76 +2159,10 @@ class Engine:
         (its manifest says complete); empty until the store is read."""
         return dict(self._private_complete.get(dataset_id, {}))
 
-    def excerpts(
-        self, ds: Dataset, keys: Sequence[Sequence[Any]], columns: Sequence[str]
-    ) -> tuple[dict[tuple[str, ...], str], Manifest]:
-        """Short excerpts of a private store's text (its contract's excerpt-only column, cut to the limits the
-        contract declares, registry.Excerpt), keyed by ``columns`` (the store's own key columns, or the columns of
-        the entity it shares with the caller's source) as text, for the keys asked only;
-        with the store's manifest. The text is staged and checked in a connection of its own, closed before this
-        returns, so it never reaches the tables every other tool and query_sql read, and no whole text leaves here.
-        Refuses as reading the store would: on the hosted server a store that hasn't passed the go-live checks, a
-        store that can't be read, and one whose data checks did not all run."""
-        from health_data_registry.live import load_live
-        from health_data_registry.quality import expected_ids, unchecked_message
-
-        texts = ds.contract.excerpt_only
-        # The two no_excerpt refusals reach a clinician's note (find_prior_work), so they say what happened in plain
-        # words; the contract detail behind them (how many text columns, which key columns are missing) is
-        # validate's to report to a maintainer (registry._check_entities and the excerpt checks), not an answer's.
-        unmatched = f"{ds.entry.agency}'s abstract text could not be matched to these abstracts."
-        if len(texts) != 1:
-            raise QueryRefused("no_excerpt", unmatched)
-        text = texts[0]
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise restricted_not_checked(ds)
-        unknown = [c for c in columns if c not in ds.contract.column_names]
-        if unknown or not columns:
-            raise QueryRefused("no_excerpt", unmatched)
-        records, manifest = self._read_private(ds)
-        key = list(columns)
-        con = duckdb.connect(":memory:")
-        try:
-            staged = load_live(con, ds, records)
-            if why := unchecked_message(ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)):
-                raise QueryRefused("quality_not_run", why)
-            wanted = {tuple(str(k) for k in ks) for ks in keys}
-            read = exp.select(*(exp.column(c, quoted=True) for c in [*key, text.name])).from_(
-                exp.Table(this=exp.to_identifier(ds.id, quoted=True))
-            )
-            rows = con.execute(read.sql("duckdb")).fetchall()
-        finally:
-            con.close()
-        cut = text.excerpt
-        out: dict[tuple[str, ...], str] = {}
-        for *k, body in rows:
-            one = tuple(str(v) for v in k)
-            if one in wanted and body and cut is not None and (shown := cut.cut(str(body))):
-                out[one] = shown
-        notes = [*manifest.notes, *staged.notes()]
-        self._text_manifests[ds.id] = replace(manifest, notes=notes)
-        return out, self._text_manifests[ds.id]
-
-    def source_manifest(self, dataset_id: str) -> Manifest:
-        """A source's manifest for its provenance (get_provenance, hard rule 8): manifest() for every source but an
-        excerpt-only text store, which is never read as a table (_obtain refuses it). That store's manifest (its
-        URLs, retrieved_at, sha256s and row count) is read from its private store, the rows dropped at once and the
-        text never staged or kept; refused as reading it for excerpts would be on the hosted server."""
-        ds = self.registry.datasets.get(dataset_id)
-        if ds is None or not ds.contract.excerpt_only:
-            return self.manifest(dataset_id)
-        deadline.check()
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise restricted_not_checked(ds)
-        _, m = self._read_private(ds)
-        self._text_manifests[ds.id] = m
-        return m
-
     def held_manifest(self, dataset_id: str) -> Manifest | None:
-        """The manifest of a copy already read this session, without reading anything: a table's (manifests), or an
-        excerpt-only text store's (source_manifest, excerpts); None when neither has been read."""
+        """The manifest of a copy already read this session, without reading anything; None when it hasn't been."""
         self.connect()
-        return self.manifests.get(dataset_id) or self._text_manifests.get(dataset_id)
+        return self.manifests.get(dataset_id)
 
     def _lacking_places(self, ds: Dataset) -> list[str]:
         """The current question's places whose pages the private store last read doesn't hold, in catalog order (none
@@ -2027,7 +2209,11 @@ class Engine:
         try:
             held = self._read_private(ds)
         except QueryRefused as e:
-            if e.code != "private_store_unavailable" or asked_places() is None:
+            if e.code != "private_store_unavailable":  # a refused token or a store that isn't private refuses
+                raise
+            if ds.entry.history is not None:
+                return _dashboard_live(ds, e)
+            if asked_places() is None:
                 raise
             return (
                 f"The private copy of {ds.entry.title} couldn't be reached, so this answer read {ds.entry.publisher}'s "
@@ -2035,11 +2221,26 @@ class Engine:
             )
         lacking = self._lacking_places(ds)
         if not lacking:
-            self._private[ds.id] = held
+            self._hold_private(ds, held)
             return None
         return (
             f"The private copy of {ds.entry.title} doesn't hold {', '.join(lacking)} yet, so this answer read "
             f"{ds.entry.publisher}'s pages for its places live, in memory only, and kept nothing."
+        )
+
+    def _hold_private(self, ds: Dataset, held: tuple[list[dict[str, Any]], Manifest]) -> None:
+        self._private[ds.id] = held
+        self._private_at[ds.id] = time.monotonic()
+
+    def _private_outdated(self, ds: Dataset) -> bool:
+        """Must the private copy held be let go: it lacks a page the question's places need, or it is a dashboard's
+        dated reads, which the fill job adds to, held as long as a downloaded copy is (private.HUB_TTL_S)?"""
+        from health_data_registry.private import HUB_TTL_S
+
+        if self._store_lacks_asked(ds):
+            return True
+        return (
+            ds.entry.history is not None and time.monotonic() - self._private_at.get(ds.id, 0.0) >= HUB_TTL_S
         )
 
     def _private_pages_manifest(self, ds: Dataset, got: Any) -> Manifest:
@@ -2050,11 +2251,17 @@ class Engine:
 
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
+        self.store_notes.pop(ds.id, None)
+        if got.overdue:
+            self.store_notes[ds.id] = got.overdue
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
         times = sorted(str(pg.get("retrieved_at") or "") for pg in stored if pg.get("retrieved_at"))
         when = times[0] if times else ""  # the oldest page: never a newer date than some of the figures carry
-        notes = private.notes(ds)
-        if times and times[0][:10] != times[-1][:10]:
+        notes = [*got.history_notes, *private.notes(ds)]
+        if e.history is not None:
+            # Dated reads of one dashboard: each row says which read it is from, and the notes give the dates.
+            when = times[-1] if times else ""
+        elif times and times[0][:10] != times[-1][:10]:
             notes.insert(
                 0,
                 f"The private copy's pages were read from {e.publisher} at different times, between {times[0][:10]} "
@@ -2062,7 +2269,11 @@ class Engine:
             )
         for partition, why in got.skipped:
             notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
-        missing = missing_places(ds, [str(m.get("partition")) for m in got.manifests])
+        missing = (
+            []
+            if e.history is not None
+            else missing_places(ds, [str(m.get("partition")) for m in got.manifests])
+        )
         if missing:
             shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
             notes.insert(
@@ -2070,6 +2281,8 @@ class Engine:
                 f"The private copy doesn't hold every place yet: {shown} not yet read from {e.publisher}, so "
                 "those places have no rows here.",
             )
+        from health_data_registry.hub import full_commit
+
         return Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -2085,6 +2298,7 @@ class Engine:
             partial=bool(missing) or not got.complete,
             origin="private",
             release_ref=got.revision,
+            release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
             notes=notes,
         )
 
@@ -2093,10 +2307,13 @@ class Engine:
         place (get_provenance, query_sql, a series for every place) uses the read held, whatever pages it holds:
         its manifest says which places those are (live.scope_note). Only a question naming places the read lacks
         reads again."""
-        from health_data_registry.live import asked_places, covers, page_scope
+        from health_data_registry.live import ask_by, asked_places, covers, narrows_years, page_scope
 
         places = asked_places()
-        return places is None or covers(live.scope, page_scope(ds, places, place_match_key))
+        if places is None:
+            # A read narrowed to some states or years never answers a question that names no state.
+            return ask_by(ds) is None and not narrows_years(live.scope, ds)
+        return covers(live.scope, page_scope(ds, places, place_match_key))
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
@@ -2115,8 +2332,8 @@ class Engine:
                 dataset_id
             ]  # a fallback read of a few places: the private copy answers this question
             self._reconnect()
-        elif ds is not None and dataset_id in self._private and self._store_lacks_asked(ds):
-            del self._private[dataset_id]  # the store held lacks this question's places: read them live
+        elif ds is not None and dataset_id in self._private and self._private_outdated(ds):
+            del self._private[dataset_id]  # read the store again, or this question's places live
             self._reconnect()
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:
@@ -2237,8 +2454,6 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            return RESTRICTED_NOT_CHECKED  # what _obtain refuses with when its numbers are asked for
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -2263,6 +2478,28 @@ class Engine:
             return None
         return None if why is None else (why.phrase or NOT_SERVED_OTHERWISE)
 
+    def _origin_label(self, ds: Dataset, m: Manifest | None) -> str:
+        if m is not None:
+            return {
+                "lake": "the local lake (a maintainer's copy)",
+                "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
+                "publisher": f"{ds.entry.publisher}, read live at {m.retrieved_at[:16]} UTC and not stored",
+                "private": f"the source's private store, copy {m.snapshot_id} (never published)",
+            }.get(m.origin, m.origin)
+        if ds.entry.tier == "private":
+            return "not loaded yet: the source's private store, read when asked (never published)"
+        if ds.entry.licence.redistribution:
+            return (
+                f"not loaded yet: the open data hub ({self.hub.url}) on first use"
+                if self.hub is not None
+                else "not loaded yet: no open data hub is configured (HDR_HUB)"
+            )
+        return (
+            f"{ds.entry.publisher}, read live when asked (never stored)"
+            if self.fetch_at_run_time
+            else "not available: reading this publisher live is turned off"
+        )
+
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
         from health_data_registry.product import load_ports
@@ -2271,27 +2508,7 @@ class Engine:
         ds = self.registry.get(dataset_id)
         m = self.held_manifest(dataset_id)
         port = load_ports(self.registry.root).get(ds.contract.id)
-        if m is not None:
-            origin = {
-                "lake": "the local lake (a maintainer's copy)",
-                "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
-                "publisher": f"{ds.entry.publisher}, read live at {m.retrieved_at[:16]} UTC and not stored",
-                "private": f"the source's private store, copy {m.snapshot_id} (never published)",
-            }.get(m.origin, m.origin)
-        elif ds.entry.tier == "private":
-            origin = "not loaded yet: the source's private store, read when asked (never published)"
-        elif ds.entry.licence.redistribution:
-            origin = (
-                f"not loaded yet: the open data hub ({self.hub.url}) on first use"
-                if self.hub is not None
-                else "not loaded yet: no open data hub is configured (HDR_HUB)"
-            )
-        else:
-            origin = (
-                f"{ds.entry.publisher}, read live when asked (never stored)"
-                if self.fetch_at_run_time
-                else "not available: reading this publisher live is turned off"
-            )
+        origin = self._origin_label(ds, m)
         return {
             "data_from": origin,
             "contract_id": ds.contract.id,
@@ -2301,6 +2518,7 @@ class Engine:
             "output_port": port.name if port else None,
             "release_id": m.release_id if m else None,
             "release_ref": m.release_ref if m else None,
+            "release_commit": m.release_commit if m else None,
             "run_date": m.run_date if m else None,
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
@@ -2399,8 +2617,7 @@ class Engine:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
-        if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
-            self._distinct[key] = tuple(values)
+        self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
         return values
 
     def loaded_values(
@@ -2427,8 +2644,6 @@ class Engine:
         Read from the data, never downloaded, like loaded_values; one query for the rows and periods and one per
         flag column, kept per snapshot like distinct_values; a column the copy can't count is left out."""
         ds = self.registry.get(dataset_id)
-        if ds.contract.excerpt_only:
-            return self._text_profile(ds)
         m = self.manifests.get(dataset_id)
         key = (dataset_id, "", m.snapshot_id, m.release_ref) if m is not None else None
         if key is not None and key in self._profiles:
@@ -2486,25 +2701,6 @@ class Engine:
             self._profiles[(dataset_id, "", m.snapshot_id, m.release_ref)] = profile
         return profile
 
-    def _text_profile(self, ds: Dataset) -> dict[str, Any] | None:
-        """An excerpt-only text store counted from what its last read recorded, never from its text: the rows its
-        manifest counts, and its years from the partitions read (year=<year>); None until it has been read."""
-        from health_data_registry.private import partition_year
-
-        m = self._text_manifests.get(ds.id)
-        if m is None:
-            return None
-        years = sorted(
-            y for p in self._private_complete.get(ds.id, {}) if (y := partition_year(p)) is not None
-        )
-        dim = next((d.name for d in ds.semantic.dimensions if d.type == "time"), None)
-        periods = (
-            {dim: {"first": years[0], "last": years[-1], "count": len(years)}}
-            if years and dim is not None
-            else {}
-        )
-        return {"total_rows": m.row_count, "rows_by_flag": {}, "periods": periods}
-
     def _read_loaded(self, dataset_id: str, sql: str, timeout_s: float) -> list[tuple[Any, ...]] | None:
         """Rows of one read-only query over a copy already on this computer, or None when there is no copy or it
         can't be read in timeout_s. Never downloads or reads the publisher."""
@@ -2537,24 +2733,31 @@ class Engine:
     def query_sql(self, sql: str) -> dict[str, Any]:
         self.connect()
         available = {ds.id: ds.contract.column_names for ds in self.registry}
+        # Marts over sources' stored reads are tables too (derived_marts.py), read once their sources are loaded.
+        marts = derived_marts.marts()
+        available |= {name: frozenset(m["columns"]) for name, m in marts.items()}
+        never = {name: frozenset(m["never_added_across"]) for name, m in marts.items()}
         q: GuardedQuery = guard_sql(
             sql,
             allowed_tables=available,
             declared_joins=self.declared_joins,
             max_rows=None,  # every row (the maintainer's decision of 12 Dec 2026); a LIMIT the clinician wrote stays
             ordered=True,
-            non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
+            non_additive={ds.id: non_additive_columns(ds) for ds in self.registry} | never,
             additive={ds.id: additive_across(ds) for ds in self.registry},
             sum_rules=self.sum_rules(),
         )
-        for t in sorted(q.tables):
-            if t in self.registry.datasets and (ds := self.registry.get(t)).contract.excerpt_only:
-                # Checked before any table is brought in: such a store is never read for query_sql at all.
-                raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
+        read_marts = sorted(q.tables & marts.keys())
+        q = replace(q, tables=q.tables | {source for name in read_marts for source in marts[name]["sources"]})
+        mart_notes = [f"{name}: {marts[name]['note']}" for name in read_marts]
+        self._marts_read.update(read_marts)
         for t in sorted(q.tables):
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
-        cols, rows = self._run(q.sql, guarded=q)
+        if read_marts and not set(read_marts) <= {s.dataset_id for s in self._sources}:
+            self._reconnect()  # its sources were already loaded, so the view is not set up yet
+        result = self.run_guarded(q)
+        cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
         _note_read(
             [t for t in q.tables if t in self.registry.datasets], len(rows)
@@ -2563,23 +2766,26 @@ class Engine:
             ds = self.registry.get(ids[0])
             out = envelope(
                 ds, self.manifests[ids[0]], cols, rows, sql=q.sql, params=[],
-                method=" ".join(["Read-only SQL.", *q.notes]),
+                method=" ".join(["Read-only SQL.", *guard_notes]),
             )  # fmt: skip
+            out["caveats"] += mart_notes + not_incidence_caveats(ds, q.sql)
             return out
-        caveats: list[str] = []
+        caveats: list[str] = [*mart_notes]
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
             m = self.manifests[i]
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
+            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
             caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
+            caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
             "columns": cols,
             "rows": [list(r) for r in rows],
             "sql": q.sql,
             "sources": [_source(self.registry.get(i), self.manifests[i]) for i in ids],
-            "method": " ".join(["Read-only SQL across datasets.", *q.notes]),
+            "method": " ".join(["Read-only SQL across datasets.", *guard_notes]),
             "caveats": caveats,
         }
 
@@ -2588,43 +2794,110 @@ class Engine:
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
 
 
-EXCERPT_ONLY_NEXT_STEP = (
-    "Use find_prior_work to find these abstracts: it lists each one with its link and a short excerpt. Read the full "
-    "text at the link, on the publisher's own site."
-)  # the same next step as NEXT_STEPS["excerpt_only"], with where the text is read
+def not_incidence_caveats(ds: Dataset, sql: str) -> list[str]:
+    """For a query_sql answer that may read rows of a label the contract declares notIncidence (NNDSS: C. auris
+    screening), that declaration's reason, so it travels with any SQL figure from those rows, a rate over a Census
+    population included (issue #217). A query is taken to read them unless every SELECT that reads the table keeps
+    its condition column to other labels (= or IN with quoted labels); the reason is never guessed, only read from
+    the contract (registry.Dataset.not_incidence)."""
+    dim = ds.entry.conditions.dimension
+    if dim is None:
+        return []
+    column = ds.semantic.dimension(dim).column
+    declared = [label for label in ds.entry.conditions.labels if ds.not_incidence(label)]
+    if not declared:
+        return []
+    state = _label_read_state(sql, ds.id, column, {label_key(x) for x in declared})
+    if state == "no":
+        return []
+    out: list[str] = []
+    for label in declared:
+        beside = ds.incidence_counterpart(label)
+        if state == "named":
+            also = f" The incidence figure is '{beside}'; ask for it beside this one." if beside else ""
+            out.append(
+                f"'{label}' counts {ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} "
+                "contract's notIncidence), so a figure worked out from these rows, such as a rate per 100,000 "
+                f"people, is not new cases of disease.{also}"
+            )
+        else:
+            also = f" If your figure includes them, ask for '{beside}' as well." if beside else ""
+            out.append(
+                f"This query isn't limited to named conditions, so it may include '{label}' rows. Those count "
+                f"{ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} contract's "
+                f"notIncidence), not new cases of disease.{also} To leave them out, name the conditions with "
+                f"{column} = '...' or {column} IN (...)."
+            )
+    return out
 
 
-def excerpt_only_message(ds: Dataset) -> str:
-    """Why a table of text that may only be quoted briefly is not read, in plain words."""
-    names = ", ".join(c.name.replace("_", " ") for c in ds.contract.excerpt_only)
-    return (
-        f"{ds.entry.agency}'s terms let this server quote its {names} only briefly, so query_sql and the data tools "
-        f"never read it as a table. The full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
-    )
+def _label_read_state(sql: str, table: str, column: str, labels: set[str]) -> str:
+    """'named' when a SELECT explicitly names a label in `labels`, 'may' when a reference is unrestricted, else 'no'."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return "may"
+    saw_may = False
+    for select in tree.find_all(exp.Select):
+        all_tables = [t for t in select.find_all(exp.Table) if t.find_ancestor(exp.Select) is select]
+        reads = [t for t in all_tables if t.name.casefold() == table.casefold()]
+        if not reads:
+            continue
+        single = len(all_tables) == 1
+        where = select.args.get("where")
+        cond = where.this if where is not None else None
+        for ref in reads:
+            alias = (ref.alias or ref.name).casefold()
+            kept = _kept_labels(cond, column, alias, single)
+            if kept is None:
+                saw_may = True
+            elif kept & labels:
+                return "named"
+    return "may" if saw_may else "no"
 
 
-RESTRICTED_NOT_CHECKED = (
-    "isn't read by this server yet (its publisher's terms keep it out of the open data release, and this server "
-    "reads such a source only once it has passed the registry's automated test questions)"
-)
+def _may_read_labels(sql: str, table: str, column: str, labels: set[str]) -> bool:
+    """Whether some SELECT that reads `table` may take in rows whose `column` holds one of `labels` (label keys)."""
+    return _label_read_state(sql, table, column, labels) != "no"
 
 
-def restricted_not_checked_message(ds: Dataset) -> str:
-    """The clinician's refusal for a restricted source the hosted server doesn't read yet (its next step is
-    restricted_not_checked_step, printed under the decline's own heading)."""
-    return f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read."
+def _eq_or_in_labels(c: exp.Expr, column: str, alias: str, single_source: bool) -> set[str] | None:
+    if isinstance(c, exp.EQ):
+        col, values = (c.left, [c.right]) if isinstance(c.left, exp.Column) else (c.right, [c.left])
+    elif isinstance(c, exp.In) and not c.args.get("query"):
+        col, values = c.this, list(c.expressions)
+    else:
+        return None
+    if not (isinstance(col, exp.Column) and col.name.casefold() == column.casefold() and values):
+        return None
+    qualifier = col.table.casefold()
+    if qualifier:
+        if qualifier != alias:
+            return None
+    elif not single_source:
+        return None
+    if not all(isinstance(v, exp.Literal) and v.is_string for v in values):
+        return None
+    return {label_key(v.name) for v in values}
 
 
-def restricted_not_checked_step(ds: Dataset) -> str:
-    """Where a restricted source the hosted server doesn't read yet has its figures: the publisher's own page."""
-    return f"The figures are on {ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
-
-
-def restricted_not_checked(ds: Dataset) -> QueryRefused:
-    """The decline for a restricted source the hosted server doesn't read yet, with its next step."""
-    return QueryRefused(
-        "not_checked_yet", restricted_not_checked_message(ds), restricted_not_checked_step(ds)
-    )
+def _kept_labels(
+    condition: exp.Expr | None, column: str, alias: str = "", single_source: bool = True
+) -> set[str] | None:
+    """The label keys an AND of conditions keeps `column` to (column = 'x', or column IN ('x', 'y')), or None."""
+    if condition is None:
+        return None
+    kept: set[str] | None = None
+    parts = [condition]
+    while parts:
+        c = parts.pop().unnest()
+        if isinstance(c, exp.And):
+            parts += [c.left, c.right]
+            continue
+        these = _eq_or_in_labels(c, column, alias, single_source)
+        if these is not None:
+            kept = these if kept is None else kept & these
+    return kept
 
 
 # The key a row profile counts unflagged rows under (NULL and '' alike).
@@ -2667,6 +2940,7 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "data_from": m.origin,
         "release_id": m.release_id,
         "release_ref": m.release_ref,
+        "release_commit": m.release_commit,
         "release_contract_version": m.release_contract_version,
         "release_files": dict(m.release_files),
     }
@@ -2684,7 +2958,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    notes[:0] = standing_notes(ds)
+    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

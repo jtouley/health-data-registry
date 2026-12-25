@@ -9,7 +9,9 @@ Where the server reads each source from (query.Engine decides, in this order):
    The manifest sits beside the data, so this catches damage, not tampering.
 2. A redistributable source: the published release on the open data hub ($HDR_HUB, hf://datasets/<org>/<name>,
    read at an immutable release: pinned with @release-<run date>, or else the newest release tag; a branch such
-   as main is refused; a local directory stands in for the Hub in tests). Only the Parquet file a question needs
+   as main is refused; a local directory stands in for the Hub in tests). A release tag is resolved once to the
+   commit it names, every file is downloaded at that commit, and provenance records both, because a tag on the Hub
+   can be moved; a URL pinned to a full commit id is read at that commit. Only the Parquet file a question needs
    is downloaded, into a bounded local cache ($HDR_CACHE_MAX_GB, default 5, least recently used evicted), and it
    is checked against the release manifest's sha256 before use, and again each time the server reconnects. A
    release built with another contract version than the installed contract is refused (fail closed), unless a
@@ -45,7 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from health_data_registry import deadline, golive
-from health_data_registry.build_manifest import BUILD_ID, SHA256
+from health_data_registry.build_manifest import BUILD_ID, SHA256, BuildManifestError, read_manifest
 from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -133,6 +135,11 @@ def is_immutable_ref(rev: str) -> bool:
     return bool(RELEASE_TAG.fullmatch(rev) or _COMMIT.fullmatch(rev))
 
 
+def full_commit(rev: str | None) -> str | None:
+    """`rev` when it is a full commit id, else None (a tag, or nothing): what provenance records as the commit."""
+    return rev if rev is not None and _COMMIT.fullmatch(rev) else None
+
+
 def _release_order(tag: str) -> tuple[str, int]:
     date, _, n = tag.removeprefix("release-").partition(".")
     return date, int(n or 1)
@@ -153,7 +160,12 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     notes = [str(n) for n in snapshot.get("notes") or []]
     silver = snapshot.get("silver") or {}
     unlisted = {str(k): tuple(str(c) for c in v) for k, v in (silver.get("unlisted_codes") or {}).items()}
-    report = StagingReport(row_count=int(silver.get("row_count") or 0), unlisted_codes=unlisted)
+    report = StagingReport(
+        row_count=int(silver.get("row_count") or 0),
+        unlisted_codes=unlisted,
+        problems=tuple((str(c), str(r), int(n)) for c, r, n in silver.get("problems") or []),
+        absent=tuple(str(f) for f in silver.get("absent") or []),
+    )
     return notes + [n for n in report.notes() if n not in notes]
 
 
@@ -374,7 +386,8 @@ def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, 
     """The build a source's release entry names ({build_id, manifest, sha256}), as the release states it: (None,
     None) for a release made before build manifests. A build that is not a build id and a sha256, or that differs
     from the release's own `build` or from the sha256 its file list gives build.json, is refused (HubError), so
-    provenance never repeats a claim the release contradicts."""
+    provenance never repeats a claim the release contradicts. Hub.snapshot then checks build.json itself
+    (Hub.checked_build)."""
     build = sm.get("build")
     if build is None:
         return None, None
@@ -397,13 +410,22 @@ def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, 
     return build_id, sha
 
 
+BAD_BUILD = (
+    "The hub release's build record (build.json) is damaged or is not the one its manifest names, so its sources "
+    "were not used. Ask the maintainer to publish the release again."
+)
+BUILD_FILE = "build.json"
+
+
 @dataclass
 class Hub:
     """One open data hub, read at an immutable release.
 
     An unpinned hub URL is resolved to its newest release-<run date> tag, never to a moving branch; a pin to
     anything but a release tag or a full commit id is refused, because answers from it could not be reproduced.
-    The resolved reference is recorded in every result's provenance.
+    A Hub tag can be moved, so a release tag is resolved once to the commit it names (list_repo_refs) and every
+    file is downloaded at that commit, into a cache folder named by the commit. The tag and the commit are recorded
+    in every result's provenance (release_ref, release_commit). A local release directory has no commit.
     """
 
     url: str
@@ -412,6 +434,8 @@ class Hub:
     api: Any = field(default=None, repr=False)  # a huggingface_hub.HfApi; None builds one without a token
     _release: dict[str, Any] | None = field(default=None, repr=False)
     _rev: str | None = field(default=None, repr=False)
+    _commit: str | None = field(default=None, repr=False)  # the commit _rev names (remote hubs only)
+    _build: dict[str, Any] | None = field(default=None, repr=False)  # build.json, checked (checked_build)
     # Files this hub handed to a reader (a DuckDB view reads them by path). They are counted in the registry
     # shared by every Hub on this cache (_IN_USE) and never evicted until release_files() gives them back.
     _in_use: set[Path] = field(default_factory=set, repr=False)
@@ -481,14 +505,86 @@ class Hub:
         return self.url.startswith(HF_PREFIX)
 
     def revision(self) -> str:
-        """The immutable reference this hub is read at (resolved once)."""
-        if self._rev is not None:
-            return self._rev
+        """The immutable reference this hub is read at (resolved once): a release tag, or a pinned full commit id."""
+        return self._rev if self._rev is not None else self._resolve()
+
+    def commit(self) -> str | None:
+        """The commit the release is read at (resolved once with revision()); None for a local release directory."""
+        if self._rev is None:
+            self._resolve()
+        return self._commit
+
+    def _tag_cache_path(self, repo: str) -> Path:
+        return self.cache / "hub" / repo.replace("/", "--") / ".tag-commits.json"
+
+    def _read_cached_tags(self, repo: str) -> dict[str, str]:
+        path = self._tag_cache_path(repo)
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            str(k): str(v)
+            for k, v in raw.items()
+            if isinstance(k, str) and isinstance(v, str) and _COMMIT.fullmatch(v)
+        }
+
+    def _save_cached_tag(self, repo: str, tag: str, commit: str) -> None:
+        path = self._tag_cache_path(repo)
+        tags = self._read_cached_tags(repo)
+        tags[tag] = commit
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(tags, sort_keys=True), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _cached_tag_fallback(self, repo: str, rev: str | None) -> tuple[str, str] | None:
+        cached = self._read_cached_tags(repo)
+        base = self.cache / "hub" / repo.replace("/", "--")
+        if rev is not None:
+            commit = cached.get(rev)
+            return (rev, commit) if commit and (base / commit).is_dir() else None
+        available = [t for t, c in cached.items() if (base / c).is_dir()]
+        newest = newest_release(available)
+        return (newest, cached[newest]) if newest is not None else None
+
+    def _resolve_remote_tag(self, repo: str, rev: str | None) -> tuple[str, str]:
+        try:
+            tags = self._release_tags(repo, f"find release {rev}" if rev else "find its newest release")
+        except HubError as e:
+            if e.code == "hub_unreachable" and (fallback := self._cached_tag_fallback(repo, rev)) is not None:
+                return fallback
+            raise
+        newest = rev if rev is not None else newest_release(list(tags))
+        if newest is None:
+            raise HubError(
+                "no_release",
+                f"The open data hub ({self.url}) has no published release yet, so there is no data to read from "
+                "it. Nothing was guessed. Try again after the first release, or use get_provenance and "
+                "list_sources to see what this server covers.",
+            )
+        commit = tags.get(newest)
+        if not (isinstance(commit, str) and _COMMIT.fullmatch(commit)):
+            raise HubError(
+                "release_not_found",
+                f"The open data hub ({self.url}) has no release {newest}, so nothing was read from it. Run the "
+                "Something's wrong helper: it shows how to point the tool at a dated release, or at the newest "
+                "one.",
+            )
+        self._save_cached_tag(repo, newest, commit)
+        return newest, commit
+
+    def _resolve(self) -> str:
+        """Set the reference and its commit together, once both are known (a failed lookup leaves neither)."""
         if not self.is_remote:
-            self._rev = str(self.release().get("tag") or "")
-            if not RELEASE_TAG.fullmatch(self._rev):
+            tag = str(self.release().get("tag") or "")
+            if not RELEASE_TAG.fullmatch(tag):
                 raise HubError("not_a_release", f"The hub copy at {self.url} is not a tagged release.")
-            return self._rev
+            self._rev = tag
+            return tag
         repo, rev = _split(self.url)
         if rev is not None:
             if not is_immutable_ref(rev):
@@ -498,8 +594,15 @@ class Hub:
                     "reproduced. Run the Something's wrong helper: it shows how to point the tool at a dated "
                     "release, or at the newest one.",
                 )
-            self._rev = rev
-            return rev
+            if _COMMIT.fullmatch(rev):  # a full commit id: read at that commit, with no tag
+                self._rev = self._commit = rev
+                return rev
+        tag, commit = self._resolve_remote_tag(repo, rev)
+        self._rev, self._commit = tag, commit
+        return tag
+
+    def _release_tags(self, repo: str, why: str) -> dict[str, Any]:
+        """The hub's tags, each with the commit it names now (bounded by the hosted call's deadline)."""
         try:
             api = self.api
             if api is None:
@@ -508,30 +611,21 @@ class Hub:
                 api = HfApi(token=False)  # public datasets: no sign-in, ever
             # Bounded by the hosted call's deadline: a slow lookup never holds the engine past it.
             refs = deadline.bounded(lambda: api.list_repo_refs(repo, repo_type="dataset"))
-            tags = [t.name for t in refs.tags]
+            return {str(t.name): getattr(t, "target_commit", None) for t in refs.tags}
         except deadline.DeadlineExceeded:
             raise
         except Exception as e:  # noqa: BLE001 - every lookup failure becomes one plain refusal
             raise HubError(
                 "hub_unreachable",
-                f"The open data hub ({self.url}) could not be reached to find its newest release. Check the "
-                "internet connection and try again.",
+                f"The open data hub ({self.url}) could not be reached to {why}. Check the internet connection "
+                "and try again.",
             ) from e
-        newest = newest_release(tags)
-        if newest is None:
-            raise HubError(
-                "no_release",
-                f"The open data hub ({self.url}) has no published release yet, so there is no data to read from "
-                "it. Nothing was guessed. Try again after the first release, or use get_provenance and "
-                "list_sources to see what this server covers.",
-            )
-        self._rev = newest
-        return newest
 
     def _cache_dir(self) -> Path:
         if self.is_remote:
             repo, _ = _split(self.url)
-            return self.cache / "hub" / repo.replace("/", "--") / self.revision()
+            # Keyed by the commit, not the tag: a moved tag never reuses files cached under its old commit.
+            return self.cache / "hub" / repo.replace("/", "--") / str(self.commit())
         return self.cache / "hub" / "local" / Path(self.url).resolve().name
 
     def fetch(self, path_in_repo: str) -> Path:
@@ -540,7 +634,8 @@ class Hub:
             from huggingface_hub import hf_hub_download
 
             repo, _ = _split(self.url)
-            rev = self.revision()
+            # Every file at the one commit the release tag named when it was resolved.
+            rev = str(self.commit())
             local_dir = str(self._cache_dir())
             # On the hosted server the whole download, not only its start, ends by the call's deadline: past it the
             # call answers in plain words and the download finishes (or fails) on its own, holding no engine lock.
@@ -562,11 +657,15 @@ class Hub:
             except deadline.DeadlineExceeded:
                 raise
             except Exception as e:  # noqa: BLE001 - every download failure becomes one plain refusal
-                raise HubError(
-                    "hub_unreachable",
-                    f"The open data hub ({self.url}) could not be reached to download {path_in_repo}. Check the "
-                    "internet connection and try again; nothing was changed on this computer.",
-                ) from e
+                cached = Path(local_dir) / path_in_repo
+                if cached.is_file():
+                    got = cached
+                else:
+                    raise HubError(
+                        "hub_unreachable",
+                        f"The open data hub ({self.url}) could not be reached to download {path_in_repo}. Check the "
+                        "internet connection and try again; nothing was changed on this computer.",
+                    ) from e
         else:
             src = Path(self.url) / path_in_repo
             if not src.is_file():
@@ -624,6 +723,35 @@ class Hub:
             )
         return None
 
+    def checked_build(self, rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
+        """The build a source's release entry names (release_build), once build.json itself is checked: downloaded
+        once per release, its sha256 is the one the release lists, its layout is a build manifest's, its build id
+        is the hash of its pinned part (build_manifest.read_manifest), it is the build the release names, and it
+        passed the release gate. Anything else is refused (HubError hub_bad_build). (None, None) for a release made
+        before build manifests: nothing is downloaded."""
+        build_id, sha = release_build(rel, sm)
+        if build_id is None:
+            return None, None
+        if self._build is None:
+            local = self.fetch(BUILD_FILE)
+            try:
+                if sha256_file(local) != sha:
+                    raise BuildManifestError("build.json does not match its sha256 in manifest.json")
+                doc = read_manifest(local)
+                if doc["build_id"] != build_id or doc["verdict"].get("status") != "pass":
+                    raise BuildManifestError("build.json is not the passed build the release names")
+            except (BuildManifestError, OSError) as e:
+                logging.getLogger("health_data_registry.ops").warning(
+                    "hub release build.json refused: %s", type(e).__name__
+                )
+                with contextlib.suppress(OSError):
+                    local.unlink()  # never kept: the next question downloads it afresh
+                raise HubError("hub_bad_build", BAD_BUILD) from e
+            self._build = doc
+        if self._build["build_id"] != build_id:
+            raise HubError("hub_bad_build", BAD_BUILD)
+        return build_id, sha
+
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
@@ -665,13 +793,14 @@ class Hub:
         allowed = set(Manifest.__dataclass_fields__)
         snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
         files = {f"{ds.id}/{k}": str(v["sha256"]) for k, v in (sm.get("files") or {}).items()}
-        build_id, build_sha = release_build(rel, sm)
+        build_id, build_sha = self.checked_build(rel, sm)
         m = Manifest(
             **{
                 **snap,
                 "origin": "hub",
                 "release_id": str(rel.get("release_id", "")),
                 "release_ref": ref,
+                "release_commit": self.commit(),
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,

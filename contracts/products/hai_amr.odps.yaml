@@ -29,26 +29,28 @@ description:
     their marts are hand-written and not keyed to the conformed dimensions, and a view reads only a generated mart.
     Every contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, healthcare-associated-infections, antimicrobial-resistance, c-difficile, candida-auris]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nhsn_ar_hai
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_nhsn_ar_hai
   - name: fct_cdc_haicviz_cdi
     version: 0.1.0
     contractId: fct_cdc_haicviz_cdi
   - name: fct_cdc_arln_cauris
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_arln_cauris
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.5.0
     contractId: fct_cdc_nndss_weekly
+# END generated ports
 outputPorts:
   - name: nhsn_percent_resistant
     description: >-
       Percent of tested isolates resistant, with CDC's 95% interval, by phenotype, year and place, among pathogens
       from central line, catheter and surgical site infections reported to NHSN.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: nhsn_percent_resistant
     customProperties:
       - {property: firstPort, value: true}
@@ -64,14 +66,14 @@ outputPorts:
       C. auris isolates the AR Lab Network tested against each antifungal, the resistant isolates and the share
       resistant, by year and place.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cauris_arln_resistance
   - name: cauris_nndss_weekly
     description: >-
       Weekly provisional C. auris clinical cases and screening cases by state, New York City and territory (CDC
       NNDSS), each its own series, with CDC's flag and what it means.
     type: tables
-    version: 0.1.1
+    version: 0.4.0
     contractId: cauris_nndss_weekly
 customProperties:
   - property: question

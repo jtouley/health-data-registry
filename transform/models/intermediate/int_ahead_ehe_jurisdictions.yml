@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
-    contract_version: 0.1.0
+    contract_version: 0.3.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -642,3 +642,11 @@ models:
     description: 'Always false: the contract declares that this table has no total rows.'
     meta:
       derived_from_contract: true
+  - name: period_status
+    data_type: varchar
+    description: 'How final the publisher says this row is: the status its notes give this period, applied only
+      when the file''s hash still matches the copy those notes were read from.'
+    meta:
+      derived_from_contract: true
+    data_tests:
+    - not_null
