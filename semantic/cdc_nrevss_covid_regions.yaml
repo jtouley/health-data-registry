@@ -28,11 +28,8 @@ metrics:
     newest_release: release
 series:
   - condition: "COVID-19"
-    label: "COVID-19 percent of NAAT tests positive (NREVSS, United States and HHS regions)"
+    label: "COVID-19 percent of NAAT tests positive (NREVSS, national and regional)"
     metric: weekly_percent_tests_positive
     measure: percent
     location_dimension: place
     time_dimension: week_ending
-    # A percent of tests positive, not a measure of how much COVID-19 there is: a plain question about COVID-19 (or
-    # about its variants) doesn't get it unasked. A question that names this source does.
-    asked_with: ["positivity", "positive", "test", "tests", "testing", "NAAT", "laboratory", "NREVSS"]
