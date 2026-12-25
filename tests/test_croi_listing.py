@@ -23,6 +23,8 @@ from typing import Any
 import pytest
 
 from health_data_registry import access, listing, private, private_listing, tools
+from health_data_registry import crawl as crawl_mod
+from health_data_registry import fetch as fetch_mod
 from health_data_registry.adapters import html, html_table
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
@@ -1007,3 +1009,28 @@ def test_a_year_whose_every_page_is_gone_is_not_stored(
         site.pages[page_url(i)] = 404
     run = crawl(catalogue, tmp_path, site)
     assert not run.finished and stores(tmp_path) == {}
+
+
+def test_a_retry_is_charged_to_the_slices_request_budget(
+    tmp_path: Path, catalogue: Registry, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#942: the budget counts HTTP attempts, so a struggling host can't stretch a slice. The retry under way is
+    finished; the next request is refused."""
+    site = Site(3)
+    calls: list[str] = []
+
+    def busy_once(url: str, **kw: Any) -> fetch_mod.FetchResult:
+        calls.append(url)
+        if len(calls) == 1:
+            raise fetch_mod.FetchRefused("http_error", "status 503", status=503)
+        got = site(url)
+        return fetch_mod.FetchResult(
+            url=url, final_url=url, status=200, content=got.content, content_type="text/html",
+            sha256=got.sha256, retrieved_at=got.retrieved_at,
+        )  # fmt: skip
+
+    monkeypatch.setattr(fetch_mod, "fetch", busy_once)
+    get = crawl_mod.fetcher(catalogue, sleep=clock.sleep, robots=False)
+    run = private_listing.crawl_into_private(catalogue, tmp_path, INDEX, [YEAR], get=get, max_requests=2)
+    assert calls == [listing_url(1), listing_url(1)]  # the listing page and its retry spend both
+    assert run.requests == 2 and run.years[0].code == "slice_spent"

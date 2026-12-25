@@ -581,7 +581,7 @@ def fetcher(
     deadline.DeadlineExceeded instead of retrying past it.
     """
     from health_data_registry import deadline
-    from health_data_registry.access import redact_url
+    from health_data_registry.access import charge_retry, redact_url
     from health_data_registry.fetch import FetchRefused, fetch
 
     limits = _ingesting(registry, log)
@@ -730,6 +730,8 @@ def fetcher(
             try:
                 budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
                 sent = True
+                if slow or limited:
+                    charge_retry()  # a slice's request budget counts every attempt (access.RequestBudget)
                 r = one(url, budget, bound, request)
             except deadline.DeadlineExceeded as e:
                 if sent or not (

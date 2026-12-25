@@ -216,7 +216,7 @@ CROI is catalogued as config on the crawler factory (ADR 0016): `croi_abstracts_
 are `html_table` listings with identical source blocks, so one crawl fills both private stores
 (`private_listing.py`). CROI's robots.txt asks for 120 s between requests, and the catalog's `min_interval_s: 120`
 is a floor (config can only slow the pace), so a conference year (about 1,400 requests) takes about 47 hours. The
-crawl runs in slices: each run is one job that sends at most `max_requests` requests (default
+crawl runs in slices: each run is one job that sends at most `max_requests` requests, retries counted (default
 `listing_max_requests`, 140, about 4.7 h), under a 360-minute job timeout. Four slices a day finish a year in about two days.
 
 Each run:

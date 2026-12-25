@@ -1192,7 +1192,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
     ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
-    ig.add_argument("--max-requests", type=int, help="one slice of a listing crawl (default: the config's)")
+    ig.add_argument(
+        "--max-requests",
+        type=int,
+        help="one slice of a listing crawl: the most requests to send, retries after a busy or slow answer included (default: the config's)",
+    )
     ig.add_argument("--no-store", action="store_true", help="read without restoring or keeping anything")
     fp = sub.add_parser(
         "fill-private",
@@ -1281,7 +1285,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     cl.add_argument(
         "--max-requests", type=int, default=None,
-        help="send at most this many requests this run, then stop with everything kept (the next run carries on)",
+        help="send at most this many requests this run, retries after a busy or slow answer counted, then stop with everything kept (the next run carries on)",
     )  # fmt: skip
     po = sub.add_parser(
         "publication-outlook",

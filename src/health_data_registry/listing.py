@@ -27,7 +27,8 @@ so it is built to stop and resume without losing or repeating work, and to build
 - **Kept across catalog changes.** A saved page is the publisher's bytes, so no change to how it is read discards
   it. A finished partition checks its listing's total once a run, and opens again when it has changed; a total that
   moves during a crawl restarts the listing walk, keeping the items already read.
-- **Slices.** A run may be given a request budget (``access.RequestBudget``, ``Read.requests``): when it is spent
+- **Slices.** A run may be given a request budget (``access.RequestBudget``, ``Read.requests``; every attempt counts,
+  retries too): when it is spent
   the crawl stops between two requests, before the next is sent, with ``SliceSpent`` (a ``CrawlIncomplete``), its
   checkpoints already saved, so a scheduled job ends inside its time limit and the next run carries on.
 - **The pace survives restarts.** One crawler per host for this user (``access.HostLock``); the time of each
@@ -43,6 +44,7 @@ import json
 import re
 import time
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -280,7 +282,8 @@ class PacedGetter:
                 self.sleep(left)
         self.store.save(PaceState(host=host, last_request_at=self.clock(), pace_s=pace))  # before sending
         try:
-            return self.read.get(url)
+            with nullcontext() if self.budget is None else self.budget.charging():  # retries are charged too
+                return self.read.get(url)
         except FetchRefused as e:
             location = getattr(e, "location", None)
             if e.code != "too_many_redirects" or location is None or redirects <= 0:
