@@ -15,6 +15,9 @@ description:
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf", description: "CDC's 2024 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+context:
+  instructions: "Yearly figures on invasive Haemophilus influenzae disease from CDC's ABCs surveillance. ABCs collects cases in surveillance areas in 10 states, not the whole country. Rates, counts and figures labelled Percent share one table."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -27,6 +30,35 @@ schema:
     logicalType: object
     description: "Long table: one published figure for invasive Haemophilus influenzae disease (the table has no place column; rates are for the ABCs surveillance areas, a catchment of selected counties) per year x topic x view x stratum, with its unit."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from the topic (every topic has one unit on 2026-12-11), so it is not part of the key."
+    context:
+      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case or death rate is viewby 'Overall' with an empty viewby2. In topic 'Serotypes', view 'a through f' holds Hia to Hif and view 'Overall' holds Hib, Non-b and Non-typeable. Serotype by age is topic 'Age and Serotypes', for 2024 only. Syndrome figures are labelled Percent and run from 0 to 1."
+      constraints:
+        - id: catchment-not-nation
+          constraint: "Do not present a rate as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
+        - id: count-area-not-stated
+          constraint: "Do not call a count of cases, deaths or survivals the surveillance areas' own count without saying that CDC's table does not say which area it is for, and that CDC's 2024 report prints the 2024 case and death figures as national estimates."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf"}
+        - id: hib-listed-twice
+          constraint: "Do not add the two serotype views without saying that Hib is counted twice."
+        - id: strata-not-added
+          constraint: "Do not add rates or shares across topics, age, race or sex groups, serotypes or syndromes without saying that the sum is not a figure CDC publishes."
+        - id: percent-scale-not-stated
+          constraint: "Do not turn a figure labelled Percent into a percentage without saying that CDC's table does not state its scale."
+        - id: race-groups-may-count-hispanic
+          constraint: "Do not read a race group (Black, White, Other races) as non-Hispanic without saying that CDC does not say whether it counts Hispanic patients."
+        - id: trend-with-publisher-caution
+          constraint: "Do not report a trend over the years without saying that CDC advises caution, because the surveillance areas and methods changed."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/uxwq-vny5.json"}
+      verifiedStatements:
+        - question: "What was the rate of invasive H. influenzae disease in the ABCs areas in 2024?"
+          answer: "SELECT year, value FROM cdc_abcs_haemophilus_influenzae WHERE topic = 'Case rates' AND viewby = 'Overall' AND viewby2 IS NULL AND year = 2024"
+        - question: "What were the Hib, non-b and non-typeable disease rates in 2024?"
+          answer: "SELECT viewby2, value FROM cdc_abcs_haemophilus_influenzae WHERE topic = 'Serotypes' AND viewby = 'Overall' AND year = 2024 ORDER BY viewby2"
+        - question: "Has Hib disease changed since 1997?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/uxwq-vny5.json"}
     customProperties:
@@ -237,8 +269,8 @@ customProperties:
   - property: openQuestions
     value:
       - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure?"
-      - "Syndromes are labelled Percent, but on 2026-12-11 every value lay between 0.043 and 0.599 and each year's five syndromes add to between 0.989 and 1.037: proportions of cases, not percents. Are they proportions (so 0.43 means 43%)? Until confirmed, they are kept exactly as sent, described as proportions as published, and never multiplied by 100."
-      - "Are the counts (Total cases, Number of deaths, Number of survivals) cases counted in the surveillance areas, or CDC's estimated numbers for the United States? The dataset description says ABCs reports describe 'the specific methodology used to calculate rates and estimated numbers in the United States', the counts run to thousands (2,980 to 8,170 cases a year) and are mostly multiples of 5 or 10, and 8,170 cases in 2024 is about the 2024 overall rate (2.4 per 100,000) applied to the US population. Until confirmed, nothing calls them counted cases or names them the United States' figures."
+      - "Syndromes are labelled Percent, but on 2026-12-11 every value lay between 0.043 and 0.599 and each year's five syndromes add to between 0.989 and 1.037: proportions of cases, not percents. Are they proportions (so 0.43 means 43%)? Until confirmed, they are kept exactly as sent, described as proportions as published, and never multiplied by 100. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25) prints a 2024 syndrome table marked 'Percent of cases' with 56.2 for bacteremia with pneumonia and 8.8 for meningitis, where this table's 2024 rows hold 0.562 and 0.088. A maintainer decides whether the scale is declared."
+      - "Are the counts (Total cases, Number of deaths, Number of survivals) cases counted in the surveillance areas, or CDC's estimated numbers for the United States? The dataset description says ABCs reports describe 'the specific methodology used to calculate rates and estimated numbers in the United States', the counts run to thousands (2,980 to 8,170 cases a year) and are mostly multiples of 5 or 10, and 8,170 cases in 2024 is about the 2024 overall rate (2.4 per 100,000) applied to the US population. Until confirmed, nothing calls them counted cases or names them the United States' figures. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25) prints this table's 2024 figures under 'National Estimates of Invasive Disease': 'Total Cases: 8,170 (2.4/100,000 population)' and 'Deaths: 880 (0.26/100,000 population)'. That is one year's report: whether every year's counts are national estimates is for a maintainer to decide."
       - "Are the rates crude rates for the surveillance areas, or projected to the United States? Until confirmed, nothing here is called a national rate."
       - "The strata and their total rows: do the age, race and sex groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
       - "The serotype groups: does Non-b mean the encapsulated serotypes a, c, d, e and f (excluding non-typeable)? Hib is published twice for each year, under 'a through f' and under Overall; are the two always the same figure? Not stated; the groups are never added to the serotypes or to each other."

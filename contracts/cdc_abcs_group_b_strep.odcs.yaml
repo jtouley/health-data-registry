@@ -15,6 +15,9 @@ description:
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf", description: "CDC's 2024 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+context:
+  instructions: "Yearly figures on invasive group B Streptococcus disease from CDC's ABCs surveillance. ABCs collects cases in surveillance areas in 10 states, not the whole country. Rates, counts and figures labelled Percent share one table."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -27,6 +30,41 @@ schema:
     logicalType: object
     description: "Long table: one published figure for invasive group B Streptococcus disease from ABCs (the table has no place column) per year x topic x view x stratum, with its unit."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby2 (inside Serotypes and ALPH, Number of isolates is Counts and every other stratum is Percent; inside Antibiotic resistance, the view Number of isolates is Counts), so it is not part of the key."
+    context:
+      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case rate is topic 'Case rates', viewby 'Overall', empty viewby2. Death rates are topic 'Death Rates' to 2018 and 'Death rates' from 2019. In Syndromes, Serotypes, ALPH and Antibiotic resistance, viewby 'Overall' means all patients and viewby2 names the syndrome, serotype, protein group or drug. Figures labelled Percent run from 0 to 1 as published."
+      constraints:
+        - id: catchment-not-nation
+          constraint: "Do not present a rate as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
+        - id: count-area-not-stated
+          constraint: "Do not call a count of cases, deaths or survivals the surveillance areas' own count without saying that CDC's table does not say which area it is for, and that CDC's 2024 report prints the 2024 case and death figures as national estimates."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf"}
+        - id: infant-onset-rate-unit
+          constraint: "Do not give an infant early-onset or late-onset rate as per 100,000 population without saying that CDC's 2024 report prints the same 2024 figures as per 1,000 live births."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf"}
+        - id: strata-not-added
+          constraint: "Do not add rates or shares across topics, age, race or onset groups, serotypes, protein groups or antibiotics without saying that the sum is not a figure CDC publishes."
+        - id: percent-scale-not-stated
+          constraint: "Do not turn a figure labelled Percent into a percentage without saying that CDC's table does not state its scale."
+        - id: death-rate-two-labels
+          constraint: "Do not join 'Death Rates' and 'Death rates' into one trend without saying that CDC does not say they are one series."
+        - id: zero-resistance-not-explained
+          constraint: "Do not read a zero antibiotic share in the early years as no resistance without saying that CDC does not say whether the drug was tested."
+        - id: race-groups-may-count-hispanic
+          constraint: "Do not read a race group (Black, White, Other races) as non-Hispanic without saying that CDC does not say whether it counts Hispanic patients."
+        - id: trend-with-publisher-caution
+          constraint: "Do not report a trend over the years without saying that CDC advises caution, because the surveillance areas and methods changed."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/95m5-agj4.json"}
+      verifiedStatements:
+        - question: "What was the rate of invasive group B strep in the ABCs areas in 2024?"
+          answer: "SELECT year, value FROM cdc_abcs_group_b_strep WHERE topic = 'Case rates' AND viewby = 'Overall' AND viewby2 IS NULL AND year = 2024"
+        - question: "What were the early-onset and late-onset disease rates in infants in 2024?"
+          answer: "SELECT viewby2, value FROM cdc_abcs_group_b_strep WHERE topic = 'Case rates' AND viewby = 'Infants, early and late-onset' AND year = 2024 ORDER BY viewby2"
+        - question: "What share of group B strep isolates are not susceptible to clindamycin?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/95m5-agj4.json"}
     customProperties:
@@ -244,8 +282,8 @@ customProperties:
   - property: openQuestions
     value:
       - "Every figure labelled Percent lies between 0 and 1 (2,299 rows, largest 0.853, 2026-12-11), as if a share of 1 rather than out of 100. Is 0.245 a share (24.5%) or 0.245%? Until CDC confirms, every value is shown as sent, never rescaled, and described as labelled Percent."
-      - "The infant early-onset and late-onset case rates (viewby Infants, early and late-onset, Early-onset, by race and Late-onset, by race) are about 0.1 to 0.3 and labelled Per 100,000 population, while the under-1 age group is near 38 per 100,000 in the same year. Are they per 1,000 live births, per 100,000 population, or another unit? Until confirmed they are never compared with the other rates."
-      - "The counts of cases, deaths and survivals (about 28,000 cases in 2024) are far larger than the surveillance areas' rate would give. CDC's description says ABCs reports calculate estimated numbers in the United States. Are these counts national estimates or the areas' own counts? Until confirmed the counts are described as published, never as the areas' own or as national."
+      - "The infant early-onset and late-onset case rates (viewby Infants, early and late-onset, Early-onset, by race and Late-onset, by race) are about 0.1 to 0.3 and labelled Per 100,000 population, while the under-1 age group is near 38 per 100,000 in the same year. Are they per 1,000 live births, per 100,000 population, or another unit? Until confirmed they are never compared with the other rates. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf, read 2026-12-25) prints 'Rates are per 1,000 live births for ABCs areas' over early-onset and late-onset rates that equal this table's 2024 rows (all races 0.15 and 0.20; Black 0.34 and 0.22; White 0.10 and 0.17; Other 0.11 and 0.27). A maintainer decides whether the unit of these rows is declared as per 1,000 live births."
+      - "The counts of cases, deaths and survivals (about 28,000 cases in 2024) are far larger than the surveillance areas' rate would give. CDC's description says ABCs reports calculate estimated numbers in the United States. Are these counts national estimates or the areas' own counts? Until confirmed the counts are described as published, never as the areas' own or as national. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf, read 2026-12-25) prints this table's 2024 figures under 'National Estimates of Invasive Disease': 'Early-Onset Cases: 540 (0.15/1,000 live births)', 'Late-Onset Cases: 710 (0.2/1,000 live births)', 'Total Cases: 28,250 (8.3/100,000 population)' and 'Deaths: 1,760'. That is one year's report: whether every year's counts are national estimates is for a maintainer to decide."
       - "What does topic ALPH mean, and what are its groups (ALP1, ALP23, ALPHA, RIB, neg)? Not defined in the data or its metadata. The labels suggest alpha-like surface proteins of group B Streptococcus, but that is not stated; a maintainer adds the meaning from CDC's ABCs reports."
       - "Death Rates (1997 to 2018) and Death rates (2019 to 2024) never overlap in a year. Is this one topic relabelled in 2019? Both are kept as sent and read as separate topics until confirmed; no metric joins them."
       - "Other labels CDC writes two ways: group B Streptococcus and Group B Streptococcus (bacteria); Number of survivals and Number of Survivals (2023 and 2024); Adults, ≥ 65 years old and Adults, ≥65 years old; the count view Overall (to 2019) and ALL (from 2020). Is each pair one meaning? All are kept as sent."
