@@ -631,6 +631,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_rsv_burden_estimates
+    description: CDC's preliminary modelled ranges of cumulative US RSV outpatient visits, hospitalizations and deaths (no illnesses) since the start of each respiratory season.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_rsv_burden_estimates
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_rsvnet_clinical
     description: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
