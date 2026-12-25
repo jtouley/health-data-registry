@@ -78,7 +78,8 @@ token. A restricted source (WHO GHO, under WHO's Terms and Conditions for datase
 maintainers' lake: `live.py` reads it from the publisher per question, keeps the parsed records in memory for at
 most 10 minutes, and every answer carries the attribution, licence and terms URL. `refresh --all` skips it. The server reads
 only an immutable release: `HDR_HUB=hf://datasets/<org>/<name>@release-<run date>` pins one, and an unpinned
-hub resolves to its newest `release-*` tag, recorded in every result; a branch such as `main` is refused. A
+hub resolves to its newest `release-*` tag (the hosted server: the newest it can read,
+[hosting.md](hosting.md)), recorded in every result; a branch such as `main` is refused. A
 release built with a different contract version than the installed one is refused unless a maintainer's
 decision in force lets the installed contract read the exact contract text the release was built with
 ([Contract versions and owner decisions](#contract-versions-and-owner-decisions)). Published tags never move: a

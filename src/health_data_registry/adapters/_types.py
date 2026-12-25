@@ -104,6 +104,13 @@ register(
 )  # fmt: skip
 register(
     AdapterType(
+        "eutils", CONFIG_MODELS["eutils"], None, None, accept="application/xml, application/json",
+        checks_layout_on_read=True, runner="harvest",
+        selects_by_term=True, build_command="health-data-registry ingest {source} --years <year>",
+    )
+)  # fmt: skip
+register(
+    AdapterType(
         "doi", CONFIG_MODELS["doi"], None, None, checks_layout_on_read=True, runner="harvest",
         host_is_publisher=False, build_command="health-data-registry harvest-doi {conference} --year <year>",
     )

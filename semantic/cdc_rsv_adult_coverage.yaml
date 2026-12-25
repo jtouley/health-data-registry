@@ -10,7 +10,8 @@ covers_ages: {groups: [adult], said: "adults 50 and older"}
 # 0.3.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
-version: 0.4.0
+# 0.5.0: CDC's race and ethnicity groups within each series' age group, declared as a breakdown.
+version: 0.5.0
 vaccination_coverage: [weekly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
@@ -63,3 +64,13 @@ breakdowns:
     dimension: age
     own_groups: true
     source: "the contract's age_group column (CDC's 'Age Group')"
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_kind: "Race and Ethnicity"}
+    # The RSV series don't pin group (the contract doesn't record what CDC writes there on its Overall rows), so the
+    # breakdown names the metric it applies to; without this map applies_to would match no series. The metric is the
+    # same, read for one group.
+    metrics: {weekly_vaccination_coverage: weekly_vaccination_coverage}
+    # The group comes before the series' long method aside, so it is read with the age group it sits in (#893).
+    label: "{label_head}, {value} {label_aside}"
+    source: "the contract's demographic_level column (value Race and Ethnicity) and demographic_name column (CDC's race and ethnicity groups), within the series' age group"

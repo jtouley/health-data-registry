@@ -7,7 +7,7 @@ The same tools as the stdio server (server.build_server), with these rules on to
   17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
   from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
-  newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
+  newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
@@ -1038,8 +1038,11 @@ class Hosted:
         try:
             hub = self.engine.hub
             if hub is not None:
-                self.warm["release"] = hub.revision()
-                hub.release()
+                with call_deadline(
+                    self.cfg.tool_timeout_s
+                ):  # a stalled hub never holds the release lock for good
+                    self.warm["release"] = hub.revision()
+                    hub.release()
             self.engine.connect()
         except Exception as e:  # noqa: BLE001 - a failed warm-up is retried by the first question
             log.info("warm start incomplete: %s", getattr(e, "code", e.__class__.__name__))
@@ -1132,7 +1135,9 @@ def build_hosted(
     reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
-        hub = Hub(url=cfg.hub_url, cache=cfg.cache)
+        # Only the sources read from the hub take part in choosing its release (Engine._obtain).
+        served = tuple(d for d in reg if d.entry.licence.redistribution and d.entry.tier != "private")
+        hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=served)
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,

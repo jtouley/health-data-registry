@@ -56,7 +56,7 @@ from health_data_registry.sql_guard import (
     harden,
     run_guarded,
 )
-from health_data_registry.staging import ContractLayoutRefused
+from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
 _ops_log = logging.getLogger("health_data_registry.ops")  # content passes the hosted privacy filter
@@ -184,6 +184,8 @@ NEXT_STEPS: dict[str, str] = {
     "no_breakdown": "Ask again without that subgroup, or for one of the groups listed below.",
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
+    "private_store_empty": "Open the abstracts on the publisher's page named above, search PubMed, and ask again "
+    "in a few days.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
     "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
@@ -1025,17 +1027,6 @@ def label_key_sql(expr: str, renamed: Sequence[tuple[str, str]] = ()) -> str:
     return f"CASE {key} {whens} ELSE {key} END"
 
 
-def period_mark_sql(column: Column, expr: str) -> str:
-    """SQL for what a marked period's mark means, from the contract's periodMarks: "'*' = <the publisher's
-    footnote>" when the period ends with a declared mark, else NULL. The period itself is never changed."""
-    whens = " ".join(
-        f"WHEN ends_with(CAST({expr} AS VARCHAR), {_lit(m)}) AND CAST({expr} AS VARCHAR) <> {_lit(m)} "
-        f"THEN {_lit(f"'{m}' = {why} (the publisher's footnote)")}"
-        for m, why in column.period_marks
-    )
-    return f"CASE {whens} END" if whens else "NULL"
-
-
 def _or_spans(column: Column, where: list[str], params: list[Any]) -> tuple[list[str], list[Any]]:
     """A year filter that also keeps the column's whole spans ("All Time"): no year to compare, so each is kept for
     any years asked, and its row says what it covers (period_span_sql)."""
@@ -1504,6 +1495,27 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
         merged[1].append(ds)
         groups.append(merged)
     return [g[1] for g in groups]
+
+
+def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
+    """Why a private store gave no rows: reached and still empty, or not reached."""
+    from health_data_registry import private
+
+    e = ds.entry
+    if not e.models_in_memory and private.reached_and_empty(lake, ds):
+        return QueryRefused(
+            "private_store_empty",
+            f"{e.title} is kept in a private store, and nothing is stored in it yet: the first copy isn't "
+            f"finished, so no rows are shown. Open {e.publisher}'s own page, {e.source.landing_url}, instead.",
+            step,
+        )
+    return QueryRefused(
+        "private_store_unavailable",
+        f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
+        f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
+        f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
+        step,
+    )
 
 
 def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
@@ -2081,13 +2093,7 @@ class Engine:
                 step,
             ) from err
         if got is None:
-            raise QueryRefused(
-                "private_store_unavailable",
-                f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
-                f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
-                f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
-                step,
-            )
+            raise _no_private_rows(self.lake, ds, step)
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
@@ -2098,7 +2104,11 @@ class Engine:
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
         # dbt raw source reads it from too (Contract.stored_columns).
-        fields = ds.contract.stored_columns
+        from health_data_registry.staging import raw_fields
+
+        # A staging step may make some columns, so only what the store holds is handed to it.
+        stored = ds.contract.stored_columns
+        fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
         records = [{f: r.get(col) for f, col in fields.items()} for r in records]
         urls: list[str] = []
         shas: list[str] = []

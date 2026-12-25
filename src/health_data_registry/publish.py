@@ -50,6 +50,7 @@ Every export runs the pre-publish checks first and writes nothing to the Hub if 
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import logging
 import os
@@ -1356,6 +1357,16 @@ def _strings(value: Any) -> Iterator[str]:
             yield from _strings(v)
 
 
+def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) -> Iterator[str]:
+    """A stored row's private text: its text column, and where the store keeps the text's parts instead, each
+    string in them."""
+    yield from _strings(row.get(column))
+    if stored and (parts := row.get(stored)):
+        for text in _strings(json.loads(parts)):
+            # As a reader sees it, which is how it would appear in a public file: no markup, escapes read.
+            yield html.unescape(re.sub(r"<[^>]*>", "", text))
+
+
 def private_text(registry: Registry, lake: Path) -> PrivateText:
     """The private text held on this machine: each private-tier store's text column (its catalog entry's
     research_columns.text, #1066), in its local area and its hub cache, read as files. Nothing is downloaded. Only
@@ -1367,7 +1378,8 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
     held = PrivateText()
     for ds in registry:
         column = private.text_column(ds)
-        if column is None:
+        columns = ds.entry.research_columns
+        if column is None or columns is None:
             continue
         try:
             rows = private.held_rows(lake, ds)
@@ -1378,8 +1390,9 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
                 "again"
             )
             continue
+        stored = columns.text_stored
         for row in rows:
-            for text in _strings(row.get(column)):
+            for text in _private_strings(row, column, stored):
                 norm = _normalise(text)
                 if len(norm) < MIN_LEAK_CHARS:
                     continue
