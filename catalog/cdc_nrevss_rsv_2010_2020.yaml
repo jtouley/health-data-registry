@@ -1,0 +1,72 @@
+id: cdc_nrevss_rsv_2010_2020
+title: RSV Laboratory Tests and Detections by HHS Region (NREVSS), July 2010 to June 2020
+summary: "NREVSS weekly number of RSV tests and RSV detections by HHS region (1 to 10) and test type (antigen or PCR), July 2010 to June 2020; counts of laboratory tests, with CDC's outlier mark."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System (NREVSS)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+# Weeks ending 10 July 2010 to 27 June 2020 (every row of https://data.cdc.gov/resource/52kb-ccu2.json, read
+# 2026-12-25; the metadata's Temporal Applicability says July 2010 - June 2020).
+years: {start: 2010, end: 2020}
+# HHS regions 1 to 10 only (column description of hhs_region; metadata "Geographic Unit of Analysis: HHS Region").
+# No national and no state rows.
+geography: [region]
+shape: surveillance_series
+grain: "One row is one week (ending on a Saturday), one HHS region (1 to 10) and one test type (antigen or PCR), holding the number of RSV tests and the number of RSV detections reported to NREVSS by participating laboratories, and CDC's outlier mark. There is no national or state row, and no percent positive."
+refresh: irregular
+licence:
+  # Socrata metadata: licenseId USGOV_WORKS, "Public Domain U.S. Government" (https://data.cdc.gov/api/views/52kb-ccu2.json,
+  # read 2026-12-25).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System. Respiratory Syncytial Virus Laboratory Data (NREVSS). https://data.cdc.gov/d/52kb-ccu2 (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 52kb-ccu2
+  landing_url: https://data.cdc.gov/d/52kb-ccu2
+  api_url: https://data.cdc.gov/resource/52kb-ccu2.json
+  socrata: {select: all}
+  # CDC sends the region as a bare number, and a bare "10" is read as a state code (Delaware's). Staging adds the
+  # column region ("Region 10") beside hhs_region, which stays as sent.
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        region:
+        - {when: {hhs_region: "([0-9]+)"}, from: hhs_region, then: "Region \\1"}
+codebook_url: https://data.cdc.gov/api/views/52kb-ccu2.json
+caveats:
+  - "Counts of laboratory tests and positive tests, not of people or cases: the dataset description says several specimens may come from one patient, and that without a population base NREVSS cannot be used to determine prevalence or incidence."
+  - "Antigen and PCR are reported as separate rows and are not added here: CDC's column description defines them as different kinds of diagnostic test."
+  - "Reporting is voluntary, and testing practices and the number of participating laboratories may change from year to year (dataset description), so a change in counts is not by itself a change in RSV activity. The table does not say how many laboratories reported each week."
+  - "CDC publishes no percent positive in this table, and none is computed."
+  - "CDC marks a week as an outlier (1) when its tests or detections exceed three standard deviations within its region, test type and season (dataset footnote). The mark is kept and the figures are shown as published."
+  - "HHS regions only: there is no state or national figure, and the table does not say which states are in each region."
+  - "This table holds July 2010 to June 2020. For test positivity from 2022 on, national only, use cdc_nrevss_positivity: a percent of tests positive, not these regional counts. Neither covers July 2020 to September 2022."
+  - "CDC says results can be changed two years after the initial reporting week, and that discrepancies may be updated later (dataset description)."
+gbd:
+  # Proposed GBD key, not reviewed (hard rules 1 and 3): a count of positive laboratory tests is not a GBD measure, so
+  # this keys a row to the cause only, as cdc_nrevss_positivity keys RSV. GBD has no HHS regions: no location column.
+  location_column: null
+  causes:
+    - {condition: "RSV", cause: "Lower respiratory infections", pathogen: "Respiratory syncytial virus"}
+conditions:
+  # The whole table is RSV (no condition column). Provenance: the dataset title and column descriptions.
+  dimension: null
+  source: "The whole dataset is CDC's NREVSS count of RSV (respiratory syncytial virus) tests and detections (dataset title and column descriptions on data.cdc.gov, checked 25 Dec 2026)."
+  labels:
+    - "RSV"
+  not_a_human_case_count:
+    "RSV": "positive RSV laboratory tests (detections) reported to NREVSS, not people or cases"
+contract: contracts/cdc_nrevss_rsv_2010_2020.odcs.yaml
+semantic_model: semantic/cdc_nrevss_rsv_2010_2020.yaml
+status: draft
+hosting: public

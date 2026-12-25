@@ -57,6 +57,7 @@ STORED = (
     "cdc_nndss_weekly_2014_2021",
     "cdc_nors_outbreaks",
     "cdc_nrevss_positivity",
+    "cdc_nrevss_rsv_2010_2020",
     "cdc_nssp_ed_demographics",
     "cdc_nssp_ed_trajectories",
     "cdc_nssp_lab_positivity",

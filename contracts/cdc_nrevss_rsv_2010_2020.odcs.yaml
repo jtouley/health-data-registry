@@ -1,0 +1,296 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nrevss_rsv_2010_2020
+name: RSV Laboratory Tests and Detections by HHS Region (NREVSS), July 2010 to June 2020
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "The weekly number of RSV (respiratory syncytial virus) laboratory tests and RSV detections that participating laboratories reported to the National Respiratory and Enteric Virus Surveillance System (NREVSS), by HHS region and by antigen or PCR testing, for the weeks ending 10 July 2010 to 27 June 2020 (dataset description and columns, https://data.cdc.gov/api/views/52kb-ccu2.json)."
+  usage: "Read one region, week and test type, or follow one region and test type over the weeks. Read detections beside the number of tests. For national test positivity from 2022 on, use cdc_nrevss_positivity instead."
+  limitations: "Counts of laboratory tests, not of people or cases; no percent positive; HHS regions only; voluntary reporting whose laboratories and testing practices change; ends June 2020."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/52kb-ccu2", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/52kb-ccu2.json", description: "Socrata metadata: dataset description, column descriptions, footnote on outliers and licence, read 2026-12-25"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nrevss/php/dashboard/index.html", description: "NREVSS dashboard page, named under References in the dataset metadata"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/52kb-ccu2.json
+schema:
+  - name: cdc_nrevss_rsv_2010_2020
+    physicalName: cdc_nrevss_rsv_2010_2020
+    physicalType: table
+    logicalType: object
+    description: "One row per week, HHS region and test type, with the tests and detections reported that week."
+    dataGranularityDescription: "week (its Saturday) x HHS region x test type (antigen or PCR)"
+    context:
+      instructions: "One row is one week, HHS region and test type. Use it for RSV testing volume and detections by HHS region from July 2010 to June 2020. Read detections beside tests, and Antigen apart from PCR. For national test positivity from 2022 on use cdc_nrevss_positivity; neither table covers July 2020 to September 2022."
+      constraints:
+        - id: detections-are-not-cases
+          constraint: "Do not call detections or tests cases, patients, prevalence or incidence: the dataset description says NREVSS cannot be used to determine prevalence or incidence (https://data.cdc.gov/api/views/52kb-ccu2.json)."
+        - id: test-types-apart
+          constraint: "Do not add Antigen and PCR rows without saying that they are different kinds of test (column description of testtype, https://data.cdc.gov/api/views/52kb-ccu2.json)."
+        - id: change-is-not-activity
+          constraint: "Do not compare counts between seasons or regions without saying that reporting is voluntary and that testing practices and participating laboratories change (dataset description, https://data.cdc.gov/api/views/52kb-ccu2.json)."
+      verifiedStatements:
+        - question: "How many RSV tests and detections did laboratories in HHS Region 5 report by PCR, week by week, in the 2017-2018 season?"
+        - question: "In which week did PCR RSV detections peak in HHS Region 4 in the 2015-2016 season?"
+        - question: "How did antigen and PCR RSV testing volume change from 2010 to 2020?"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/52kb-ccu2.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No total or combined row: every row is one week, one HHS region (1 to 10) and one of Antigen or PCR (10,313 rows on 2026-12-25)."
+      - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "HHS regions are not a place dim_place keys, and the table has no state or national row.", column: hhs_region}
+        description: "Regions are shown as Region 1 to Region 10 and never read as a state."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: week_end
+          provisionalFlag: null
+        description: "The whole table is RSV, so there is no condition column. These are laboratory tests, not cases, so there is no case definition or status. The period is the week ending on week_end. CDC marks no row provisional."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging (an exact structural fact of the generated model)."
+      - id: one_row_per_week_region_test_type
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per week, HHS region and test type (an exact structural fact of the full table, 10,313 rows, on 2026-12-25). A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT week_end, hhs_region, test_type FROM {object} GROUP BY week_end, hhs_region, test_type HAVING COUNT(*) > 1)"
+        mustBe: 0
+    properties:
+      - name: test_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The kind of diagnostic test (column description): Antigen, described there as detecting a pathogen by direct or indirect immunofluorescence, or PCR, amplification of its nucleic acids."
+        enum: [{value: Antigen}, {value: PCR}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: testtype}
+        quality:
+          - id: test_types_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Antigen", "PCR"]}
+            mustBe: 0
+            description: "The two kinds the column description names, every value on 2026-12-25. A third kind is to be reviewed before a series reads it."
+      - name: season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The surveillance year (column description): two 2-digit years, July of the first to June of the second, so 1819 is July 2018 to June 2019. Kept as sent."
+        examples: ["1011", "1920"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: season}
+        quality:
+          - id: seasons_published
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["1011", "1112", "1213", "1314", "1415", "1516", "1617", "1718", "1819", "1920"]}
+            mustBe: 0
+            description: "The ten surveillance years in the table on 2026-12-25; the table ends in June 2020."
+      - name: week_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's week code (column description): the 2-digit year then the 2-digit week number, so 9625 is week 25 of 1996. Kept as sent."
+        examples: ["1027", "2026"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: repweekcode}
+      - name: week_end
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The Saturday that ends the reporting week, Sunday to Saturday (column description). CDC writes it as 10JUL2010."
+        examples: ["2010-07-10", "2020-06-27"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: repweekdate}
+          - {property: dateFormat, value: "%d%b%Y"}
+        quality:
+          - id: week_end_is_a_saturday
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Column description: the Saturday marking the end of the reporting week. Another weekday would mean the date was misread or the layout changed."
+            query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NOT NULL AND dayofweek(week_end) <> 6"
+            mustBe: 0
+          - id: weeks_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Every row has a week date (10,313 rows on 2026-12-25). A changed date layout would load them all empty."
+            query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NOT NULL"
+            mustBeGreaterThan: 0
+      - name: hhs_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The HHS region, 1 to 10 (column description: the 10 regional groupings of states and territories designated by Health and Human Services). The column region names it Region 1 to Region 10. Which states are in each region is not in this table."
+        examples: ["1", "10"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hhs_region}
+          - property: renamedLabels
+            value: {"1": "Region 1", "2": "Region 2", "3": "Region 3", "4": "Region 4", "5": "Region 5", "6": "Region 6", "7": "Region 7", "8": "Region 8", "9": "Region 9", "10": "Region 10"}
+            description: "The column description says the numbers are HHS regions, which other CDC tables here name Region 1 to Region 10. The raw value stays as sent. The series read the column region, so a bare number is never shown as a place."
+        quality:
+          - id: regions_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]}
+            mustBe: 0
+            description: "The column description names 10 HHS regions; all ten and no other value on 2026-12-25."
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The HHS region as Region 1 to Region 10: the word Region before the number CDC sends in hhs_region, added by the catalog's label_columns step so that a bare number is never read as a state code. hhs_region is kept as sent."
+        examples: ["Region 1", "Region 10"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: region}
+      - name: detections
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of positive RSV detections reported by participating laboratories in the week, by this test type (column description). Tests, not people."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: rsvpos}
+          - {property: unit, value: "laboratory tests"}
+          - property: measureMeaning
+            value:
+              is: "The number of positive RSV laboratory tests that participating NREVSS laboratories in the HHS region reported for the week, by one test type."
+              isNot: "Not a number of patients or cases, not an incidence or a percent positive, and not all detections in the region: reporting is voluntary."
+            description: "From the column description and the dataset description."
+        quality:
+          - id: detections_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A count of tests cannot be below zero."
+            query: "SELECT COUNT(*) FROM {object} WHERE detections < 0"
+            mustBe: 0
+          - id: some_detections_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: an all-empty column (a renamed field) would pass the range check. No value was empty on 2026-12-25."
+            query: "SELECT COUNT(*) FROM {object} WHERE detections IS NOT NULL"
+            mustBeGreaterThan: 0
+      - name: tests
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of RSV tests reported by participating laboratories in the week, by this test type (column description)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: rsvtest}
+          - {property: unit, value: "laboratory tests"}
+          - property: measureMeaning
+            value:
+              is: "The number of RSV laboratory tests that participating NREVSS laboratories in the HHS region reported for the week, by one test type."
+              isNot: "Not a number of people tested, and not all testing in the region: reporting is voluntary and the laboratories change."
+            description: "From the column description and the dataset description."
+        quality:
+          - id: tests_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A count of tests cannot be below zero."
+            query: "SELECT COUNT(*) FROM {object} WHERE tests < 0"
+            mustBe: 0
+          - id: some_tests_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: an all-empty column (a renamed field) would pass the range check. No value was empty on 2026-12-25."
+            query: "SELECT COUNT(*) FROM {object} WHERE tests IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: detections_within_tests
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "A detection is a positive test, so detections should not exceed tests (true of every row on 2026-12-25). CDC states no such check, so it warns."
+            query: "SELECT COUNT(*) FROM {object} WHERE detections > tests"
+            mustBe: 0
+      - name: outlier
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's outlier mark for the row (column description): 1 where RSV tests or detections in the week exceed three standard deviations, calculated by test type, HHS region and surveillance year; 0 otherwise. Which of the two figures is the outlier is not stated. The figures are kept as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: outlier}
+          - {property: flagFor, value: detections}
+          - property: flagCodes
+            value:
+              "0": "CDC does not mark this week as an outlier"
+              "1": "CDC marks this week as an outlier: its RSV tests or detections exceed three standard deviations for the test type, HHS region and surveillance year"
+        quality:
+          - id: outlier_codes
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["0", "1"]}
+            mustBe: 0
+            description: "Column description: all weeks are 0 or 1."
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "Socrata metadata licence: Public Domain U.S. Government (https://www.usa.gov/government-works), read 2026-12-25."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System. Respiratory Syncytial Virus Laboratory Data (NREVSS). https://data.cdc.gov/d/52kb-ccu2. Accessed on <date>."}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load. CDC says results can be changed two years after the initial reporting week."
+  - {property: geographyBasis, value: "HHS region of the reporting data as CDC labels it (metadata: Geographic Unit of Analysis, HHS Region). Laboratories may test specimens from several states (dataset description), so it is not stated to be the patient's residence."}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the outlier mark flags unusual weeks, and CDC does not call them unreliable."}}
+  - property: openQuestions
+    value:
+      - "Which of tests or detections makes a week an outlier? The column names both and one mark is sent; it is shown beside detections."
+      - "How many laboratories reported in each week and region? Not in the table."
+      - "Do Antigen and PCR rows ever count the same specimen twice? Not stated."
+      - "Week 26 of 2015 (week ending 4 July 2015) is filed under surveillance year 1516 (20 rows), though the column description says a surveillance year runs July to June; it is kept as sent."
+      - "HHS Region 8 antigen rows stop short (417 of 521 weeks) and Region 2 antigen has 518: whether a missing week means no report or none sent is not stated."
+      - "Is this table still being revised? Socrata says rows were last updated in October 2022 and lists an annual update frequency, yet it holds nothing after June 2020."
+      - "Freshness is not checked: the table ends in June 2020 and no schedule for it is stated that a check could use."
+      - "Proposed GBD key (catalog gbd.causes): RSV to Lower respiratory infections with pathogen Respiratory syncytial virus, by cause only; a count of detections is not a GBD measure. A maintainer reviews it."

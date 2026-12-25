@@ -513,6 +513,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nrevss_rsv_2010_2020
+    description: NREVSS weekly number of RSV tests and RSV detections by HHS region (1 to 10) and test type (antigen or PCR), July 2010 to June 2020; counts of laboratory tests, with CDC's outlier mark.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nrevss_rsv_2010_2020
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nssp_ed_demographics
     description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
     type: tables

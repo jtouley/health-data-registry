@@ -1,0 +1,6 @@
+{"testtype": "PCR", "season": "1112", "repweekcode": "1201", "repweekdate": "07JAN2012", "hhs_region": "1", "rsvpos": "14", "rsvtest": "120", "outlier": "0"}
+{"testtype": "PCR", "season": "1112", "repweekcode": "1202", "repweekdate": "14JAN2012", "hhs_region": "1", "rsvpos": "19", "rsvtest": "131", "outlier": "0"}
+{"testtype": "Antigen", "season": "1112", "repweekcode": "1201", "repweekdate": "07JAN2012", "hhs_region": "1", "rsvpos": "6", "rsvtest": "40", "outlier": "0"}
+{"testtype": "PCR", "season": "1112", "repweekcode": "1201", "repweekdate": "07JAN2012", "hhs_region": "10", "rsvpos": "33", "rsvtest": "210", "outlier": "1"}
+{"testtype": "Antigen", "season": "1112", "repweekcode": "1201", "repweekdate": "07JAN2012", "hhs_region": "10", "rsvtest": "25", "outlier": "0"}
+{"testtype": "PCR", "season": "1920", "repweekcode": "2026", "repweekdate": "27JUN2020", "hhs_region": "10", "rsvpos": "0", "rsvtest": "0", "outlier": "0"}
