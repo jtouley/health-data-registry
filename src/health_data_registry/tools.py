@@ -1044,10 +1044,18 @@ def asks_for(s: Series, said: set[str], matching: ConditionMatching) -> bool:
     """Whether a question (its normalised words) may get series s: always for a series with no asked_with words;
     else only when the question uses one of them whole and also names something beyond them, so a bare
     "vaccination" or "deaths" question never gets every gated series."""
-    if not s.asked_with:
+    if not s.asked_with or _is_bare_label(s, said, matching):
         return True
     uses = any(set(norm_label(w).split()) <= said for w in s.asked_with if w not in s.never_alone)
     return (uses or _narrowed(s, said)) and bool(said - _gate_words(s) - matching.connectors)
+
+
+def _is_bare_label(s: Series, said: set[str], matching: ConditionMatching) -> bool:
+    """Whether the question is the series' label and nothing else, where the series declares that enough
+    (bare_label_asks)."""
+    if s.bare_label_asks is None or s.condition in s.bare_label_asks:
+        return False
+    return said - matching.connectors == set(norm_label(s.condition).split()) - matching.connectors
 
 
 def _narrowed(s: Series, said: set[str]) -> bool:

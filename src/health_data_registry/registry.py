@@ -3517,6 +3517,10 @@ class Series(_Strict):
     # asked_with words (a drug's name) that open the series only beside the condition's name or another asked_with
     # word: by themselves they never make the source a candidate ("amphotericin B for leishmaniasis").
     never_alone: list[str] = Field(default_factory=list)
+    # For a gated series whose labels are names on their own (a SARS-CoV-2 variant: "XFG"): a question that is
+    # exactly the label gets it with no asked_with word, except for the labels listed here (words like "Other").
+    # None: only asked_with opens it.
+    bare_label_asks: list[str] | None = None
     asked_with: list[str] = Field(default_factory=list)
     # A question that names this source by source_id gets its asked_with series without their words. With this set, a
     # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
@@ -3663,6 +3667,7 @@ class GenericSeries(_Strict):
     age_dimension: str | None = None
     ages: AgeBand | None = None  # as on Series
     asked_with: list[str] = Field(default_factory=list)  # as on Series
+    bare_label_asks: list[str] | None = None  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
     # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
     # None: the publisher's label as it is. The condition stays the publisher's label either way.

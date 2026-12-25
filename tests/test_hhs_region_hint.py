@@ -22,7 +22,7 @@ def _engine(tmp_path: Path) -> Engine:
         {
             "usa_or_hhsregion": region,
             "week_ending": "2026-10-24 00:00:00",
-            "variant": "XFG",
+            "variant": variant,
             "share": "0.3125",
             "share_lo": "0.1",
             "share_hi": "0.9",
@@ -32,6 +32,7 @@ def _engine(tmp_path: Path) -> Engine:
             "creation_date": "2026-11-20 00:00:00",
         }
         for region in ("3", "5", "9", "USA")
+        for variant in ("XFG", "KP.3.1.1")
     ]
     return built(tmp_path, VARIANTS, rows)[0]
 
@@ -58,6 +59,23 @@ def test_a_state_is_told_its_region_and_never_given_the_regions_figure(
     )
     assert said in out, out
     assert "0.3125" not in out
+
+
+@pytest.mark.parametrize("variant", ["XFG", "XFG variant", "xfg", "KP.3.1.1"])
+def test_a_variant_name_alone_is_read_as_the_variant(tmp_path: Path, variant: str) -> None:
+    engine = _engine(tmp_path)
+    out = str(tools.get_series(engine.registry, engine, condition=variant, locations=["Delaware"]))
+    assert "Delaware is in HHS Region 3" in out, out
+    assert "No loaded source reports" not in out
+    national = str(tools.get_series(engine.registry, engine, condition=variant, locations=["United States"]))
+    assert "0.3125" in national, national
+
+
+@pytest.mark.parametrize("words", ["Other", "NA", "XFG deaths"])
+def test_words_that_are_not_a_variant_name_alone_stay_closed(tmp_path: Path, words: str) -> None:
+    engine = _engine(tmp_path)
+    out = str(tools.get_series(engine.registry, engine, condition=words, locations=["United States"]))
+    assert "0.3125" not in out, out
 
 
 def test_the_analysis_tools_say_it_too(tmp_path: Path) -> None:
