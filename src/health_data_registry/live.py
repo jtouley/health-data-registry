@@ -37,7 +37,14 @@ from typing import Any, Final
 import duckdb
 
 from health_data_registry import geo, history
-from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
+from health_data_registry.quality import (
+    GUARD_TABLE,
+    SAME_KEY_TWICE,
+    Rule,
+    duplicate_rows_sql,
+    object_sql,
+    run_rules,
+)
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.sql_quoting import quote_ident as _q
@@ -303,6 +310,8 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
     not the held pages' (one read of them all would check they are one table), so the caller reads `wanted` alone.
     The table returned holds both reads, its manifest names every place and page in it, and it is kept only as long
     as `held` was (its first page sets the time and the retrieval time it gives)."""
+    from health_data_registry.adapters import merge_provenance
+
     tpl, pset = _place_pages(ds)
     if tpl is None or pset is None or held.scope is None or not held.fresh():
         return None
@@ -337,13 +346,15 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
     records, fetches, layouts, provenance = _read_pages(ds, get, scope_of(missing))
     if {tuple(r) for r in records} - {tuple(r) for r in held.records}:
         return None
+    joined = dict(held.provenance)
+    merge_provenance(joined, provenance)
     return _table(
         ds,
         get,
         [*held.records, *records],
         [*held.fetches, *fetches],
         {**held.layouts, **layouts},
-        {**held.provenance, **provenance},
+        joined,
         union,
         fetched=held.fetched,
         earlier=held.overrides,
@@ -369,7 +380,7 @@ def _seconds_to_read(ds: Dataset, get: Any, tpl: Any, pages: int) -> float:
 def _read_pages(
     ds: Dataset, get: Any, scope: Scope | None
 ) -> tuple[list[dict[str, Any]], list[RawFetch], dict[str, str], dict[str, str]]:
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import merge_provenance, pages
     from health_data_registry.adapters.errors import PageScopeRefused
 
     if (narrow := ask_by(ds)) is not None and not (scope or {}).get(narrow.place_field):
@@ -388,9 +399,7 @@ def _read_pages(
             replace(page.fetch, content=b"")
         )  # the records are what is kept, never the bytes twice
         layouts.update(page.layout)
-        provenance.update(
-            page.provenance
-        )  # as crawl._refresh keeps it (e.g. resolved_from, an archive member)
+        merge_provenance(provenance, page.provenance)  # e.g. resolved_from, an archive member
         records += [{k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records]
     if not fetches:
         raise ValueError(f"{ds.id}: the publisher returned nothing")
@@ -576,15 +585,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
         names = [str(c) for c in check.get("columns") or []]
         if not names:
             raise LiveModelsUnavailable(f"{mart}: its one-row-per-key check names no columns")
-        keys = ", ".join(map(_q, names))
-        query = " ".join(
-            (
-                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM {object} GROUP BY",
-                keys,
-                "HAVING count(*) > 1)",
-            )
-        )
-        what = f"Rows that share their key with another row (key: {', '.join(names)})"
+        query, what = duplicate_rows_sql(names), SAME_KEY_TWICE
     elif kind == "one_level_per_place":
         # dbt's one_level_per_place (transform/macros/generic_tests.sql): each place that is named is read at one
         # kind of place only, an empty level counting as a kind of its own. Counts the places read at more than one.
@@ -806,11 +807,7 @@ def run_models(
         quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them
         con.execute(f"CREATE TEMP TABLE {_q(ds.id)} AS {mart['sql']}")
         own = run_rules(con, ds.id, checks)  # before intermediate is dropped: the row count compares with it
-        quality = QualityReport(
-            (*quality.results, *own.results),
-            (*quality.rule_errors, *own.rule_errors),
-            (*quality.expected_checks, *own.expected_checks),
-        )
+        quality = quality.plus(own)
         if on_models is not None:  # while intermediate is still there (kept_live saves it with the mart)
             on_models(inter["name"], mart["name"])
     except Exception:

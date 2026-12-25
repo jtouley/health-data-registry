@@ -411,7 +411,7 @@ def test_no_hub_configured_keeps_the_old_refusal(tmp_path: Path, reg: Registry) 
     )
     assert (
         eng.provenance("toy_listed")["data_from"]
-        == "not available: reading this publisher live is turned off"
+        == "not loaded yet: the registry's saved copy where there is one; reading this publisher live is turned off"
     )
 
 
@@ -715,6 +715,7 @@ def test_restricted_source_is_live_only_and_never_written(
     before = _files(tmp_path)
     eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=get)
     assert eng.provenance("toy_listed")["data_from"] == (
+        "not loaded yet: the registry's saved copy where there is one, otherwise "
         "Centers for Disease Control and Prevention, read live when asked (never published)"
     )
     out = eng.query_metric("toy_listed", "case_count", filters={"condition": "Syphilis"})

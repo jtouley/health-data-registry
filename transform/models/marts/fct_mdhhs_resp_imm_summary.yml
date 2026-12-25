@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_mdhhs_resp_imm_summary.odcs.yaml
     contract_id: fct_mdhhs_resp_imm_summary
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

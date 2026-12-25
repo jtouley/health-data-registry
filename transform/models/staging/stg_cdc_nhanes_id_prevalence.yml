@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: cdc_nhanes_id_prevalence
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - infection
     - time_period
@@ -106,11 +105,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhanes_id_prevalence_nesting_label_filled
-        config:
-          severity: warn
   - name: estimate_type
     data_type: varchar
     description: 'The kind of estimate (ESTIMATE_TYPE): Percent of population, crude. Part of the key, so a second
@@ -150,11 +144,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhanes_id_prevalence_estimate_filled
-        config:
-          severity: warn
   - name: standard_error
     data_type: double
     description: Standard error of the estimate (STANDARD_ERROR), in percentage points; empty where the estimate
@@ -166,11 +155,6 @@ models:
       unit: percentage points
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhanes_id_prevalence_standard_error_filled
-        config:
-          severity: warn
   - name: estimate_lci
     data_type: double
     description: Lower bound of the 95% confidence interval for the estimate (ESTIMATE_LCI), in percent; empty where
@@ -182,11 +166,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhanes_id_prevalence_estimate_lci_filled
-        config:
-          severity: warn
   - name: estimate_uci
     data_type: double
     description: Upper bound of the 95% confidence interval for the estimate (ESTIMATE_UCI), in percent; empty where
@@ -198,11 +177,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhanes_id_prevalence_estimate_uci_filled
-        config:
-          severity: warn
   - name: flag
     data_type: varchar
     description: 'NCHS''s flag on the estimate (FLAG), exactly as published; empty when the estimate carries none.

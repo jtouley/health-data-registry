@@ -22,6 +22,7 @@ on:
       - "src/health_data_registry/adapters/extensions/block_text.py"
       - "src/health_data_registry/adapters/extensions/codebook_decode.py"
       - "src/health_data_registry/adapters/extensions/column_groups.py"
+      - "src/health_data_registry/adapters/extensions/field_parts.py"
       - "src/health_data_registry/adapters/extensions/header_row_finder.py"
       - "src/health_data_registry/adapters/extensions/inline_markup.py"
       - "src/health_data_registry/adapters/extensions/label_columns.py"

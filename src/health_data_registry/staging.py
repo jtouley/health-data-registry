@@ -54,7 +54,7 @@ from typing import Any
 
 import duckdb
 
-from health_data_registry.quality import QualityReport, rules_for, run_rules
+from health_data_registry.quality import QualityReport, Rule, rules_for, run_rules
 from health_data_registry.registry import CatalogEntry, Column, Contract
 from health_data_registry.sql_quoting import quote_ident as _q
 
@@ -437,8 +437,8 @@ def check_rules(con: duckdb.DuckDBPyConnection, contract: Contract, table: str) 
     return run_rules(con, table, rules_for(contract))
 
 
-def check_snapshot(path: str, contract: Contract, table: str) -> QualityReport:
-    """Run the contract's quality rules on a closed snapshot file, opened read-only and locked down.
+def check_snapshot(path: str, contract: Contract, table: str, more: Sequence[Rule] = ()) -> QualityReport:
+    """Run the contract's quality rules, and ``more``, on a closed snapshot file, opened read-only and locked down.
 
     Rule SQL comes from a contract, which may be model-drafted (hard rule 3): besides the guard that checked it
     at load time, the file it runs on can't be written, and the connection can't reach files or the network.
@@ -448,7 +448,7 @@ def check_snapshot(path: str, contract: Contract, table: str) -> QualityReport:
     con = duckdb.connect(path, read_only=True)
     try:
         harden(con)
-        return run_rules(con, table, rules_for(contract))
+        return run_rules(con, table, (*rules_for(contract), *more))
     finally:
         con.close()
 
