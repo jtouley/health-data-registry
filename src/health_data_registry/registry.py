@@ -658,6 +658,10 @@ class GbdCause(_Strict):
     condition: str
     cause: str
     pathogen: str | None = None
+    # The date the maintainer reviewed this match of the condition to the GBD cause (and pathogen). Only the
+    # maintainer's review sets it: never an agent, a model or a builder (hard rules 1 and 3). Unset, answers that
+    # use the match say it hasn't been reviewed (#441); nothing is withheld for it.
+    reviewed: dt.date | None = None
 
 
 class Gbd(_Strict):

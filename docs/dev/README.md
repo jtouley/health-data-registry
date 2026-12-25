@@ -654,7 +654,8 @@ coverage claim and change no answer. A covariate's catalog entry sets
 location crosswalk), so it never answers a question on its own.
 
 1. `catalog/<id>.yaml`: agency, publisher, level, years, geography, shape, grain, refresh cadence, licence and
-   terms, citation, source host and dataset, codebook URL, caveats, the GBD cause and location crosswalk, and a
+   terms, citation, source host and dataset, codebook URL, caveats, the GBD cause and location crosswalk (a
+   cause's `reviewed` date stays unset: only the maintainer's review sets it), and a
    one-line `summary`, which the hub's data product shows (the title when unset).
 2. `contracts/<id>.odcs.yaml` (ODCS v3.2.0): every column with its type and unit, codes, missing and suppression
    codes, total rows, and quality rules that assert only what the codebook states. A fact that changes a number

@@ -309,7 +309,8 @@ def test_unknown_condition_declines_with_suggestions(vocab: tuple[Registry, Engi
     assert gbd["outside_registry"] == [
         "For modelled burden of Lower respiratory infections (GBD cause 'Lower respiratory infections'), ask the "
         "IHME GBD connector: get_cause_burden(cause_name='Lower respiratory infections', year=2023, "
-        "measure='incidence', fmt='csv', language='en')"
+        "measure='incidence', fmt='csv', language='en'). The registry's match to this GBD cause hasn't been "
+        "reviewed yet."
     ]
     text = tools.get_aligned_with_gbd(reg, eng, condition="brucelosis")
     # CSV declines carry each part on its own line, after its plain heading, and never a field name or code.

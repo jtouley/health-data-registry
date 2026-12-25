@@ -309,7 +309,9 @@ note. A name that doesn't exist fails the load. `query_sql` runs a query as writ
 ## Using it with GBD
 
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
-GBD's place and cause names so you can set them beside what the IHME GBD connector returns. Follow these rules:
+GBD's place and cause names so you can set them beside what the IHME GBD connector returns. An answer that uses a
+match of a condition to a GBD cause that the maintainer hasn't reviewed says so once; the rows and calls are the
+same either way. Follow these rules:
 
 1. **Never compare age-standardised rates across standards.** GBD uses its world standard; CDC uses US 2000.
    Rates from `get_rate` are crude.

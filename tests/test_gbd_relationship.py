@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,7 @@ import yaml
 from health_data_registry import tools
 from health_data_registry.gbd_relation import REASONS, RowFacts, relate
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, RegistryError, load_registry
+from health_data_registry.registry import GbdCause, Registry, RegistryError, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import csv_records
@@ -313,10 +315,15 @@ def test_an_unmapped_condition_is_unresolved_on_the_row(tmp_path: Path) -> None:
     assert "no GBD cause is mapped to this condition in this registry yet" in row["gbd_relationship_note"]
 
 
-def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(tmp_path: Path) -> None:
+def _syphilis_after_gbd(tmp_path: Path) -> dict[str, Any]:
+    """Syphilis in Michigan asked for years after GBD's last one."""
     reg, eng = _toy(tmp_path)
-    out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
-                                           year_start=2024, year_end=2025, fmt="json"))  # fmt: skip
+    return _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
+                                            year_start=2024, year_end=2025, fmt="json"))  # fmt: skip
+
+
+def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(tmp_path: Path) -> None:
+    out = _syphilis_after_gbd(tmp_path)
     assert out["rows"] == [] or all(r[-1] == "" for r in out["rows"])
     assert "suggested_gbd_call" not in out
     assert any("end_year=2023" in c and "not a counterpart" in c for c in out.get("gbd_context", []))
@@ -536,3 +543,70 @@ def test_a_gbdscope_change_is_classed_metadata_and_needs_only_a_patch_bump() -> 
         assert change.classes == {"metadata"}
     assert not problems(classify({**doc, "version": "9.9.9"}, {**flipped, "version": "9.9.10"}, config), config,
                         decided_to_new=False)  # fmt: skip
+
+
+# ------------------------------------------------------------------------ matches nobody has reviewed yet (#441)
+
+UNREVIEWED = "The registry's match to this GBD cause hasn't been reviewed yet."
+UNREVIEWED_SEVERAL = "The registry's matches to these GBD causes haven't been reviewed yet."
+# Made-up review dates on the toy catalog: only the maintainer's review sets this field on a real one.
+ALL_REVIEWED = CATALOG.replace("pathogen: Legionella spp}", "pathogen: Legionella spp, reviewed: 2026-12-01}")
+ALL_REVIEWED = ALL_REVIEWED.replace("cause: Syphilis}", "cause: Syphilis, reviewed: 2026-12-01}")
+
+
+def _said(value: Any) -> int:
+    return str(value).count("reviewed yet")
+
+
+@pytest.mark.parametrize("condition", ["syphilis", "legionellosis"])
+def test_an_unreviewed_match_is_said_once_and_changes_nothing_else(condition: str, tmp_path: Path) -> None:
+    ask = {"condition": condition, "locations": ["Michigan"], "year_start": 2023, "year_end": 2023}
+    (reg, eng), (done, done_eng) = (
+        _toy(tmp_path / name, catalog=catalog)
+        for name, catalog in (("open", CATALOG), ("reviewed", ALL_REVIEWED))
+    )
+    out = _json(tools.get_aligned_with_gbd(reg, eng, fmt="json", **ask))
+    reviewed = _json(tools.get_aligned_with_gbd(done, done_eng, fmt="json", **ask))
+    assert out["notes"].count(UNREVIEWED) == 1 and _said(out) == 1
+    assert _said(reviewed) == 0
+    assert [n for n in out["notes"] if n != UNREVIEWED] == reviewed["notes"]
+    assert {k: v for k, v in out.items() if k != "notes"} == {
+        k: v for k, v in reviewed.items() if k != "notes"
+    }
+
+
+def test_a_background_lookup_from_an_unreviewed_match_says_so_once(tmp_path: Path) -> None:
+    out = _syphilis_after_gbd(tmp_path)
+    assert out["gbd_context"] and out["notes"].count(UNREVIEWED) == 1
+
+
+def test_a_hand_off_built_from_a_catalog_match_says_so_and_the_words_alone_do_not(tmp_path: Path) -> None:
+    reg, _ = _toy(tmp_path / "open")
+    done, _ = _toy(tmp_path / "reviewed", catalog=ALL_REVIEWED)
+    asks: list[Callable[[Registry], Any]] = [
+        lambda r: tools.gbd_burden_calls(
+            r, "syphilis", ["Michigan"], 2023, "dalys"
+        ),  # the crosswalk's condition
+        lambda r: tools.gbd_burden_calls(
+            r, "lower respiratory infections", [], 2023, "dalys"
+        ),  # a cause's name
+        lambda r: tools.unknown_condition(r, "lower respiratory infections burden", "json"),
+        lambda r: tools.gbd_handoff(r, "syphilis DALYs", ["Michigan"], 2023, "dalys", "json"),
+        lambda r: tools.suggest_datasets(r, "syphilis by county", fmt="json"),  # nothing here fits
+        lambda r: tools.search_datasets(r, topic="syphilis", geography="county", fmt="json"),
+    ]
+    for ask in asks:
+        out, reviewed = ask(reg), ask(done)
+        assert _said(out) == 1 and UNREVIEWED in str(out)
+        assert _said(reviewed) == 0 and "cause_name=" in str(reviewed)
+    # No catalog match: the call passes the clinician's own words.
+    words = tools.gbd_burden_calls(reg, "scrub typhus", [], 2023, "dalys")
+    assert "cause_name='scrub typhus'" in words[0] and _said(words) == 0
+
+
+def test_several_unreviewed_causes_are_one_sentence_and_a_mixed_answer_names_them() -> None:
+    hep_a, hep_b = (GbdCause(condition=c, cause=c) for c in ("Acute hepatitis A", "Acute hepatitis B"))
+    assert tools.gbd_review_notes([hep_a, hep_b, hep_a]) == [UNREVIEWED_SEVERAL]
+    checked = hep_a.model_copy(update={"reviewed": date(2026, 12, 1)})
+    assert tools.gbd_review_notes([checked, hep_b]) == [f"{UNREVIEWED[:-1]}: Acute hepatitis B."]
+    assert tools.gbd_review_notes([checked]) == [] == tools.gbd_review_notes([])
