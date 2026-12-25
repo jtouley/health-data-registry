@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_idweek_abstracts
-  description: One row per abstract DOI.
+  description: 'One row per abstract DOI. Staging reshapes the raw load (inline_markup): one row per raw row; no
+    row is dropped.'
   config:
     materialized: table
     contract:
@@ -17,6 +18,11 @@ models:
     contract_status: draft
     primary_key: &id001
     - doi
+    staging_extensions:
+    - name: inline_markup
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
       name: stg_idweek_abstracts_one_row_per_doi

@@ -21,20 +21,22 @@ aggregators (ADR 0014, the maintainer's decision of 25 Nov 2026):
   read OpenAlex or Europe PMC keeps Crossref's rows and says which API was missing (doi_harvest).
 
 Each API's answer becomes ``ApiRecord`` rows; ``merge`` folds them into one ``Abstract`` per DOI (the same DOI
-from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them (markup
-removed; superscripts written after "^"), and an abstract's text is kept whenever an API returns it, with its licence and the tier read from it
-beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
+from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them, inline
+markup included (the inline_markup staging step reads them as plain text), and an abstract's text is kept whenever an
+API returns it, with its licence and the tier read from it beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
 """
 
 from __future__ import annotations
 
-import html
+import functools
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 from urllib.parse import quote, urlencode
+
+import duckdb
 
 from health_data_registry.adapters import LayoutError
 from health_data_registry.registry import Supplement
@@ -68,21 +70,6 @@ _OPENALEX_FIELDS = (
 )
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
-# A tag starts with a letter, "/", "!" or "?" after "<", so "age <5 and >65" is text, never a tag.
-_TAG = re.compile(r"<[A-Za-z/!?][^>]*>")
-# A superscript element (HTML, or JATS "jats:sup"), innermost first; empty when self-closing. An inline tag right
-# beside it goes with it, so <i>R</i><sup>2</sup> is R^2; the lookahead sees a digit written straight after it.
-_INLINE = r"(?:</?(?:jats:)?(?:italic|bold|em|strong|i|b)\s*>)*"
-_SUP = re.compile(
-    _INLINE
-    + r"<(?:jats:)?sup(?=[\s/>])[^<>]*?(?:/>|>((?:(?!<(?:jats:)?sup[\s/>]).)*?)</(?:jats:)?sup\s*>)(?=(\d)?)",
-    re.IGNORECASE | re.DOTALL,
-)
-# Superscripts that read as part of their word, with no "^": ordinals and trademark signs.
-_NOT_POWERS = frozenset({"st", "nd", "rd", "th", "\u00ae", "\u2122", "tm", "\u00a9"})
-_SUB_TAG = re.compile(r"</?(?:jats:)?sub\b[^<>]*>", re.IGNORECASE)
-_SUB_END = re.compile(r"</(?:jats:)?sub\s*>(?!\w)", re.IGNORECASE)  # needs no space before "," or "-carrying"
-_SPACE = re.compile(r"\s+")
 # IDWeek titles start with the abstract or poster number: "568. Comparative ..." or "P-1589. Home ...".
 _NUMBER = re.compile(r"^\s*((?:[A-Z]{1,3}-)?\d{1,5})\.\s+\S")
 
@@ -144,7 +131,7 @@ class Abstract:
 
     @property
     def abstract_number(self) -> str | None:
-        return abstract_number(self.title)
+        return abstract_number(plain(self.title))
 
 
 def normalize_doi(value: object) -> str | None:
@@ -161,30 +148,28 @@ def normalize_doi(value: object) -> str | None:
     return text if _DOI.fullmatch(text) else None
 
 
-def _power(m: re.Match[str]) -> str:
-    """A superscript's text after "^" (10^5), in brackets when it has spaces, and a space before a digit that follows
-    it, which would otherwise read as part of the power."""
-    inner = _TAG.sub("", _SUB_TAG.sub(" ", m[1] or ""))
-    core = inner.strip()
-    if not core or html.unescape(core).lower() in _NOT_POWERS:
-        return inner
-    return inner.replace(core, f"^({core})" if _SPACE.search(core) else f"^{core}") + (" " if m[2] else "")
+@functools.cache
+def _reader() -> tuple[duckdb.DuckDBPyConnection, str]:
+    from health_data_registry.adapters.extensions.inline_markup import plain_sql
+
+    return duckdb.connect(), f"SELECT {plain_sql('CAST(? AS VARCHAR)')}"  # noqa: S608 - the step's own SQL
 
 
-def plain(text: object) -> str | None:
-    """Markup removed (JATS or HTML tags, entities) and runs of space collapsed; None for nothing.
-
-    A superscript never becomes a space or runs into a number beside it: 10<sup>5</sup> is 10^5, not "10 5" or "105".
-    A footnote mark is a superscript too, and reads the same way (Smith^1). A subscript follows a space like any other
-    markup (HIV 1, bla NDM-1), so the word it belongs to is still found by the tag rules and a search."""
-    if not isinstance(text, str):
+def plain(text: str | None) -> str | None:
+    """The text as staging reads it (extensions/inline_markup, the same SQL): what the word rules and the abstract's
+    number are read from. The row itself keeps the text as sent."""
+    if text is None:
         return None
-    text = _SUB_END.sub("", text)
-    found = 1
-    while found:
-        text, found = _SUP.subn(_power, text)
-    out = _SPACE.sub(" ", html.unescape(_TAG.sub(" ", text))).strip()
-    return out or None
+    con, sql = _reader()
+    found = con.cursor().execute(sql, [text]).fetchone()
+    return found[0] if found else None
+
+
+def as_sent(text: object) -> str | None:
+    """A title or text exactly as the API sent it, markup and spaces included; None when it holds no words."""
+    from health_data_registry.adapters.extensions.inline_markup import TAG
+
+    return text if isinstance(text, str) and re.sub(TAG, "", text).strip() else None
 
 
 def abstract_number(title: str | None) -> str | None:
@@ -357,14 +342,14 @@ def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
             ApiRecord(
                 doi=doi,
                 api="crossref",
-                title=plain(titles[0]) if titles else None,
+                title=as_sent(titles[0]) if titles else None,
                 authors=crossref_authors(item.get("author")),
-                journal=plain(journals[0]) if journals else None,
+                journal=as_sent(journals[0]) if journals else None,
                 volume=_clean(item.get("volume")),
                 issue=_clean(item.get("issue")),
                 pages=_clean(item.get("page")),
                 published=_date_parts(item.get("published")) or _date_parts(item.get("issued")),
-                abstract=plain(item.get("abstract")),
+                abstract=as_sent(item.get("abstract")),
                 licence=crossref_licence(item.get("license")),
             )
         )
@@ -435,7 +420,7 @@ def parse_openalex(content: bytes) -> list[ApiRecord]:
             ApiRecord(
                 doi=doi,
                 api="openalex",
-                title=plain(w.get("title")),
+                title=as_sent(w.get("title")),
                 authors="; ".join(n for n in names if n) or None,
                 journal=_clean(src.get("display_name")),
                 volume=_clean(biblio.get("volume")),
@@ -482,14 +467,14 @@ def parse_europepmc(content: bytes) -> list[ApiRecord]:
             ApiRecord(
                 doi=doi,
                 api="europepmc",
-                title=plain(r.get("title")),
+                title=as_sent(r.get("title")),
                 authors=_clean(r.get("authorString")),
                 journal=_clean(journal.get("title")),
                 volume=_clean(info.get("volume")),
                 issue=_clean(info.get("issue")),
                 pages=_clean(r.get("pageInfo")),
                 published=_clean(r.get("firstPublicationDate")) or _clean(r.get("pubYear")),
-                abstract=plain(r.get("abstractText")),
+                abstract=as_sent(r.get("abstractText")),
                 licence=_clean(r.get("license")),
                 pmid=_clean(r.get("pmid")),
                 pmcid=_clean(r.get("pmcid")),
