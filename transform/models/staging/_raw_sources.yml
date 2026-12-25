@@ -1836,7 +1836,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_covid_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -1862,9 +1862,9 @@ sources:
     columns:
     - name: ci_half_width_95pct
       data_type: varchar
-      description: 'Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (Half the width
-        of the estimate''s 95% confidence interval, in percentage points (column ''95% Confidence Interval Half
-        Width''): the interval is the estimate minus and plus this value. Empty where the estimate is suppressed.)'
+      description: Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (The column CDC labels
+        '95% Confidence Interval Half Width', as published. CDC states no unit for it, so no interval is computed
+        from it. Empty where the estimate is suppressed.)
     - name: covid_season
       data_type: varchar
       description: Publisher field covid_season, as text; read into covid_season (The vaccination season the week
@@ -1890,8 +1890,9 @@ sources:
       data_type: varchar
       description: 'Publisher field estimate, as text; read into estimate (Percent of adults vaccinated (Up-to-date
         rows: received the season''s COVID-19 vaccine), or in the vaccination and intent category, weighted to the
-        population (column ''Estimate (%)''); cumulative through the week. Empty where CDC suppressed it, never
-        zero.)'
+        population (column ''Estimate (%)''); cumulative through the week for vaccination received (Up-to-date,
+        and ''Received a vaccination''); the three intent levels come from that week''s interviews only. Empty where
+        CDC suppressed it, never zero.)'
     - name: geographic_level
       data_type: varchar
       description: 'Publisher field geographic_level, as text; read into geographic_level (The kind of place, as
@@ -1935,7 +1936,7 @@ sources:
     - name: week_ending
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
-        'Week Ending Date'); the estimate is cumulative through that week.)
+        'Week Ending Date').)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -2220,7 +2221,7 @@ sources:
       as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
       reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.6.0
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
       load: snapshot
       load_key: []
@@ -7405,7 +7406,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -8334,7 +8335,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -8364,10 +8365,10 @@ sources:
         risk of severe RSV disease (column ''Age Group''; the footnotes list the conditions).)'
     - name: ci_half_width_95pct
       data_type: varchar
-      description: Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (Half the width of
-        the estimate's 95% confidence interval (column '95% Confidence Interval Half Width'). Its values (up to
-        62 on 2026-11-25) read as percentage points while the estimate reads as a proportion, so the two are on
-        different scales; kept as published.)
+      description: Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (The column CDC labels
+        '95% Confidence Interval Half Width', as published. CDC states no unit for it, so no interval is computed
+        from it. Its values ran up to 62 on 2026-11-25 while no estimate was above 0.72, so the two are not on one
+        scale.)
     - name: demographic_level
       data_type: varchar
       description: 'Publisher field demographic_level, as text; read into demographic_level (The kind of group the
@@ -8382,8 +8383,9 @@ sources:
       data_type: varchar
       description: Publisher field estimate, as text; read into estimate (Share of adults in the age group ever
         vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, weighted to the population
-        (column 'Estimate (%)'); cumulative through the week. Every value published on 2026-11-25 lay between 0
-        and 0.72, so it reads as a proportion although the column says %; it is kept exactly as published, never
+        (column 'Estimate (%)'); cumulative through the week for vaccination received (Up-to-date, and 'Vaccinated');
+        the other intent levels come from that week's interviews only. Every value published on 2026-11-25 lay between
+        0 and 0.72, so it reads as a proportion although the column says %; it is kept exactly as published, never
         rescaled. Empty where CDC suppressed it, never zero.)
     - name: geography_level
       data_type: varchar
@@ -8426,7 +8428,7 @@ sources:
     - name: week_ending
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
-        'Week Ending Date'); the estimate is cumulative through that week.)
+        'Week Ending Date').)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -8516,7 +8518,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
@@ -9537,7 +9539,7 @@ sources:
       2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it
       out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_tb_reporting_areas.odcs.yaml
       load: snapshot
       load_key: []
@@ -13862,7 +13864,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/nchs_resp_deaths_pct.odcs.yaml
       load: snapshot
       load_key: []

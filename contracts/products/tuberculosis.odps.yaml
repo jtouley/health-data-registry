@@ -32,7 +32,7 @@ inputPorts:
     version: 0.5.1
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_tb_reporting_areas
-    version: 0.3.0
+    version: 0.4.0
     contractId: fct_cdc_tb_reporting_areas
 # END generated ports
 outputPorts:
