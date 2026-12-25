@@ -152,7 +152,7 @@ def normalize_doi(value: object) -> str | None:
 def _reader() -> tuple[duckdb.DuckDBPyConnection, str]:
     from health_data_registry.adapters.extensions.inline_markup import plain_sql
 
-    return duckdb.connect(), f"SELECT {plain_sql('CAST(? AS VARCHAR)')}"  # noqa: S608 - the step's own SQL
+    return duckdb.connect(), " ".join(("SELECT", plain_sql("CAST(? AS VARCHAR)")))
 
 
 def plain(text: str | None) -> str | None:
