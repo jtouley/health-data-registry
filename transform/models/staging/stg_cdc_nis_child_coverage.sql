@@ -9,10 +9,10 @@ select
   CASE WHEN trim("year_season") <> '' THEN "year_season" END AS "year_season",
   CASE WHEN trim("dimension_type") <> '' THEN "dimension_type" END AS "dimension_type",
   CASE WHEN trim("dimension") <> '' THEN "dimension" END AS "dimension",
-  TRY_CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END) END AS DOUBLE), 'inf'), '-inf') AS "coverage_estimate",
   CASE WHEN trim("coverage_estimate") <> '' THEN "coverage_estimate" END AS "estimate_as_published",
   "_95_ci" AS "ci_95",
-  CASE WHEN TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_sample_size",
+  CASE WHEN regexp_full_match(trim("population_sample_size"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("population_sample_size") AS BIGINT) WHEN regexp_full_match(trim("population_sample_size"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("population_sample_size") AS DOUBLE) = trunc(TRY_CAST(trim("population_sample_size") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("population_sample_size") AS DOUBLE) AS BIGINT) END END AS "population_sample_size",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nis_child_coverage') }}
