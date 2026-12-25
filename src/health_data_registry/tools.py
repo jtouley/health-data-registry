@@ -1054,14 +1054,20 @@ def _synonyms_read(
 def _gated_synonym(registry: Registry, ds: Dataset, condition: str) -> tuple[list[str], Name | None]:
     """``ConditionDim.exact`` with the gate words of the gated series the words name left out of both sides ("C.
     difficile SIR" reads the synonym "C. difficile"), compared as _names_series compares them: the labels and the
-    synonym's row."""
-    want = norm_label(condition)
-    gate = {w for s in ds.semantic.series if _names_series(ds, s, want) for w in _gate_words(s)}
-    rest = set(want.split()) - gate - ds.matching.connectors
-    if not gate or not rest:
+    synonym's row. As in _names_series_of_ages, the age words are left out when the rest names it ("adult Td or Tdap
+    vaccination")."""
+    named = [s for s in ds.semantic.series if _names_series_of_ages(registry, ds, s, condition)]
+    gate = {w for s in named for w in _gate_words(s)}
+    if not gate:
         return [], None
     dim = registry.conditions
-    rows = [n for n in dim.of(ds.id) if set(n.name_words.split()) - gate - ds.matching.connectors == rest]
+    rows: list[Name] = []
+    for words in (norm_label(condition), _without_age_words(condition, _age_group_words(registry))):
+        rest = set(words.split()) - gate - ds.matching.connectors
+        if rest and not rows:
+            rows = [
+                n for n in dim.of(ds.id) if set(n.name_words.split()) - gate - ds.matching.connectors == rest
+            ]
     if any(n.name_kind == dim.label_kind for n in rows):  # the publisher's own label needs no synonym
         return [], None
     noted = next((n for n in rows if n.note is not None), None)

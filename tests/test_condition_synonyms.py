@@ -522,6 +522,22 @@ def test_an_sir_answer_carries_its_note_once(catalogue: Registry, tmp_path: Path
     assert len([n for n in out["notes"] if "hospital-onset, laboratory-identified" in n]) == 1
 
 
+@pytest.mark.parametrize(
+    "asked", ["Td or Tdap vaccination", "adult Td or Tdap vaccination", "Td or Tdap coverage in adults"]
+)
+def test_an_age_word_does_not_drop_the_note(catalogue: Registry, asked: str) -> None:
+    ds = "cdc_adult_vax_coverage"
+    assert _series(catalogue, asked, None)
+    (note,) = tools.synonym_notes(catalogue, asked, [catalogue.get(ds)])
+    assert note.startswith(f"{ds}: '{asked}' is read as")
+
+
+@pytest.mark.parametrize("ds", ["cms_hai_state", "cms_hai_national"])
+def test_a_ratio_is_never_called_a_count(catalogue: Registry, ds: str) -> None:
+    for s in catalogue.get(ds).semantic.condition_synonyms:
+        assert "counts" not in s.note, s.synonym
+
+
 def test_names_that_stay_in_the_catalog_still_read_as_their_labels(catalogue: Registry) -> None:
     for ds, name, label in (
         (ILI, "flu-like illness", "Influenza-like illness"),

@@ -339,10 +339,12 @@ publisher_advice:
 
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+# The quote is from the Technical Notes of CDC's National HIV Surveillance System tables, the system behind every
+# indicator here but the Medical Monitoring Project's (stigma, unstable housing).
 condition_synonyms:
   - synonym: "HIV infection"
     labels: ["HIV"]
     kind: other_name
-    source: "https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf"
-    quote: "behavioral and clinical characteristics of adults with diagnosed HIV infection in the United States"
+    source: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"
+    quote: "a diagnosis of HIV infection regardless of stage of disease"
     note: "These HIV figures are about diagnosed HIV infection; infections not yet diagnosed aren't counted in them."

@@ -84,8 +84,6 @@ conditions:
     - "Clostridium Difficile (C.Diff)"
     - "Clostridium Difficile (C.Diff): Lower Confidence Limit"
     - "Clostridium Difficile (C.Diff): Upper Confidence Limit"
-  # CMS's own fuller names for each measure, from its data dictionary (October 2026, 'Healthcare_Associated_
-  # Infections–Hospital.csv' Measure ID table, p. 87), each pointing at the SIR's label.
   # A ratio of observed to predicted infections, not people. Keyed by CMS's label (each series' condition is that
   # label with its gate word, ' SIR'; a limit series shares its SIR's condition). What keeps the rate tools from
   # making a rate per 100,000 today is each series' measure (estimate: read as published). analysis.not_a_human_count

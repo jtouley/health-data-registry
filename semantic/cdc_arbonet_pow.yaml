@@ -58,4 +58,4 @@ condition_synonyms:
     kind: other_name
     source: "https://www.cdc.gov/powassan/data-maps/historic-data.html"
     quote: "Historic case data for Powassan are available from 2004 onward."
-    note: "The figures count CDC's reported disease cases, both neuroinvasive and non-neuroinvasive (given as separate series), so they are not only cases of encephalitis."
+    note: "The figures count reported Powassan virus disease cases in people, not every infection; cases without neuroinvasive disease are more likely to be missed."
