@@ -360,10 +360,7 @@ def test_a_repeated_infection_and_year_fails() -> None:
     "row",
     [
         {**_GOOD, "rate": 1.0},  # a rate on the cases file's row
-        {**_GOOD, "cases": None},  # a cases row with no count
         {**_GOOD_RATE, "cases": 5},  # a count on a rate row
-        {**_GOOD_RATE, "sex": None},  # a rate with no sex
-        {**_GOOD_STAGE, "syphilis_stage": None},  # a stage row with no stage
         {**_GOOD_STAGE, "sti": "Total syphilis"},  # an STI on a stage file's row
         {
             **_GOOD,
@@ -374,6 +371,27 @@ def test_a_repeated_infection_and_year_fails() -> None:
 def test_a_row_outside_its_files_layout_fails(row: dict[str, Any]) -> None:
     assert _status([_GOOD, _GOOD_RATE, _GOOD_STAGE], "each_file_fills_its_own_fields") == "pass"
     assert _status([row], "each_file_fills_its_own_fields") == "fail"
+    assert _status([row], "each_file_has_the_values_it_always_fills") == "pass"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {**_GOOD, "cases": None},  # a cases row with no count
+        {**_GOOD, "sti": None},  # a count with no infection
+        {**_GOOD_RATE, "sex": None},  # a rate with no sex
+        {**_GOOD_RATE, "rate": None},
+        {**_GOOD_STAGE, "syphilis_stage": None},  # a stage row with no stage
+        {**_GOOD_STAGE, "sex": None},
+    ],
+)
+def test_a_blank_published_cell_only_warns(row: dict[str, Any]) -> None:
+    """A gap is shown and reported, never a failed build: no error-severity rule of the contract fails on it."""
+    rules = quality.rules_for(load_registry(ROOT).get(DS).contract)
+    errors = {r.id for r in rules if r.severity == "error" and r.kind == "sql"}
+    assert _status([_GOOD, _GOOD_RATE, _GOOD_STAGE], "each_file_has_the_values_it_always_fills") == "pass"
+    assert _status([row], "each_file_has_the_values_it_always_fills") == "warn"
+    assert {i: _status([row], i) for i in errors} == dict.fromkeys(errors, "pass")
 
 
 @pytest.mark.parametrize(
