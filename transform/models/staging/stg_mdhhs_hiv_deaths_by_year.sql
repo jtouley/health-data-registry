@@ -6,10 +6,10 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("YEAR(Death Year) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("YEAR(Death Year) (alias)") AS BIGINT) WHEN regexp_full_match(trim("YEAR(Death Year) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("YEAR(Death Year) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("YEAR(Death Year) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("YEAR(Death Year) (alias)") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("Measure Names (alias)") <> '' THEN "Measure Names (alias)" END AS "category",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
-  TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "line_value",
+  CASE WHEN regexp_full_match(trim("SUM(Number of deaths) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Number of deaths) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Number of deaths) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Number of deaths) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Number of deaths) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Number of deaths) (alias)") AS DOUBLE) AS BIGINT) END END AS "total_deaths",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("Measure Values"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("Measure Values") END AS DOUBLE), 'inf'), '-inf') AS "line_value",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_deaths_by_year') }}

@@ -5,10 +5,10 @@ select
   TRY_CAST(TRY_CAST(NULLIF(trim("week_ending_date"), '') AS TIMESTAMP) AS DATE) AS "week_ending_date",
   CASE WHEN trim("race_and_ethnicity") <> '' THEN "race_and_ethnicity" END AS "race_and_ethnicity",
   CASE WHEN trim("flu_season") <> '' THEN "flu_season" END AS "flu_season",
-  TRY_CAST(NULLIF(trim("percent"), '') AS DOUBLE) AS "percent",
-  CASE WHEN TRY_CAST(NULLIF(trim("denominator"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("denominator"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("denominator"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "denominator",
-  CASE WHEN TRY_CAST(NULLIF(trim("date_order"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("date_order"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("date_order"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "date_order",
-  CASE WHEN TRY_CAST(NULLIF(trim("race_sort_order"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("race_sort_order"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("race_sort_order"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "race_sort_order",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent") END AS DOUBLE), 'inf'), '-inf') AS "percent",
+  CASE WHEN regexp_full_match(trim("denominator"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("denominator") AS BIGINT) WHEN regexp_full_match(trim("denominator"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("denominator") AS DOUBLE) = trunc(TRY_CAST(trim("denominator") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("denominator") AS DOUBLE) AS BIGINT) END END AS "denominator",
+  CASE WHEN regexp_full_match(trim("date_order"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("date_order") AS BIGINT) WHEN regexp_full_match(trim("date_order"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("date_order") AS DOUBLE) = trunc(TRY_CAST(trim("date_order") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("date_order") AS DOUBLE) AS BIGINT) END END AS "date_order",
+  CASE WHEN regexp_full_match(trim("race_sort_order"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("race_sort_order") AS BIGINT) WHEN regexp_full_match(trim("race_sort_order"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("race_sort_order") AS DOUBLE) = trunc(TRY_CAST(trim("race_sort_order") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("race_sort_order") AS DOUBLE) AS BIGINT) END END AS "race_sort_order",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_vsd_pregnancy_flu_vax') }}

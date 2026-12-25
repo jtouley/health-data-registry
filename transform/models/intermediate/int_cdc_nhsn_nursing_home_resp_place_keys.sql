@@ -10,14 +10,14 @@ select src."jurisdiction", src.row_count, k.place_key as place_key from labels a
 left join (
         select label_key, min(place_key) as place_key
         from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            select regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            and regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
+            union select regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'region', 'state')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
+            and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('USA')
             union select 'USA', 'USA'
             union select 'ALL US', 'USA'
             union select 'DC', 'US-11'
@@ -30,4 +30,4 @@ left join (
         ) as named
         group by label_key
         having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."jurisdiction" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
+    ) as k on regexp_replace(upper(trim(regexp_replace(CAST(src."jurisdiction" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key

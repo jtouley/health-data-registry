@@ -5,7 +5,7 @@ select
   CASE WHEN trim("State") <> '' THEN "State" END AS "state",
   CASE WHEN trim("Measure ID") <> '' THEN "Measure ID" END AS "measure_id",
   CASE WHEN trim("Measure Name") <> '' THEN "Measure Name" END AS "measure_name",
-  TRY_CAST(NULLIF(trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END), '') AS DOUBLE) AS "score",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END) END AS DOUBLE), 'inf'), '-inf') AS "score",
   "Footnote" AS "footnote",
   TRY_CAST(try_strptime(NULLIF(trim("Start Date"), ''), '%m/%d/%Y') AS DATE) AS "start_date",
   TRY_CAST(try_strptime(NULLIF(trim("End Date"), ''), '%m/%d/%Y') AS DATE) AS "end_date",
