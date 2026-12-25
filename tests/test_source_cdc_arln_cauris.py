@@ -161,6 +161,32 @@ def test_a_share_that_is_not_resistant_over_tested_fails() -> None:
     )  # a percent, not 0-1
 
 
+_US = {**_GOOD, "state_abbreviation": "US", "number_of_isolates": 184, "geographyid": 69}
+_NO_STATE = {**_GOOD, "state_abbreviation": None, "number_of_isolates": 24, "geographyid": 354}
+
+
+@pytest.mark.parametrize(
+    ("rows", "status"),
+    [
+        ([_US, _GOOD, _NO_STATE], "pass"),
+        ([{**_US, "number_of_isolates": 185}, _GOOD, _NO_STATE], "warn"),
+        ([_US, _GOOD], "warn"),  # the row with no state is part of the total
+        ([_GOOD, _NO_STATE], "warn"),  # no United States row
+        ([_US], "warn"),  # nothing to add up
+        # An empty count is never read as 0, even where the other rows already reach the total.
+        ([_US, _GOOD, _NO_STATE, {**_GOOD, "number_of_isolates": None}], "warn"),
+        ([{**_US, "number_of_isolates": None}, {**_GOOD, "number_of_isolates": None}], "warn"),
+    ],
+)
+def test_the_us_row_is_every_other_row_for_each_drug_and_year(
+    rows: list[dict[str, Any]], status: str
+) -> None:
+    assert _status(rows, "us_tested_equals_the_other_rows") == status
+    # Another year that reconciles never hides this one.
+    other = [{**r, "year": 2023} for r in (_US, _GOOD, _NO_STATE)]
+    assert _status([*rows, *other], "us_tested_equals_the_other_rows") == status
+
+
 def test_a_repeated_drug_year_and_place_warns() -> None:
     assert _status([_GOOD], "one_row_per_drug_year_place") == "pass"
     assert _status([_GOOD, _GOOD], "one_row_per_drug_year_place") == "warn"
