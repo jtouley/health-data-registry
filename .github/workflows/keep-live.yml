@@ -2,7 +2,13 @@
 # whole and keep its intermediate and mart tables, never the raw response, in one PRIVATE Hugging Face dataset for
 # all of them, a folder per source. Nothing from this workflow reaches a public release, the public lake or git.
 #
-# The job list is the catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
+# A saved copy is read only under the contract and compiled models it was built with (kept_live.readable), and the
+# hosted server runs a release, not main. So the copies are built with that release's code: `plan` reads which one
+# the Space serves from its Dockerfile, checks that the tag names that commit and that the commit is on main, and
+# every job checks that commit out. The workflow itself runs from main, so the token stays main-only.
+# deploy-space.yml starts it after each deploy.
+#
+# The job list is that release's catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
 # kept, reads the source once through the server's own live path (same pace and refusals), and uploads the new
 # copy when the figures changed. Only from main.
 #
@@ -26,6 +32,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       sources: ${{ steps.list.outputs.sources }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +42,38 @@ jobs:
           version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
+      - name: Find the release the Space serves
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
+        run: |
+          set -euo pipefail
+          space=$(uv run --locked --no-dev python -m health_data_registry.naming space)
+          dockerfile=$(curl -sSfL --max-time 60 "https://huggingface.co/spaces/$space/raw/main/Dockerfile")
+          tag=$(sed -nE 's/^ARG HDR_TAG=(v[0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<<"$dockerfile")
+          pinned=$(sed -nE 's/^ARG HDR_COMMIT=([0-9a-f]{40})$/\1/p' <<<"$dockerfile")
+          if [ -z "$tag" ] || [ -z "$pinned" ]; then
+            echo "::error::The Space's Dockerfile names no release (HDR_TAG and HDR_COMMIT). Nothing read."
+            exit 1
+          fi
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)
+          if [ "$commit" != "$pinned" ]; then
+            echo "::error::The tag $tag no longer names the commit the Space was built from. Nothing read."
+            exit 1
+          fi
+          # This code is given the token, so it must be main's own history, not only a tag.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$commit" --jq .status)
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::The commit of $tag is not on main. Nothing read."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "::notice::Saving copies with the code of $tag, which the Space serves."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.commit }}
+          persist-credentials: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
       - name: List the catalog's live sources
@@ -67,6 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:

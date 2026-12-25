@@ -15,6 +15,8 @@
 # (docs/dev/automation.md); its secrets live there, so no other ref or workflow can read them. `verify` stays
 # as defence in depth.
 #
+# After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code.
+#
 # A failed verify or deploy on a release tag opens, or comments on, the one open "Space deploy failed" issue
 # (report-failure, the only job with issues: write).
 #
@@ -67,6 +69,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: space
+    outputs:
+      deployed: ${{ steps.gate.outputs.go }}
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
@@ -121,11 +125,27 @@ jobs:
           uv run --no-sync hf upload "$space_repo" space . --repo-type space --delete "*" \
             --commit-message "Deploy ${TAG} (${GITHUB_SHA})"
 
+  # The saved tables of the sources read live are readable only by the models they were built with, so they are
+  # built again for the release just deployed (keep-live.yml, from main).
+  keep-live:
+    name: Save the live sources' tables for this release
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start a workflow run; this job reads and writes nothing else
+    steps:
+      - name: Run keep-live.yml on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   # Without this, a refused tag or a failed upload shows only on the Actions tab (#530). refuse is left out: a manual
   # run on another ref fails there for the person who started it, and this job runs on release tags only.
   report-failure:
     name: Open or update the deploy-failure issue
-    needs: [verify, deploy]
+    needs: [verify, deploy, keep-live]
     if: ${{ failure() && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

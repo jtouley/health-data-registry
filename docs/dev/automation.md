@@ -9,7 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily; each source when due | One private dataset, a folder per source |
+| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily (each source when due) and after each Space deploy (every source) | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
@@ -348,7 +348,12 @@ request of its own).
 
 ### Saved tables of live sources (`keep-live.yml`)
 
-Daily at 08:41 UTC, one job per source read live, one at a time (several share a publisher host). Each runs
+Daily at 08:41 UTC and after each Space deploy (`deploy-space.yml` starts it), one job per source read live, one at
+a time (several share a publisher host). The jobs run the code of the release the Space serves, not main: a copy is
+read only under the contract and compiled models it was built with. The plan job reads that release's tag and commit
+from the Space's Dockerfile, and reads nothing unless the tag still names the commit and the commit is on main; the
+workflow itself runs from main. The browser image is main's, so after a Playwright bump on main, sources read in a
+browser fail here until the next release. Each runs
 `health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
 it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
 `control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
