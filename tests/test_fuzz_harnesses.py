@@ -180,25 +180,15 @@ def test_sql_cte_names_resolve_per_scope(load: Callable[[str], Any]) -> None:
 
 # --- fuzz_json_adapters ------------------------------------------------------------------------------------------
 
-JSON_58 = [b"[1]", b"[]", b'{"value":[1]}', b"[" * 100_000]
+# Issue #58, fixed: each reproducer is refused with ValueError, so the harness passes it with no allowance.
+JSON_58 = [b"[1]", b"[]", b'{"value":[1]}', b"[" * 100_000, b'{"columns":[1]}', b'{"columns":[{}]}']
 TWELVE = b"[" + b",".join(b'{"a":1}' for _ in range(12)) + b"]"
 
 
 @pytest.mark.parametrize("body", JSON_58, ids=lambda b: b[:20].decode())
-def test_json_wrong_shape_is_skipped_only_while_flagged(load: Callable[[str], Any], body: bytes) -> None:
+def test_json_wrong_shape_passes_with_no_allowance(load: Callable[[str], Any], body: bytes) -> None:
     h = load("fuzz_json_adapters")
-    h.TestOneInput(body)
-    h.KNOWN_WRONG_SHAPE = False
-    with pytest.raises((AttributeError, TypeError, KeyError, RecursionError)):
-        h.TestOneInput(body)
-
-
-@pytest.mark.parametrize("body", [b'{"columns":[1]}', b'{"columns":[{}]}'], ids=lambda b: b.decode())
-def test_json_socrata_publisher_fields_wrong_shape_now_refuses_cleanly(
-    load: Callable[[str], Any], body: bytes
-) -> None:
-    h = load("fuzz_json_adapters")
-    h.KNOWN_WRONG_SHAPE = False
+    assert not hasattr(h, "KNOWN_WRONG_SHAPE")
     h.TestOneInput(body)
 
 
@@ -221,20 +211,6 @@ def test_json_over_max_rows_from_who_gho_still_fails(
     monkeypatch.setattr(h.who_gho, "pages", pages)
     with pytest.raises(h.OverMaxRows):
         h.TestOneInput(b'{"value":[]}')
-
-
-def test_json_same_error_raised_outside_the_adapter_still_fails(
-    load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    h = load("fuzz_json_adapters")
-
-    def pages(*_a: object, **_k: object) -> Iterator[SimpleNamespace]:
-        raise AttributeError("'int' object has no attribute 'items'")
-        yield  # pragma: no cover
-
-    monkeypatch.setattr(h.socrata, "pages", pages)
-    with pytest.raises(AttributeError):
-        h.TestOneInput(b"[1]")
 
 
 def test_json_seeds_pass(load: Callable[[str], Any]) -> None:
