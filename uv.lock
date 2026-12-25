@@ -658,7 +658,7 @@ transform = [
 requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1,<1" },
     { name = "duckdb", specifier = ">=1.4,<3" },
-    { name = "google-re2", specifier = ">=1.1,<2" },
+    { name = "google-re2", specifier = ">=1.1,<1.1.20261208" },
     { name = "huggingface-hub", specifier = ">=1.0,<3" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "mcp", specifier = ">=2.3,<3" },
