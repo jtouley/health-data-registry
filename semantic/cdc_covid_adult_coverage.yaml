@@ -9,7 +9,8 @@ covers_ages: {groups: [adult], said: "adults"}
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
 # 0.5.0: CDC's race and ethnicity rows (all adults the survey covers), declared as a breakdown.
-version: 0.5.0
+# 0.6.0: CDC states no unit for its interval's half width, so the metrics no longer call it percentage points (#555).
+version: 0.6.0
 vaccination_coverage: [weekly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "The vaccine: COVID."}
@@ -18,9 +19,9 @@ dimensions:
   - {name: group, column: demographic_name, type: categorical, non_additive: true, non_additive_reason: "percents for different groups can't be added", description: "The group, such as '18+ years', '65+ years' or 'Female'."}
   - {name: measure_kind, column: indicator_label, type: categorical, non_additive: true, non_additive_reason: "coverage and the vaccination and intent levels are different measures", description: "Up-to-date (coverage) or 4-level vaccination and intent."}
   - {name: category, column: indicator_category_label, type: categorical, non_additive: true, non_additive_reason: "categories of one measure are shares of the same adults and are never added here", description: "Yes for coverage, or a vaccination and intent level."}
-  - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "each week's estimate is cumulative through that week, so weeks overlap", description: "The date the survey week ends."}
+  - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "vaccination received is cumulative through each week, so weeks overlap, and intent is a separate survey estimate each week", description: "The date the survey week ends."}
 measures:
-  - {name: coverage_percent, column: estimate, kind: percent, unit: "% of adults", description: "Weighted percent of adults, cumulative through the week."}
+  - {name: coverage_percent, column: estimate, kind: percent, unit: "% of adults", description: "Weighted percent of adults: cumulative through the week for vaccination received (Up-to-date, and 'Received a vaccination'); the three intent levels come from that week's interviews only."}
 metrics:
   - name: weekly_vaccination_coverage
     description: "Weekly cumulative percent of adults in one place and group who received this season's COVID-19 vaccine (Up-to-date, Yes), read as published and never added up."
@@ -29,8 +30,8 @@ metrics:
     exclude_total_rows: false
     filters: ["indicator_label = 'Up-to-date'"]
     uncertainty: none
-    # Structural: CDC's interval is a half width, which get_series can't show as lower and upper bounds yet.
-    uncertainty_reason: "CDC publishes the 95% confidence interval as a half width (ci_half_width_95pct, percentage points) beside each estimate; read it with query_sql, since it can't be shown here as lower and upper bounds yet (#172)."
+    # CDC's interval is a half width with no stated unit, so no bounds are computed from it.
+    uncertainty_reason: "CDC publishes a column it labels '95% Confidence Interval Half Width' (ci_half_width_95pct) beside each estimate and states no unit for it, so no lower and upper bounds are computed; query_sql reads it as published (#555)."
   - name: weekly_vaccination_and_intent
     description: "Weekly percent of adults in one place and group in one level of vaccination and intent (vaccinated, definitely will, probably will or unsure, definitely or probably will not), read as published and never added up."
     measure: coverage_percent
@@ -38,7 +39,7 @@ metrics:
     exclude_total_rows: false
     filters: ["indicator_label = '4-level vaccination and intent'"]
     uncertainty: none
-    uncertainty_reason: "CDC publishes the 95% confidence interval as a half width (ci_half_width_95pct, percentage points) beside each estimate; read it with query_sql, since it can't be shown here as lower and upper bounds yet (#172)."
+    uncertainty_reason: "CDC publishes a column it labels '95% Confidence Interval Half Width' (ci_half_width_95pct) beside each estimate and states no unit for it, so no lower and upper bounds are computed; query_sql reads it as published (#555)."
 series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccination coverage, adults 18 and older (up to date this season, NIS-FRVM survey, weekly cumulative; starts again from zero each autumn when a new season begins)"

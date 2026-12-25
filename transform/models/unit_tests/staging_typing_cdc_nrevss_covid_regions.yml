@@ -1,0 +1,17 @@
+# Hand-written dbt unit test of the generated stg_cdc_nrevss_covid_regions typing: Socrata's calendar_date text reads
+# as a date and a time, counts as whole numbers, percents as sent, and an empty cell stays empty rather than zero.
+version: 2
+unit_tests:
+- name: stg_cdc_nrevss_covid_regions_reads_the_release_time_and_keeps_empty_cells_empty
+  model: stg_cdc_nrevss_covid_regions
+  given:
+  - input: source('raw', 'cdc_nrevss_covid_regions')
+    format: sql
+    rows: |
+      select 'National' as "level", '2024-01-06T00:00:00.000' as "mmwrweek_end", '2024-01-11T10:09:43.635' as "posted", '0.17' as "percent_pos", '38401' as "number_tested", '13.2' as "percent_pos_2_week", '9540' as "number_tested_2_week", '13.2' as "percent_pos_4_week", '9797' as "number_tested_4_week", '-2.9' as "perc_diff", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Region 5', '2024-01-06T00:00:00.000', '2024-01-11T10:09:43.649', '', ' ', '', '', '', '', '', 's1', 'h1'
+  expect:
+    rows:
+    - {level: National, week_end: 2024-01-06, posted: '2024-01-11 10:09:43.635', percent_positive: 0.17, tests: 38401, percent_positive_2_week: 13.2, tests_2_week: 9540, percent_positive_4_week: 13.2, tests_4_week: 9797, percent_change_from_prior_week: -2.9}
+    - {level: Region 5, week_end: 2024-01-06, posted: '2024-01-11 10:09:43.649', percent_positive: null, tests: null, percent_positive_2_week: null, tests_2_week: null, percent_positive_4_week: null, tests_4_week: null, percent_change_from_prior_week: null}

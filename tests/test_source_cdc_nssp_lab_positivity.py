@@ -196,3 +196,22 @@ def test_a_virus_with_no_percent_is_reported(tmp_path: Path) -> None:
     assert status["every_virus_has_a_percent"] == "warn"
     assert status["percent_between_0_and_100"] == "pass"
     assert status["fill_rate_percent_pos"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("tests", "positive", "percent", "status"),
+    [
+        ("300", "20", "6.7", "pass"),  # rounded
+        ("300", "20", "6.6", "pass"),  # cut off: CDC states no rounding, and either stays within 0.1
+        ("300", "20", "0.0667", "warn"),  # a share where a percent belongs
+        ("20", "300", "6.7", "warn"),  # tests and positives swapped
+        ("300", "20", "6.9", "warn"),  # more than rounding away
+    ],
+)
+def test_a_percent_that_does_not_match_its_counts_is_named(
+    tmp_path: Path, tests: str, positive: str, percent: str, status: str
+) -> None:
+    row = rec("RSV", "2024-11-02", "MI", test_count=tests, positive_count=positive, percent_pos=percent)
+    *_, m = _build(tmp_path, [row])
+    got = {r["test"]: r["status"] for r in m.quality["results"]}
+    assert got["percent_matches_its_counts"] == status
