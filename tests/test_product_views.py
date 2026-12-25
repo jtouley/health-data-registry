@@ -63,6 +63,12 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
         "column": "case_or_death",
         "in": ["Case"],
     }
+    # The death rows are their own port, so every HepTracker row is reachable and no port mixes the two.
+    assert [p.contract_id for p in hep.outputs][:2] == ["us_hepatitis_cases", "us_hepatitis_deaths"]
+    assert (tg.mart_view(MODELS["us_hepatitis_deaths"]) or {})["where"] == {
+        "column": "case_or_death",
+        "in": ["Death"],
+    }
     nndss = products["us_notifiable_diseases"]
     assert nndss.question == "Cases of a reportable disease this week and year, by state?"
     assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]
