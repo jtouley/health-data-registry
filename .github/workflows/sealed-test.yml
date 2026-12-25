@@ -19,12 +19,15 @@
 #                between base_commit and commit (eval/label_check.py), with a fixed reason per id. Nothing from
 #                either commit is run: their catalog files are read with git.
 #   intent       before either job that decrypts, from a job of its own (#145): one "sealed-test-intent" comment
-#                on the use-log issue (kind, date, commits, actor, the run attempt), so a run whose runner is lost
-#                after decrypting is still counted.
+#                on the use-log issue (kind, label set, date, commits, actor, the run attempt), so a run whose
+#                runner is lost after decrypting is still counted. A decrypting job refuses an attempt with no
+#                intent of its own ("Re-run failed jobs"): use "Re-run all jobs", or dispatch a new run.
 #   use-log      whenever a run reached the decrypt step, even if decrypting then failed: one comment on the issue
 #                "Sealed TEST use log" (date, kind, wave, server and harness commits, actor, the ciphertext and
-#                label sha256s, the run attempt), and the label set's use counts, every intent whose run logged no
-#                use included. The issue is pinned by number in eval/sealed_run.py (USE_LOG_ISSUE, #145).
+#                label sha256s, the run attempt), and the label set's use counts, every intent of the set whose
+#                attempt logged nothing included. A job that stopped before the decrypt step, and lived to say so,
+#                gets one "sealed-test-unused" comment instead, which answers its intent. The issue is pinned by
+#                number in eval/sealed_run.py (USE_LOG_ISSUE, #145).
 #
 # What it never does: print, upload, cache or commit the plaintext, a question, a label, an answer or a
 # per-question row. The plaintext is checked against its sha256 in memory and written (mode 0600) only to the
@@ -222,25 +225,31 @@ jobs:
     permissions:
       contents: read # eval/use_log_issue.sh and the pinned issue number in eval/sealed_run.py
       issues: write # the intent entry on the use-log issue
+    outputs:
+      attempt: ${{ steps.log.outputs.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: eval
       - name: Add the intent entry
+        id: log
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.mode }}
           COMMIT: ${{ needs.inputs.outputs.commit }}
           HARNESS: ${{ github.sha }}
           ACTOR: ${{ github.triggering_actor }}
+          REAUDITED: ${{ inputs.reaudited_labels }}
+          ATTEMPT: ${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           set +x
           # shellcheck source=/dev/null
           . eval/use_log_issue.sh
           issue=$(use_log_issue)
-          entry="sealed-test-intent kind=$MODE date=$(date -u +%Y-%m-%d) commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
+          echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
+          entry="sealed-test-intent kind=$MODE set=${REAUDITED:-v1} date=$(date -u +%Y-%m-%d) commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
           gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$entry" > /dev/null
           echo "Intent logged on issue #$issue."
 
@@ -260,7 +269,21 @@ jobs:
       ciphertext_sha256: ${{ steps.expect.outputs.ciphertext_sha256 }}
       plaintext_sha256: ${{ steps.expect.outputs.plaintext_sha256 }}
       prior_uses: ${{ steps.expect.outputs.prior_uses }}
+      not_decrypted: ${{ steps.unused.outputs.not_decrypted }}
+      attempt: ${{ github.run_attempt }}
     steps:
+      - name: Check this attempt logged its own intent
+        env:
+          INTENT_ATTEMPT: ${{ needs.intent.outputs.attempt }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set +x
+          # "Re-run failed jobs" keeps the successful intent job, so this attempt's decryption would have no intent.
+          if [ "$INTENT_ATTEMPT" != "$ATTEMPT" ]; then
+            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. Use \"Re-run all jobs\", or start a new run."
+            exit 1
+          fi
+
       - name: Check the eval environment's secrets are set
         env:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
@@ -542,6 +565,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Scored; the aggregate tables are in the job summary."
 
+      # Only a runner that lived to here can say the labels were never decrypted; a lost one says nothing, and its
+      # intent is counted.
+      - name: Say the labels were never decrypted
+        id: unused
+        if: always() && steps.mark.outcome == 'skipped'
+        run: echo "not_decrypted=true" >> "$GITHUB_OUTPUT"
+
       - name: Remove the plaintext and every file made from it
         if: always()
         run: rm -rf "$RUNNER_TEMP/sealed"
@@ -560,7 +590,21 @@ jobs:
       ciphertext_sha256: ${{ steps.expect.outputs.ciphertext_sha256 }}
       plaintext_sha256: ${{ steps.expect.outputs.plaintext_sha256 }}
       prior_uses: ${{ steps.expect.outputs.prior_uses }}
+      not_decrypted: ${{ steps.unused.outputs.not_decrypted }}
+      attempt: ${{ github.run_attempt }}
     steps:
+      - name: Check this attempt logged its own intent
+        env:
+          INTENT_ATTEMPT: ${{ needs.intent.outputs.attempt }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set +x
+          # "Re-run failed jobs" keeps the successful intent job, so this attempt's decryption would have no intent.
+          if [ "$INTENT_ATTEMPT" != "$ATTEMPT" ]; then
+            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. Use \"Re-run all jobs\", or start a new run."
+            exit 1
+          fi
+
       - name: Check the eval environment's secrets are set
         env:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
@@ -716,6 +760,13 @@ jobs:
           cat "$RUNNER_TEMP/sealed/labels.md" >> "$GITHUB_STEP_SUMMARY"
           echo "Done; the list is in the job summary."
 
+      # Only a runner that lived to here can say the labels were never decrypted; a lost one says nothing, and its
+      # intent is counted.
+      - name: Say the labels were never decrypted
+        id: unused
+        if: always() && steps.mark.outcome == 'skipped'
+        run: echo "not_decrypted=true" >> "$GITHUB_OUTPUT"
+
       - name: Remove the plaintext and every file made from it
         if: always()
         run: rm -rf "$RUNNER_TEMP/sealed"
@@ -725,7 +776,7 @@ jobs:
     needs: [inputs, intent, evaluate, label-check]
     # Every run that reached the decrypt step is logged, even if decrypting or a later step failed: the count can
     # run high, never low.
-    if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.label-check.outputs.decrypt_started == 'true')
+    if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.label-check.outputs.decrypt_started == 'true' || needs.evaluate.outputs.not_decrypted == 'true' || needs.label-check.outputs.not_decrypted == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -747,7 +798,10 @@ jobs:
           CIPHER_SHA: ${{ needs.evaluate.outputs.ciphertext_sha256 || needs.label-check.outputs.ciphertext_sha256 }}
           PLAIN_SHA: ${{ needs.evaluate.outputs.plaintext_sha256 || needs.label-check.outputs.plaintext_sha256 }}
           PRIOR: ${{ needs.evaluate.outputs.prior_uses || needs.label-check.outputs.prior_uses || '0' }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          REAUDITED: ${{ inputs.reaudited_labels }}
+          STARTED: ${{ needs.evaluate.outputs.decrypt_started || needs.label-check.outputs.decrypt_started }}
+          # The decrypting job's attempt, not this job's: a re-run of this job alone logs the same attempt.
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ needs.evaluate.outputs.attempt || needs.label-check.outputs.attempt }}
         run: |
           set +x
           bot="github-actions[bot]"
@@ -755,6 +809,12 @@ jobs:
           . eval/use_log_issue.sh
           issue=$(use_log_issue)
           date=$(date -u +%Y-%m-%d)
+          if [ "$STARTED" != "true" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" \
+              -f body="sealed-test-unused kind=$MODE date=$date run=$RUN_URL" > /dev/null
+            echo "Nothing was decrypted; logged on issue #$issue, so this attempt's intent is not counted."
+            exit 0
+          fi
           entry="sealed-test-use kind=$MODE labels=$PLAIN_SHA ciphertext=$CIPHER_SHA date=$date wave=\"$WAVE\" commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
           # The entry first, so a failed lock can't lose a use.
           gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$entry" > /dev/null
@@ -766,18 +826,24 @@ jobs:
             --jq ".[] | select(.user.login == \"$bot\") | .body")
           evaluated=$(grep -c "^sealed-test-use kind=evaluate labels=$PLAIN_SHA " <<<"$bodies" || true)
           checked=$(grep -c "^sealed-test-use kind=label-check labels=$PLAIN_SHA " <<<"$bodies" || true)
-          # Every evaluation intent whose run logged no use (its runner was lost, or it stopped before decrypting)
-          # counts too, so the count runs high, never low (#145).
-          # Matched by run, not attempt: a re-run's use answers its first attempt's intent.
-          logged=$(grep -o "^sealed-test-use .* run=[^ ]*" <<<"$bodies" | sed 's/.* run=//; s#/attempts/[0-9]*$##' | sort -u || true)
-          unmatched=$(grep "^sealed-test-intent kind=evaluate " <<<"$bodies" | sed 's/.* run=//; s#/attempts/[0-9]*$##' | sort -u \
-            | { grep -vxF -f <(printf '%s\n' "$logged") || true; } | grep -c . || true)
-          uses=$((PRIOR + evaluated + unmatched))
+          # Every intent of this label set whose attempt logged neither a use nor "unused" (its runner was lost)
+          # counts too, so the count runs high, never low (#145). Matched by the run attempt's URL.
+          unmatched() {
+            awk -v kind="kind=$1" -v set="set=${REAUDITED:-v1}" '
+              $1 == "sealed-test-use" || $1 == "sealed-test-unused" { url = $0; sub(/.* run=/, "", url); logged[url] = 1 }
+              $1 == "sealed-test-intent" && $2 == kind && $3 == set { url = $0; sub(/.* run=/, "", url); intent[url] = 1 }
+              END { n = 0; for (u in intent) if (!(u in logged)) n++; print n }
+            ' <<<"$bodies"
+          }
+          lost=$(unmatched evaluate)
+          lost_checks=$(unmatched label-check)
+          checked=$((checked + lost_checks))
+          uses=$((PRIOR + evaluated + lost))
           {
             echo "### Sealed TEST use log"
             echo
             echo "- Logged on issue #$issue: \`$entry\`"
-            echo "- Evaluation runs of these labels (sha256 \`$PLAIN_SHA\`) that reached the decrypt step, this one included if it was an evaluation: **$uses** ($PRIOR before the log; $unmatched of them intents whose run logged no use, counted as uses)."
-            echo "- label-check decryptions of these labels: **$checked**."
+            echo "- Evaluation runs of these labels (sha256 \`$PLAIN_SHA\`) that reached the decrypt step, this one included if it was an evaluation: **$uses** ($PRIOR before the log; $lost of them intents whose attempt logged nothing, counted as uses)."
+            echo "- label-check decryptions of these labels: **$checked** ($lost_checks of them lost attempts)."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Use logged on issue #$issue; evaluation uses of these labels: $uses; label-check decryptions: $checked."

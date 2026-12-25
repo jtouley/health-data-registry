@@ -203,9 +203,9 @@ def test_use_log_runs_whenever_a_decrypt_was_started(wf: dict[Any, Any]) -> None
     run = step["run"]
     assert "| head" not in run
     assert run.index('issues/$issue/comments" -f body') < run.index("/lock")
-    assert "run_attempt" in step["env"]["RUN_URL"]
+    assert "outputs.attempt" in step["env"]["RUN_URL"]  # the decrypting job's attempt, as its intent's
     assert "issue=$(use_log_issue)" in run  # the pinned issue, never one found afresh by title (#145)
-    assert "^sealed-test-intent kind=evaluate " in run  # an intent with no logged use still counts
+    assert "unmatched evaluate" in run  # an intent with no logged use still counts
 
 
 def test_the_intent_is_logged_before_any_decrypt_with_no_secret(wf: dict[Any, Any]) -> None:
@@ -221,29 +221,146 @@ def test_the_intent_is_logged_before_any_decrypt_with_no_secret(wf: dict[Any, An
     assert "run_attempt" in j["steps"][-1]["env"]["RUN_URL"]
 
 
-def test_the_use_log_issue_is_pinned_where_the_workflow_reads_it(tmp_path: Path) -> None:
+def test_the_use_log_issue_is_pinned_where_the_workflow_reads_it() -> None:
     from eval import sealed_run
 
-    script = (ROOT / "eval" / "use_log_issue.sh").read_text(encoding="utf-8")
-    found = re.search(r"sed -n '([^']+)' eval/sealed_run\.py", script)
-    assert found, "use_log_issue.sh reads USE_LOG_ISSUE from eval/sealed_run.py"
     source = (ROOT / "eval" / "sealed_run.py").read_text(encoding="utf-8")
     line = next(x for x in source.splitlines() if x.startswith("USE_LOG_ISSUE"))
     assert line == f"USE_LOG_ISSUE: int | None = {sealed_run.USE_LOG_ISSUE}"
 
-    def pinned(path: Path) -> str:
-        out = _run_step(
-            'sed -n "$PATTERN" "$FILE"\n', {"PATTERN": found.group(1), "FILE": str(path)}, tmp_path
-        )
-        assert out.returncode == 0, out.stderr
-        return out.stdout.strip()
 
-    assert pinned(ROOT / "eval" / "sealed_run.py") == (
-        "" if sealed_run.USE_LOG_ISSUE is None else line.split()[-1]
-    )
-    copy = tmp_path / "sealed_run.py"
-    copy.write_text(source.replace(line, "USE_LOG_ISSUE: int | None = 1234"), encoding="utf-8")
-    assert pinned(copy) == "1234"
+# A `gh` that answers from files in the working directory: STUB_FAIL names the call that fails.
+GH_STUB = """#!/bin/bash
+echo "$*" >> calls
+case "$*" in
+  *"$STUB_FAIL"*) echo "HTTP 502" >&2; exit 1 ;;
+  *"-f title="*) echo 999 ;;
+  *--paginate*comments*) cat comments ;;
+  *--paginate*) cat found 2>/dev/null || true ;;
+  *"-f body="*) for a in "$@"; do case "$a" in body=*) echo "${a#body=}" >> posted ;; esac; done ;;
+  *.locked*) echo true ;;
+  *) echo "Sealed TEST use log" ;;
+esac
+"""
+
+
+def _with_gh(run: str, tmp_path: Path, pin: str, **env: str) -> subprocess.CompletedProcess[str]:
+    """A step's script beside the real use_log_issue.sh, with the pin line given and `gh` stubbed."""
+    (tmp_path / "eval").mkdir(exist_ok=True)
+    (tmp_path / "eval" / "use_log_issue.sh").write_bytes((ROOT / "eval" / "use_log_issue.sh").read_bytes())
+    (tmp_path / "eval" / "sealed_run.py").write_text(f"{pin}\n", encoding="utf-8")
+    (tmp_path / "bin").mkdir(exist_ok=True)
+    (tmp_path / "bin" / "gh").write_text(GH_STUB, encoding="utf-8")
+    (tmp_path / "bin" / "gh").chmod(0o755)
+    base = {
+        "GITHUB_REPOSITORY": "o/r",
+        "STUB_FAIL": "@no-call",
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    (tmp_path / "step.sh").write_text(run, encoding="utf-8")
+    return subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],
+        env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", **base, **env},
+        cwd=tmp_path, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+
+
+ASK = '. eval/use_log_issue.sh\nissue=$(use_log_issue)\necho "got=$issue"\n'
+
+
+@pytest.mark.parametrize(
+    ("pin", "want"),
+    [("USE_LOG_ISSUE: int | None = 1234", "got=1234"), ("USE_LOG_ISSUE: int | None = None", "got=999")],
+)
+def test_the_use_log_issue_is_the_pinned_one_or_a_new_one(tmp_path: Path, pin: str, want: str) -> None:
+    out = _with_gh(ASK, tmp_path, pin)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == want
+
+
+@pytest.mark.parametrize(
+    ("pin", "fail"),
+    [
+        ("USE_LOG_ISSUE: int | None = 142  # pinned", "@no-call"),
+        ("USE_LOG_ISSUE: int | None = 1_42", "@no-call"),
+        ("USE_LOG_ISSUE = 142", "@no-call"),
+        ("USE_LOG_ISSUE: int | None = None", "--paginate"),
+        ("USE_LOG_ISSUE: int | None = None", "-f title="),
+        ("USE_LOG_ISSUE: int | None = 1234", "issues/1234"),
+    ],
+)
+def test_an_unread_pin_or_a_failed_call_stops_the_step_and_starts_no_new_log(
+    tmp_path: Path, pin: str, fail: str
+) -> None:
+    out = _with_gh(ASK, tmp_path, pin, STUB_FAIL=fail)
+    assert out.returncode != 0 and "got=" not in out.stdout, out.stdout
+    calls = (tmp_path / "calls").read_text() if (tmp_path / "calls").exists() else ""
+    assert "-f title=" not in calls or fail == "-f title="
+
+
+PLAIN = "b" * 64
+RUNS = "https://github.com/o/r/actions/runs"
+
+
+def _intent(run: str, kind: str = "evaluate", label_set: str = "v1") -> str:
+    return f"sealed-test-intent kind={kind} set={label_set} date=2026-01-01 actor=a run={RUNS}/{run}"
+
+
+def _use(run: str, kind: str = "evaluate") -> str:
+    return f'sealed-test-use kind={kind} labels={PLAIN} date=2026-01-01 wave="w 1" run={RUNS}/{run}'
+
+
+def _use_log(wf: dict[Any, Any], tmp_path: Path, comments: list[str], **env: str) -> tuple[str, str]:
+    (tmp_path / "comments").write_text("".join(f"{c}\n" for c in comments), encoding="utf-8")
+    run = wf["jobs"]["use-log"]["steps"][-1]["run"]
+    step_env = {"MODE": "evaluate", "WAVE": "w", "COMMIT": "c", "HARNESS": "h", "ACTOR": "a", "PRIOR": "0",
+                "CIPHER_SHA": "d", "PLAIN_SHA": PLAIN, "REAUDITED": "", "STARTED": "true",
+                "RUN_URL": f"{RUNS}/9/attempts/1", **env}  # fmt: skip
+    out = _with_gh(run, tmp_path, "USE_LOG_ISSUE: int | None = 1234", **step_env)
+    assert out.returncode == 0, out.stderr
+    posted = (tmp_path / "posted").read_text(encoding="utf-8")
+    summary = tmp_path / "summary"
+    return posted, summary.read_text(encoding="utf-8") if summary.exists() else ""
+
+
+def test_a_rerun_never_hides_the_attempt_that_was_lost(wf: dict[Any, Any], tmp_path: Path) -> None:
+    # Attempt 1 logged its intent and was lost; attempt 2 logged its own intent and its use: two uses.
+    comments = [_intent("7/attempts/1"), _intent("7/attempts/2"), _use("7/attempts/2")]
+    _posted, summary = _use_log(wf, tmp_path, comments)
+    assert "**2** (0 before the log; 1 of them intents" in summary
+
+
+def test_the_count_takes_lost_label_checks_and_leaves_out_what_never_decrypted(
+    wf: dict[Any, Any], tmp_path: Path
+) -> None:
+    comments = [
+        _intent("1/attempts/1"),
+        f"sealed-test-unused kind=evaluate date=2026-01-01 run={RUNS}/1/attempts/1",
+        _intent("2/attempts/1", kind="label-check"),
+        _intent("3/attempts/1", label_set="f" * 64),  # another label set's lost run
+        _intent("4/attempts/1"),
+        _use("4/attempts/1"),
+    ]
+    _posted, summary = _use_log(wf, tmp_path, comments)
+    assert "**1** (0 before the log; 0 of them intents" in summary
+    assert "label-check decryptions of these labels: **1** (1 of them lost attempts)" in summary
+
+
+def test_a_job_that_stopped_before_decrypting_logs_that_and_no_use(
+    wf: dict[Any, Any], tmp_path: Path
+) -> None:
+    posted, summary = _use_log(wf, tmp_path, [], STARTED="")
+    assert posted.startswith("sealed-test-unused kind=evaluate ") and "sealed-test-use " not in posted
+    assert posted.strip().endswith(f"run={RUNS}/9/attempts/1") and summary == ""
+
+
+def test_a_decrypting_attempt_needs_its_own_intent(wf: dict[Any, Any], tmp_path: Path) -> None:
+    for job in ("evaluate", "label-check"):
+        first, last_but_one = wf["jobs"][job]["steps"][0], wf["jobs"][job]["steps"][-2]
+        assert _run_step(first["run"], {"INTENT_ATTEMPT": "1", "ATTEMPT": "1"}, tmp_path).returncode == 0
+        assert _run_step(first["run"], {"INTENT_ATTEMPT": "1", "ATTEMPT": "2"}, tmp_path).returncode == 1
+        assert last_but_one["if"] == "always() && steps.mark.outcome == 'skipped'"
+        assert wf["jobs"][job]["outputs"]["not_decrypted"] == "${{ steps.unused.outputs.not_decrypted }}"
 
 
 def driver_calls(run: str) -> list[list[str]]:
