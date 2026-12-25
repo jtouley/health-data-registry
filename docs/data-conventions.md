@@ -311,9 +311,8 @@ note. A name that doesn't exist fails the load. `query_sql` runs a query as writ
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
 GBD's place and cause names so you can set them beside what the IHME GBD connector returns.
 
-The registry matches each condition to the GBD cause that looks closest (the table below). The project's maintainer
-hasn't reviewed any of these matches yet, so an answer that uses one names it and says so. Treat a comparison that
-rests on it as unconfirmed. Rule 4 is a separate check: whether GBD's cause counts the same infections.
+The registry matches each condition to the GBD cause that looks closest (the table below). A match names where to
+look in GBD. It doesn't mean that the two count the same infections, which is what rule 4 checks.
 
 Follow these rules:
 

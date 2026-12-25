@@ -62,7 +62,6 @@ from health_data_registry.registry import (
     ConditionMatching,
     Context,
     Dataset,
-    GbdCause,
     GenericSeries,
     Registry,
     Series,
@@ -1544,81 +1543,6 @@ def unknown_condition(
     )
 
 
-def _gbd_name(g: GbdCause) -> str:
-    return f"{g.pathogen} (within {g.cause})" if g.pathogen else g.cause
-
-
-def gbd_review_notes(used: Iterable[GbdCause]) -> list[str]:
-    """What an answer says, once, about the catalog's GBD matches it used that carry no review date (#441), naming
-    each. It qualifies only: the match is still used, and nothing is said about GBD's figures or the local ones."""
-    unreviewed = sorted({_gbd_name(g) for g in used if g.reviewed is None})
-    if not unreviewed:
-        return []
-    es, have = ("", "hasn't") if len(unreviewed) == 1 else ("es", "haven't")
-    return [
-        f"The registry's match{es} to GBD's {_listed(unreviewed)} {have} been reviewed yet, so treat any comparison "
-        "with GBD as unconfirmed."
-    ]
-
-
-def _with_review(calls: Iterable[tuple[str, Sequence[GbdCause]]]) -> list[str]:
-    """GBD hand-off lines, each given with the catalog matches it rests on. What gbd_review_notes says of them all
-    follows the first line that rests on an unreviewed one, apart from its call, so that every item of the list is
-    still a call."""
-    lines: dict[str, list[GbdCause]] = {}
-    for call, rests_on in calls:
-        lines.setdefault(call, []).extend(rests_on)
-    first = next((c for c, rests_on in lines.items() if any(g.reviewed is None for g in rests_on)), None)
-    said = " ".join(gbd_review_notes(g for rests_on in lines.values() for g in rests_on))
-    return [f"{call} (Note: {said})" if call == first else call for call in lines]
-
-
-def _cause_match(registry: Registry, cause: str) -> list[GbdCause]:
-    """The match a call built from a cause's own name rests on: reviewed only where every source's match to that
-    cause is, since the words name no condition that would say which one it came from. [] when no source has one."""
-    rows = [g for ds in registry for g in ds.entry.gbd.causes if g.cause == cause]
-    if not rows:
-        return []
-    dates = [g.reviewed for g in rows if g.reviewed is not None]
-    reviewed = max(dates) if len(dates) == len(rows) else None
-    return [GbdCause(condition=cause, cause=cause, reviewed=reviewed)]
-
-
-def _aligned_review_notes(
-    registry: Registry,
-    answered: Sequence[Read],
-    matches: Sequence[tuple[Dataset, Series]],
-    named: Sequence[str],
-) -> list[str]:
-    """gbd_review_notes for get_aligned_with_gbd: the matches of the series whose rows it shows, and those behind the
-    GBD causes it names for the places asked."""
-    shown = [(r.ds, r.series) for r in answered]
-    used = [g for ds, s in shown for g in ds.entry.gbd.causes if g.condition == s.condition]
-    used += [
-        g for ds, s in matches for g in ds.entry.gbd.causes if g.condition == s.condition and g.cause in named
-    ]
-    unmatched = set(named) - {g.cause for g in used}
-    return gbd_review_notes([*used, *(g for c in sorted(unmatched) for g in _cause_match(registry, c))])
-
-
-def _gbd_calls_for_words(registry: Registry, words: str, places: list[str], year: int | None) -> list[str]:
-    """The IHME GBD calls suggest_datasets gives for the causes the words name, with what is said of an unreviewed
-    match."""
-    crosswalked = _gbd_crosswalk_named(registry, words)
-    if not crosswalked:
-        return _gbd_causes_named(registry, words, places, year)
-    return _with_review(
-        (
-            f"For modelled burden of {c}"
-            + (f" ({p})" if p else "")
-            + ", ask the IHME GBD connector: "
-            + gbd_call(c, p, _gbd_places(places), None, year),
-            rests_on,
-        )
-        for (c, p), rests_on in crosswalked.items()
-    )
-
-
 def _gbd_places(places: Sequence[str]) -> list[str]:
     """Places as the IHME GBD connector names them: a US state or the nation by its GBD name, others as asked."""
     return list(dict.fromkeys(p.name if (p := geo.place(x)) else _state_of(x) or x for x in places))
@@ -1651,14 +1575,13 @@ def gbd_burden_calls(
     crosswalk = _gbd_crosswalk_named(registry, topic)
     if crosswalk:
         # The declared crosswalk names the GBD cause and, for a pathogen within it, GBD's etiology call.
-        return _with_review(
-            (
+        return list(
+            dict.fromkeys(
                 gbd_call(c, p, _gbd_places(places), None, year, measure)
                 if p
-                else _burden_call(c, places, year, measure),
-                rests_on,
+                else _burden_call(c, places, year, measure)
+                for c, p in crosswalk
             )
-            for (c, p), rests_on in crosswalk.items()
         )
     causes = _gbd_cause_names(registry, topic)
     if not causes and (why := no_gbd_cause(registry, topic)):
@@ -1670,7 +1593,7 @@ def gbd_burden_calls(
             f"No GBD cause is mapped here for '{topic.strip()}'; this call passes those words, which the IHME GBD "
             f"connector matches to its own cause names: " + _burden_call(topic.strip(), places, year, measure)
         ]
-    return _with_review((_burden_call(c, places, year, measure), _cause_match(registry, c)) for c in causes)
+    return [_burden_call(c, places, year, measure) for c in causes]
 
 
 def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
@@ -1755,17 +1678,16 @@ def gbd_handoff(
     )
 
 
-def _gbd_crosswalk_named(registry: Registry, text: str) -> dict[tuple[str, str | None], list[GbdCause]]:
-    """The GBD (cause, pathogen) pairs the catalogs' crosswalks declare for the conditions the words name, each with
-    those conditions' own matches."""
+def _gbd_crosswalk_named(registry: Registry, text: str) -> list[tuple[str, str | None]]:
+    """The GBD (cause, pathogen) pairs the catalogs' crosswalks declare for the conditions the words name."""
     by_source = condition_names_by_source(registry, read_question(registry, text))
-    out: dict[tuple[str, str | None], list[GbdCause]] = {}
+    out: list[tuple[str, str | None]] = []
     for ds in registry:
         named = {norm_label(t) for t in by_source[ds.id]}
         for g in ds.entry.gbd.causes:
             if norm_label(g.condition) in named or (g.pathogen and norm_label(g.pathogen) in named):
-                out.setdefault((g.cause, g.pathogen), []).append(g)
-    return out
+                out.append((g.cause, g.pathogen))
+    return list(dict.fromkeys(out))
 
 
 def _gbd_cause_names(registry: Registry, text: str) -> list[str]:
@@ -1788,15 +1710,11 @@ def _gbd_causes_named(
     Only the name and the call are given; this server never fetches GBD."""
     # The cause named is asked for itself: going back through the crosswalks would turn "lower respiratory
     # infections" into one call per pathogen under it, and never the cause's own.
-    causes = _gbd_cause_names(registry, text)
-    return _with_review(
-        (
-            f"For modelled burden of {c} (GBD cause '{c}'), ask the IHME GBD connector: "
-            + _burden_call(c, places, year, "incidence"),
-            _cause_match(registry, c),
-        )
-        for c in causes
-    )
+    return [
+        f"For modelled burden of {c} (GBD cause '{c}'), ask the IHME GBD connector: "
+        + _burden_call(c, places, year, "incidence")
+        for c in _gbd_cause_names(registry, text)
+    ]
 
 
 # ------------------------------------------------------------------------------------------ catalog tools
@@ -3899,7 +3817,11 @@ def suggest_datasets(
     if not any(r[1] == "yes" for r in rows) and not gbd_measure and not asks_deaths:
         # Nothing here fits: the GBD cause the condition words name, as a structured hand-off (outside_registry).
         words = " ".join(sorted(specific))
-        gbd = _gbd_calls_for_words(registry, words, place_names, y1)
+        gbd = [
+            f"For modelled burden of {c}" + (f" ({p})" if p else "") + f", ask the IHME GBD connector: {call}"
+            for c, p in _gbd_crosswalk_named(registry, words)
+            for call in [gbd_call(c, p, _gbd_places(place_names), None, y1)]
+        ] or _gbd_causes_named(registry, words, place_names, y1)
         if gbd:
             extra["outside_registry"] = gbd
     if gbd_measure or asks_deaths:
@@ -6412,7 +6334,6 @@ def get_aligned_with_gbd(
     answered: list[Read] = []
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
-    named_causes: list[str] = []  # the GBD causes named for the places asked, where no row carries a call
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
             xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
@@ -6584,7 +6505,6 @@ def get_aligned_with_gbd(
         row_years = [y for r in rows if (y := _year_of(r[3])) is not None]
         after_gbd = bool(row_years) and min(row_years) > GBD_LAST_YEAR
         calls: list[str] = []
-        named_causes = topic
         for c in topic:
             # A cause-level call is background only when GBD has no year asked, or when its cause covers more or
             # less than what was observed (a pathogen within the cause, or a declared scope): it goes to gbd_context.
@@ -6656,7 +6576,6 @@ def get_aligned_with_gbd(
                     f"above says why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
-    notes += _aligned_review_notes(registry, answered, matches, named_causes)
     # The contract constraints declared to travel with these series, as in get_series.
     notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     if context:

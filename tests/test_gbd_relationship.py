@@ -9,10 +9,7 @@ as its counterpart. Synthetic rows only (hard rule 5); no IHME call is made.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import re
-from collections.abc import Callable
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +19,7 @@ import yaml
 from health_data_registry import tools
 from health_data_registry.gbd_relation import REASONS, RowFacts, relate
 from health_data_registry.query import Engine
-from health_data_registry.registry import GbdCause, Registry, RegistryError, load_registry
+from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import csv_records
@@ -316,15 +313,10 @@ def test_an_unmapped_condition_is_unresolved_on_the_row(tmp_path: Path) -> None:
     assert "no GBD cause is mapped to this condition in this registry yet" in row["gbd_relationship_note"]
 
 
-def _syphilis_after_gbd(tmp_path: Path) -> dict[str, Any]:
-    """Syphilis in Michigan asked for years after GBD's last one."""
-    reg, eng = _toy(tmp_path)
-    return _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
-                                            year_start=2024, year_end=2025, fmt="json"))  # fmt: skip
-
-
 def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(tmp_path: Path) -> None:
-    out = _syphilis_after_gbd(tmp_path)
+    reg, eng = _toy(tmp_path)
+    out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
+                                           year_start=2024, year_end=2025, fmt="json"))  # fmt: skip
     assert out["rows"] == [] or all(r[-1] == "" for r in out["rows"])
     assert "suggested_gbd_call" not in out
     assert any("end_year=2023" in c and "not a counterpart" in c for c in out.get("gbd_context", []))
@@ -544,114 +536,3 @@ def test_a_gbdscope_change_is_classed_metadata_and_needs_only_a_patch_bump() -> 
         assert change.classes == {"metadata"}
     assert not problems(classify({**doc, "version": "9.9.9"}, {**flipped, "version": "9.9.10"}, config), config,
                         decided_to_new=False)  # fmt: skip
-
-
-# ------------------------------------------------------------------------ matches nobody has reviewed yet (#441)
-
-TREAT = "been reviewed yet, so treat any comparison with GBD as unconfirmed."
-LEGIONELLA = "Legionella spp (within Lower respiratory infections)"
-
-
-def _unreviewed(name: str) -> str:
-    return f"The registry's match to GBD's {name} hasn't {TREAT}"
-
-
-# Made-up review dates on the toy catalog: only the maintainer's review sets this field on a real one.
-ALL_REVIEWED = CATALOG.replace("pathogen: Legionella spp}", "pathogen: Legionella spp, reviewed: 2026-12-01}")
-ALL_REVIEWED = ALL_REVIEWED.replace("cause: Syphilis}", "cause: Syphilis, reviewed: 2026-12-01}")
-
-
-def _said(value: Any) -> int:
-    return str(value).count("reviewed yet")
-
-
-@pytest.mark.parametrize("condition", ["syphilis", "legionellosis"])
-def test_an_unreviewed_match_is_said_once_and_changes_nothing_else(condition: str, tmp_path: Path) -> None:
-    ask = {"condition": condition, "locations": ["Michigan"], "year_start": 2023, "year_end": 2023}
-    (reg, eng), (done, done_eng) = (
-        _toy(tmp_path / name, catalog=catalog)
-        for name, catalog in (("open", CATALOG), ("reviewed", ALL_REVIEWED))
-    )
-    out = _json(tools.get_aligned_with_gbd(reg, eng, fmt="json", **ask))
-    reviewed = _json(tools.get_aligned_with_gbd(done, done_eng, fmt="json", **ask))
-    note = _unreviewed("Syphilis" if condition == "syphilis" else LEGIONELLA)
-    assert out["notes"].count(note) == 1 and _said(out) == 1
-    assert _said(reviewed) == 0
-    assert [n for n in out["notes"] if n != note] == reviewed["notes"]
-    assert {k: v for k, v in out.items() if k != "notes"} == {
-        k: v for k, v in reviewed.items() if k != "notes"
-    }
-
-
-def test_a_background_lookup_from_an_unreviewed_match_says_so_once(tmp_path: Path) -> None:
-    out = _syphilis_after_gbd(tmp_path)
-    assert out["gbd_context"] and out["notes"].count(_unreviewed("Syphilis")) == 1
-
-
-def test_a_hand_off_built_from_a_catalog_match_says_so_and_the_words_alone_do_not(tmp_path: Path) -> None:
-    reg, _ = _toy(tmp_path / "open")
-    done, _ = _toy(tmp_path / "reviewed", catalog=ALL_REVIEWED)
-    asks: list[Callable[[Registry], Any]] = [
-        lambda r: tools.gbd_burden_calls(
-            r, "syphilis", ["Michigan"], 2023, "dalys"
-        ),  # the crosswalk's condition
-        lambda r: tools.gbd_burden_calls(
-            r, "lower respiratory infections", [], 2023, "dalys"
-        ),  # a cause's name
-        lambda r: tools.unknown_condition(r, "lower respiratory infections burden", "json"),
-        lambda r: tools.gbd_handoff(r, "syphilis DALYs", ["Michigan"], 2023, "dalys", "json"),
-        lambda r: tools.suggest_datasets(r, "syphilis by county", fmt="json"),  # nothing here fits
-        lambda r: tools.search_datasets(r, topic="syphilis", geography="county", fmt="json"),
-    ]
-    for ask in asks:
-        out, reviewed = ask(reg), ask(done)
-        assert _said(out) == 1 and any(
-            f"(Note: {_unreviewed(x)})" in str(out).replace("\\'", "'")
-            for x in ("Syphilis", "Lower respiratory infections")
-        )
-        assert _said(reviewed) == 0 and "cause_name=" in str(reviewed)
-    # No catalog match: the call passes the clinician's own words.
-    words = tools.gbd_burden_calls(reg, "scrub typhus", [], 2023, "dalys")
-    assert "cause_name='scrub typhus'" in words[0] and _said(words) == 0
-
-
-def test_several_unreviewed_matches_are_one_sentence_that_names_each() -> None:
-    hep_a, hep_b = (GbdCause(condition=c, cause=c) for c in ("Acute hepatitis A", "Acute hepatitis B"))
-    assert tools.gbd_review_notes([hep_b, hep_a, hep_b]) == [
-        f"The registry's matches to GBD's Acute hepatitis A and Acute hepatitis B haven't {TREAT}"
-    ]
-    checked = hep_a.model_copy(update={"reviewed": date(2026, 12, 1)})
-    assert tools.gbd_review_notes([checked, hep_b]) == [_unreviewed("Acute hepatitis B")]
-    assert tools.gbd_review_notes([checked]) == [] == tools.gbd_review_notes([])
-
-
-def test_a_reviewed_match_is_not_doubted_for_another_condition_under_its_cause(tmp_path: Path) -> None:
-    """Congenital syphilis, reviewed, shares GBD's Syphilis with conditions nobody has reviewed."""
-    shared = ALL_REVIEWED.replace(
-        "cause: Lower respiratory infections, pathogen: Legionella spp, reviewed: 2026-12-01}",
-        "cause: Syphilis}",
-    )
-    reg, _ = _toy(tmp_path, catalog=shared)
-    assert _said(tools.gbd_burden_calls(reg, "syphilis", [], 2023, "dalys")) == 0
-    assert _said(tools.gbd_burden_calls(reg, "legionellosis", [], 2023, "dalys")) == 1
-
-
-def test_the_sentence_goes_on_the_unreviewed_pathogens_own_call(tmp_path: Path) -> None:
-    reg, _ = _toy(tmp_path, catalog=ALL_REVIEWED)
-    causes = reg.get("toy_cases").entry.gbd.causes
-    lri = "Lower respiratory infections"
-    causes[:] = [causes[0], GbdCause(condition="syphilis", cause=lri, pathogen="Influenza")]  # made up
-    legionella, influenza = tools.gbd_burden_calls(reg, "legionellosis and syphilis", [], 2023, "deaths")
-    assert "Legionella spp" in legionella and _said(legionella) == 0
-    assert _unreviewed("Influenza (within Lower respiratory infections)") in influenza
-
-
-@pytest.mark.parametrize("reviewed_first", [True, False])
-def test_one_sources_review_does_not_stand_for_anothers_match(reviewed_first: bool, tmp_path: Path) -> None:
-    """A call built from a cause's name doesn't say whose match it rests on, so one unreviewed match is enough."""
-    reg, _ = _toy(tmp_path / "open")
-    done, _ = _toy(tmp_path / "reviewed", catalog=ALL_REVIEWED)
-    ds, checked = reg.get("toy_cases"), done.get("toy_cases")
-    two = {"a": checked, "b": ds} if reviewed_first else {"a": ds, "b": checked}
-    both = dataclasses.replace(reg, datasets=two)
-    assert _said(tools.gbd_burden_calls(both, "lower respiratory infections", [], 2023, "dalys")) == 1
