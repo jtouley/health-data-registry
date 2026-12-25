@@ -38,6 +38,10 @@ and, if not, what it still needs. A source a maintainer kept until it passes (co
 licence text and source manifest, with its old contract version, so every server that read it before reads it
 still.
 
+The weekly job fetches into an empty lake, so a publisher serving a cut-off table is noticed here: a hosted
+source with far fewer rows than in the last published release says so in that release's snapshot notes, which
+every answer shows (row_drop_since). It never stops a release, and the lake's own manifest is left as it was.
+
 Every export runs the pre-publish checks first and writes nothing to the Hub if one fails.
 """
 
@@ -72,7 +76,14 @@ from health_data_registry.build_manifest import (
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
 from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
-from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
+from health_data_registry.store import (
+    SNAPSHOT_FILES,
+    Manifest,
+    judge_snapshot,
+    latest_snapshot,
+    row_drop_note,
+    sha256_file,
+)
 
 HF_PREFIX = "hf://datasets/"
 STAGING = Path("build") / "hub"
@@ -642,6 +653,59 @@ def published_releases(api: Any, repo_id: str) -> tuple[dict[str, str | None], s
     return found, changelog
 
 
+def last_release(api: Any, repo_id: str, published: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The newest published release's manifest.json, or None (logged) when there is none or it can't be read."""
+    from huggingface_hub.errors import EntryNotFoundError
+
+    from health_data_registry.hub import newest_release  # hub imports this module
+
+    tag = newest_release(list(published))
+    if tag is not None:
+        try:
+            return dict(_tagged_manifest(api, repo_id, tag))
+        except (EntryNotFoundError, OSError, TypeError, ValueError) as e:
+            _log.warning("release %s can't be read (%s)", tag, type(e).__name__)
+    _log.warning("No earlier published release was read, so row counts were not compared with it.")
+    return None
+
+
+def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> str | None:
+    """The note for a snapshot with far fewer rows than `last` (the last release's manifest.json) hosted for
+    this source, else None. Compared only when that release was built with a contract that reads the source as the
+    installed one does (hub.contract_compatible): after any other change the source may read another table, so the
+    two counts don't say rows are missing. The same snapshot published again is never compared."""
+    from health_data_registry.hub import contract_compatible  # hub imports this module
+
+    sources = last.get("sources")
+    old = sources.get(ds.id) if isinstance(sources, Mapping) else None
+    if not isinstance(old, Mapping) or not old.get("hosted"):
+        return None
+    before, contract = old.get("snapshot"), old.get("contract")
+    if not isinstance(before, Mapping) or not isinstance(contract, Mapping):
+        return None
+    rows = before.get("row_count")
+    if before.get("snapshot_id") == snap.snapshot_id or not isinstance(rows, int):
+        return None
+    sha = contract.get("sha256")
+    if not contract_compatible(ds, str(contract.get("version", "")), str(sha) if sha else None):
+        _log.info("%s: its contract changed since the last release, so row counts were not compared", ds.id)
+        return None
+    return row_drop_note(ds, snap.row_count, rows)
+
+
+def _note_row_drop(
+    sm: dict[str, Any], ds: Dataset, snap: Manifest | None, last: Mapping[str, Any] | None
+) -> None:
+    """Add row_drop_since's note to the release's copy of the snapshot (asdict), never the lake's manifest, and
+    never beside a note that already counts this copy's rows."""
+    if last is None or snap is None or not (note := row_drop_since(ds, snap, last)):
+        return
+    notes = sm["snapshot"]["notes"]
+    if not any(n.startswith(note.partition(";")[0]) for n in notes):
+        notes.append(note)
+        _log.warning("%s: %s", ds.id, note)
+
+
 # ------------------------------------------------------------------------------------------------ export
 
 
@@ -884,11 +948,13 @@ def stage(
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: Path | None = None,
     hub_factory: HubFactory | None = None,
+    last: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write the release into `out` (cards, licence texts, data files, manifests). Returns the release manifest.
 
     `quality` maps a source id to its data-test results from the weekly build (see quality_section). `build` is a
     checked build manifest (build_for), copied byte for byte to build.json and named in every manifest.
+    `last` is the last published release's manifest.json, compared for a drop in rows (row_drop_since).
     """
     ports = load_ports(registry.root)
     golive_by_id = golive_plan(registry)
@@ -962,6 +1028,7 @@ def stage(
             build=build_ref,
             ready=ready,
         )
+        _note_row_drop(sm, ds, snap, last)
         if ds.id in skipped:
             sm["not_published"] = skipped[ds.id]  # for maintainers: why it has no data files this week
         if hosted and snap is not None:
@@ -1425,7 +1492,7 @@ def export_public(
     to_hub = dest.startswith(HF_PREFIX)
     repo = hf_repo_id(dest) if to_hub else None
     build_path = build_for(registry, lake, build, required=to_hub)  # before any call to the Hub
-    plan = None
+    plan = last = None
     if repo is not None:
         if api is None:
             if not os.environ.get("HF_TOKEN"):
@@ -1452,6 +1519,7 @@ def export_public(
         )
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
+        last = last_release(api, repo, published)
     out = staging if to_hub else Path(dest)
     release = stage(
         registry,
@@ -1463,6 +1531,7 @@ def export_public(
         quality=quality,
         build=build_path,
         hub_factory=hub_factory,
+        last=last,
     )
     problems = check_release(registry, lake, out)
     if problems:
@@ -1507,11 +1576,16 @@ def _tagged_release(api: Any, repo_id: str, tag: str) -> str | None:
     from huggingface_hub.errors import EntryNotFoundError
 
     try:
-        path = api.hf_hub_download(repo_id, "manifest.json", repo_type="dataset", revision=tag)
+        manifest = _tagged_manifest(api, repo_id, tag)
     except EntryNotFoundError:
         return None
-    rid = json.loads(Path(path).read_text(encoding="utf-8")).get("release_id")
+    rid = manifest.get("release_id")
     return None if rid is None else str(rid)
+
+
+def _tagged_manifest(api: Any, repo_id: str, tag: str) -> Any:
+    path = api.hf_hub_download(repo_id, "manifest.json", repo_type="dataset", revision=tag)
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def upload_hf(out: Path, dest: str, release: dict[str, Any], api: Any = None) -> str:

@@ -602,23 +602,28 @@ def _rejected_note(unread: int) -> list[str]:
 def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
     or a field the publisher didn't send then."""
-    from health_data_registry.landing import ingestion
-
     before = latest_snapshot(lake, ds.id)
     if before is None or present is None:
         return []
     old = before[1]
     notes = []
-    config = None if ds.root is None else ingestion(ds.root)
-    if config is not None and report.row_count < old.row_count * (1 - config.row_drop_warn_fraction):
-        notes.append(
-            f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "
-            "missing."
-        )
+    if note := row_drop_note(ds, report.row_count, old.row_count):
+        notes.append(note)
     fields = old.silver.get("fields")
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes
+
+
+def row_drop_note(ds: Dataset, rows: int, before: int) -> str | None:
+    """What an answer says when a copy has far fewer rows (the configured fraction, ingestion.yaml) than the copy
+    before it, else None. Shared with export-public, which compares with the last published release (publish.py)."""
+    from health_data_registry.landing import ingestion
+
+    config = None if ds.root is None else ingestion(ds.root)
+    if config is None or rows >= before * (1 - config.row_drop_warn_fraction):
+        return None
+    return f"This copy has {rows:,} rows; the one before it had {before:,}. Rows may be missing."
 
 
 def load_metadata(
