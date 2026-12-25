@@ -538,6 +538,18 @@ def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
     return {"args": [f"--host-resolver-rules={rules}"]}
 
 
+def _launch(pw: Any, options: dict[str, Any]) -> Any:
+    try:
+        return pw.chromium.launch(**options)
+    except Exception as e:  # Playwright's own error advises a download from outside the lockfile
+        raise FetchRefused(
+            "browser_unavailable",
+            "This source needs a browser to read, and the browser installed here could not be started, so "
+            "nothing was fetched. Ask whoever maintains this installation to run it in the project's pinned "
+            "Playwright image, which carries the matching browser.",
+        ) from e
+
+
 def browser_fetch(
     url: str,
     *,
@@ -575,7 +587,7 @@ def browser_fetch(
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
             "redirect_refused" when the page or its data ended up somewhere the rules don't allow, "too_large",
-            "timeout", "blocked_address", or the link checks of fetch.validate_url.
+            "timeout", "blocked_address", "browser_unavailable" when Chromium can't be started, or the link checks of fetch.validate_url.
     """
     if max_bytes < 1 or not timeout > 0:
         raise ValueError("max_bytes and timeout must be positive")
@@ -670,7 +682,7 @@ def browser_fetch(
             p.close()
 
     with playwright() as pw:
-        browser = pw.chromium.launch(**launch)
+        browser = _launch(pw, launch)
         try:
             context = browser.new_context(
                 user_agent=USER_AGENT, accept_downloads=True, service_workers="block", locale="en-US"

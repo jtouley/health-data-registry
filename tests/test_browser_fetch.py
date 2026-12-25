@@ -85,6 +85,7 @@ class Script:
     progress: list[tuple[int, int, str]] = field(default_factory=lambda: [(1, 0, "completed")])
     other_download: tuple[int, int, str] | None = None  # a step of another download, heard first
     dom: str = ""  # what page.content() answers: the document after its scripts ran
+    launch_error: Exception | None = None  # Chromium does not start
 
 
 @dataclass
@@ -279,6 +280,8 @@ def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]
     class Chromium:
         def launch(self, **kw: Any) -> Browser:
             record["launch"] = kw
+            if script.launch_error is not None:
+                raise script.launch_error
             return Browser()
 
     @contextmanager
@@ -1095,3 +1098,12 @@ def test_a_rendered_challenge_or_oversized_document_is_refused(dom: str, limit: 
     with pytest.raises(FetchRefused) as e:
         run(Script(responses=[Resp(VIEW)], dom=dom), rendered=True, max_bytes=limit)
     assert e.value.code == code
+
+
+def test_a_browser_that_will_not_start_is_refused_in_plain_words() -> None:
+    raw = RuntimeError("BrowserType.launch: Executable doesn't exist. Please run playwright install")
+    with pytest.raises(FetchRefused) as e:
+        run(Script(launch_error=raw))
+    assert e.value.code == "browser_unavailable" and e.value.__cause__ is raw
+    assert "maintains this installation" in e.value.message
+    assert "playwright install" not in e.value.message and "Executable" not in e.value.message
