@@ -466,3 +466,11 @@ def test_the_hosted_server_gives_the_text_of_every_tier_with_its_citation(
         assert (row["title"], row["conference"], row["year"]) == (f"Title {n}", "IDWeek", 2025)
     read = eng.query_sql("SELECT abstract_text FROM idweek_abstracts WHERE abstract_text LIKE '%text 1%'")
     assert read["rows"] == [["Synthetic text 1"]]
+
+
+def test_croi_text_is_searched_under_every_name(reg: Registry, tmp_path: Path) -> None:
+    eng = _lake(reg, tmp_path, text=False)
+    rows = [_text_row("101", 2025, "A synthetic case of Pneumocystis carinii pneumonia.")]
+    private.write_rows(tmp_path, reg.get(TEXT), "year=2025", rows, complete=True, replace=True)
+    out = tools.find_prior_work(reg, eng, condition="Pneumocystis jirovecii", conference="CROI", fmt="json")
+    assert [r["title"] for r in _rows(out)] == ["Tenofovir cohort in Kenya"]
