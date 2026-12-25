@@ -70,7 +70,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, private, tools
+from health_data_registry import __version__, built_files, private, tools
 from health_data_registry.adapters.pdf_table import reports
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import (
@@ -776,6 +776,18 @@ class CallGuard:
             self._owner = None
         self._lock.release()
 
+    def in_background(self, work: Callable[[], object]) -> None:
+        """Run the server's own engine work under the engine lock and one call's deadline; not at all when the
+        lock isn't free within that time or the engine is poisoned."""
+        owner = object()
+        if self.poisoned() or not self._acquire(owner, self.cfg.tool_timeout_s):
+            return
+        try:
+            with call_deadline(self.cfg.tool_timeout_s):
+                work()
+        finally:
+            self._release(owner)
+
     def _acquire_free(self, owner: object) -> bool:
         """One of cfg.engine_free_calls slots for an engine-free call, without waiting; False when all are taken."""
         with self._state:
@@ -1167,6 +1179,12 @@ class Hosted:
                     isolation.measure()
             self.warm["done"] = True
         self.check_private_stores()  # after "done": a slow hub delays only this line, never the warm start
+        self.load_search_stores()
+
+    def load_search_stores(self) -> None:
+        """Build each private store find_prior_work searches before anyone asks, one at a time under the engine
+        lock like any call (built_files.load_search_stores)."""
+        built_files.load_search_stores(self.engine, lambda work: self.guard.in_background(work))
 
     def check_private_stores(self) -> None:
         """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).

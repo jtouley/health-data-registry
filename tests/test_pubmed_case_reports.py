@@ -18,6 +18,7 @@ import pytest
 from health_data_registry import eutils_harvest, ingest, private, tools
 from health_data_registry.adapters import eutils
 from health_data_registry.fetch import FetchRefused
+from health_data_registry.isolation import Isolation
 from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
@@ -669,3 +670,30 @@ def test_two_renamed_names_are_both_searched_and_a_name_is_never_split(
     for asked in ("TAVR endocarditis due to Cutibacterium acnes", "TAVI"):
         out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
         assert len(_named(out)) == 1, asked
+
+
+def test_a_hosted_search_reads_the_store_from_its_file_and_answers_the_same(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1")), "2": (2024, article("2", title="Q fever"))})
+    plain = _engine(catalogue, tmp_path)
+    hosted_engine = _engine(catalogue, tmp_path)
+    hosted_engine.isolation = Isolation()
+    assert SOURCE in hosted_engine.search_stores()
+    hosted_engine.load_store(SOURCE)  # as the server does when it starts
+    asked = [{"condition": "Bartonella"}, {"condition": "Q fever"}, {"count_by": ["year"]}]
+    for question in asked:
+        wanted = tools.find_prior_work(catalogue, plain, conference="PubMed", fmt="json", **question)
+        got = tools.find_prior_work(catalogue, hosted_engine, conference="PubMed", fmt="json", **question)
+        assert got == wanted
+    (file,) = (tmp_path / "private" / ".built" / SOURCE).glob("*.parquet")
+    assert file.stat().st_mode & 0o777 == 0o600
+    assert [s.kind for s in hosted_engine._sources if s.dataset_id == SOURCE] == ["parquet"]
+    file.unlink()  # gone from under the server: the store is read again, never answered from nothing
+    hosted_engine._reconnect()
+    again = tools.find_prior_work(
+        catalogue, hosted_engine, conference="PubMed", fmt="json", condition="Q fever"
+    )
+    assert again == tools.find_prior_work(
+        catalogue, plain, conference="PubMed", fmt="json", condition="Q fever"
+    )

@@ -1728,8 +1728,9 @@ class _Built:
     """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
 
     rows: list[dict[str, Any]]
-    table: Any  # isolation.Table
+    table: Any  # isolation.Table, or None when the table is in `file`
     manifest: Manifest
+    file: Path | None = None  # a private store's table as Parquet (built_files.py)
 
 
 def _listing_store(ds: Dataset) -> bool:
@@ -1865,7 +1866,7 @@ class Engine:
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
-                self._private_table(con, ds, sources)
+                self._private_table(con, ds, sources, parquet)
                 continue
             elif not ds.entry.licence.redistribution:
                 self._live_table(con, ds, sources)
@@ -1889,14 +1890,18 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
-        self._built = {s.dataset_id: self._built[s.dataset_id] for s in sources if s.kind == "table"}
+        self._built = {
+            s.dataset_id: self._built[s.dataset_id] for s in sources if s.dataset_id in self._built
+        }
         sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
 
-    def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+    def _private_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any], parquet: list[str]
+    ) -> None:
         """Put a private store's table on the connection, built and checked, when its rows are held."""
         from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
@@ -1904,7 +1909,7 @@ class Engine:
         held = self._private.get(ds.id)
         if held is None:
             return  # read from its private store (private.read_rows) when first asked
-        if self._load_built(con, ds.id, held[0], sources):
+        if self._load_private_built(con, ds.id, held[0], sources, parquet):
             return
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
@@ -1930,8 +1935,67 @@ class Engine:
             silver=staged.staging.as_dict(),
             quality=staged.quality.as_dict(),
         )
-        if not self._keep_built(con, ds.id, held[0], manifest, sources):
+        if not (
+            self._keep_private_file(con, ds, manifest, sources, parquet)
+            or self._keep_built(con, ds.id, held[0], manifest, sources)
+        ):
             del self._private[ds.id]
+
+    def _keep_private_file(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        ds: Dataset,
+        manifest: Manifest,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """Where queries run in a child (the hosted server), keep a freshly built store of rows as a file the child
+        reads, and let its rows go from memory. False leaves the table to be kept in memory: no child, a store of
+        the publisher's pages, or a file that couldn't be written."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if self.isolation is None or ds.entry.models_in_memory:
+            return False
+        try:
+            path = built_files.replace_table(con, self.lake, ds.id)
+        except (duckdb.Error, OSError):
+            _ops_log.warning("the table of %s couldn't be kept as a file, so it is kept in memory", ds.id)
+            return False
+        if path is None:
+            return False
+        released: list[dict[str, Any]] = []  # the file is what is held now
+        self._private[ds.id] = (released, manifest)
+        self._built[ds.id] = _Built(released, None, manifest, path)
+        self.manifests[ds.id] = manifest
+        parquet.append(str(path))
+        sources.append(Source("parquet", ds.id, path=str(path)))
+        return True
+
+    def _load_private_built(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        dataset_id: str,
+        rows: list[dict[str, Any]],
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """_load_built for a private store, whose table may be kept as a file instead. A file that has gone is
+        forgotten with its source, which the next question reads afresh."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        built = self._built.get(dataset_id)
+        if built is None or built.file is None or built.rows is not rows:
+            return self._load_built(con, dataset_id, rows, sources)
+        if not built.file.is_file():
+            del self._built[dataset_id], self._private[dataset_id]
+            return True
+        built_files.view(con, dataset_id, built.file)
+        self.manifests[dataset_id] = built.manifest
+        parquet.append(str(built.file))
+        sources.append(Source("parquet", dataset_id, path=str(built.file)))
+        return True
 
     def _mark_models_stale(self, ds: Dataset) -> None:
         """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
@@ -2532,6 +2596,18 @@ class Engine:
             for y, n in sorted(missing.items())
         ]
         return [*reading, *notes, *gone]
+
+    def search_stores(self) -> list[str]:
+        """The private stores of rows find_prior_work searches."""
+        return [
+            d.id
+            for d in self.registry
+            if d.entry.private_store == "rows" and d.entry.research_columns is not None
+        ]
+
+    def load_store(self, dataset_id: str) -> None:
+        """Read, build and check one private store now, ahead of the question that would."""
+        self.manifest(dataset_id)
 
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full

@@ -1157,3 +1157,24 @@ def test_call_guard_handles_base_exception_in_worker_without_key_error(tmp_path:
 
     out = guard("list_sources", boom, "markdown")
     assert isinstance(out, str) and out
+
+
+def test_start_up_builds_each_search_store_under_the_engine_lock_and_survives_one_that_fails(
+    tmp_path: Path,
+) -> None:
+    asked: list[str] = []
+
+    class Eng:
+        def search_stores(self) -> list[str]:
+            return ["broken", "reports"]
+
+        def load_store(self, dataset_id: str) -> None:
+            asked.append(dataset_id)
+            assert guard._lock.locked()
+            if dataset_id == "broken":
+                raise RuntimeError("unreachable")
+
+    guard = CallGuard(cfg(tmp_path), Metrics(), Eng())
+    state = hosted.Hosted(cfg(tmp_path), None, Eng(), guard, Metrics())
+    state.load_search_stores()
+    assert asked == ["broken", "reports"] and not guard._lock.locked()
