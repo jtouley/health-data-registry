@@ -35,6 +35,16 @@ SOURCES = (
     "who_gho_art_coverage",
     "who_gho_amr_ecoli_3gc",
     "who_gho_amr_mrsa",
+    "who_gho_hbv_new_infections",
+    "who_gho_hcv_new_infections",
+    "who_gho_hepatitis_bc_deaths",
+    "who_gho_dtp3_coverage",
+    "who_gho_hepb3_coverage",
+    "who_gho_gonorrhoea_resistance",
+    "who_gho_gonorrhoea_isolates_tested",
+    "who_gho_rr_tb_incidence",
+    "who_gho_rr_tb_testing_new",
+    "who_gho_rr_tb_treatment_success",
 )
 PROV = ("live-20260101T000000Z-test", "a" * 64)
 
@@ -75,14 +85,14 @@ def test_read_live_with_whos_terms_and_never_stored(who_registry: Registry, tmp_
     assert entry.entry.tier == "live" and not entry.entry.licence.redistribution and not entry.entry.hosted
     rows = _synthetic(ds)
     eng = _engine(who_registry, tmp_path / "lake", ds, rows)
-    (series,) = entry.semantic.series
+    series = entry.semantic.series[0]  # one condition; a source may read it as several series (antibiotics)
     out = tools.get_series(
         who_registry, eng, condition=series.condition, locations=["AAA"], source_id=ds, fmt="json"
     )
     assert isinstance(out, dict), out
     got = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     mine = sorted((int(r["TimeDim"]), float(r["NumericValue"])) for r in rows if r["SpatialDim"] == "AAA")
-    assert [(r["year"], r["value"]) for r in got] == mine
+    assert sorted((r["year"], r["value"]) for r in got) == mine
     if "low" in entry.contract.column_names:
         assert sorted((r["lower"], r["upper"]) for r in got) == sorted(
             (float(r["Low"]), float(r["High"])) for r in rows if r["SpatialDim"] == "AAA"
@@ -124,6 +134,8 @@ def test_a_measles_row_with_no_number_is_kept_and_is_not_zero(who_registry: Regi
         ("measles cases in India by year", "who_gho_measles_cases"),
         ("MRSA bloodstream infections in other countries", "who_gho_amr_mrsa"),
         ("antiretroviral therapy coverage in South Africa", "who_gho_art_coverage"),
+        ("gonorrhoea resistance to azithromycin", "who_gho_gonorrhoea_resistance"),
+        ("new hepatitis C infections in Egypt", "who_gho_hcv_new_infections"),
     ],
 )
 def test_a_plain_question_finds_the_source(who_registry: Registry, question: str, ds: str) -> None:
@@ -141,6 +153,9 @@ BAD_ROWS = {
     "bounds_hold_the_value": {"Low": "9999", "TimeDim": "1901"},
     "bounds_given_together": {"High": None, "TimeDim": "1901"},
     "age_group_is_the_one_the_series_reads": {"Dim1": "AGEGROUP_OTHER", "TimeDim": "1901"},
+    "data_nature_is_one_the_series_read": {"Dim1": "DATANATURE_OTHER", "TimeDim": "1901"},
+    "antibiotic_is_one_the_series_read": {"Dim1": "ANTIBIOTIC_OTHER", "TimeDim": "1901"},
+    "row_covers_one_year": {"TimeDimensionValue": "1900-1901", "TimeDim": "1901"},
 }
 
 
@@ -169,7 +184,7 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
         ("hepatitis A prevalence", []),
         ("hepatitis A antigen", []),
         ("hepatitis B prevalence", ["who_gho_hbsag_under5"]),
-        ("hepatitis B", []),
+        ("hepatitis B", ["who_gho_hbv_new_infections"]),
         ("MCV1 coverage", ["who_gho_mcv1_coverage"]),
         ("MCV2 coverage", ["who_gho_mcv2_coverage"]),
         ("childhood measles vaccination", ["who_gho_mcv1_coverage", "who_gho_mcv2_coverage"]),

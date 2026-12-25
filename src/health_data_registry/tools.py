@@ -1183,8 +1183,18 @@ def near_spellings(registry: Registry, condition: str, source_id: str | None = N
         for ds in registry:
             if source_id and ds.id != source_id:
                 continue
-            out += catalogued_labels(registry, ds, phrase)
+            out += [x for x in catalogued_labels(registry, ds, phrase) if _named_by_disease(ds, x, phrase)]
     return list(dict.fromkeys(out))
+
+
+def _named_by_disease(ds: Dataset, label: str, phrase: str) -> bool:
+    """False for an indicator's own title (a one-condition source's only label) whose every series needs its own
+    words ("coverage", "resistance"), when only a part of it was typed: offering it for a misspelt disease would only
+    lead to a refusal. Typed whole, it is offered."""
+    if ds.entry.conditions.dimension is not None or label != ds.entry.title or phrase == norm_label(label):
+        return True
+    series = ds.condition_series(label)
+    return not series or any(not s.asked_with for s in series)
 
 
 def _served_as_other(
