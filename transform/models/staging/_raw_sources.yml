@@ -615,6 +615,58 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_abcs_pneumococcal_serotypes
+    description: 'Raw records of Serotypes of invasive pneumococcal disease cases by age group and ABCs site, 1998-2024
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group_years
+      - frequency_count
+      - ipd_serotype
+      - site
+      - year
+      live_only: false
+    columns:
+    - name: age_group_years
+      data_type: varchar
+      description: 'Publisher field age_group_years, as text; read into age_group (Age group of the case, one of
+        six mutually exclusive groups: under 2 years, 2 to 4, 5 to 17, 18 to 49, 50 to 64, and 65 and older (dataset
+        description), written as CDC writes them.)'
+    - name: frequency_count
+      data_type: varchar
+      description: Publisher field frequency_count, as text; read into frequency_count (Number of invasive pneumococcal
+        disease cases in the row's year, age group, site and serotype. A combination with no case has no row (dataset
+        footnote).)
+    - name: ipd_serotype
+      data_type: varchar
+      description: Publisher field ipd_serotype, as text; read into ipd_serotype (Pneumococcal serotype of the case
+        as CDC writes it, or MISS (no isolate available, or mixed serotypes reported) or NT (non-typeable) (dataset
+        footnote).)
+    - name: site
+      data_type: varchar
+      description: Publisher field site, as text; read into site (ABCs surveillance site, by CDC's two-letter state
+        abbreviation, or All_Sites for the sites combined. A site is a surveillance catchment in that state, not
+        necessarily the whole state.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance calendar year, 1998 through 2024
+        (dataset description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_adult_vax_coverage
     description: 'Raw records of Vaccination Coverage among Adults (18+ Years) as the adapter hands them on, every
       value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them

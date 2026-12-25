@@ -193,6 +193,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_abcs_pneumococcal_serotypes
+    description: ABCs case counts of invasive pneumococcal disease by serotype, age group and surveillance site, 1998 to 2024 (surveillance catchments, not states or the nation).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_pneumococcal_serotypes
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_adult_vax_coverage
     description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
     type: tables

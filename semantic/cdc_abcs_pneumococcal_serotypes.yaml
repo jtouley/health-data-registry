@@ -1,0 +1,41 @@
+dataset: cdc_abcs_pneumococcal_serotypes
+# 0.1.0: first draft. A case has one serotype label (or MISS or NT) and one age group, so cases add across them at
+# one site value; All_Sites is CDC's combined total and is never added to the sites. The series reads All_Sites only
+# and answers only a question about serotypes, so a plain pneumococcal question keeps going to the ABCs summary
+# table's own published figures. No site series: no place key names a surveillance catchment yet (#223), so site rows
+# are read with query_sql or the mart.
+version: 0.1.0
+dimensions:
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year, 1998 to 2024."}
+  - {name: age_group, column: age_group, type: categorical, non_additive: false, description: "CDC's six mutually exclusive age groups."}
+  - {name: site, column: site, type: categorical, non_additive: true, non_additive_reason: "All_Sites is the sites combined, and each site's catchment is its own place", description: "The ABCs surveillance site, or All_Sites."}
+  - {name: serotype, column: ipd_serotype, type: categorical, non_additive: false, description: "The pneumococcal serotype, or MISS or NT; each case has one."}
+measures:
+  - {name: ipd_cases_by_serotype, column: frequency_count, kind: count, unit: "cases", description: "Number of invasive pneumococcal disease cases."}
+metrics:
+  - name: ipd_serotype_cases_all_sites
+    description: "Invasive pneumococcal disease cases in the ABCs surveillance areas combined, added across serotypes (MISS and NT included) and age groups from CDC's All_Sites rows; ask for one serotype or age group to see it alone."
+    measure: ipd_cases_by_serotype
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["site = 'All_Sites'"]
+series:
+  - condition: "Streptococcus pneumoniae"
+    label: "Invasive pneumococcal disease cases, all serotypes including untyped (ABCs serotype table, sites combined)"
+    metric: ipd_serotype_cases_all_sites
+    measure: cases
+    place_coverage: "ABCs surveillance areas pooled (catchments in up to ten states, not the United States)"
+    time_dimension: year
+    case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs methods; not in this table)"
+    asked_with: ["serotype", "serotypes", "serotyping", "serogroup", "serogroups"]
+breakdowns:
+  - by: age_group
+    dimension: age_group
+    metrics: {ipd_serotype_cases_all_sites: ipd_serotype_cases_all_sites}
+    label: "{label}, {value}"
+    source: "the contract's age_group column (CDC's age_group_years)"
+publisher_advice:
+  - limits: [trend]
+    kind: caution
+    quote: "Given these changes, trends in serotype distribution by year, age group, and site should be interpreted with caution."
+    source: https://data.cdc.gov/api/views/qvzb-qs6p.json

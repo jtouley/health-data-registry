@@ -6,6 +6,11 @@ select 'cdc_fluvaxview_coverage' as dataset, cast(concat_ws(' ', src."fips", src
 where src."fips" is not null and src."place_key" is null
 group by concat_ws(' ', src."fips", src."place")
 union all
+select 'cdc_abcs_pneumococcal_serotypes' as dataset, cast(src."site" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_abcs_pneumococcal_serotypes_place_keys') }} as src
+where src."site" is not null and src.place_key is null and src."site_partial_note" is null
+group by src."site"
+union all
 select 'cdc_adult_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_adult_vax_coverage_place_keys') }} as src
 where src."geography" is not null and src.place_key is null

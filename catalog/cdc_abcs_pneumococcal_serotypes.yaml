@@ -1,0 +1,57 @@
+id: cdc_abcs_pneumococcal_serotypes
+title: "Serotypes of invasive pneumococcal disease cases by age group and ABCs site, 1998-2024"
+summary: "ABCs case counts of invasive pneumococcal disease by serotype, age group and surveillance site, 1998 to 2024 (surveillance catchments, not states or the nation)."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Active Bacterial Core surveillance (ABCs)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory, vaccine_preventable]
+years: {start: 1998, end: null}
+# ABCs surveillance catchments, pooled (All_Sites) or one site each: never a whole state or the nation.
+geography: [surveillance_sites]
+shape: frequency_table
+grain: "One row is one year, one age group, one ABCs surveillance site (or All_Sites, the sites combined) and one serotype (or MISS or NT), holding the number of invasive pneumococcal disease cases; combinations with no case have no row."
+refresh: annual
+licence:
+  # No licence field in the dataset's Socrata metadata (checked 2026-12-25). A CDC dataset on data.cdc.gov is a
+  # US federal work (17 USC 105); a maintainer confirms the wording on review (see the contract's open questions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. 1998-2024 Serotype Data for Invasive Pneumococcal Disease Cases by Age Group and Site from Active Bacterial Core surveillance. https://data.cdc.gov/d/qvzb-qs6p (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  portal: socrata
+  host: data.cdc.gov
+  dataset: qvzb-qs6p
+  landing_url: https://data.cdc.gov/d/qvzb-qs6p
+  api_url: https://data.cdc.gov/resource/qvzb-qs6p.json
+codebook_url: https://data.cdc.gov/api/views/qvzb-qs6p.json
+caveats:
+  - "Case counts in the ABCs surveillance areas (catchments, in some states selected counties), never a state's or the United States' total, and counts, not rates."
+  - "All_Sites is the sites combined, a total row: never add it to the site rows."
+  - "MISS is a case with no isolate available or with mixed serotypes reported; NT is a non-typeable case (dataset footnote). A serotype's share of typed cases is not its share of all cases."
+  - "Combinations with zero cases have no row (dataset footnote), so a missing serotype, age group, site and year is no case recorded in a site that was under surveillance, not a gap to fill; a site with no rows in a year may not have been under surveillance."
+  - "Surveillance areas and methods changed over time, so CDC says trends in serotype distribution by year, age group and site should be interpreted with caution. In these rows Colorado starts in 2001 and New Mexico in 2004."
+  - "Cases from a site without a full calendar year of surveillance are left out: TN, 11 counties, Jul-Dec 1999; CO, 5 counties, Jul-Dec 2000; CA, 2 counties (aged under 5), Oct-Dec 2000 (dataset footnote)."
+  - "Earlier years can change slightly as more isolates and serotype results arrive (dataset footnote)."
+  - "Serotypes were determined by Quellung, PCR or whole genome sequencing (dataset footnote)."
+  - "CDC's serotype groups for vaccines are not in this table, so none are formed here."
+gbd:
+  # No GBD cause (hard rules 1 and 3): invasive pneumococcal disease spans several causes (see cdc_abcs_pneumococcal).
+  # No GBD location: every site is a catchment.
+  location_column: null
+  causes: []
+conditions:
+  dimension: null
+  # Provenance: the dataset name and description name the one disease the table counts.
+  source: "CDC's name and description of this dataset on data.cdc.gov (checked 25 Dec 2026): invasive pneumococcal disease cases, caused by Streptococcus pneumoniae, from Active Bacterial Core surveillance."
+  labels:
+    - "Streptococcus pneumoniae"
+contract: contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml
+semantic_model: semantic/cdc_abcs_pneumococcal_serotypes.yaml
+status: draft
+hosting: public

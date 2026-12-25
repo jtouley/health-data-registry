@@ -1,0 +1,245 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_abcs_pneumococcal_serotypes
+name: Serotypes of invasive pneumococcal disease cases by age group and ABCs site
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Case counts of invasive pneumococcal disease in the Active Bacterial Core surveillance (ABCs) catchment area by serotype, age group, site and year, 1998 through 2024 (dataset description, https://data.cdc.gov/api/views/qvzb-qs6p.json)."
+  usage: "Read or add up cases for one year across serotypes and age groups at one site or at All_Sites; never add All_Sites to the sites. These are counts, not rates."
+  limitations: "Surveillance catchments, not states or the nation; catchments and methods changed over time; MISS and NT cases are kept; rows with zero cases are not published."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/qvzb-qs6p", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qvzb-qs6p.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-25"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (read 2026-12-25)"}
+context:
+  instructions: >
+    For the sites combined, filter site to All_Sites. A case has one serotype label, so cases add across serotypes
+    and age groups at one site value. A combination with no row had no case recorded where the site was under
+    surveillance.
+  constraints:
+    - id: no_total_with_parts
+      constraint: Do not add All_Sites to any site's row without saying that each case is then counted twice.
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qvzb-qs6p.json"}
+    - id: not_a_state
+      constraint: Do not report a site's count as a state's count, or the sites combined as the United States.
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html"}
+    - id: no_rates
+      constraint: Do not turn these counts into rates per population without saying that no matching catchment population is published with them.
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qvzb-qs6p.json"}
+    - id: trends_with_caution
+      constraint: Do not state a trend across years without saying that the surveillance areas and methods changed.
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qvzb-qs6p.json"}
+  verifiedStatements:
+    - question: How many invasive pneumococcal disease cases were serotype 3 in 2024 at all ABCs sites?
+    - question: Which serotypes were most common in adults aged 65 and older in the latest year?
+    - question: How many cases had no serotype in the latest year?
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/qvzb-qs6p.json
+schema:
+  - name: cdc_abcs_pneumococcal_serotypes
+    physicalName: cdc_abcs_pneumococcal_serotypes
+    physicalType: table
+    logicalType: object
+    description: "Long table: one case count per year, age group, site and serotype; no rows for zero counts."
+    dataGranularityDescription: "year x age group x ABCs site (or All_Sites) x serotype (or MISS, NT)"
+    context:
+      instructions: >
+        For a serotype distribution, group by ipd_serotype within one year and one site value.
+      constraints:
+        - id: keep_untyped_cases
+          constraint: Do not give a serotype's share of cases without saying whether MISS and NT cases are in the total.
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qvzb-qs6p.json"}
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qvzb-qs6p.json"}
+    customProperties:
+      - property: totalRows
+        value: "site = 'All_Sites'"
+        description: "CDC's description: combined data for all ABCs sites are labeled All_Sites."
+      - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "ABCs sites are surveillance catchments named by a state abbreviation, not the whole state.", column: site}
+        description: "How a row's place reaches dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: ipd_serotype
+          period: year
+          provisionalFlag: null
+          datasetStatus:
+            status: may be revised
+            statement: "Minor changes to previous years' serotype data can occur as additional isolates and serotype data become available."
+            source: https://data.cdc.gov/api/views/qvzb-qs6p.json
+        description: "One disease for the whole table. The serotype is a subtype. Period is the calendar year. No per-row provisional column; CDC's footnote says earlier years can change (#191)."
+    quality:
+      - id: one_row_per_year_age_site_serotype
+        type: sql
+        dimension: uniqueness
+        severity: warn
+        description: "An exact structural fact of the full table on 2026-12-25 (30,049 rows): one row per year, age group, site and serotype."
+        query: "SELECT COUNT(*) FROM (SELECT site FROM {object} GROUP BY year, age_group, site, ipd_serotype HAVING count(*) > 1)"
+        mustBe: 0
+      - id: all_sites_is_the_sites_combined
+        type: sql
+        dimension: consistency
+        severity: warn
+        description: "CDC describes All_Sites as the combined data for all ABCs sites: for each year, age group and serotype it equals the sum of the site rows (every combination on 2026-12-25)."
+        query: "SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year, age_group, ipd_serotype HAVING coalesce(sum(frequency_count) FILTER (WHERE site = 'All_Sites'), 0) <> coalesce(sum(frequency_count) FILTER (WHERE site <> 'All_Sites'), 0))"
+        mustBe: 0
+      - id: every_age_group_and_the_total_present
+        type: sql
+        dimension: completeness
+        severity: warn
+        description: "Fill rate: each of the six age groups the description lists has All_Sites rows with a count."
+        query: "SELECT COUNT(DISTINCT age_group) FROM {object} WHERE site = 'All_Sites' AND frequency_count IS NOT NULL AND age_group IN ('Age <2', 'Age 2-4', 'Age 5-17', 'Age 18-49', 'Age 50-64', 'Age 65+')"
+        mustBe: 6
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the cadence in slaProperties frequency; a warning, never a hold."
+    properties:
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Age group of the case, one of six mutually exclusive groups: under 2 years, 2 to 4, 5 to 17, 18 to 49, 50 to 64, and 65 and older (dataset description), written as CDC writes them."
+        enum: [{value: "Age <2"}, {value: "Age 2-4"}, {value: "Age 5-17"}, {value: "Age 18-49"}, {value: "Age 50-64"}, {value: "Age 65+"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: age_group_years}
+        quality:
+          - id: age_group_codes
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Age <2", "Age 2-4", "Age 5-17", "Age 18-49", "Age 50-64", "Age 65+"]}
+            mustBe: 0
+            description: "The six groups the dataset description lists; a new one is a warning for review."
+      - name: site
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "ABCs surveillance site, by CDC's two-letter state abbreviation, or All_Sites for the sites combined. A site is a surveillance catchment in that state, not necessarily the whole state."
+        enum: [{value: "All_Sites"}, {value: "CA"}, {value: "CO"}, {value: "CT"}, {value: "GA"}, {value: "MD"}, {value: "MN"}, {value: "NM"}, {value: "NY"}, {value: "OR"}, {value: "TN"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: site}
+          - property: partialPlaces
+            value: {"*": "an ABCs surveillance catchment in that state (selected counties in some states), not necessarily the whole state; the dataset doesn't list the counties"}
+            description: "The description calls these ABCs surveillance sites and links CDC's page of surveillance areas, which lists counties or county counts for several states; no site is keyed to a whole state."
+        quality:
+          - id: site_codes
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["All_Sites", "CA", "CO", "CT", "GA", "MD", "MN", "NM", "NY", "OR", "TN"]}
+            mustBe: 0
+            description: "Every distinct value on 2026-12-25; a new site is a warning for review."
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Surveillance calendar year, 1998 through 2024 (dataset description)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+        quality:
+          - id: year_not_before_1998
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Dataset description: the table holds years 1998 through 2024; no earlier year. A later year is expected when CDC adds one."
+            query: "SELECT COUNT(*) FROM {object} WHERE year < 1998"
+            mustBe: 0
+      - name: ipd_serotype
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Pneumococcal serotype of the case as CDC writes it, or MISS (no isolate available, or mixed serotypes reported) or NT (non-typeable) (dataset footnote)."
+        examples: ["3", "19A", "MISS", "NT"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: ipd_serotype}
+        quality:
+          - id: serotype_label_shape
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "An exact structural fact of the full table on 2026-12-25: every label is MISS, NT, or a number with at most one capital letter. CDC publishes no code list, so another shape is a warning for review and the row is kept."
+            query: "SELECT COUNT(*) FROM {object} WHERE ipd_serotype IS NOT NULL AND NOT regexp_full_match(ipd_serotype, 'MISS|NT|[0-9]{1,2}[A-Z]?')"
+            mustBe: 0
+      - name: frequency_count
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Number of invasive pneumococcal disease cases in the row's year, age group, site and serotype. A combination with no case has no row (dataset footnote)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: frequency_count}
+          - {property: unit, value: "cases"}
+          - property: measureMeaning
+            value:
+              is: "Number of invasive pneumococcal disease cases ABCs found in one year, age group, surveillance site and serotype."
+              isNot: "Not a rate, not a count for a whole state or the United States, and not pneumonia without a sterile-site infection."
+        quality:
+          - id: counts_are_at_least_one
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "CDC's footnote: zero cell rows are not included, so every count is 1 or more."
+            query: "SELECT COUNT(*) FROM {object} WHERE frequency_count < 1"
+            mustBe: 0
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-25); a CDC work, a US federal work under 17 USC 105."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. 1998-2024 Serotype Data for Invasive Pneumococcal Disease Cases by Age Group and Site. https://data.cdc.gov/d/qvzb-qs6p. Accessed on <date>."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "CDC says earlier years can change, so each refresh stores the complete table as a dated, append-only load."
+  - {property: geographyBasis, value: "ABCs surveillance catchments in ten states (site), or the catchments combined (All_Sites); not whole states and not the United States"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: CDC marks no count unreliable or suppressed."}}
+  - property: openQuestions
+    value:
+      - "Licence: the Socrata metadata has no licence field (2026-12-25). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
+      - "Which counties made up each site's catchment in each year? Not in the data; CDC's surveillance-area page gives current populations only in a table, so no population denominator is attached and no rate is worked out."
+      - "Do the sites' catchments cover a whole state in any year (for example MN, NM or CT)? The table does not say, so every site is treated as part of a state."
+      - "A missing combination is a zero case count only where the site was under surveillance that year (footnote on zero rows). Which site-years were under surveillance is not listed; a site with no rows in a year is left unknown."
+      - "What do the letter-only serotype labels mean next to their lettered forms (for example 16 and 16F, 12 and 12F)? CDC does not say whether they are separate or coarser results, so each label is kept as sent."
+      - "All_Sites equals the sum of the site rows for every year, age group and serotype (checked 2026-12-25); CDC describes it as the combined data. A maintainer confirms that no site is left out of the site rows."
+      - "Which vaccine serotype groups to report (PCV13 and others) is not in this table and is not formed here."
+      - "The GBD cause mapping is missing on purpose: the cases span several GBD causes."
+      - "How does this table's total case count compare with the rounded case numbers in the ABCs summary table (cdc_abcs_pneumococcal)? The two are different datasets; CDC does not say they agree."
