@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_candidemia
 name: "HAICViz - Candidemia: Candida bloodstream infections, EIP sites, 2009-2019"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,18 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/34p9-h4us", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/34p9-h4us.json", description: "Socrata metadata (dataset description; the columns have no descriptions)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html", description: "CDC's Data and Statistics on Candidemia: the EIP candidemia surveillance, its unit for incidence and the C. auris note (read 2026-12-11)"}
+    - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/259928/cdc_259928_DS1.pdf", description: "CDC's HAICViz: Candida bloodstream infections, the dashboard printed to PDF (CDC Stacks cdc:259928, data last updated 1/21/2021; read 2026-12-25): rates in the HAIC surveillance area, and which states' counties it covers from which year"}
+context:
+  instructions: "Candida bloodstream infections in CDC's Emerging Infections Program candidemia sites, 2009 to 2019. C. auris is not in this table."
+  constraints:
+    - id: sites-are-not-the-nation
+      constraint: "Do not present a figure as the United States' or a state's. A row naming a state is that state's surveillance counties."
+    - id: sites-changed
+      constraint: "Do not read a change across years as a change in one population without saying the surveillance sites changed over time."
+    - id: auris-not-covered
+      constraint: "Do not read the absence of C. auris here as none. CDC covers C. auris separately."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html"}
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +37,21 @@ schema:
     logicalType: object
     description: "Long table: one published value per year x topic x viewby x series (1,302 rows on 2026-12-11)."
     dataGranularityDescription: "year x topic x viewby x series"
+    context:
+      instructions: "topic says what value is, and only Incidence has a stated unit. Read viewby and series together: they hold the group, site, species or drug."
+      constraints:
+        - id: unit-not-stated
+          constraint: "Do not give a Mortality, Species or Drug resistance value a unit without saying CDC's table states none."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/34p9-h4us.json"}
+        - id: never-added
+          constraint: "Do not add groups, sites, species or drugs together."
+        - id: over-65-not-65-plus
+          constraint: "Do not answer for people 65 and older from the '> 65 years' row without saying CDC does not state whether it includes age 65."
+      verifiedStatements:
+        - question: "How does candidemia incidence differ by age group?"
+        - question: "Has the share of candidemia caused by C. glabrata changed over time?"
+        - question: "How common is fluconazole resistance in C. glabrata bloodstream isolates?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/34p9-h4us.json"}
     customProperties:
@@ -145,6 +172,12 @@ schema:
 slaProperties:
   - {property: frequency, value: 1, unit: y, driver: analytics}
 customProperties:
+  - property: coverage
+    description: "The counties under candidemia surveillance in the Emerging Infections Program sites, not whole states (geographyBasis above). CDC's candidemia data page (https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html, read 2026-12-25): 'trained professionals conduct active population- and laboratory-based surveillance in 10 EIP sites', with a map of 'counties under surveillance'. CDC's HAICViz print (https://stacks.cdc.gov/view/cdc/259928/cdc_259928_DS1.pdf, read 2026-12-25): 'Surveillance areas include counties in California (since 2017), Colorado (since 2017), Georgia (since late 2008), Maryland (since late 2008), Minnesota (since 2017), New Mexico (since 2017), New York (since late 2016), Oregon (since 2011), and Tennessee (since 2011).' The counties are not listed and the print stops at 2018, so no place is declared: routing treats the places as unknown and no place's Census population is ever its denominator."
+    value:
+      kind: catchment
+      denominator: catchment_population
+      places: []
   - {property: licence, value: public-domain-us-federal}
   - {property: citation, value: "Centers for Disease Control and Prevention, Emerging Infections Program HAIC. HAICViz - Candidemia. https://data.cdc.gov/d/34p9-h4us"}
   - {property: refresh, value: irregular}
@@ -161,7 +194,7 @@ customProperties:
       - "Units: the table states no unit for Mortality (values 0.2 to 4.9), Species (0 to 0.58) or Drug resistance (0 to 0.17). Are mortality values deaths per 100,000 population or a share of cases? Are species and resistance values proportions (0 to 1) of cases or of isolates tested? Until CDC's methods say, no series or analysis reads them and every answer that shows them says the unit is not stated."
       - question: "Case definition: CDC's EIP candidemia case definition (a Candida species from a blood culture in a catchment resident, and the window that makes a new case) and whether it changed over 2009-2019 are not in the data. Maintainer to read the EIP methods and add caseDefinitions."
         about: caseDefinitions
-      - "Sites by year: the table shows which sites have rows each year, but not which counties each site covered; CDC's page says 10 EIP sites. Maintainer to read CDC's site history."
+      - "Sites by year: CDC's HAICViz print (January 2021, in authoritativeDefinitions) names the year each state's surveillance counties began, up to New Mexico, California, Colorado and Minnesota in 2017, but not which counties, and not Connecticut, which has rows in 2019. Maintainer to read CDC's site history."
       - "Data after 2019: CDC's candidemia page reports incidence to 2021, but this table ends in 2019. Is a newer table published?"
-      - "Age bands: CDC labels the oldest group '> 65 years' beside '45-64 years'. Does it include people aged 65 (65 and older), as the bands' edges suggest? Until CDC's methods say, a question for '65+' or '65 and older' is not matched to it (#678)."
+      - "Age bands: CDC labels the oldest group '> 65 years' beside '45-64 years'. Does it include people aged 65 (65 and older)? CDC was not found to say (read 2026-12-25): the HAICViz print has no note on age bands; CDC's surveillance summaries (https://www.cdc.gov/mmwr/volumes/68/ss/ss6808a1.htm, 2012-2016, and https://www.cdc.gov/mmwr/volumes/74/ss/ss7404a1.htm, 2017-2021) report their own band as '≥65' and do not mention this table. The simple mean of this table's 2012-2016 '> 65 years' rates is 25.5, the same as the 2012-2016 summary's crude rate for '≥65', but a rate for ages 66 and older could be as close, so this settles nothing. Until CDC says, a question for '65+' or '65 and older' is not matched to the row (#678)."
       - "Race: CDC publishes 'Black' and 'Non-black' only, with no ethnicity; how race was assigned is not stated."

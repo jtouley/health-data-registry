@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_cdi
 name: HAICViz - CDI
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,17 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/abgz-qs4g.json", description: "Socrata metadata (dataset description; columns have no descriptions)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/ncezid/dpei/eip/index.html", description: "Emerging Infections Program, linked from the dataset description"}
     - {type: businessDefinition, url: "https://www.cdc.gov/ncezid/dpei/eip/eip-sites.html", description: "EIP site network, linked from the dataset description"}
+context:
+  instructions: "C. difficile infection in the catchment areas of CDC's Emerging Infections Program sites, combined. Data through 2022."
+  constraints:
+    - id: sites-are-not-the-nation
+      constraint: "Do not present a figure as the United States' or a state's. It is for the EIP sites combined."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/abgz-qs4g.json"}
+    - id: no-interval
+      constraint: "Do not put a confidence interval on a figure as CDC's. This table gives none."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/abgz-qs4g.json"}
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +37,21 @@ schema:
     logicalType: object
     description: "Long table: one value per year x topic x view x grouping x series."
     dataGranularityDescription: "year x topic x viewby x grouping x series"
+    context:
+      instructions: "topic says whether value is a case count, a rate per 100,000 or a strain-type figure. Match topic and grouping ignoring capitals: they differ between years."
+      constraints:
+        - id: views-count-the-same-cases
+          constraint: "Do not add across views. Total, Age, Sex, Race and Ribotype each cover the same cases again."
+        - id: rates-not-added
+          constraint: "Do not add rates."
+        - id: groups-not-shown-to-add-up
+          constraint: "Do not add groups into a total without saying CDC does not state that they add up to it."
+        - id: strain-unit-not-stated
+          constraint: "Do not call a strain-type value a percent or a count without saying CDC states no unit for it."
+      verifiedStatements:
+        - question: "How has the C. difficile infection rate in EIP sites changed over the years?"
+        - question: "Is C. difficile now more often community-associated than healthcare-associated?"
+        - question: "What is the C. difficile infection rate in people aged 65 and over?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/abgz-qs4g.json"}
     customProperties:
@@ -135,7 +161,7 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "the Emerging Infections Program catchment areas combined; no state values"}
+  - {property: geographyBasis, value: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"}
   - {property: rateDenominator, value: "the EIP catchment population per 100,000; which estimates, and whether rates are crude, are not confirmed (see openQuestions)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated: data.cdc.gov publishes no codebook or small-number rule for these EIP figures (see openQuestions)."}}
   - property: openQuestions

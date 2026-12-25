@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
     contract_id: cdc_nhsn_ar_hai
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -65,10 +65,10 @@ models:
           dimension: completeness
           rule: interval_filled_where_percent
           contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
-          checks: 'Some percents resistant come without both 95% confidence bounds, as CDC published them: CDC''s
-            rows at 100% resistant carry a lower bound and no upper bound. For those rows, quote the percent with
-            the bound CDC gives, or check CDC''s page (CDC''s column descriptions give the bounds only with a calculated
-            percent).'
+          checks: 'Some percents resistant come without both 95% confidence bounds, as CDC published them: most
+            of CDC''s rows at 100% resistant carry a lower bound and no upper bound (66 of 72 on 2026-12-25; the
+            other 6 carry an upper bound of 100.0). For a row without a bound, quote the percent with the bound
+            CDC gives, or check CDC''s page (CDC''s column descriptions give the bounds only with a calculated percent).'
   - odcs_check:
       name: cdc_nhsn_ar_hai_interval_column_not_empty_where_percent
       arguments:
