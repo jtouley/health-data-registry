@@ -25,7 +25,7 @@ import datetime as dt
 import functools
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -36,6 +36,7 @@ from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import (
     Column,
+    Contract,
     Dataset,
     GenericSeries,
     Registry,
@@ -236,6 +237,7 @@ def _fetch(
     label: str,
     year: int,
     places: Mapping[Any, str] | None = None,
+    week: int | None = None,
 ) -> Fetched:
     """The source's pairs for one condition label, reference year `year`, from the dbt pair model's own SQL
     (transform_gen.publication_pairs, the SQL of int_<id>_publication_pairs) run over the engine's rows: the
@@ -259,11 +261,15 @@ def _fetch(
     calendar = ", ".join(f"({int(y)}, {int(w)})" for y, w in weeks)
     cal_period, cal_order = CALENDAR_COLUMNS["mmwr_calendar"]
     asked = list(places or {})
+    # What limits the rows whose pairs are shown: the two years, the condition and, when one is asked, the week.
+    known: dict[str, Collection[Any]] = {r.year: (year, year + 1), r.condition: (label,)}
+    if week is not None:
+        known[r.week] = (week,)
     # Trusted SQL from parts built here (tools._sql): quoted contract identifiers, the contract's own declared
     # expressions, whole numbers computed here, and bound values.
     prelude = [
         _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?))"),
-        *_headed(ds, exprs, prov),
+        *_headed(ds, exprs, prov, known),
         _sql("i2 AS (SELECT i.*,", level if level_ok and level else "NULL", "AS _level FROM i)"),
         _sql("i3 AS (SELECT * FROM i2", ("WHERE " + _q(r.area) + " IN (" + ", ".join("?" for _ in asked) + "))")
              if places is not None else ")"),
@@ -293,13 +299,27 @@ def _fetch(
     )
 
 
-def _headed(ds: Dataset, exprs: str, prov: str) -> list[str]:
+def _may_read_out_of_order(contract: Contract, known: Mapping[str, Collection[Any]]) -> bool:
+    """Whether rows limited to `known` (column -> the values asked for) can come from a table some printedUnder
+    column lists outOfOrder: a listed table is ruled out only by a column it names that the question limits to
+    other values."""
+    return any(
+        all(value in known.get(name, (value,)) for name, value in table)
+        for c in contract.columns
+        if c.printed_under
+        for table in c.printed_under.out_of_order
+    )
+
+
+def _headed(ds: Dataset, exprs: str, prov: str, known: Mapping[str, Collection[Any]]) -> list[str]:
     """The CTEs that end in `i`, the asked rows with the intermediate model's columns. A table printed out of heading
     order takes each area's heading from every table of the source, not only the two years asked about, as the
-    model does (transform_gen.usual_heading_sql)."""
+    model does (transform_gen.usual_heading_sql). That pass over the whole source runs only when the rows asked for
+    (`known`) can come from such a table."""
     from health_data_registry.transform_gen import usual_heading_sql
 
-    usual = usual_heading_sql(ds.contract, "_asked", "_every")
+    odd = _may_read_out_of_order(ds.contract, known)
+    usual = usual_heading_sql(ds.contract, "_asked", "_every") if odd else None
     name = "_asked" if usual else "i"
     asked = _sql(name, "AS (SELECT t.*,", exprs + prov, "FROM t)")
     if usual is None:
@@ -1022,7 +1042,7 @@ def compare_publications(
                 if not places:
                     continue
             label = str(s.filters[r.label_key])
-            got, level_ok, later_table_last, own = _fetch(registry, engine, ds, r, label, year, places)
+            got, level_ok, later_table_last, own = _fetch(registry, engine, ds, r, label, year, places, week)
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise

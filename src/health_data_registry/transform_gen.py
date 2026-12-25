@@ -2192,9 +2192,9 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     return out
 
 
-def _out_of_order_words(under: PrintedUnder) -> str:
-    """What the heading column's description adds for a source with tables out of heading order."""
-    if not under.out_of_order:
+def _out_of_order_words(under: PrintedUnder | None) -> str:
+    """What a heading column's description adds for a source with tables out of heading order."""
+    if under is None or not under.out_of_order:
         return ""
     return (
         " In a table the contract lists as printed out of heading order (outOfOrder), a row that is no heading "
@@ -2224,10 +2224,13 @@ def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
             for table in under.out_of_order
         )
         odd, u = f"coalesce({tables}, false)", f"_usual_{len(joins)}"
-        joins.append(
-            f"left join (\n  select {key} as {u}_key, min({col}) as {u}_heading\n  from {reach}\n"  # noqa: S608
-            f"  where not {odd}\n  group by all\n  having min({col}) = max({col})\n) as {u} on {u}_key = {key}"
+        heading = f"{u}_heading"
+        learned = _select(
+            f"{key} as {u}_key, min({col}) as {heading}",
+            reach,
+            f"\n  where not {odd}\n  group by all\n  having min({col}) = max({col})",
         )
+        joins.append("\n".join(["left join (", f"  {learned}", f") as {u} on {u}_key = {key}"]))
         swaps.append(
             f"case when {odd} and nullif({_key_sql(under.heading)}, '') is null then {u}_heading "
             f"else {col} end as {col}"
@@ -2235,16 +2238,16 @@ def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
     if not joins:
         return None
     body = ",\n  ".join(swaps)
-    return f"select _rows.* replace (\n  {body}\n)\nfrom {rows} as _rows\n" + "\n".join(joins)  # noqa: S608
+    return _select(f"_rows.* replace (\n  {body}\n)", f"{rows} as _rows", "\n" + "\n".join(joins))
 
 
 def intermediate_sql(ds: Dataset) -> str:
     derived = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived_columns(ds.contract))
-    select = f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"  # noqa: S608
+    select = "\n".join(["select", "  stg.*,", f"  {derived}", f"from {_ref(f'stg_{ds.id}')} as stg", ""])
     if usual := usual_heading_sql(ds.contract, "printed", "printed"):
         select = f"with printed as materialized (\n{select})\n{usual}\n"
     return (
-        f"-- {HEADER.format(src=ds.entry.contract)}\n"
+        f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
         f"{_live_config(ds)}"
@@ -3448,7 +3451,7 @@ def _period_columns(
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
                     "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
-                    "that table.",
+                    "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
@@ -3877,7 +3880,8 @@ def publication_pairs(
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
              "(the contract's partialPlaces), in the chosen row; empty otherwise."),
             ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
-             "(the contract's printedUnder); empty when none comes before it."),
+             "(the contract's printedUnder); empty when none comes before it."
+             + _out_of_order_words(contract.column(d.column).printed_under)),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
                 chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))

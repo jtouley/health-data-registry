@@ -496,13 +496,14 @@ def _headed_table(year: int, week: int, *names: str) -> list[dict[str, Any]]:
     ]
 
 
-def test_a_table_printed_out_of_heading_order_takes_each_areas_usual_heading(tmp_path: Path) -> None:
+def _out_of_order_2023_week_12(tmp_path: Path, listed: bool = True) -> tuple[Registry, Engine, int]:
+    """The registry with 2023 week 12 declared out of heading order, serving that table (alphabetical) beside
+    ordered ones; also how many rows it serves. `listed=False` leaves the declaration out."""
     for folder in ("catalog", "contracts", "semantic"):
         shutil.copytree(ROOT / folder, tmp_path / "reg" / folder)
     path = tmp_path / "reg" / "contracts" / "cdc_nndss_weekly.odcs.yaml"
-    declared = (
-        "value: {heading: location2, orderBy: sort_order, within: [year, week, label], "
-        "outOfOrder: [{year: 2023, week: 12}]}"
+    declared = "value: {heading: location2, orderBy: sort_order, within: [year, week, label], " + (
+        "outOfOrder: [{year: 2023, week: 12}]}" if listed else "}"
     )
     text, found = re.subn(r"value: \{heading: location2,.*", declared, path.read_text(encoding="utf-8"))
     assert found == 1
@@ -518,12 +519,17 @@ def test_a_table_printed_out_of_heading_order_takes_each_areas_usual_heading(tmp
         # Ohio has two headings among the other tables, one of them in a year the comparison never asks about.
         *_headed_table(2021, 13, TERRITORIES, "OHIO"),
     ]
-    eng = _lake(tmp_path, reg, _printed(printed))
+    return reg, _lake(tmp_path, reg, _printed(printed)), len(printed)
+
+
+def test_a_table_printed_out_of_heading_order_takes_each_areas_usual_heading(tmp_path: Path) -> None:
+    reg, eng, served = _out_of_order_2023_week_12(tmp_path)
+    cnmi = "Commonwealth of Northern Mariana Islands"
     ds = reg.get("cdc_nndss_weekly")
     model = transform_gen.intermediate_sql(ds).replace("{{ ref('stg_cdc_nndss_weekly') }}", ds.id)
     columns, got = eng.select(ds.id, model)
     built = [dict(zip(columns, row, strict=True)) for row in got]
-    assert len(built) == len(printed)
+    assert len(built) == served
     assert columns == eng.select(ds.id, f"SELECT * FROM {ds.id}")[0] + [
         n for n, *_ in transform_gen.derived_columns(ds.contract)
     ]
@@ -544,3 +550,38 @@ def test_a_table_printed_out_of_heading_order_takes_each_areas_usual_heading(tmp
     levels = {area: row["place_level"] for area, row in got_pairs.items()}
     assert levels["MICHIGAN"] == "state"
     assert levels["GUAM"] == "territory" and levels["OHIO"].startswith("not keyed")
+
+
+@pytest.mark.parametrize(
+    ("year", "week", "learns"),
+    [
+        (2023, 12, True),
+        (2023, None, True),  # no week asked: the latest is chosen after the read
+        (2022, 12, True),  # reads 2022's table and 2023's
+        (2023, 13, False),
+        (2021, None, False),
+    ],
+)
+def test_headings_are_learned_from_every_table_only_when_a_listed_one_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, year: int, week: int | None, learns: bool
+) -> None:
+    reg, eng, _served = _out_of_order_2023_week_12(tmp_path)
+    ran: list[str] = []
+    select = eng.select
+
+    def spy(source: str, sql: str, *args: Any) -> Any:
+        ran.append(sql)
+        return select(source, sql, *args)
+
+    monkeypatch.setattr(eng, "select", spy)
+    revisions.compare_publications(reg, eng, condition=LEGIO, year=year, week=week, fmt="json")
+    paired = [sql for sql in ran if "i2 AS (" in sql]
+    assert paired and all(("_every AS (" in sql) is learns for sql in paired)
+
+
+def test_the_year_models_heading_description_says_when_a_table_is_out_of_order(tmp_path: Path) -> None:
+    for listed in (True, False):
+        reg, _eng, _served = _out_of_order_2023_week_12(tmp_path / str(listed), listed)
+        models = transform_gen.period_models(reg.get("cdc_nndss_weekly"))
+        schema = next(text for path, text in models.items() if path.name.endswith("_by_mmwr_year.yml"))
+        assert ("outOfOrder" in schema) is listed
