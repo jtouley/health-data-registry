@@ -50,6 +50,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 import time
 import uuid
@@ -147,9 +148,17 @@ SERVER_ENV_BLOCK = frozenset(
 API_BASE_URL = "https://api.anthropic.com"
 # Read by the SDK from the environment, and refused: ANTHROPIC_LOG can write request messages to a log, and an
 # auth token or base URL other than the pinned one would change where, and as whom, questions are sent.
-REFUSED_API_ENV = ("ANTHROPIC_LOG", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+REFUSED_API_ENV = (
+    "ANTHROPIC_LOG",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",  # merged into every request: it can replace who the questions are sent as
+)
 # main's exit code for a run that finished but is not a valid run to score (see the module docstring).
 INVALID_RUN = 3
+# A retrieval time to the second, which only loaded data carries: an empty lake or hub still answers without an
+# error ("none of the sources could be read", "not fetched yet").
+RETRIEVED_AT = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 
 Protocol_ = Literal["A", "B"]
 Status = Literal["answered", "turn_cap", "deadline", "refusal", "max_tokens", "stopped"]
@@ -201,7 +210,7 @@ class Outcome:
     status: Status = "answered"
     turns: int = 0
     tool_calls: int = 0
-    ok_calls: int = 0  # tool calls that reached the server and did not end in an error
+    ok_calls: int = 0  # tool calls that reached the server, ended in no error and returned loaded data
     refused_calls: list[dict[str, Any]] = field(default_factory=list)
     stop_reason: str | None = None
     usage: dict[str, int] = field(default_factory=dict)
@@ -323,15 +332,20 @@ def server_env(env: Mapping[str, str]) -> dict[str, str]:
 def data_sources(passed: Mapping[str, str]) -> dict[str, Any]:
     """What the server reads besides the lake, from the settings it is given (#168): the hub release (its default
     when HDR_HUB is unset), whether it fetches live sources at run time (on unless HDR_FETCH_AT_RUN_TIME is 0), and
-    every HDR_ setting passed, by name and value (none is a secret: SERVER_SETTINGS holds no key or token)."""
+    every HDR_ setting passed, by name and value (none is a secret: SERVER_SETTINGS holds no key or token, and a
+    proxy URL with a user name is withheld)."""
     from health_data_registry.hub import DEFAULT_HUB
 
-    hub = passed.get("HDR_HUB")
+    hub = passed.get("HDR_HUB", "").strip() or None  # blank is unset, as hub.py reads it
     fetch = passed.get("HDR_FETCH_AT_RUN_TIME")
     return {
         "hub": hub if hub is not None else f"{DEFAULT_HUB} (default)",
         "fetch_at_run_time": fetch if fetch is not None else "1 (default)",
-        "server_settings": {k: v for k, v in sorted(passed.items()) if k.startswith(SERVER_ENV_PREFIX)},
+        "server_settings": {
+            k: "set (withheld)" if k == "HDR_HTTPS_PROXY" and "@" in v else v
+            for k, v in sorted(passed.items())
+            if k.startswith(SERVER_ENV_PREFIX)
+        },
     }
 
 
@@ -342,6 +356,16 @@ def refuse_api_env(env: Mapping[str, str]) -> None:
             f"{', '.join(found)} is set. The driver sends questions only to {API_BASE_URL} with ANTHROPIC_API_KEY, "
             "and never lets the SDK log requests; unset it and run again."
         )
+
+
+def api_client_options(env: Mapping[str, str]) -> dict[str, Any]:
+    """The options every eval Claude API client is built with (writer, answerer, judge): the pinned URL, the key
+    passed explicitly (never the SDK's own credential chain) and no tracing, which can carry request content."""
+    refuse_api_env(env)
+    key = env.get("ANTHROPIC_API_KEY", "").strip()
+    if not key:
+        raise DriveError("ANTHROPIC_API_KEY is not set; the Claude API is called with that key only.")
+    return {"api_key": key, "base_url": API_BASE_URL, "open_telemetry": False}
 
 
 def invalid_run(outcomes: Sequence[Outcome]) -> str | None:
@@ -588,7 +612,7 @@ async def _tool_results(
         else:
             out.tool_calls += 1
             text, is_error, seconds = await run_tool(session, block.name, args, deadline, limits, clock)
-            out.ok_calls += 0 if is_error else 1
+            out.ok_calls += 1 if not is_error and RETRIEVED_AT.search(text) else 0
             record(
                 {
                     "id": q.id,
@@ -871,6 +895,7 @@ def main(
         require_model(env)
         require_lake(env)
         refuse_api_env(env)
+        options = api_client_options(env) if create is None else {}
         limits = Limits(a.max_turns, a.max_calls, a.tool_timeout, a.api_timeout, a.question_timeout)
         questions = read_questions(DEV_QUESTIONS)[:1] if a.check else read_questions(a.questions)
         prepare_out(a.out)
@@ -890,8 +915,7 @@ def main(
 
             # Retries are the driver's own (create_with_retry), so the SDK's are off.
             create = anthropic.AsyncAnthropic(
-                api_key=env.get("ANTHROPIC_API_KEY"),
-                base_url=API_BASE_URL,
+                **options,
                 max_retries=0,
                 timeout=limits.api_timeout_s,
             ).messages.create

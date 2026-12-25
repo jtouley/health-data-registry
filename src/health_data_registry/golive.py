@@ -167,6 +167,10 @@ class Cooldown(BaseModel):
     days: int = Field(ge=1)
 
 
+# A model id goes into a URL path as it is (golive-eval.yml), so: no "/", "?", "#" or leading dot.
+MODEL_ID = r"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+
+
 class Ci(BaseModel):
     """The CI pipeline (.github/workflows/golive-eval.yml): its models, and its cost and concurrency caps, are
     config, not code. The writer, answerer and judge named here are the only ones whose runs count (Run.passes),
@@ -174,9 +178,9 @@ class Ci(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    writer_model: str = Field(min_length=1, pattern=r"^\S+$")
-    answerer_model: str = Field(min_length=1, pattern=r"^\S+$")
-    judge_model: str = Field(min_length=1, pattern=r"^\S+$")
+    writer_model: str = Field(min_length=1, pattern=MODEL_ID)
+    answerer_model: str = Field(min_length=1, pattern=MODEL_ID)
+    judge_model: str = Field(min_length=1, pattern=MODEL_ID)
     max_datasets_per_run: int = Field(ge=1)
     max_parallel: int = Field(ge=1)
     max_issues_per_run: int = Field(ge=0)
@@ -596,6 +600,18 @@ def assess(ds: Dataset, state: State) -> GoLive:
 DBT_TARGET = Path("transform") / "target"
 
 
+def _is_build_record(target: Path) -> bool:
+    """Whether `target` holds the record of a `dbt build`: a compile, docs or test run writes the same files, and
+    says nothing about which models built. A record that can't be read is one (judge_models judges nothing built)."""
+    if not ((target / "run_results.json").is_file() and (target / "manifest.json").is_file()):
+        return False
+    try:
+        args = json.loads((target / "run_results.json").read_text(encoding="utf-8")).get("args") or {}
+    except (OSError, ValueError, AttributeError):
+        return True
+    return str(args.get("which", "build")) == "build"
+
+
 def missing_models(ds: Dataset, root: Path, cfg: Config, target: Path | None = None) -> list[str]:
     """The dbt layers the config requires that this dataset lacks, in plain words.
 
@@ -611,7 +627,7 @@ def missing_models(ds: Dataset, root: Path, cfg: Config, target: Path | None = N
         if not (root / path).is_file()
     ]
     record = (root / DBT_TARGET) if target is None else target
-    if not ((record / "run_results.json").is_file() and (record / "manifest.json").is_file()):
+    if not _is_build_record(record):
         return out
     judged = judge_models(record)
     for layer, path in paths.items():

@@ -836,3 +836,16 @@ def test_the_model_layers_are_judged_from_the_dbt_build_not_the_files(tmp_path: 
     ]
     (target / "manifest.json").write_text("not json")
     assert len(golive.missing_models(ds, root, cfg)) == 3  # an unreadable record builds nothing
+
+
+def test_a_record_from_a_compile_or_test_run_judges_no_model(tmp_path: Path) -> None:
+    root = toy_root(tmp_path)
+    write_models(root, "toy_cases")
+    ds = load_registry(root).get("toy_cases")
+    cfg = golive.load_config(root)
+    target = root / golive.DBT_TARGET
+    target.mkdir(parents=True)
+    (target / "manifest.json").write_text(json.dumps({"nodes": {}}))
+    for which, judged in (("compile", False), ("test", False), ("build", True)):
+        (target / "run_results.json").write_text(json.dumps({"args": {"which": which}, "results": []}))
+        assert bool(golive.missing_models(ds, root, cfg)) is judged, which

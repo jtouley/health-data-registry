@@ -112,7 +112,7 @@ jobs:
           # dataset whose passing runs wait there is not run again. A failure to read them plans without them.
           pending=()
           shas=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY and (.head.ref | startswith("bot/golive-runs-"))) | .head.sha' \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .base.ref == "main" and .head.repo.full_name == env.GITHUB_REPOSITORY and (.head.ref | startswith("bot/golive-runs-"))) | .head.sha' \
             2>/dev/null) || { echo "::warning::The open bot pull requests can't be listed; planning without their runs."; shas=""; }
           for sha in $shas; do
             f="$RUNNER_TEMP/pending-$sha.ndjson"
@@ -123,7 +123,7 @@ jobs:
               echo "::warning::The run export of bot pull request head ${sha:0:12} can't be read; planning without it."
             fi
           done
-          uv run --no-sync python -m eval.golive_ci plan "${pending[@]}" > "$RUNNER_TEMP/plan.json"
+          uv run --no-sync python -m eval.golive_ci plan --turn "$GITHUB_RUN_NUMBER" "${pending[@]}" > "$RUNNER_TEMP/plan.json"
           # The config's models are checked as single tokens (golive.Ci), so none can add a line here.
           jq -r '"datasets=\(.datasets | tojson)", "sets=\(.sets | tojson)", "max_parallel=\(.max_parallel)",
                  "writer_model=\(.writer_model)", "answerer_model=\(.answerer_model)", "judge_model=\(.judge_model)"' \
@@ -185,8 +185,8 @@ jobs:
           for role in writer answerer judge; do
             var="${role^^}_MODEL"
             id="${!var}"
-            # The key goes to curl on stdin as a header, never on its command line. The id is one token
-            # (golive.Ci checks it), so it can't change the URL's path.
+            # The key goes to curl on stdin as a header, never on its command line. golive.Ci allows the id only
+            # letters, digits, '.', '_', ':' and '-', and no leading dot, so it can't change the URL's path.
             code=$(printf 'x-api-key: %s\n' "$ANTHROPIC_API_KEY" | curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
               -H @- -H "anthropic-version: 2023-06-01" "https://api.anthropic.com/v1/models/$id") || code=000
             case "$code" in

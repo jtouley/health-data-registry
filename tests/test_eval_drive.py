@@ -116,6 +116,7 @@ class FakeSession:
         self.calls: list[tuple[str, dict[str, Any] | None]] = []
         self.error: Exception | None = None
         self.is_error = False
+        self.stamp = ""  # set to " retrieved_at 2026-01-01T00:00:00" for a result from loaded data
         self.pages: list[str | None] = []
 
     async def list_tools(self, *, params: Any = None) -> types.ListToolsResult:
@@ -134,7 +135,8 @@ class FakeSession:
         if self.error is not None:
             raise self.error
         return types.CallToolResult(
-            content=[types.TextContent(type="text", text=f"rows for {name}")], is_error=self.is_error
+            content=[types.TextContent(type="text", text=f"rows for {name}{self.stamp}")],
+            is_error=self.is_error,
         )
 
 
@@ -1052,6 +1054,7 @@ def test_no_question_or_answer_reaches_stdout_or_stderr(
     api = ScriptedAPI(
         message(
             block_tool("get_series", {"condition": "SENTINEL-ARG", "locations": ["Michigan"]}),
+            block_tool("list_sources", tid="t2"),  # reads the loaded lake, so the run is valid to score
             stop="tool_use",
         ),
         message(block_text("SENTINEL-ANSWER")),
@@ -1665,7 +1668,13 @@ def test_main_builds_the_sdk_client_with_its_own_retries_off(
     # Assert
     # The base URL is pinned and the key passed explicitly, so no ambient SDK setting decides where questions go.
     assert built == [
-        {"api_key": "sk-test-not-a-key", "base_url": drive.API_BASE_URL, "max_retries": 0, "timeout": 7.0}
+        {
+            "api_key": "sk-test-not-a-key",
+            "base_url": drive.API_BASE_URL,
+            "open_telemetry": False,
+            "max_retries": 0,
+            "timeout": 7.0,
+        }
     ]
     assert code == drive.INVALID_RUN and len(api.requests) == 1
 
@@ -1838,3 +1847,40 @@ def test_check_and_questions_are_exclusive_and_one_is_required() -> None:
 def test_the_check_question_file_is_the_public_dev_set() -> None:
     assert drive.DEV_QUESTIONS == ROOT / "eval" / "dev" / "dev.jsonl"
     assert drive.read_questions(drive.DEV_QUESTIONS)
+
+
+def test_a_run_over_an_empty_lake_is_not_valid_to_score(tmp_path: Path, registry: Registry) -> None:
+    # The server answers without an error when it has nothing to read; only loaded data carries a retrieval time.
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    api = ScriptedAPI(
+        message(block_tool("list_sources"), stop="tool_use"), message(block_text("Nothing is loaded."))
+    )
+
+    async def go() -> Outcome:
+        async with memory_session(registry, empty) as (session, _name, _instructions):
+            return await drive.ask(
+                Question("syn-1", "q"), setup(("list_sources",)), session, api, lambda _row: None
+            )
+
+    outcome = anyio.run(go)
+    assert outcome.status == "answered" and outcome.ok_calls == 0
+    assert drive.invalid_run([outcome])
+
+
+@pytest.mark.parametrize("name", [*drive.REFUSED_API_ENV])
+def test_every_eval_client_refuses_the_sdk_settings_that_redirect_or_log(name: str) -> None:
+    with pytest.raises(drive.DriveError, match=name):
+        drive.api_client_options({"ANTHROPIC_API_KEY": "k", name: "x"})
+
+
+def test_every_eval_client_needs_the_key_itself() -> None:
+    with pytest.raises(drive.DriveError, match="ANTHROPIC_API_KEY"):
+        drive.api_client_options({"ANTHROPIC_API_KEY": " "})
+    assert drive.api_client_options({"ANTHROPIC_API_KEY": "k"})["open_telemetry"] is False
+
+
+def test_the_header_reads_a_blank_hub_as_unset_and_withholds_proxy_credentials() -> None:
+    got = drive.data_sources({"HDR_HUB": " ", "HDR_HTTPS_PROXY": "http://u:p@proxy:1"})
+    assert got["hub"].endswith("(default)")
+    assert got["server_settings"]["HDR_HTTPS_PROXY"] == "set (withheld)"

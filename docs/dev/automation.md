@@ -547,7 +547,7 @@ there. Without a `ci` block the plan fails and nothing runs. Before any dataset 
 up each of the three model ids with the eval key and fails, naming the id, if the API doesn't know it (#721).
 
 The dataset jobs run `ci.max_parallel` at a time, each with its own lake, so they can't share a host's pace; each
-sets `HDR_PACE_SCALE` to `ci.max_parallel` and waits that many times the usual pace (`access.pace_scale`, #832). A
+sets `HDR_PACE_SCALE` to the number of jobs running together (`ci.max_parallel`, or fewer when fewer datasets are planned) and waits that many times the usual pace (`access.pace_scale`, #832). A
 job that hits its time limit still uploads the records and registrations of the sets it finished (#831).
 
 **Age sealing is optional.** A set's plaintext (questions and answer key) and the judge's fix items (written after

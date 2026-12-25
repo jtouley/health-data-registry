@@ -343,7 +343,9 @@ def test_without_a_ci_block_every_step_refuses(registry: Registry) -> None:
 def test_the_plan_names_the_configs_models_and_one_set_per_required_run(registry: Registry) -> None:
     out = ci.plan_outputs(ci_registry(registry), [])
     assert (out["writer_model"], out["answerer_model"], out["judge_model"]) == ("writer", "answerer", "judge")
-    assert out["sets"] == [0, 1, 2] and out["max_parallel"] == 2
+    assert (
+        out["sets"] == [0, 1, 2] and out["max_parallel"] == 1
+    )  # one dataset planned: nothing runs beside it
 
 
 def test_a_ci_block_with_fewer_focuses_than_required_sets_or_a_model_with_spaces_is_refused() -> None:
@@ -726,3 +728,40 @@ def test_sealing_without_a_recipient_keeps_only_the_sha256(
     (tmp_path / "set.age").write_bytes(b"anything")
     with pytest.raises(g.RunError, match="without an age recipient"):
         g.unseal(tmp_path / "set.age", entry["set_sha256"], tmp_path / "open.jsonl", "AGE-SECRET-KEY-1")
+
+
+def test_a_bad_pending_export_is_left_out_and_never_stops_the_plan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha = "a" * 64
+    good = dataclasses.replace(
+        a_run("d_a", 1, passed=True, at="2026-12-01T00:00:00+00:00"), contract_version="0.1.0", set_sha256=sha,
+        prompts_sha256=sha, rubric_sha256=sha, fix_items_sha256=sha, server_commit="0" * 40, score=0.0,
+        questions=1, checks=",".join(golive.REQUIRED_CHECKS),
+    )  # fmt: skip
+    files = {
+        "good": good.to_json(),
+        "not-json": "{",
+        "old-fields": json.dumps({"seq": 1}),
+        "no-zone": a_run("d_b", 2, passed=True, at="2026-12-01T00:00:00").to_json(),
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text + "\n", encoding="utf-8")
+    got = ci.pending_runs([tmp_path / n for n in [*files, "absent"]])
+    assert [r.dataset_id for r in got] == ["d_a"]
+    warned = capsys.readouterr().err
+    assert all(f"::warning::{n} is not a usable run export" in warned for n in files if n != "good")
+    assert "::warning::absent " in warned
+
+
+def test_datasets_with_no_recorded_attempt_take_turns_at_the_head_of_the_plan(tmp_path: Path) -> None:
+    # A dataset that fails before a run is recorded counts no attempt: it must not head every plan.
+    reg = _PlanRegistry(tmp_path, dict.fromkeys(("d_a", "d_b", "d_c"), (False, True)))
+    order = [ci._order(reg, [], list(reg.datasets), {}, start)[0] for start in range(4)]  # type: ignore[arg-type]
+    assert order == ["d_a", "d_b", "d_c", "d_a"]
+
+
+@pytest.mark.parametrize("model", ["../models", ".hidden", "a?b", "a/b", "a#b", "{a,b}"])
+def test_a_model_id_that_would_change_the_url_path_is_refused(model: str) -> None:
+    with pytest.raises(ValueError):
+        limits(judge_model=model)

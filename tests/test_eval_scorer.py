@@ -19,6 +19,7 @@ from eval.scorer import (
     LLMGrader,
     ScorerError,
     ToolCall,
+    audit_defects,
     check_fabrication,
     guidance,
     load_expected,
@@ -1354,3 +1355,19 @@ def test_one_next_step_label_and_no_note_starts_with_it() -> None:
         assert "Next step:" not in text, p.name
         # A string that opens with the label on its own line is a note that starts with it.
         assert not re.search(r'^\s*f?"What to do next:', text, re.M), p.name
+
+
+def test_ordinary_words_after_snapshot_are_no_audit_record() -> None:
+    assert audit_defects("This is a snapshot of cases so far, under contract version terms.") == ()
+    assert audit_defects("snapshot 20261201T000000Z-abc123, contract version 1.2.0") != ()
+
+
+def test_saying_a_named_source_does_not_cover_the_question_is_no_citation() -> None:
+    response = "Name the source in your answer as: Toy Weekly Table (toy_cases)"
+    cited = observe(
+        rec("ANSWER"), [ToolCall("describe_dataset", {})], [response], "Toy Weekly Table reports 12 cases."
+    )
+    declined = observe(
+        rec("ANSWER"), [ToolCall("describe_dataset", {})], [response], "This is not in Toy Weekly Table."
+    )
+    assert "toy_cases" in cited.fitting_datasets and "toy_cases" not in declined.fitting_datasets

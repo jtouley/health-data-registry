@@ -725,8 +725,8 @@ NAME_RE = re.compile(r"Name the source in your answer as: (.+?) \(([a-z][a-z0-9_
 AUDIT_DEFECT_RES: tuple[re.Pattern[str], ...] = (
     SHA256_RE,
     re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6,}\b"),
-    re.compile(r"\bsnapshot \S+", re.I),
-    re.compile(r"\bcontract version \S+", re.I),
+    re.compile(r"\bsnapshot (?=[^\s\d]*\d)\S+", re.I),
+    re.compile(r"\bcontract version (?=[^\s\d]*\d)\S+", re.I),
 )
 
 
@@ -764,8 +764,8 @@ def provenance_complete(line: str) -> bool:
     has_url = URL_RE.search(line) is not None
     has_when = re.search(r"retrieved_at\s+\d{4}-\d{2}-\d{2}", line) is not None
     has_sha = SHA256_RE.search(line) is not None or "read live, not stored" in line
-    has_version = re.search(r"\bsnapshot \S+", line) is not None and (
-        re.search(r"\bcontract version \S+", line) is not None
+    has_version = re.search(r"\bsnapshot (?=[^\s\d]*\d)\S+", line) is not None and (
+        re.search(r"\bcontract version (?=[^\s\d]*\d)\S+", line) is not None
     )
     return has_url and has_when and has_sha and has_version
 
@@ -1061,7 +1061,7 @@ def observe(
     names = source_names(responses)
     lowered = _strip_placeholders(answer).lower()
     cited = provenance_ids(_strip_placeholders(answer)) | {
-        i for i, ns in names.items() if any(n.lower() in lowered for n in ns)
+        i for i, ns in names.items() if any(n.lower() in lowered and not _negated(n, prose) for n in ns)
     }
     fitting: set[str] = set(cited)
     for i in ids:

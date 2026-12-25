@@ -231,9 +231,10 @@ once, on line 1 of each file, with the same `run_id` in both (#170). Then:
   model declined to answer; it is not the same as a Protocol B refused call, which is listed in `refused_calls`.
 
 The driver exits 0 on a complete run, 1 when the run stopped, 2 when its inputs were refused, and 3 when the run
-finished but is not valid to score: no question ended `answered`, or no tool call succeeded (#167). The sealed
+finished but is not valid to score: no question ended `answered`, or no tool call returned loaded data (#167). The sealed
 workflow publishes no score for exit 3, though the TEST use stays counted. `ANTHROPIC_BASE_URL`,
-`ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_LOG` in the environment stop the run before it starts (#169).
+`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS` and `ANTHROPIC_LOG` in the environment, or no
+`ANTHROPIC_API_KEY`, stop the run before it starts (#169); the go-live writer and judge refuse the same.
 
 ### A new baseline
 
@@ -386,8 +387,10 @@ the number of evaluation runs of those labels, counting the run of TEST v1 befor
 and, apart, the number of label-check decryptions.
 
 Before either decrypting job starts, a job of its own (`intent`, no secret) adds a `sealed-test-intent` comment
-naming the run. An evaluation intent whose run never logged a use (its runner was lost, or it stopped before the
-decrypt step) is counted as a use too (#145). The issue is pinned by number in `eval/sealed_run.py`
+naming the label set and the run attempt. An intent whose attempt logged nothing (its runner was lost) is counted
+as a use too (#145), and a label-check one as a label-check decryption. A job that stopped before the decrypt step
+logs `sealed-test-unused` instead, so it is not counted. A decrypting job refuses an attempt with no intent of its
+own: use "Re-run all jobs", or start a new run. The issue is pinned by number in `eval/sealed_run.py`
 (`USE_LOG_ISSUE`, changed only in a reviewed pull request); `eval/use_log_issue.sh` fails the run if the pinned
 issue is gone or renamed, so the count is never started again. Until it is pinned, the workflow finds the issue it
 created by title, or creates it, and asks in a warning for the number to be pinned.
@@ -419,8 +422,9 @@ GitHub environment `eval` (main only). It runs on a push to main that changes a 
 nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
 For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
 `ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest, fewest attempts
-at their current contract text first, then the oldest last attempt, then registry order, so a dataset that keeps
-failing never starves the others (#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull request
+at their current contract text first, then the oldest last attempt, then registry order, with ties taking turns
+from one run to the next, so a dataset that keeps failing, even before a run is recorded, never starves the others
+(#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull request
 is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at its
 contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
 eligible is listed with why, and the plan's summary lists every dataset that waits and why), it builds a fresh lake
