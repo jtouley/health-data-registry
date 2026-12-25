@@ -77,7 +77,8 @@ models:
         name: fct_cdc_hai_progress_clabsi_is_total_row_not_null
   - name: observed_infections
     data_type: bigint
-    description: Observed CLABSIs; empty where CDC printed '.', never zero.
+    description: Observed CLABSIs, Mucosal Barrier Injury infections excluded; empty where CDC printed '.', never
+      zero.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -136,7 +137,7 @@ models:
             column: sir
             filled: true
           then: published
-        otherwise: 'not calculated: CDC printed ''.'''
+        otherwise: 'no figure: the publisher''s cell is ''.'' or empty'
     data_tests:
     - not_null:
         name: fct_cdc_hai_progress_clabsi_sir_status_not_null
@@ -145,7 +146,7 @@ models:
         arguments:
           values:
           - '''published'''
-          - '''not calculated: CDC printed ''''.'''''''
+          - '''no figure: the publisher''''s cell is ''''.'''' or empty'''
           quote: false
   - name: sir_lower
     data_type: double

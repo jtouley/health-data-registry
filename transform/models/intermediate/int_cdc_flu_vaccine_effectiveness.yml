@@ -52,7 +52,8 @@ models:
           dimension: completeness
           rule: fill_rate_reference
           contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
-          checks: No row has a value for the study CDC cites for the season, or 'Unpublished'.
+          checks: No row has a value for the study CDC cites for the season, 'Unpublished', or 'n/a' for 2020-21,
+            which was not estimated.
   - odcs_check:
       name: cdc_flu_vaccine_effectiveness_fill_rate_study_sites
       arguments:
@@ -65,7 +66,8 @@ models:
           dimension: completeness
           rule: fill_rate_study_sites
           contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
-          checks: No row has a value for the states of the study sites, as CDC lists them (postal codes).
+          checks: No row has a value for the states of the study sites, as CDC lists them (postal codes), or 'n/a'
+            for 2020-21.
   - odcs_check:
       name: cdc_flu_vaccine_effectiveness_fill_rate_patients
       arguments:
@@ -109,7 +111,9 @@ models:
   columns:
   - name: season
     data_type: varchar
-    description: The influenza season as CDC prints it, footnote marks included (for example '2008–09*†').
+    description: The influenza season as CDC prints it, footnote marks included (for example '2008–09*†'). The marks
+      are part of the key, so a season's key changes if CDC drops one, for example when a preliminary estimate becomes
+      final.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -119,7 +123,7 @@ models:
       missing_codes: []
   - name: reference
     data_type: varchar
-    description: The study CDC cites for the season, or 'Unpublished'.
+    description: The study CDC cites for the season, 'Unpublished', or 'n/a' for 2020-21, which was not estimated.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -129,7 +133,7 @@ models:
       missing_codes: []
   - name: study_sites
     data_type: varchar
-    description: The states of the study sites, as CDC lists them (postal codes).
+    description: The states of the study sites, as CDC lists them (postal codes), or 'n/a' for 2020-21.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -211,5 +215,11 @@ models:
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'
+    meta:
+      derived_from_contract: true
+  - name: season_period_mark
+    data_type: varchar
+    description: 'What the publisher''s mark on season means, in its own footnote''s words (the contract''s periodMarks,
+      the read path''s period_mark): empty for a period with no mark. The period is kept as written (#518).'
     meta:
       derived_from_contract: true

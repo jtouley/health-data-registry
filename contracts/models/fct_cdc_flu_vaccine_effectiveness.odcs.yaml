@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "Every row of CDC's season-by-season adjusted influenza vaccine effectiveness (cdc_flu_vaccine_effectiveness), as published."
   usage: "Read one season as printed. Never add or average."
-  limitations: "Study designs and sites differ by season; the interval is one text."
+  limitations: "Study designs and sites differ by season; the interval is one text. Left out on purpose: the document_* metadata columns."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_flu_vaccine_effectiveness.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -25,7 +25,7 @@ schema:
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
         value:
           place: {none: "Each season's study sites are a list of states, not one place."}
-          condition: {none: "One vaccine (seasonal influenza) throughout; effectiveness is not a condition's count or rate."}
+          condition: {none: "Influenza vaccination throughout; effectiveness is not a condition's count or rate."}
           time: {column: season, grain: season}
       - {property: source, value: cdc_flu_vaccine_effectiveness}
     properties:
@@ -84,7 +84,7 @@ schema:
             value:
               cases:
                 - {when: {column: adjusted_ve, filled: true}, then: published}
-              otherwise: "not estimated: CDC printed n/a"
+              otherwise: "no figure: the publisher's cell is n/a or empty"
       - name: ci_95
         physicalType: VARCHAR
         logicalType: string

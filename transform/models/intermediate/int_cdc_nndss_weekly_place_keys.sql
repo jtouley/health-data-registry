@@ -21,6 +21,8 @@ left join (
             union select 'US RESIDENTS', 'USA'
             union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'US VIRGIN ISLANDS', 'US-78'
+            union select 'ALL US', 'USA'
+            union select 'DC', 'US-11'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

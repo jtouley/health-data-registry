@@ -40,6 +40,31 @@ models:
           contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
           checks: A ratio of two counts is never negative.
   - odcs_check:
+      name: cdc_hai_progress_clabsi_sir_inside_its_interval
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE sir < sir_lower OR sir > sir_upper
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: sir_inside_its_interval
+          contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
+          checks: The interval is the 95% confidence interval for this SIR (column headings), so the SIR lies inside
+            it.
+  - odcs_check:
+      name: cdc_hai_progress_clabsi_national_row_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE state = 'All US'
+        condition: measured > 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: national_row_present
+          contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
+          checks: The sheet ends with CDC's 'All US' row; a changed footer length would drop it without this check.
+  - odcs_check:
       name: cdc_hai_progress_clabsi_fill_rate_observed_infections
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("observed_infections" IS
@@ -51,7 +76,8 @@ models:
           dimension: completeness
           rule: fill_rate_observed_infections
           contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
-          checks: No row has a value for observed central line-associated bloodstream infections.
+          checks: No row has a value for observed central line-associated bloodstream infections; those identified
+            as Mucosal Barrier Injury are excluded (the table's footnote 1).
   - odcs_check:
       name: cdc_hai_progress_clabsi_fill_rate_predicted_infections
       arguments:
@@ -64,7 +90,8 @@ models:
           dimension: completeness
           rule: fill_rate_predicted_infections
           contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
-          checks: No row has a value for number of infections predicted by CDC's risk-adjusted baseline model.
+          checks: No row has a value for number of infections predicted from CDC's 2015 baseline and risk adjustment
+            (the workbook's READ ME sheet).
   - odcs_check:
       name: cdc_hai_progress_clabsi_fill_rate_sir
       arguments:
@@ -128,7 +155,8 @@ models:
       missing_codes: []
   - name: observed_infections
     data_type: bigint
-    description: Observed central line-associated bloodstream infections.
+    description: Observed central line-associated bloodstream infections; those identified as Mucosal Barrier Injury
+      are excluded (the table's footnote 1).
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -139,7 +167,8 @@ models:
       - .
   - name: predicted_infections
     data_type: double
-    description: Number of infections predicted by CDC's risk-adjusted baseline model.
+    description: Number of infections predicted from CDC's 2015 baseline and risk adjustment (the workbook's READ
+      ME sheet).
     meta:
       logical_type: number
       physical_type: DOUBLE

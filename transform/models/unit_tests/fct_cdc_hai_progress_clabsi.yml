@@ -15,8 +15,9 @@ unit_tests:
     format: csv
     rows: |
       state,place_key
+      All US,USA
       Guam,US-66
   expect:
     rows:
-    - {state: All US, year: 2024, is_total_row: true, sir: 0.625, sir_status: published, place_key: null}
-    - {state: Guam, year: 2024, is_total_row: false, sir: null, sir_status: "not calculated: CDC printed '.'", place_key: US-66}
+    - {state: All US, year: 2024, is_total_row: true, sir: 0.625, sir_status: published, place_key: USA}
+    - {state: Guam, year: 2024, is_total_row: false, sir: null, sir_status: "no figure: the publisher's cell is '.' or empty", place_key: US-66}

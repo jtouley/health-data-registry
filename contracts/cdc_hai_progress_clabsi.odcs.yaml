@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "State-by-state standardized infection ratios of central line-associated bloodstream infections in acute care hospitals that reported to NHSN during 2024 (sheet 'Table 3a-State CLABSI Data' of CDC's 2024 HAI Progress Report workbook)."
   usage: "Read one state's SIR with its interval. Never add or average SIRs, and never read one as a rate."
-  limitations: "2024 and acute care hospitals only. The sheet also prints the number of hospitals, state mandate and validation columns and the spread of facility-specific SIRs; they are kept in the raw records but not declared here, because their headings are printed over several lines. The workbook is replaced by a new file each year, so a later year is a new address."
+  limitations: "SIRs use CDC's 2015 baseline and risk adjustment (the workbook's READ ME sheet). 2024 and acute care hospitals only (LTACHs, IRFs and CAHs are not included); CLABSIs identified as Mucosal Barrier Injury are excluded. The sheet also prints the number of hospitals, state mandate and validation columns and the spread of facility-specific SIRs; they are kept in the raw records but not declared here, because their headings are printed over several lines. The workbook is replaced by a new file each year, so a later year is a new address."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/healthcare-associated-infections/php/data/progress-report.html", description: "Publisher page"}
     - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx", description: "The workbook: title rows, column headings and footnotes of Table 3a, read 2026-12-25"}
@@ -24,7 +24,7 @@ schema:
     physicalType: table
     logicalType: object
     description: "One row per state or area, and one national row, for 2024."
-    dataGranularityDescription: "state or area"
+    dataGranularityDescription: "state or area x report year"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx"}
     customProperties:
@@ -36,6 +36,7 @@ schema:
         value:
           place:
             match: state_name
+            matchOnly: true
             column: state
             places:
               All US: {key: USA, level: nation}
@@ -76,7 +77,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Observed central line-associated bloodstream infections."
+        description: "Observed central line-associated bloodstream infections; those identified as Mucosal Barrier Injury are excluded (the table's footnote 1)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: "No. of Infections | Observed"}
@@ -86,7 +87,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Number of infections predicted by CDC's risk-adjusted baseline model."
+        description: "Number of infections predicted from CDC's 2015 baseline and risk adjustment (the workbook's READ ME sheet)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: "No. of Infections | Predicted"}
@@ -115,6 +116,20 @@ schema:
             query: "SELECT COUNT(*) FROM {object} WHERE sir < 0"
             mustBe: 0
             description: "A ratio of two counts is never negative."
+          - id: sir_inside_its_interval
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE sir < sir_lower OR sir > sir_upper"
+            mustBe: 0
+            description: "The interval is the 95% confidence interval for this SIR (column headings), so the SIR lies inside it."
+          - id: national_row_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE state = 'All US'"
+            mustBeGreaterThan: 0
+            description: "The sheet ends with CDC's 'All US' row; a changed footer length would drop it without this check."
       - name: sir_lower
         physicalType: DOUBLE
         logicalType: number

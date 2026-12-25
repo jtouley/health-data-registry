@@ -38,7 +38,7 @@ source:
       - {field: report_year, row: 2, pattern: "NHSN Acute Care Hospitals reporting during (\\d{4})"}
 codebook_url: https://www.cdc.gov/healthcare-associated-infections/php/data/progress-report.html
 caveats:
-  - "A standardized infection ratio (SIR) is observed events divided by the number predicted from a national baseline. It is not a rate per patient or per 100,000, and SIRs of different states or years are never added or averaged."
+  - "A standardized infection ratio (SIR) is observed events divided by the number predicted from a national baseline (CDC's 2015 baseline and risk adjustment, the workbook's READ ME sheet). It is not a rate per patient or per 100,000, and SIRs of different states or years are never added or averaged."
   - "Acute care hospitals reporting to NHSN during 2024 only (CDC's table). All locations (ICUs, wards and neonatal ICUs); CLABSIs identified as Mucosal Barrier Injury are excluded from the SIRs (CDC's footnote 1)."
   - "A '.' is what CDC prints where it did not calculate a figure; SIRs need at least 5 hospitals reporting that infection in the state (CDC's footnote 4). It is never zero."
   - "Hospitals differ in patients and practice; the ratio is risk-adjusted by CDC's baseline, not a measure of how good a hospital or state is."

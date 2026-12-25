@@ -20,7 +20,7 @@ models:
       place:
         none: Each season's study sites are a list of states, not one place.
       condition:
-        none: One vaccine (seasonal influenza) throughout; effectiveness is not a condition's count or rate.
+        none: Influenza vaccination throughout; effectiveness is not a condition's count or rate.
       time:
         column: season
         grain: season
@@ -123,7 +123,7 @@ models:
             column: adjusted_ve
             filled: true
           then: published
-        otherwise: 'not estimated: CDC printed n/a'
+        otherwise: 'no figure: the publisher''s cell is n/a or empty'
     data_tests:
     - not_null:
         name: fct_cdc_flu_vaccine_effectiveness_ve_status_not_null
@@ -132,7 +132,7 @@ models:
         arguments:
           values:
           - '''published'''
-          - '''not estimated: CDC printed n/a'''
+          - '''no figure: the publisher''''s cell is n/a or empty'''
           quote: false
   - name: ci_95
     data_type: varchar

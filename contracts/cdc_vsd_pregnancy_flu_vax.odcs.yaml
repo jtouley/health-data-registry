@@ -75,6 +75,14 @@ schema:
             query: "SELECT COUNT(*) FROM {object} WHERE race_and_ethnicity = 'Overall'"
             mustBeGreaterThan: 0
             description: "The series read the Overall rows; a renamed label would leave them empty."
+          - id: groups_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Overall", "American Indian / Alaska Native, NH", "Asian, NH", "Black, NH", "Hispanic/Latino", "Middle Eastern or North African", "Multiple/Other, NH", "Native Hawaiian / Pacific Islander, NH", "Unknown", "White, NH"]}
+            mustBe: 0
+            description: "The groups published on 2026-12-25. A new or renamed group is a new series to review."
       - name: flu_season
         physicalType: VARCHAR
         logicalType: string
@@ -109,7 +117,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Estimated number of pregnant women (CDC's column description): pregnancies counted in the denominator as of the week."
+        description: "Estimated number of pregnant women in the denominator as of the week (CDC's column description)."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: denominator}
@@ -144,6 +152,7 @@ customProperties:
       description: "CDC's metadata states no suppression or reliability rule, and no estimate was empty on 2026-12-25. No threshold is applied here."
   - property: openQuestions
     value:
+      - "'Middle Eastern or North African' has rows only from the 2025-2026 season (the other groups from 2019-2020): which group those women were in before is not stated, so a group's trend across that season may not compare like with like."
       - question: "'NH' in the group labels: the column description doesn't expand it. It is kept as CDC prints it."
         plain: "CDC labels the groups 'Black, NH', 'White, NH' and so on; its metadata doesn't say what NH stands for."
       - "Denominator: called an estimated number in the column description; how it is estimated isn't stated."

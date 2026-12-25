@@ -495,10 +495,20 @@ def _as_vaccination(registry: Registry, text: str) -> str:
     return f"{text} {words[0]}"
 
 
-def _one_group_only(registry: Registry, s: Series) -> bool:
-    """Whether a series' asked_with words hold no word for vaccination: its words name who it counts (coverage in
-    pregnancy), so only a question that says one of them gets it, never one that asks for every vaccine."""
-    return bool(s.asked_with) and not _gate_words(s) & set(registry.words.vaccination_words)
+def _one_group_only(registry: Registry, ds: Dataset, s: Series) -> bool:
+    """Whether a coverage series' asked_with words hold no word for vaccination: its words name who it counts
+    (coverage in pregnancy), so only a question that says one of them gets it, never one that asks for every
+    vaccine."""
+    if not s.asked_with or s.metric not in ds.semantic.vaccination_coverage:
+        return False
+    return not _gate_words(s) & set(registry.words.vaccination_words)
+
+
+def _group_without_vaccination(registry: Registry, ds: Dataset, s: Series, want: str) -> bool:
+    """Whether a question names one group but not vaccination ("influenza in pregnancy" asks about illness): a
+    series about coverage in that group is not its answer."""
+    words = {*registry.words.vaccination_words, *registry.words.coverage_words}
+    return _one_group_only(registry, ds, s) and not set(want.split()) & words
 
 
 def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
@@ -507,7 +517,7 @@ def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: s
     covers = series_covers_ages(ds.semantic, s)
     said = set(_without_age_words(condition, _age_group_words(registry)).split()) - ds.matching.connectors
     asks = set(registry.words.vaccination_words)
-    if covers is None or s.metric not in ds.semantic.vaccination_coverage or _one_group_only(registry, s):
+    if covers is None or s.metric not in ds.semantic.vaccination_coverage or _one_group_only(registry, ds, s):
         return False
     if not said & asks or not said <= asks | _gate_words(s):
         return False
@@ -633,6 +643,15 @@ def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
     return [pinned] if isinstance(pinned, str) and core <= set(norm_label(pinned).split()) else []
 
 
+def _without_unasked_groups(
+    registry: Registry, found: list[tuple[Dataset, Series]], want: str, source_id: str | None
+) -> list[tuple[Dataset, Series]]:
+    """The series found, less coverage in one group of people where the question didn't ask about vaccination."""
+    if source_id:
+        return found
+    return [(ds, s) for ds, s in found if not _group_without_vaccination(registry, ds, s, want)]
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -673,7 +692,7 @@ def series_for(
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
         for label in _generic_labels_asking(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
-    return found
+    return _without_unasked_groups(registry, found, want, source_id)
 
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
@@ -766,7 +785,7 @@ def gated_out(
                 and not asks_for(s, said, ds.matching)
                 and not _asks_every_vaccine(registry, ds, s, condition)
                 # Asked for vaccination in general, a series about one group of people is not offered either.
-                and not (_one_group_only(registry, s) and said <= set(registry.words.vaccination_words))
+                and not (_one_group_only(registry, ds, s) and said <= set(registry.words.vaccination_words))
                 and _names_match(want, {s.condition, s.label})
             ):
                 out.append((ds, s))
@@ -776,7 +795,7 @@ def gated_out(
                 for s in ds.condition_series(label)
                 if s.asked_with
                 and not asks_for(s, said, ds.matching)
-                and not (_one_group_only(registry, s) and said <= set(registry.words.vaccination_words))
+                and not (_one_group_only(registry, ds, s) and said <= set(registry.words.vaccination_words))
             ]
     return out
 

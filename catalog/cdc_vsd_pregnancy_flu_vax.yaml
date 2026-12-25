@@ -31,6 +31,7 @@ codebook_url: https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.h
 caveats:
   - "Vaccination coverage, not influenza disease: the percentage of pregnant women 18-49 years who received a flu vaccine since July 1 of the season, before or during pregnancy, as of the week shown."
   - "From electronic health records of the health care organizations in CDC's Vaccine Safety Datalink, not the whole United States and not any one state. CDC: estimates 'might underestimate' coverage among women enrolled in those sites."
+  - "The Middle Eastern or North African group is published from the 2025-2026 season only."
   - "Cumulative within a season. A week's figure can be lower than an earlier week's because pregnancies are added to the denominator, and CDC says an estimate for a week may change as the season progresses. Weeks and groups are never added."
   - "Pregnant women stay in the numerator and denominator after the pregnancy ends; vaccinations given outside a Datalink site might not be included (CDC's description)."
 gbd:
@@ -44,7 +45,15 @@ conditions:
   source: "This dataset covers one vaccine only: the influenza vaccine, as CDC's dataset title and description name it."
   labels:
     - "Influenza vaccination in pregnancy"
-  aliases: []
+  aliases:
+    - alias: "Flu vaccination in pregnancy"
+      label: "Influenza vaccination in pregnancy"
+      source: "https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html (page title: Influenza Vaccination Coverage, Pregnant Women, United States, FluVaxView; read 2026-12-25)"
+      review: publisher_codebook
+    - alias: "Flu vaccine in pregnancy"
+      label: "Influenza vaccination in pregnancy"
+      source: "https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html (page title: Influenza Vaccination Coverage, Pregnant Women, United States, FluVaxView; read 2026-12-25)"
+      review: publisher_codebook
 contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
 semantic_model: semantic/cdc_vsd_pregnancy_flu_vax.yaml
 status: draft

@@ -18,6 +18,7 @@ left join (
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
+            union select 'DC', 'US-11'
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key

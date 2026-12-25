@@ -7,7 +7,7 @@ select
   "study_sites" as "study_sites",
   "patients" as "patients",
   "adjusted_ve" as "adjusted_ve_percent",
-  case when "adjusted_ve" is not null then 'published' else 'not estimated: CDC printed n/a' end as "ve_status",
+  case when "adjusted_ve" is not null then 'published' else 'no figure: the publisher''s cell is n/a or empty' end as "ve_status",
   "ci_95" as "ci_95",
   "_snapshot_id" as "_snapshot_id",
   "_raw_sha256" as "_raw_sha256"

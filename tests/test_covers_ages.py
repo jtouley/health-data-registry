@@ -214,3 +214,14 @@ def test_naming_the_pregnancy_source_is_enough() -> None:
         load_registry(ROOT), "Influenza vaccination", source_id="cdc_vsd_pregnancy_flu_vax"
     )
     assert [ds.id for ds, _s in found] == ["cdc_vsd_pregnancy_flu_vax"]
+
+
+def test_influenza_in_pregnancy_asks_about_illness_not_vaccination() -> None:
+    assert "cdc_vsd_pregnancy_flu_vax" not in {
+        d.id for d, _ in tools.series_for(load_registry(ROOT), "influenza in pregnancy")
+    }
+
+
+@pytest.mark.parametrize("asked", ["flu vaccination in pregnancy", "flu vaccine pregnancy"])
+def test_flu_wording_reaches_the_pregnancy_figures(asked: str) -> None:
+    assert "cdc_vsd_pregnancy_flu_vax" in {d.id for d, _ in tools.series_for(load_registry(ROOT), asked)}

@@ -15,7 +15,7 @@ metrics:
     uncertainty_reason: "CDC prints the 95% confidence interval as one text (for example '-36, 40') in the ci_95 column. It is not split into lower and upper numbers, so it isn't shown here: ask query_sql for ci_95 beside the estimate."
 series:
   - condition: "Influenza vaccine effectiveness"
-    label: "Influenza vaccine effectiveness, adjusted overall, all study ages, by season (percent; CDC study sites)"
+    label: "Influenza vaccine effectiveness, adjusted overall, by season (percent; CDC study sites)"
     metric: flu_vaccine_effectiveness
     measure: estimate
     place_coverage: "the US study sites CDC lists for each season, not the whole United States or a state"

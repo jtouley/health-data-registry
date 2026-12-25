@@ -81,8 +81,7 @@ models:
           severity: warn
   - name: denominator
     data_type: bigint
-    description: 'Estimated number of pregnant women (CDC''s column description): pregnancies counted in the denominator
-      as of the week.'
+    description: Estimated number of pregnant women in the denominator as of the week (CDC's column description).
     meta:
       logical_type: integer
       physical_type: BIGINT

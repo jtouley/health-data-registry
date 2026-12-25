@@ -24,7 +24,9 @@ models:
   columns:
   - name: season
     data_type: varchar
-    description: The influenza season as CDC prints it, footnote marks included (for example '2008–09*†').
+    description: The influenza season as CDC prints it, footnote marks included (for example '2008–09*†'). The marks
+      are part of the key, so a season's key changes if CDC drops one, for example when a preliminary estimate becomes
+      final.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -37,7 +39,7 @@ models:
         name: stg_cdc_flu_vaccine_effectiveness_season_not_null
   - name: reference
     data_type: varchar
-    description: The study CDC cites for the season, or 'Unpublished'.
+    description: The study CDC cites for the season, 'Unpublished', or 'n/a' for 2020-21, which was not estimated.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -52,7 +54,7 @@ models:
           severity: warn
   - name: study_sites
     data_type: varchar
-    description: The states of the study sites, as CDC lists them (postal codes).
+    description: The states of the study sites, as CDC lists them (postal codes), or 'n/a' for 2020-21.
     meta:
       logical_type: string
       physical_type: VARCHAR

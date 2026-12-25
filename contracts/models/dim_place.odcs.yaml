@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -184,6 +184,8 @@ customProperties:
         - {alias: u.s., key: USA, readIn: [labels]}
         - {alias: united states, key: USA, readIn: [labels]}
         - {alias: us residents, key: USA, readIn: [labels]}
+        - {alias: all us, key: USA, readIn: [labels]}
+        - {alias: d.c., key: US-11, readIn: [labels]}
         - {alias: u.s. residents, key: USA, readIn: [labels]}
         - {alias: national, key: USA, readIn: [labels]}
         - {alias: nation, key: USA, readIn: [labels]}

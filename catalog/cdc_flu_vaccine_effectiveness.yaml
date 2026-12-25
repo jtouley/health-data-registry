@@ -1,5 +1,5 @@
 id: cdc_flu_vaccine_effectiveness
-title: "Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (US Flu VE Network and VISION)"
+title: "Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (CDC)"
 summary: "CDC's season-by-season adjusted overall influenza vaccine effectiveness, with the study, its sites, number of patients and 95% confidence interval as printed."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases, Influenza Division"
@@ -32,17 +32,18 @@ source:
     table_selector: '[data-section="cdc_data_surveillance_section_6"] table'
 codebook_url: https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html
 caveats:
-  - "Vaccine effectiveness from observational studies of people seeking care, adjusted by each study. It is not the share of people vaccinated and not a trial efficacy figure."
+  - "Vaccine effectiveness from observational studies using laboratory-confirmed flu as the outcome (CDC's page), adjusted by each study. It is not the share of people vaccinated and not a trial efficacy figure."
   - "Seasons differ in study sites, patients and study design, so a difference between seasons is not only a difference in the vaccine. CDC: estimates for 2024-2025 and 2025-2026 are preliminary."
-  - "CDC: from 2004-05 through 2010-11 the Flu VE Network also enrolled inpatients; 2020-21 was not estimated (low influenza circulation); 2008-09 is unpublished."
-  - "The overall figure covers all ages in the study. CDC: CIs that exclude 0 are considered statistically significant."
+  - "CDC: from 2004-05 through 2010-11 the Flu VE Network also enrolled inpatients; 2020-21 was not estimated (low influenza circulation); the 2008-09 estimate comes from an unpublished study."
+  - "CDC: CIs that exclude 0 are considered statistically significant. The 2023-24 overall figure was calculated for this table to match what was reported historically; CDC's other 2023-24 estimates are by age group."
+  - "For 2009-10 the study CDC cites (Griffin 2011) is titled 'Effectiveness of non-adjuvanted pandemic influenza A vaccines for preventing pandemic influenza acute respiratory illness visits in 4 U.S. communities': it measured the 2009 pandemic vaccine."
 gbd:
   location_column: null
   causes: []
   no_cause: "vaccine effectiveness is not a GBD measure"
 conditions:
   dimension: null
-  source: "The table covers one vaccine only, seasonal influenza vaccine, as CDC's page and table heading name it."
+  source: "The table covers influenza vaccine effectiveness, as CDC's page and table heading name it (its cited study for 2009-10 measured the 2009 pandemic vaccine)."
   labels:
     - "Influenza vaccine effectiveness"
   aliases:

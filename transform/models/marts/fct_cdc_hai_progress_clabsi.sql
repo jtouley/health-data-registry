@@ -8,7 +8,7 @@ select
   "observed_infections" as "observed_infections",
   "predicted_infections" as "predicted_infections",
   "sir" as "sir",
-  case when "sir" is not null then 'published' else 'not calculated: CDC printed ''.''' end as "sir_status",
+  case when "sir" is not null then 'published' else 'no figure: the publisher''s cell is ''.'' or empty' end as "sir_status",
   "sir_lower" as "sir_lower",
   "sir_upper" as "sir_upper",
   "_snapshot_id" as "_snapshot_id",

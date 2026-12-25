@@ -2063,10 +2063,10 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
   - name: cdc_flu_vaccine_effectiveness
-    description: 'Raw records of Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (US Flu
-      VE Network and VISION) as the adapter hands them on, every value as text: the publisher''s own fields, or
-      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
-      dataset''s LATEST pointer names is read.'
+    description: 'Raw records of Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (CDC) as
+      the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
     meta:
       raw_contract_version: 0.1.0
       contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
@@ -2097,7 +2097,8 @@ sources:
     - name: Influenza Season†
       data_type: varchar
       description: Publisher field Influenza Season†, as text; read into season (The influenza season as CDC prints
-        it, footnote marks included (for example '2008–09*†').)
+        it, footnote marks included (for example '2008–09*†'). The marks are part of the key, so a season's key
+        changes if CDC drops one, for example when a preliminary estimate becomes final.)
     - name: No. of Patients‡
       data_type: varchar
       description: Publisher field No. of Patients‡, as text; read into patients (Number of patients used in the
@@ -2105,11 +2106,11 @@ sources:
     - name: Reference
       data_type: varchar
       description: Publisher field Reference, as text; read into reference (The study CDC cites for the season,
-        or 'Unpublished'.)
+        'Unpublished', or 'n/a' for 2020-21, which was not estimated.)
     - name: Study Site(s)
       data_type: varchar
       description: Publisher field Study Site(s), as text; read into study_sites (The states of the study sites,
-        as CDC lists them (postal codes).)
+        as CDC lists them (postal codes), or 'n/a' for 2020-21.)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -2551,6 +2552,12 @@ sources:
       - document_sha256
       - document_url
       - report_year
+      - 95% CI for SIR | Lower (number format)
+      - 95% CI for SIR | Upper (number format)
+      - No. of Infections | Observed (number format)
+      - No. of Infections | Predicted (number format)
+      - SIR (number format)
+      - State (number format)
       live_only: false
     columns:
     - name: 95% CI for SIR | Lower
@@ -2564,11 +2571,12 @@ sources:
     - name: No. of Infections | Observed
       data_type: varchar
       description: Publisher field No. of Infections | Observed, as text; read into observed_infections (Observed
-        central line-associated bloodstream infections.)
+        central line-associated bloodstream infections; those identified as Mucosal Barrier Injury are excluded
+        (the table's footnote 1).)
     - name: No. of Infections | Predicted
       data_type: varchar
       description: Publisher field No. of Infections | Predicted, as text; read into predicted_infections (Number
-        of infections predicted by CDC's risk-adjusted baseline model.)
+        of infections predicted from CDC's 2015 baseline and risk adjustment (the workbook's READ ME sheet).)
     - name: SIR
       data_type: varchar
       description: 'Publisher field SIR, as text; read into sir (Standardized infection ratio: observed divided
@@ -2594,6 +2602,30 @@ sources:
       data_type: varchar
       description: Publisher field report_year, as text; read into report_year (The year of the data, as the sheet's
         second title row prints it (added by the adapter from that row).)
+    - name: 95% CI for SIR | Lower (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 95% CI for SIR | Lower was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: 95% CI for SIR | Upper (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 95% CI for SIR | Upper was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: No. of Infections | Observed (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell No. of Infections | Observed was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: No. of Infections | Predicted (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell No. of Infections | Predicted was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: SIR (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell SIR was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: State (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell State was read from (for example
+        'General', '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -9239,8 +9271,8 @@ sources:
         season (column 'Date Order'), for display.)
     - name: denominator
       data_type: varchar
-      description: 'Publisher field denominator, as text; read into denominator (Estimated number of pregnant women
-        (CDC''s column description): pregnancies counted in the denominator as of the week.)'
+      description: Publisher field denominator, as text; read into denominator (Estimated number of pregnant women
+        in the denominator as of the week (CDC's column description).)
     - name: flu_season
       data_type: varchar
       description: 'Publisher field flu_season, as text; read into flu_season (The flu season the week belongs to,

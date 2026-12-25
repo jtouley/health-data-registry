@@ -40,6 +40,23 @@ models:
           contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
           checks: The series read the Overall rows; a renamed label would leave them empty.
   - odcs_check:
+      name: cdc_vsd_pregnancy_flu_vax_groups_known
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("race_and_ethnicity" IS NULL OR trim(CAST("race_and_ethnicity"
+          AS VARCHAR)) = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("race_and_ethnicity" IS NULL OR trim(CAST("race_and_ethnicity"
+          AS VARCHAR)) = '') AND "race_and_ethnicity" NOT IN ('Overall', 'American Indian / Alaska Native, NH',
+          'Asian, NH', 'Black, NH', 'Hispanic/Latino', 'Middle Eastern or North African', 'Multiple/Other, NH',
+          'Native Hawaiian / Pacific Islander, NH', 'Unknown', 'White, NH')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: groups_known
+          contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
+          checks: The groups published on 2026-12-25. A new or renamed group is a new series to review.
+  - odcs_check:
       name: cdc_vsd_pregnancy_flu_vax_percent_within_0_to_100
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE percent < 0 OR percent > 100
@@ -77,8 +94,8 @@ models:
           dimension: completeness
           rule: fill_rate_denominator
           contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
-          checks: 'No row has a value for estimated number of pregnant women (CDC''s column description): pregnancies
-            counted in the denominator as of the week.'
+          checks: No row has a value for estimated number of pregnant women in the denominator as of the week (CDC's
+            column description).
   - odcs_check:
       name: cdc_vsd_pregnancy_flu_vax_fill_rate_date_order
       arguments:
@@ -151,8 +168,7 @@ models:
       missing_codes: []
   - name: denominator
     data_type: bigint
-    description: 'Estimated number of pregnant women (CDC''s column description): pregnancies counted in the denominator
-      as of the week.'
+    description: Estimated number of pregnant women in the denominator as of the week (CDC's column description).
     meta:
       logical_type: integer
       physical_type: BIGINT

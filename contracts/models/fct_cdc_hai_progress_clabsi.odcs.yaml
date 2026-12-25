@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "Every row of the 2024 state CLABSI standardized infection ratios (cdc_hai_progress_clabsi) as one fact per state or area and year, with observed and predicted infections, the SIR and its 95% interval as published."
   usage: "Read one state's SIR with its interval. Never add or average SIRs; 'All US' (is_total_row) is CDC's national figure beside the states."
-  limitations: "Acute care hospitals in 2024 only."
+  limitations: "Acute care hospitals in 2024 only; 2015 baseline. Left out on purpose: the document_* metadata columns."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_hai_progress_clabsi.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -55,7 +55,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Observed CLABSIs; empty where CDC printed '.', never zero."
+        description: "Observed CLABSIs, Mucosal Barrier Injury infections excluded; empty where CDC printed '.', never zero."
         customProperties: [{property: role, value: measure}, {property: unit, value: "infections"}, {property: sourceField, value: observed_infections}]
       - name: predicted_infections
         physicalType: DOUBLE
@@ -80,7 +80,7 @@ schema:
             value:
               cases:
                 - {when: {column: sir, filled: true}, then: published}
-              otherwise: "not calculated: CDC printed '.'"
+              otherwise: "no figure: the publisher's cell is '.' or empty"
       - name: sir_lower
         physicalType: DOUBLE
         logicalType: number

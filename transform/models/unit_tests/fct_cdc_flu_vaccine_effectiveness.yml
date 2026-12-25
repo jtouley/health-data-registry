@@ -14,4 +14,4 @@ unit_tests:
   expect:
     rows:
     - {season: 2022–23, adjusted_ve_percent: 30, ve_status: published, ci_95: "-9, 54"}
-    - {season: 2020–21**, adjusted_ve_percent: null, ve_status: "not estimated: CDC printed n/a", ci_95: n/a}
+    - {season: 2020–21**, adjusted_ve_percent: null, ve_status: "no figure: the publisher's cell is n/a or empty", ci_95: n/a}

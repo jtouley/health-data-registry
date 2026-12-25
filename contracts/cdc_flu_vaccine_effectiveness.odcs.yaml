@@ -41,7 +41,7 @@ schema:
           organismResistance: null
           period: season
           provisionalFlag: null
-        description: "One vaccine (seasonal influenza) throughout. Period is the season. Preliminary seasons are marked only by footnote marks in the season label."
+        description: "Influenza vaccination throughout (the 2009-10 row's cited study measured the 2009 pandemic vaccine). Period is the season. Preliminary seasons are marked by the footnote marks in the season label, declared in periodMarks."
     properties:
       - name: season
         physicalType: VARCHAR
@@ -49,15 +49,18 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 1
-        description: "The influenza season as CDC prints it, footnote marks included (for example '2008\u201309*\u2020')."
+        description: "The influenza season as CDC prints it, footnote marks included (for example '2008\u201309*\u2020'). The marks are part of the key, so a season's key changes if CDC drops one, for example when a preliminary estimate becomes final."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: "Influenza Season†"}
+          - property: periodMarks
+            value: {"*†": "The network also enrolled inpatients, and this season's estimate has not been published.", "***": "Overall VE was calculated for this table to be consistent with what has been reported historically.", "**": "Not estimated: low influenza virus circulation.", "††": "Preliminary estimate.", "*": "The Flu VE Network also enrolled inpatients."}
+            description: "The table's footnotes (read 2026-12-25): '*From 2004-2005 through 2010-2011, the Flu VE Network also enrolled inpatients', '† Vaccine effectiveness (VE) estimates for the 2008-2009 flu season have not been published', '**2020-2021 flu vaccine effectiveness was not estimated', '***Overall VE was calculated for this table to be consistent with what has been reported historically', '†† VE estimates for 2024-2025 and 2025-2026 flu seasons are preliminary'."
       - name: reference
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The study CDC cites for the season, or 'Unpublished'."
+        description: "The study CDC cites for the season, 'Unpublished', or 'n/a' for 2020-21, which was not estimated."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: "Reference"}
@@ -65,7 +68,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The states of the study sites, as CDC lists them (postal codes)."
+        description: "The states of the study sites, as CDC lists them (postal codes), or 'n/a' for 2020-21."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: "Study Site(s)"}
@@ -92,7 +95,7 @@ schema:
           - {property: unit, value: "percent"}
           - property: measureMeaning
             value:
-              is: "The study's adjusted estimate of how much seasonal influenza vaccination reduced the outcome it studied, in percent, all ages in the study."
+              is: "The study's adjusted overall estimate of how much influenza vaccination reduced laboratory-confirmed flu, in percent."
               isNot: "Not the share of people vaccinated, not the share protected for certain, and not a trial efficacy figure."
             description: "From the table's heading and the page's footnotes."
         quality:
@@ -149,5 +152,4 @@ customProperties:
       description: "CDC notes that intervals excluding 0 are considered statistically significant; no row is suppressed or flagged by a threshold."
   - property: openQuestions
     value:
-      - "The footnote marks (*, **, ***, †, ††) are part of the season text; their meanings are in the page's footnotes and the dataset's caveats."
       - "Which outcome (outpatient illness, hospitalization) each season's estimate measures is not in the table; the page says inpatients were also enrolled 2004-05 to 2010-11."
