@@ -252,6 +252,7 @@ with its own interval where it has one.
 | `year_end` | no | The last year: one row per year from `year` to `year_end` |
 | `locations` | no | As for `get_series` |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
+| `sex`, `age_group`, `race_ethnicity` | no | One group, as for `get_series`: the publisher's own rate, percent or estimate for that group, under its own label. A case count gets no rate per group: a group's rate needs that group's own population, so the answer points to `get_series` for the group's count |
 
 **Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients), `cases` (the
 count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, what a rate may mislead
@@ -415,8 +416,8 @@ difference and percent change of the two published figures.
 | `year` | yes | The first year |
 | `other_location` | one of these | A second place, same year |
 | `other_year` | one of these | A second year, same place |
-| `group_by` | one of these | For a publisher's own figures: a group dimension `describe_dataset` lists (for example `sex` or `race_ethnicity`), with `group` and `other_group` |
-| `group`, `other_group` | with `group_by` | The two groups to compare, as the publisher labels them |
+| `group_by` | one of these | For a publisher's own figures: `sex`, `age_group` or `race_ethnicity`, wherever the source publishes figures by that group, or a group dimension `describe_dataset` lists, with `group` and `other_group` |
+| `group`, `other_group` | with `group_by` | The two groups to compare, in your words or the publisher's (for example "women" and "men"). Each is read as the publisher's own group, matched as `get_series` matches it |
 | `week` | no | For a weekly series: the MMWR week to compare on each side (default: the latest week both sides have) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 

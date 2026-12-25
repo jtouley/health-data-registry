@@ -26,18 +26,27 @@ from typing import Any
 
 from health_data_registry import geo, stats
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty, standing_notes
+from health_data_registry.registry import (
+    Dataset,
+    Registry,
+    Series,
+    Uncertainty,
+    breakdown_words,
+    standing_notes,
+)
 from health_data_registry.tools import (
     Fmt,
     Out,
     Result,
     _match_places,
+    _subgroup_phrase,
     message,
     not_listed_words,
     provenance_note,
     series_for,
     split_unconfirmed,
     unconfirmed_clause,
+    with_breakdowns,
 )
 
 # The series measures a publisher computes itself (registry.SeriesMeasure): the ones this module answers.
@@ -487,12 +496,27 @@ def get_rate(
     prior: Sequence[str] = (),
     source_id: str | None = None,
     year_end: int | None = None,
+    asked: Mapping[str, str] | None = None,
 ) -> Result | Out:
     """The publisher's own figures from year through year_end (or the one year): every row, as published, with its
-    interval where it has one."""
+    interval where it has one. asked (breakdown kind: the group's words) reads the publisher's own figures for one
+    subgroup, through the model's declared breakdowns, as get_series does."""
     last = year if year_end is None else max(year, year_end)
     span = str(year) if last == year else f"{year}-{last}"
     pub = matches(registry, condition, source_id)
+    split_notes: list[str] = []
+    if asked:
+        pub, split_notes, available = with_breakdowns(registry, engine, pub, asked, tool="get_rate")
+        if not pub:
+            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+            return message(
+                f"No source that publishes its own figures for '{condition}' publishes them for {said}"
+                + (" (the groups each one publishes are listed below)." if available else "."),
+                fmt,
+                refused="no_breakdown",
+                available=available,
+                nearest_served=split_notes[:8],
+            )
     run = _Run()
     cols = ["location", "period", "condition", "value", "unit", "lower_95", "upper_95", "interval", "period_status",
             "flags", "source_id"]  # fmt: skip
@@ -512,7 +536,7 @@ def get_rate(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
+        [*notes, *split_notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "as published: the publisher's own figure, not computed here",
     )
 
@@ -706,6 +730,23 @@ def compare_rates(
     rows: list[list[Any]] = []
     notes: list[str] = []
     found = list(matches(registry, condition, source_id, limits=False))
+    if by_group:
+        # Two groups of a declared breakdown (group_by its kind, e.g. sex, or its dimension): each group's own
+        # published figure, its label matched as get_series matches it. The rest go the way below (group_metric).
+        via, found = _breakdown_split(found, str(group_by))
+        for kind, ms in via.items():
+            got, said = _compare_breakdown(
+                run,
+                registry,
+                engine,
+                ms,
+                kind,
+                (location, year, str(group)),
+                (loc_b, year_b, str(other_group)),
+                week,
+            )
+            rows += got
+            notes += said
     # Series pinned to one group of the grouped dimension, counted per source, condition, metric and other filters:
     # where one condition has a series per group, those series are one figure split by group.
     pinned = Counter(
@@ -802,6 +843,75 @@ def compare_rates(
         [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: ratio and difference of the publisher's own figures (method in the notes)",
     )
+
+
+def _breakdown_split(
+    found: Sequence[tuple[Dataset, Series]], group_by: str
+) -> tuple[dict[str, list[tuple[Dataset, Series]]], list[tuple[Dataset, Series]]]:
+    """The series a declared breakdown splits by group_by, by kind, and the rest. group_by is the breakdown's kind
+    (sex, age_group, race_ethnicity) or its dimension, the dimension only where one breakdown alone reads it (ABCs
+    reads age and sex from one column, so "stratum" names neither)."""
+    via: dict[str, list[tuple[Dataset, Series]]] = {}
+    rest: list[tuple[Dataset, Series]] = []
+    for ds, s in found:
+        apply = [b for b in ds.semantic.breakdowns if b.applies_to(s)]
+        kind = [b for b in apply if b.by == group_by]
+        dim = [b for b in apply if b.dimension == group_by]
+        b = kind[0] if kind else dim[0] if len(dim) == 1 else None
+        if b is None:
+            rest.append((ds, s))
+        else:
+            via.setdefault(b.by, []).append((ds, s))
+    return via, rest
+
+
+def _compare_breakdown(
+    run: _Run,
+    registry: Registry,
+    engine: Engine,
+    found: Sequence[tuple[Dataset, Series]],
+    kind: str,
+    a: tuple[str, int, str],
+    b: tuple[str, int, str],
+    week: int | None,
+) -> tuple[list[list[Any]], list[str]]:
+    """Rows and notes comparing two subgroups (kind) of each series a declared breakdown splits: each side the
+    publisher's own figure for the label its group's words match, never a group worked out here."""
+    rows: list[list[Any]] = []
+    notes: list[str] = []
+    a_bound, a_notes, _ = with_breakdowns(registry, engine, found, {kind: a[2]}, tool="compare_rates")
+    b_bound, b_notes, _ = with_breakdowns(registry, engine, found, {kind: b[2]}, tool="compare_rates")
+    notes += [n for n in [*a_notes, *b_notes] if n not in notes]
+    for ds, sa in a_bound:
+        bd = next(x for x in ds.semantic.breakdowns if x.by == kind)
+        va = str(sa.filters[bd.dimension])
+        rest = {k: v for k, v in sa.filters.items() if k != bd.dimension}
+        partners = [
+            sb
+            for d2, sb in b_bound
+            if d2.id == ds.id and sb.metric == sa.metric
+            and {k: v for k, v in sb.filters.items() if k != bd.dimension} == rest
+        ]  # fmt: skip
+        own = next(
+            (s0 for d0, s0 in found if d0.id == ds.id and bd.applies_to(s0) and bd.bind(s0, va) == sa), None
+        )
+        label = f"{own.label if own else sa.condition}, by {breakdown_words(kind)}"
+        for sb in partners:
+            vb = str(sb.filters[bd.dimension])
+            if vb == va:
+                notes.append(
+                    f"'{label}' ({ds.id}): '{a[2]}' and '{b[2]}' both name the publisher's group '{va}', so there "
+                    "is nothing to compare. Next step: ask again with two different groups."
+                )
+                continue
+            base = sa.model_copy(update={"label": label})
+            got, said = _compare_one(
+                run, engine, ds, base, _Side(a[0], a[1], {bd.dimension: va}, str(va)),
+                _Side(b[0], b[1], {bd.dimension: vb}, str(vb)), week, None, f"the publisher's {scale_kind(ds, sa)}",
+            )  # fmt: skip
+            rows += got
+            notes += said
+    return rows, notes
 
 
 # ---------------------------------------------------------------------------------- get_trend
