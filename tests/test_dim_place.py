@@ -260,7 +260,10 @@ def test_a_fixed_place_never_keys_a_row_about_a_part_of_it() -> None:
         ("U.S. VIRGIN ISLANDS", "US-78"),
         ("Commonwealth of the Northern Mariana Islands", "US-69"),
         ("Commonwealth of Northern Mariana Islands", "US-69"),
-        ("Virgin Islands", None),  # each source that prints it says which it means, in its own contract
+        (
+            "Virgin Islands",
+            None,
+        ),  # which ones is said, if at all, in the contract of the source that prints it
     ],
 )
 def test_a_territorys_other_official_name_is_keyed_and_no_question_reads_it(

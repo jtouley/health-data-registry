@@ -147,7 +147,8 @@ def _load() -> _Places:
     aliases = [
         (str(a["alias"]).lower(), str(a["key"]), frozenset(str(r) for r in a["readIn"])) for a in d["aliases"]
     ]
-    # A territory's other name is read in publishers' labels only: a question can't name a territory yet.
+    # A territory's other name is declared for publishers' labels only. territory_name also reads a place asked
+    # for through it, to match a source's own label; it is never picked out of a question's words.
     label_only = {k for k, _ in territories}
     unknown = sorted(
         {

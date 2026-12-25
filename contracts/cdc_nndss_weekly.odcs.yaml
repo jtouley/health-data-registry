@@ -118,7 +118,7 @@ schema:
         implementation: {check: row_count_matches, model: intermediate, compare: staging}
         dimension: consistency
         severity: error
-        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which joins each area's usual heading to the tables printedUnder lists as outOfOrder, one heading an area, and filters nothing, so it checks our code (that the join repeats no row), not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -246,7 +246,7 @@ schema:
             implementation: {check: total_matches, model: intermediate, compare: staging}
             dimension: consistency
             severity: error
-            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
+            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which joins each area's usual heading to the tables printedUnder lists as outOfOrder, one heading an area, and filters nothing, so it checks our code (that the join repeats no row), not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
           - id: m1_empty_only_where_flagged
             dimension: consistency
             severity: warn
