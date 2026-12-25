@@ -61,6 +61,9 @@ The same list, as the server itself describes each tool to Claude:
 
 ## How results look
 
+The column names listed under each tool's **Returns** are the `fmt="json"` fields. The CSV prints plain headings
+for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the names its own query gives.
+
 - **A table, then notes.** Results come back as CSV, a plain table you can paste into a spreadsheet, followed by
   lines starting with `#` that say where the numbers came from, how they were read, and what the data can't tell
   you. Claude should repeat those notes in its answer. If it doesn't, ask it to.

@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from health_data_registry import __version__, history, naming
+from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import Dataset
 from health_data_registry.store import RawFetch, sha256_file
@@ -285,6 +286,7 @@ def write_records(
     from health_data_registry.staging import raw_fields
 
     require_private(ds)
+    require_installed()  # the manifest names the build that wrote it (harvester_version)
     if not ds.entry.models_in_memory:
         raise PrivateRefused(
             "not_modelled",
@@ -414,6 +416,7 @@ def write_history(
     which are never rewritten. No raw answer is stored (keeps_raw). Returns the records written (0 when unchanged).
     """
     require_private(ds)
+    require_installed()  # the manifest names the build that wrote it (harvester_version)
     if ds.entry.history is None:
         raise PrivateRefused("no_history", f"{ds.id} keeps no dated reads")
     if not fetches:
@@ -533,6 +536,7 @@ def write_rows(
     contract and harvester versions: its sha256 is the partition's version.
     """
     require_private(ds)
+    require_installed()  # the manifest names the build that wrote it (harvester_version)
     if ds.entry.models_in_memory:
         raise PrivateRefused(
             "records_only",

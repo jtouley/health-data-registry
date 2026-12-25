@@ -587,7 +587,7 @@ def test_a_metadata_redirect_out_of_scope_names_the_wider_scope() -> None:
 def test_declared_scope_allows_the_scope_paths_and_nothing_under_the_catalogued_urls() -> None:
     from health_data_registry.access import in_declared_scope, in_scope
 
-    src = resolving(landing_url=f"https://{HOST}/").source
+    src = resolving(landing_url=f"https://{HOST}/anything/").source
     assert in_scope(src, f"https://{HOST}/anything/else.csv")  # under the landing_url: the wider scope
     assert not in_declared_scope(src, f"https://{HOST}/anything/else.csv")
     assert not in_declared_scope(src, META_URL)  # the api_url itself isn't a declared path

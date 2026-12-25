@@ -72,3 +72,13 @@ loaded, stored or used in an answer still needs a catalogued host and a reviewed
   says so; nothing changes client to get past it. The maintainer then asks the publisher, or uses
   `--from-file`.
 - A non-government host is not covered by this record.
+
+## Amendment note, 25 Dec 2026: what DNS pinning covers
+
+A correction of fact, not a new decision ([#68](https://github.com/jtouley/health-data-registry/issues/68)).
+
+Without an egress proxy, the browser fetcher pins only the page's own host to the address it checked. For every
+other catalogued host the controls are the host allowlist and the public-address check made before the request;
+Chromium then resolves the name again itself, so a DNS answer that changes between the two is not caught. Under an
+egress proxy nothing is pinned, and the proxy's own policy is the control. The message of commit 4b41b2a ("DNS
+pinning") said more than that.
