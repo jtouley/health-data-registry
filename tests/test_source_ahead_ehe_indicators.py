@@ -449,12 +449,18 @@ def test_the_range_and_completeness_rules_on_both_sides(
     assert _statuses(_workbook(rows))[rule] == verdict
 
 
-def test_an_incidence_answer_says_what_its_bounds_are_is_not_confirmed(
+def test_only_an_incidence_answer_says_what_its_bounds_are_is_not_confirmed(
     real: tuple[Registry, Engine, Path],
 ) -> None:
-    """AHEAD's notes don't say what the bounds beside the incidence rate are, so the answer quotes that (#597)."""
+    """AHEAD's notes don't say what the bounds beside the incidence rate are, so an answer with them says that (#597),
+    and an answer about another indicator, which shows no such bounds, doesn't."""
     reg, eng, _ = real
-    out = tools.get_series(
-        reg, eng, condition="estimated new HIV infections", locations=["Michigan"], source_id=DS, fmt="json"
-    )
-    assert "AHEAD doesn't say what they are" in str(out)
+
+    def said(condition: str) -> bool:
+        out = tools.get_series(
+            reg, eng, condition=condition, locations=["Michigan"], source_id=DS, fmt="json"
+        )
+        return "doesn't state that the bounds shown are this rate's" in str(out)
+
+    assert said("HIV incidence rate")
+    assert not said("viral suppression")

@@ -109,9 +109,9 @@ sources:
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
-        bound of the published 95% interval: of the percentage on knowledge of status rows. On incidence rows AHEAD
-        doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed (see
-        openQuestions).)'
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed
+        (see openQuestions).)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -321,9 +321,9 @@ sources:
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
-        bound of the published 95% interval: of the percentage on knowledge of status rows. On incidence rows AHEAD
-        doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed (see
-        openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed
+        (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb
         County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status
         bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.)'
     - name: population

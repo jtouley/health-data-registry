@@ -180,9 +180,9 @@ models:
           severity: warn
   - name: percentage_upper_95
     data_type: double
-    description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows. On incidence
-      rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed
-      (see openQuestions).'
+    description: 'Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which
+      isn''t confirmed (see openQuestions).'
     meta:
       logical_type: number
       physical_type: DOUBLE

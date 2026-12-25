@@ -35,8 +35,10 @@ models:
   - odcs_check:
       name: cdc_sti_annual_one_row_per_file_sti_year_sex_and_stage
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} GROUP
-          BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} WHERE
+          (sti IS NOT NULL OR data_file LIKE '%by Stage and Year%') AND (sex IS NOT NULL OR data_file LIKE '%Cases
+          by Year%') AND (syphilis_stage IS NOT NULL OR data_file NOT LIKE '%by Stage and Year%') GROUP BY data_file,
+          sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -46,7 +48,8 @@ models:
           contract: contracts/cdc_sti_annual.odcs.yaml
           checks: 'One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count
             per infection per year, each rate file as one rate per year and sex, and each stage file as one count
-            per year and stage (exact structural facts of the sheets, read 2026-12-12).'
+            per year and stage (exact structural facts of the sheets, read 2026-12-12). A row with a blank label
+            is left to each_file_has_the_values_it_always_fills: two blanks are two gaps, not one key twice.'
   - odcs_check:
       name: cdc_sti_annual_each_file_fills_its_own_fields
       arguments:
@@ -68,6 +71,20 @@ models:
             each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A value
             in a column its file doesn''t have, or a row from a file this contract doesn''t read, means the layout
             changed. A blank cell is each_file_has_the_values_it_always_fills.'
+  - odcs_check:
+      name: cdc_sti_annual_no_file_loses_a_whole_column
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT data_file FROM {object} GROUP BY data_file HAVING COUNT(cases)
+          = 0 AND COUNT(rate) = 0)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: no_file_loses_a_whole_column
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: No spreadsheet's own figure column is empty on every row. One blank cell is a gap, kept and reported
+            (each_file_has_the_values_it_always_fills); a whole empty column means the layout changed.
   - odcs_check:
       name: cdc_sti_annual_each_file_has_the_values_it_always_fills
       arguments:

@@ -211,5 +211,5 @@ customProperties:
     description: None stated (see the source contract).
 - property: openQuestions
   value:
-  - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view passes every row and column
-    through.'
+  - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view keeps only the rows of the spreadsheets its description names, and passes
+    every column through.'

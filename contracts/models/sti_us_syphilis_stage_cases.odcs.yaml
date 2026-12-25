@@ -9,7 +9,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "An output port of the STI data product (contracts/products/sti.odps.yaml): reported syphilis cases of each stage among women and among men in the United States by year."
-  usage: "Read one stage, sex and year. Never add stages or sexes together: these spreadsheets have no all-stages or all-sexes row, and they leave out cases of missing or unknown sex. Built by transform/models/marts/sti_us_syphilis_stage_cases.sql, generated from this contract's view of fct_cdc_sti_annual."
+  usage: "Read one stage, sex and year. Every row is syphilis, so sti is empty: never join or filter this port on it. Never add stages or sexes together: these spreadsheets have no all-stages or all-sexes row, and they leave out cases of missing or unknown sex. Built by transform/models/marts/sti_us_syphilis_stage_cases.sql, generated from this contract's view of fct_cdc_sti_annual."
   limitations: 'The same limits as the source contract: national only (50 states and DC), 2024 provisional. No
     territories; 2015 to 2024; no states, counties or cities.'
   authoritativeDefinitions:
@@ -212,5 +212,5 @@ customProperties:
     description: None stated (see the source contract).
 - property: openQuestions
   value:
-  - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view passes every row and column
-    through.'
+  - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view keeps only the rows of the spreadsheets its description names, and passes
+    every column through.'

@@ -281,3 +281,8 @@ customProperties:
       - "Territories (Table 1b) and sex by characteristic (Table 3a) are not read here; each needs its own catalog entry and contract."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
       - "Proposed GBD key (catalog gbd.causes): HIV to 'HIV/AIDS'. Maintainer to confirm."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-25"
+        url: "https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html"
+        supports: "The context's stored answer for 2024: CDC's page prints the same number of diagnoses among females."

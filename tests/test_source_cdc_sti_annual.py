@@ -390,8 +390,26 @@ def test_a_blank_published_cell_only_warns(row: dict[str, Any]) -> None:
     rules = quality.rules_for(load_registry(ROOT).get(DS).contract)
     errors = {r.id for r in rules if r.severity == "error" and r.kind == "sql"}
     assert _status([_GOOD, _GOOD_RATE, _GOOD_STAGE], "each_file_has_the_values_it_always_fills") == "pass"
-    assert _status([row], "each_file_has_the_values_it_always_fills") == "warn"
-    assert {i: _status([row], i) for i in errors} == dict.fromkeys(errors, "pass")
+    # Beside a filled row of each file, and twice: two blanks are two gaps, never one key repeated.
+    blank = row | {"year": "2019"}
+    sent = [_GOOD, _GOOD_RATE, _GOOD_STAGE, blank, *([blank] if _blank_label(row) else [])]
+    assert _status(sent, "each_file_has_the_values_it_always_fills") == "warn"
+    assert {i: _status(sent, i) for i in errors} == dict.fromkeys(errors, "pass")
+
+
+def _blank_label(row: dict[str, Any]) -> bool:
+    """Whether the row lacks a label its own file always has (a stage file has no infection, a cases file no sex)."""
+    good = next(g for g in (_GOOD, _GOOD_RATE, _GOOD_STAGE) if g["data_file"] == row["data_file"])
+    return any(good[c] is not None and row[c] is None for c in ("sti", "sex", "syphilis_stage"))
+
+
+def test_a_file_whose_figures_are_all_blank_fails_as_a_changed_layout() -> None:
+    assert _status([_GOOD, _GOOD_RATE], "no_file_loses_a_whole_column") == "pass"
+    assert _status([_GOOD, {**_GOOD_RATE, "rate": None}], "no_file_loses_a_whole_column") == "fail"
+
+
+def test_a_repeated_key_still_fails() -> None:
+    assert _status([_GOOD, _GOOD], "one_row_per_file_sti_year_sex_and_stage") == "fail"
 
 
 @pytest.mark.parametrize(

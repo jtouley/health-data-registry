@@ -88,14 +88,14 @@ series:
   - {condition: HIV, label: "New HIV diagnoses, by EHE county (AHEAD)", metric: hiv_diagnoses, measure: cases, ages: {min: 13}, location_dimension: county, time_dimension: year, case_definition: "Reported HIV infections among people aged 13 and over confirmed by laboratory or clinical evidence during the year (AHEAD note II.a)."}
   - {condition: HIV, label: "HIV diagnosis rate per 100,000, by EHE county (AHEAD)", metric: hiv_diagnosis_rate, measure: rate, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "Estimated new HIV infections (incidence), by EHE county (AHEAD)", metric: hiv_incidence, measure: estimate, location_dimension: county, time_dimension: year}
-  - {condition: HIV, label: "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD)", metric: hiv_incidence_rate, measure: rate, location_dimension: county, time_dimension: year}
+  - {condition: HIV, label: "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD, which doesn't state that the bounds shown are this rate's)", metric: hiv_incidence_rate, measure: rate, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "Knowledge of HIV status (%), by EHE county (AHEAD)", metric: knowledge_of_status, measure: percent, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", metric: linkage_to_care, measure: percent, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "HIV viral suppression (%), by EHE county (AHEAD)", metric: viral_suppression, measure: percent, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "PrEP coverage (%), by EHE county (AHEAD; IQVIA-based estimate, CDC advises against citing specific points)", metric: prep_coverage, measure: percent, location_dimension: county, time_dimension: year}
 publisher_advice:
   - limits: [years, trend]
-    series: ["New HIV diagnoses, by EHE county (AHEAD)", "HIV diagnosis rate per 100,000, by EHE county (AHEAD)", "Estimated new HIV infections (incidence), by EHE county (AHEAD)", "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD)", "Knowledge of HIV status (%), by EHE county (AHEAD)", "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by EHE county (AHEAD)"]
+    series: ["New HIV diagnoses, by EHE county (AHEAD)", "HIV diagnosis rate per 100,000, by EHE county (AHEAD)", "Estimated new HIV infections (incidence), by EHE county (AHEAD)", "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD, which doesn't state that the bounds shown are this rate's)", "Knowledge of HIV status (%), by EHE county (AHEAD)", "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by EHE county (AHEAD)"]
     # The years in the workbook the notes were read from; in any other, the rule itself says which.
     years: [2025, 2026]
     raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577

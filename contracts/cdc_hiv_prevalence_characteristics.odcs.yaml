@@ -41,9 +41,9 @@ schema:
         - id: sections-count-the-same-people
           constraint: "Do not add groups from different sections without saying each section counts the same people again."
         - id: subtotals-and-total
-          constraint: "Do not add CDC's Subtotal or Totalk rows to the groups beside them without saying they already include them."
+          constraint: "Do not add CDC's Subtotal rows or its Total row (printed 'Totalk', with CDC's footnote letter) to the groups beside them without saying they already include them."
         - id: total-is-not-a-region
-          constraint: "Do not read the Totalk row as a region. It sits under the region heading but is the national total."
+          constraint: "Do not read the Total row (printed 'Totalk') as a region. It sits under the region heading but is the national total."
         - id: transmission-is-adjusted
           constraint: "Do not add transmission categories into a subtotal without saying CDC adjusts them for missing risk factors, so they may not sum."
           authoritativeDefinitions:

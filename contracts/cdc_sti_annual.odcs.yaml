@@ -102,8 +102,8 @@ schema:
         dimension: uniqueness
         severity: error
         type: sql
-        description: "One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count per infection per year, each rate file as one rate per year and sex, and each stage file as one count per year and stage (exact structural facts of the sheets, read 2026-12-12)."
-        query: "SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} GROUP BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)"
+        description: "One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count per infection per year, each rate file as one rate per year and sex, and each stage file as one count per year and stage (exact structural facts of the sheets, read 2026-12-12). A row with a blank label is left to each_file_has_the_values_it_always_fills: two blanks are two gaps, not one key twice."
+        query: "SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} WHERE (sti IS NOT NULL OR data_file LIKE '%by Stage and Year%') AND (sex IS NOT NULL OR data_file LIKE '%Cases by Year%') AND (syphilis_stage IS NOT NULL OR data_file NOT LIKE '%by Stage and Year%') GROUP BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: each_file_fills_its_own_fields
         dimension: consistency
@@ -111,6 +111,13 @@ schema:
         type: sql
         description: "Structural fact of the six sheets (read 2026-12-12): the cases file has STI, Year and Cases; each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A value in a column its file doesn't have, or a row from a file this contract doesn't read, means the layout changed. A blank cell is each_file_has_the_values_it_always_fills."
         query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sex IS NULL AND rate IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN cases IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx') THEN sti IS NULL AND rate IS NULL ELSE false END, false)"
+        mustBe: 0
+      - id: no_file_loses_a_whole_column
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "No spreadsheet's own figure column is empty on every row. One blank cell is a gap, kept and reported (each_file_has_the_values_it_always_fills); a whole empty column means the layout changed."
+        query: "SELECT COUNT(*) FROM (SELECT data_file FROM {object} GROUP BY data_file HAVING COUNT(cases) = 0 AND COUNT(rate) = 0)"
         mustBe: 0
       - id: each_file_has_the_values_it_always_fills
         dimension: completeness
@@ -280,3 +287,8 @@ customProperties:
       - "Stage files: CDC's all-sexes file ('Syphilis - Cases by Stage and Year') is not read yet: its sheet has two unlabelled columns (a yearly total and a percent change). The women's and men's stage counts leave out cases of missing or unknown sex, so they never add up to the all-sexes figures."
       - "No GBD key is proposed for primary and secondary syphilis or for the syphilis stages: GBD's Syphilis cause counts every stage and congenital syphilis, so a stage is not that cause's figure. Maintainer to decide."
       - "Proposed GBD keys (catalog gbd.causes): Chlamydia to 'Chlamydial infection', Gonorrhea to 'Gonococcal infection', Total syphilis to 'Syphilis'. GBD's syphilis includes congenital syphilis; maintainer to confirm."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-25"
+        url: "https://www.cdc.gov/sti-statistics/annual/index.html"
+        supports: "The context's stored answers. For 2020 to 2024 the report page's table prints the same cases of chlamydia, gonorrhea and total syphilis, the same gonorrhea rates for men, women and in total, and the same syphilis cases among women at each of the three stages (all 15 figures)."
