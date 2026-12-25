@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_county_pop
 name: County and state resident population estimates, July 1, 2020-2025 (Vintage 2025)
-version: 0.3.2
+version: 0.3.3
 status: draft
 domain: denominator
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv", description: "The file (fetched 2026-11-24; 3,195 data rows, Last-Modified 2026-03-26)"}
     - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/CO-EST2025-ALLDATA.pdf", description: "Publisher's file layout: every column, the SUMLEV key (040 state, 050 county) and the release date (March 2026)"}
     - {type: businessDefinition, url: "https://www.census.gov/programs-surveys/popest/technical-documentation/methodology.html", description: "Population estimates methodology, cited by the file layout"}
+context:
+  instructions: "Census Bureau estimates of the residents of each state and county on July 1, 2020 to 2025 (Vintage 2025). They are denominators only: they are here to turn infectious disease counts into rates."
 servers:
   - id: www2_census_gov
     server: www2.census.gov
@@ -26,6 +28,24 @@ schema:
     logicalType: object
     description: "One row per state or county and year (each published row is first made into one row per year, a purely structural step that changes no value)."
     dataGranularityDescription: "geographic unit (state or county) x year"
+    context:
+      instructions: "Read one state's or county's population for one year."
+      constraints:
+        - id: denominator-only
+          constraint: "Do not present these populations as a health finding. Use them as the denominator of an infectious disease rate."
+        - id: state-row-is-its-counties
+          constraint: "Do not add a state row to its own counties: the state row already is their total."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/CO-EST2025-ALLDATA.pdf"}
+        - id: estimates-are-revised
+          constraint: "Do not set populations from two Census vintages side by side without saying that each vintage revises every earlier year."
+        - id: no-territories
+          constraint: "Do not say the national sum includes Puerto Rico or the other territories. It is the 50 states and DC."
+        - id: county-names-repeat
+          constraint: "Do not match a county by name alone: county names repeat across states."
+      verifiedStatements:
+        - question: "What population should I divide by for a 2024 rate in Wayne County, Michigan?"
+        - question: "What was Michigan's population on July 1 of each year from 2020 to 2025?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/CO-EST2025-ALLDATA.pdf"}
     customProperties:
