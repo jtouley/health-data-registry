@@ -34,12 +34,15 @@ an outside service; the registry never does that.
 8. **Retractions.** A record PubMed types as retracted, or links a retraction notice to, is marked `retracted`.
    `find_prior_work` says so first in `record_type` and in a note, and `query_sql` names it whatever columns the
    query kept.
+9. **A search PubMed can't read whole is refused.** An unknown heading gives a warning and a smaller count, so any
+   warning but "No items found." stops the run before a stored year changes.
+10. **Later retractions.** The weekly run also re-reads every record PubMed marks retracted, whatever its year.
 
 ## Consequences
 
 - The store is read whole into memory to be searched. That suits the first selection (under 20,000 records). Every
   infection is about 378,000 records, and needs a look at memory and answer time on the hosted server first.
-- A stored year changes only when it is read again. The weekly run reads this year and last; older years need a run
-  with `--years all`, which also picks up later indexing, corrections and retractions.
+- A stored year changes only when it is read again. The weekly run reads last year, this year and next, and every retracted record; older years need
+  a run with `--years all` to pick up later indexing, errata and expressions of concern.
 - NLM asks for large jobs at weekends or between 9 PM and 5 AM Eastern. The weekly run starts at 03:41 UTC on
   Wednesdays, inside that window.

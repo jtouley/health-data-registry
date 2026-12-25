@@ -4,6 +4,7 @@ and suggest_datasets use it. Synthetic records only."""
 from __future__ import annotations
 
 import json
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -12,12 +13,14 @@ from urllib.parse import parse_qs, urlsplit
 import duckdb
 import pytest
 
-from health_data_registry import eutils_harvest, private, tools
+from health_data_registry import eutils_harvest, ingest, private, tools
 from health_data_registry.adapters import eutils
+from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
+from health_data_registry.source_config import EutilsConfig
 from tests.private_store_helpers import a_row
-from tests.pubmed_helpers import SOURCE, FakePubmed, article, article_set, search_answer
+from tests.pubmed_helpers import SOURCE, FakePubmed, article, article_set, fetched, search_answer
 
 QUESTION = "Are there published case reports of Bartonella endocarditis in a 45-year-old man?"
 
@@ -355,3 +358,87 @@ def test_a_partly_filled_store_says_so(catalogue: Registry, tmp_path: Path) -> N
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
     assert out["notes"][0].startswith("Published case reports are only partly loaded")  # type: ignore[index]
+
+
+def test_a_long_run_of_hyphens_is_read_at_once_and_a_huge_condition_is_not_loosened() -> None:
+    started = time.monotonic()
+    assert tools._words_of("a" + "-" * 200_000) == []
+    assert tools._words_of(" ".join(f"w{n}" for n in range(tools.MAX_LOOSE_WORDS + 1))) == []
+    assert time.monotonic() - started < 2
+    assert tools._words_of("non-typhoidal Salmonella aortitis") == ["non-typhoidal", "salmonella", "aortitis"]
+
+
+@pytest.mark.parametrize(
+    "warning",
+    [
+        {"warninglist": {"quotedphrasesnotfound": ['"Unknown Heading"[mh]'], "outputmessages": []}},
+        {"errorlist": {"phrasesnotfound": ["nothing"], "fieldsnotfound": []}},
+    ],
+)
+def test_a_search_term_pubmed_could_not_read_whole_is_refused(warning: dict[str, Any]) -> None:
+    got = {"count": "0", "idlist": [], **warning}
+    with pytest.raises(eutils.EutilsLayoutError):
+        eutils.parse_search(json.dumps({"esearchresult": got}).encode())
+
+
+def test_an_empty_year_is_not_a_warning() -> None:
+    got = {"count": "0", "idlist": [], "warninglist": {"outputmessages": ["No items found."]}}
+    assert eutils.parse_search(json.dumps({"esearchresult": got}).encode()) == (0, [])
+
+
+def test_a_failed_write_never_loses_a_record_that_changed_year(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = catalogue.get(SOURCE)
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+
+    def full(*args: Any, **kwargs: Any) -> int:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(private, "write_rows", full)
+    with pytest.raises(OSError, match="disk full"):
+        _harvest(catalogue, tmp_path, {"1": (2025, article("1", year="2025"))}, 2025)
+    assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]
+
+
+def test_a_later_retraction_reaches_an_old_stored_year(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2001, article("1", year="2001"))}, 2001)
+    retracted = article("1", year="2001", types=["Case Reports", "Retracted Publication"])
+
+    class Sweep(FakePubmed):
+        def __call__(self, url: str, *args: Any, **kwargs: Any) -> Any:
+            if "esearch" in url:
+                assert "hasretractionin" in url
+                return fetched(url, search_answer(["1", "2"]))
+            return super().__call__(url)
+
+    lines = eutils_harvest.sweep_retractions(
+        catalogue, tmp_path, catalogue.get(SOURCE), get=Sweep({"1": (2001, retracted)})
+    )
+    assert "2 retracted records on PubMed, 1 of them held" in lines[0]
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT retracted, search_year FROM {SOURCE}")
+    assert got["rows"] == [[True, 2001]]
+    assert private.is_complete(tmp_path, catalogue.get(SOURCE), "year=2001")
+
+
+@pytest.mark.parametrize("term", ["  ", "(a[mh] OR b[mh]", "a[mh]) OR (b[mh]", '"a[mh]'])
+def test_an_unfinished_search_term_is_refused(term: str) -> None:
+    with pytest.raises(ValueError, match="term"):
+        EutilsConfig(database="pubmed", term=term, first_year=2000)
+
+
+def test_a_run_that_could_not_read_an_answer_does_not_replay_it(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = catalogue.get(SOURCE)
+
+    def bad(url: str, *args: Any, **kwargs: Any) -> Any:
+        return fetched(url, b'{"esearchresult": {"ERROR": "Search Backend failed"}}')
+
+    config = ingestion(catalogue.root)
+    assert config is not None
+    job = ingest.Job(catalogue, tmp_path, ds, config.crawl, years="2024", get=bad)
+    assert ingest.ingest(job, sleep=lambda s: None) == 1
+    job.get = FakePubmed({"1": (2024, article("1"))})
+    assert ingest.ingest(job, sleep=lambda s: None) == 0
+    assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]

@@ -4633,6 +4633,21 @@ def _check_template_labels(
         )
 
 
+def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
+    """A source whose text a staging step makes on each read says which stored column the text is in
+    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    from health_data_registry.staging import made_fields, raw_fields
+
+    cols = entry.research_columns
+    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+        return
+    if cols.text not in raw_fields(entry, [cols.text]):
+        raise RegistryError(
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
+            "it is made from"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -4677,6 +4692,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
+    _text_is_readable_in_the_store(entry)
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")

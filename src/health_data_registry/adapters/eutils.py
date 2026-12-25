@@ -32,6 +32,8 @@ from defusedxml import ElementTree as SafeET
 from health_data_registry.adapters import LayoutError
 
 # A record's creation date is never before this, nor after that: the bounds a split search starts from.
+# Every record PubMed marks retracted: the publication type, or a linked retraction notice (PubMed's filter).
+RETRACTED_TERM = '("Retracted Publication"[pt] OR hasretractionin)'
 _CREATED_FROM, _CREATED_UNTIL = date(1900, 1, 1), date(3000, 1, 1)
 
 
@@ -66,17 +68,36 @@ def fetch_url(base: str, database: str, ids: Sequence[str]) -> str:
     )
 
 
+# The one warning a good search gives: a year with no record.
+_NOTHING_FOUND = "No items found."
+
+
 def parse_search(content: bytes) -> tuple[int, list[str]]:
-    """(how many records the term selects, the ids returned)."""
+    """(how many records the term selects, the ids returned). ESearch answers a heading it doesn't know with a
+    warning and a smaller count, not an error, so any warning or error but "No items found." is refused: a renamed
+    heading never empties a stored year."""
     try:
         got = json.loads(content)["esearchresult"]
         if "ERROR" in got:
             raise EutilsLayoutError(f"an error: {str(got['ERROR'])[:200]}")
+        if problems := _problems(got):
+            raise EutilsLayoutError(f"a warning about the search term: {problems[:200]}")
         return int(got["count"]), [str(i) for i in got["idlist"]]
-    except (ValueError, KeyError, TypeError) as e:
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         if isinstance(e, EutilsLayoutError):
             raise
         raise EutilsLayoutError("no search result") from e
+
+
+def _problems(got: Mapping[str, Any]) -> str:
+    """What ESearch says it couldn't use in the term, joined; empty for a term it read whole."""
+    said = [
+        str(value)
+        for part in ("errorlist", "warninglist")
+        for values in (got.get(part) or {}).values()
+        for value in values
+    ]
+    return "; ".join(v for v in said if v != _NOTHING_FOUND)
 
 
 def all_ids(search: Callable[[str, int], tuple[int, list[str]]], term: str, limit: int) -> list[str]:

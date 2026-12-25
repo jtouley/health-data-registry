@@ -44,6 +44,7 @@ Every export runs the pre-publish checks first and writes nothing to the Hub if 
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import logging
 import os
@@ -1265,7 +1266,9 @@ def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) ->
     string in them."""
     yield from _strings(row.get(column))
     if stored and (parts := row.get(stored)):
-        yield from _strings(json.loads(parts))
+        for text in _strings(json.loads(parts)):
+            # As a reader sees it, which is how it would appear in a public file: no markup, escapes read.
+            yield html.unescape(re.sub(r"<[^>]*>", "", text))
 
 
 def private_text(registry: Registry, lake: Path) -> PrivateText:

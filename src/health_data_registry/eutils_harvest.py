@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from health_data_registry import private, research_tags
 from health_data_registry.adapters import eutils
@@ -111,45 +111,89 @@ def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
 
 
+class _Pubmed:
+    """One source's E-utilities calls: every answer kept in the source's private raw area as it arrives."""
+
+    def __init__(self, registry: Registry, lake: Path, ds: Dataset, get: Getter | None) -> None:
+        private.require_private(ds)
+        self.lake, self.ds, self.cfg = lake, ds, config(ds)
+        self.ask = get if get is not None else getter(registry, lake, ds)
+        self.base = ds.entry.source.api_url.rstrip("/")
+
+    def call(self, url: str) -> RawFetch:
+        got = self.ask(url)
+        private.write_raw_private(self.lake, self.ds, [got])
+        return got
+
+    def ids(self, term: str) -> list[str]:
+        def search(part: str, limit: int) -> tuple[int, list[str]]:
+            url = eutils.search_url(self.base, self.cfg.database, part, limit)
+            return eutils.parse_search(self.call(url).content)
+
+        return eutils.all_ids(search, term, self.cfg.ids_per_search)
+
+    def records(self, ids: list[str]) -> Iterator[_Fetch]:
+        """The records of ``ids``, a fetch at a time."""
+        for i in range(0, len(ids), self.cfg.records_per_fetch):
+            batch = ids[i : i + self.cfg.records_per_fetch]
+            got = self.call(eutils.fetch_url(self.base, self.cfg.database, batch))
+            yield _Fetch(batch, eutils.parse_records(got.content), got)
+
+
+class _Fetch(NamedTuple):
+    asked: list[str]
+    records: list[dict[str, str | None]]
+    got: RawFetch
+
+    def row(self, record: dict[str, str | None], *, year: int, name: str) -> dict[str, Any]:
+        when = self.got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
+        return _row(record, year=year, name=name, url=self.got.url, sha=self.got.sha256, when=when)
+
+
 def harvest(
     registry: Registry, lake: Path, ds: Dataset, year: int, *, get: Getter | None = None
 ) -> HarvestSummary:
     """Read one publication year into the source's private store. See the module doc."""
-    private.require_private(ds)
-    cfg = config(ds)
-    ask = get if get is not None else getter(registry, lake, ds)
-    base = ds.entry.source.api_url.rstrip("/")
-
-    def call(url: str) -> RawFetch:
-        got = ask(url)
-        private.write_raw_private(lake, ds, [got])
-        return got
-
-    def search(term: str, limit: int) -> tuple[int, list[str]]:
-        return eutils.parse_search(call(eutils.search_url(base, cfg.database, term, limit)).content)
-
-    ids = eutils.all_ids(search, eutils.year_term(cfg.term, year), cfg.ids_per_search)
+    pubmed = _Pubmed(registry, lake, ds, get)
+    ids = pubmed.ids(eutils.year_term(pubmed.cfg.term, year))
     summary = HarvestSummary(source=ds.id, year=year, selected=len(ids))
-    name = ds.entry.source.conference_name or ds.entry.title
+    name = _collection(ds)
     rows: dict[str, dict[str, Any]] = {}
-    for i in range(0, len(ids), cfg.records_per_fetch):
-        batch = ids[i : i + cfg.records_per_fetch]
-        got = call(eutils.fetch_url(base, cfg.database, batch))
-        when = got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
-        records = eutils.parse_records(got.content)
-        summary.missing += len(set(batch) - {r["pmid"] for r in records})
-        for r in records:
+    for fetch in pubmed.records(ids):
+        summary.missing += len(set(fetch.asked) - {r["pmid"] for r in fetch.records})
+        for r in fetch.records:
             if eutils.publication_year(r) not in (None, year):
                 summary.other_year += 1
                 continue
-            rows[str(r["pmid"])] = _row(r, year=year, name=name, url=got.url, sha=got.sha256, when=when)
+            rows[str(r["pmid"])] = fetch.row(r, year=year, name=name)
     summary.rows = len(rows)
     summary.complete = summary.missing == 0
     partition = f"year={year}"
-    _drop_moved(lake, ds, partition, set(rows))
+    # Written before the older year lets go of a moved record, so a failed write never loses one.
     private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
-                       replace=summary.complete)  # fmt: skip
+                       replace=summary.complete, moving=True)  # fmt: skip
+    _drop_moved(lake, ds, partition, set(rows))
     return summary
+
+
+def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Getter | None = None) -> list[str]:
+    """Re-read every record PubMed now marks retracted, whatever its year, into the stored year that holds it: the
+    weekly run reads only recent years, and a retraction can come long after. Returns the run's lines."""
+    pubmed = _Pubmed(registry, lake, ds, get)
+    ids = pubmed.ids(f"({pubmed.cfg.term}) AND {eutils.RETRACTED_TERM}")
+    stored = {key[0]: p for p in private.partitions(lake, ds) for key in private.stored_rows(lake, ds, p)}
+    changed = 0
+    for fetch in pubmed.records([i for i in ids if i in stored]):
+        for r in fetch.records:
+            partition = stored[str(r["pmid"])]
+            row = fetch.row(r, year=int(partition.removeprefix("year=")), name=_collection(ds))
+            private.write_rows(lake, ds, partition, [row], complete=private.is_complete(lake, ds, partition))
+            changed += 1
+    return [f"{ds.id}: {len(ids)} retracted records on PubMed, {changed} of them held and read again"]
+
+
+def _collection(ds: Dataset) -> str:
+    return ds.entry.source.conference_name or ds.entry.title
 
 
 def _drop_moved(lake: Path, ds: Dataset, partition: str, pmids: set[str]) -> None:

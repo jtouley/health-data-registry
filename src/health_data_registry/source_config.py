@@ -1593,6 +1593,19 @@ class EutilsConfig(Strict):
     ids_per_search: int = cap(9999, ceiling=9999)
     records_per_fetch: int = cap(200, ceiling=200)
 
+    @field_validator("term")
+    @classmethod
+    def _whole_term(cls, v: str) -> str:
+        # Each year's search is "(term) AND year": an unbalanced term would change what that brackets.
+        depth = 0
+        for ch in re.sub(r'"[^"]*"', "", v):
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth < 0:
+                break
+        if not v.strip() or depth != 0 or v.count('"') % 2:
+            raise ValueError("term is a search with its brackets and quotes closed")
+        return v
+
 
 CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "socrata": SocrataConfig,

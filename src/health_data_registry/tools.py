@@ -6256,12 +6256,20 @@ def _searched(text: str, extra: Sequence[str] = (), *, store: bool = False) -> s
     return " || ' ' || ".join(f"coalesce({c}, '')" for c in cols) or "''"
 
 
+# The most words a condition is loosened into: a longer one is matched as written only, so a huge value can't make
+# a huge query. A fixed safety limit, like the size caps on fetches.
+MAX_LOOSE_WORDS = 12
+# A word, with hyphens or apostrophes inside it. Each part starts with a letter or digit, so a long run of hyphens
+# is scanned once, never backtracked over.
+_WORD = re.compile(r"\w+(?:-+\w+)*")
+
+
 def _words_of(term: str) -> list[str]:
     """The words of a search term that each have to be found when the term itself isn't: filler and connecting words
-    ("due to") are left out. Fewer than two words leaves nothing to loosen."""
-    found = re.findall(r"[\w-]*\w", term.casefold())
+    ("due to") are left out. Fewer than two words leaves nothing to loosen, and too many are not loosened."""
+    found = _WORD.findall(term.casefold())
     kept = list(dict.fromkeys(w for w in found if w not in _VOCAB.search_filler))
-    return kept if len(kept) > 1 else []
+    return kept if 1 < len(kept) <= MAX_LOOSE_WORDS else []
 
 
 def _word_pattern(word: str) -> str:
@@ -7049,10 +7057,10 @@ def _retracted_in(engine: Engine, ds: Dataset, rows: Sequence[Sequence[Any]]) ->
     named = [str(r[0]) for r in held if shown & {str(v) for v in r if v is not None}]
     if not held:
         return []
-    said = f"RETRACTED in this result: PMID {_listed(named)}. Say so wherever you show one." if named else ""
+    said = f"RETRACTED in this result: PMID {_listed(named)}. Say so wherever you show one. " if named else ""
     return [
-        said
-        or f"{ds.id} holds {len(held)} retracted records: select its retracted column, and say so of any you show."
+        f"{said}{ds.id} holds {len(held)} retracted records, and a row without its id, title or abstract can't be "
+        "checked: select the retracted column, and say so of any you show."
     ]
 
 

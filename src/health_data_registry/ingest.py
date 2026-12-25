@@ -219,11 +219,23 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
         asked = eutils_harvest.years(job.ds, job.years)
     except eutils_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
-    return _by_year(
-        asked,
-        lambda year: eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get),
-        (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused),
-    )
+    refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
+
+    def read(year: int | None) -> Any:
+        return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+
+    try:
+        run = _by_year(asked, read, refused)
+        if (
+            run.done and job.years is None
+        ):  # the weekly run reads recent years: fetch retractions elsewhere too
+            run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+    except refused as e:
+        run = Run(False, [], failed=getattr(e, "message", str(e)))
+    if not run.done:
+        # A saved answer that can't be read would be replayed, and fail every later run the same way.
+        crawl.forget()
+    return run
 
 
 def _harvest(job: Job, crawl: checkpoint.Crawl) -> Run:

@@ -494,6 +494,7 @@ def write_rows(
     *,
     complete: bool = False,
     replace: bool = False,
+    moving: bool = False,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -527,7 +528,7 @@ def write_rows(
         for r in _read_partition(p)
     }
     clash = sorted({k for r in new if (k := _key(r, keys)) in elsewhere})
-    if clash:
+    if clash and not moving:  # moving: the caller takes the key out of its old partition after this write
         raise PrivateRefused(
             "duplicate_key",
             f"{ds.id}: {', '.join('/'.join(k) for k in clash[:3])} is already stored in "
