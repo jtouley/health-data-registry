@@ -5,6 +5,8 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,6 @@ from health_data_registry import quality, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from health_data_registry.tools import csv_records
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,7 +58,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return csv_records(text)
+    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 @pytest.mark.parametrize(
@@ -211,14 +212,3 @@ def test_each_contract_rule_catches_the_case_it_names(rows: list[Cell], rule: st
     report = quality.run_rules(con, "t", rules)
     assert not report.rule_errors
     assert {r["test"]: r["status"] for r in report.results}[rule] == status
-
-
-def test_crab_case_and_death_rate_are_one_condition_measured_two_ways(
-    real: tuple[Registry, Engine, Path],
-) -> None:
-    """CRAB's case rate and death rate share a measure (rate): one condition measured two ways (#234)."""
-    reg, eng, _ = real
-    out = tools.get_series(reg, eng, condition="CRAB", measure="rate", source_id=DS, fmt="json")
-    assert isinstance(out, dict), out
-    notes = " ".join(out["notes"])
-    assert "are one condition measured 2 ways" in notes and "they are different things" not in notes

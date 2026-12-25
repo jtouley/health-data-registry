@@ -352,28 +352,7 @@ def respond(
     fmt: Fmt,
     budget: int | None = None,
 ) -> Out:
-    """Run one row-returning tool body and answer with the page asked for (page 1 by default). query_sql's CSV keeps
-    the column names its SELECT gives, as the reader wrote them; every other tool's CSV prints plain headers (#951)."""
-    from health_data_registry.tools import RAW_HEADERS
-
-    raw = RAW_HEADERS.set(tool == "query_sql")
-    try:
-        return _respond(tool, args, engine, body, page=page, pin=pin, fmt=fmt, budget=budget)
-    finally:
-        RAW_HEADERS.reset(raw)
-
-
-def _respond(
-    tool: str,
-    args: Mapping[str, Any],
-    engine: Engine,
-    body: Callable[[Engine], Result | Out],
-    *,
-    page: int | None,
-    pin: str | None,
-    fmt: Fmt,
-    budget: int | None = None,
-) -> Out:
+    """Run one row-returning tool body and answer with the page asked for (page 1 by default)."""
     from health_data_registry.tools import Result, message, refusal
 
     if page is not None and page < 1:

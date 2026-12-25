@@ -656,9 +656,7 @@ def publication_outlook(a: argparse.Namespace) -> int:
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 1 if "refused" in out else 0
     print(out.rstrip("\n"))
-    from health_data_registry.tools import csv_header
-
-    return 0 if out.startswith(csv_header("conference") + ",") else 1  # a plain-words refusal is not a table
+    return 0 if out.startswith("conference,") else 1  # a plain-words refusal is not a table
 
 
 def choose_output_format(a: argparse.Namespace) -> int:

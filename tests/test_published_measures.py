@@ -8,6 +8,8 @@ Each test asks the question from the report, with the same tool call.
 
 from __future__ import annotations
 
+import csv
+import io
 import math
 from datetime import date, timedelta
 from pathlib import Path
@@ -19,7 +21,6 @@ from health_data_registry import analysis, published, stats
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from health_data_registry.tools import csv_records
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,7 +115,7 @@ def real(tmp_path_factory: pytest.TempPathFactory) -> tuple[Registry, Engine]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return csv_records(text)
+    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def _text(out: Any) -> str:

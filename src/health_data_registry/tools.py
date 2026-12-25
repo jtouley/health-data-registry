@@ -8,12 +8,11 @@ the numbers came from. Every refusal is written for a clinician: what happened, 
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import functools
 import io
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -22,7 +21,6 @@ from typing import Any, Literal, NamedTuple
 
 import duckdb
 import sqlglot
-import sqlglot.errors
 from sqlglot import exp
 
 from health_data_registry import coverage, geo
@@ -32,7 +30,6 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.quality import sliced_caveats
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -58,13 +55,11 @@ from health_data_registry.registry import (
     GenericSeries,
     Registry,
     Series,
-    Uncertainty,
     UnknownDataset,
     breakdown_words,
     label_key,
     labelled_caveats,
     norm_label,
-    open_question_notes,
     spelling_key,
     standing_notes,
 )
@@ -149,81 +144,6 @@ NO_PATIENT_DATA = "Never put patient information in the chat."
 
 # ------------------------------------------------------------------------------------------ result shape
 
-# The plain header each column is printed under in CSV (#951: a physician never reads a field name). fmt="json" keeps
-# the field names for client code. A column not listed here is printed in words from its name ("points_used" reads
-# "Points used"), so a new column is never printed as a field name; csv_records reads either back to the field name.
-CSV_HEADERS: dict[str, str] = {
-    "source_id": "Source", "source_name": "Source name", "source_url": "Source link", "source": "Source used",
-    "title": "Title", "agency": "Publisher", "years": "Years", "year": "Year", "week": "MMWR week",
-    "weeks": "MMWR weeks", "period": "Period", "location": "Place", "location_as_published": "Place as published",
-    "gbd_location_name": "GBD location", "fips": "FIPS code", "geography": "Places covered",
-    "place_level": "Place level", "reporting_area": "Reporting area", "condition": "Condition",
-    "measure": "Measure", "value": "Reported value", "observed_value": "Reported value (observed)",
-    "lower": "Published range, lower", "upper": "Published range, upper", "lower_95": "95% interval, lower",
-    "upper_95": "95% interval, upper", "interval": "Interval", "interval_95": "95% interval",
-    "interval_method": "How the interval is worked out", "observation_type": "Kind of figure",
-    "period_status": "Final or provisional", "flag": "Publisher's flag", "flags": "Publisher's flags",
-    "case_status": "Case status", "case_definition": "Case definition",
-    "case_definition_from": "Case definition from", "retrieved_at": "Retrieved", "citation": "Citation",
-    "licence": "Licence", "contract_status": "Reviewed by the maintainer",
-    "audit_raw_sha256": "Audit record: raw file", "audit_snapshot_id": "Audit record: copy",
-    "audit_contract_version": "Audit record: reading rules", "audit_content_sha256": "Audit record: content",
-    "data_from": "Data held here", "updated": "How often it updates", "review": "Reviewed",
-    "automated_checks": "Automated test questions", "why_it_fits": "Why it fits", "can_answer": "Can it answer?",
-    "why": "Why", "what_it_supports": "What it supports", "role": "Role", "cases": "Cases",
-    "population": "Population", "population_source": "Population from", "rate_per_100k": "Rate per 100,000",
-    "crude_rate_per_100k": "Crude rate per 100,000", "crude_lower_95": "Crude rate 95% interval, lower",
-    "crude_upper_95": "Crude rate 95% interval, upper",
-    "age_adjusted_rate_per_100k": "Age-adjusted rate per 100,000", "age_group": "Age group",
-    "standard": "Standard population", "estimate": "Estimate", "ratio": "Ratio", "difference": "Difference",
-    "absolute_difference": "Absolute difference", "annual_percent_change": "Percent change per year",
-    "change": "Change", "change_is": "Change is", "points_used": "Points used", "periods_used": "Periods used",
-    "fit_on": "Fitted on", "what": "What", "unit": "Unit", "figure": "Figure", "group": "Group",
-    "suggested_gbd_call": "IHME GBD connector call", "gbd_relationship_note": "How this row relates to GBD",
-    "gbd_cause": "GBD cause", "gbd_pathogen": "GBD pathogen", "computed": "Worked out here",
-    "current_4_week_total": "Last 4 weeks, total", "current_4_week_mean": "Last 4 weeks, mean",
-    "historical_mean": "Past years, mean", "historical_sd": "Past years, standard deviation",
-    "upper_limit": "Upper limit", "lower_limit": "Lower limit", "signal": "Unusual?", "history_used": "Past years used",
-    "conference": "Conference", "doi": "DOI", "link": "Link", "excerpt": "Excerpt", "abstracts": "Abstracts",
-    "condition_tags": "Condition tags", "design_tags": "Study design tags", "data_source_tags": "Data source tags",
-    "geography_tags": "Place tags", "tag_kind": "Kind of tag", "tag": "Tag", "authors": "Authors",
-    "journal": "Journal", "kind": "Kind", "caveat": "Caveat", "stage": "Stage", "n": "Number", "covers": "Covers",
-}  # fmt: skip
-_JSON_NAMES = {v.casefold(): k for k, v in CSV_HEADERS.items()}
-# query_sql answers under the columns its SELECT names, as written (the reader's own SQL): set by paging.respond.
-RAW_HEADERS: ContextVar[bool] = ContextVar("RAW_HEADERS", default=False)
-
-
-def csv_header(name: str) -> str:
-    """A column's plain CSV header: the listed one, else its name in words (never a field name)."""
-    if RAW_HEADERS.get():
-        return name
-    if name in CSV_HEADERS:
-        return CSV_HEADERS[name]
-    words = name.replace("_", " ").strip()
-    return words[:1].upper() + words[1:] if re.fullmatch(r"[a-z][a-z0-9_]*", name) else name
-
-
-def json_name(header: str) -> str:
-    """The field name a plain CSV header stands for (csv_header read back), for code that reads a CSV answer."""
-    if header.casefold() in _JSON_NAMES:
-        return _JSON_NAMES[header.casefold()]
-    if re.fullmatch(r"[A-Z][a-z0-9 ]*", header):
-        return header.lower().replace(" ", "_")
-    return header
-
-
-def csv_records(text: str) -> list[dict[str, str]]:
-    """A CSV answer's rows as {field name: cell}, read past its notes (lines starting '#'), headers read back to
-    the field names fmt="json" uses."""
-    lines = [line for line in io.StringIO(text) if not line.startswith("#") and line.strip()]
-    reader = csv.reader(lines)
-    head = next(reader, None)
-    if head is None:
-        return []
-    keys = [json_name(h) for h in head]
-    return [dict(zip(keys, r, strict=False)) for r in reader]
-
 
 @dataclass
 class Result:
@@ -262,7 +182,7 @@ class Result:
                 self.notes += [heading, *(f"  {v}" for v in items)]
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
-        w.writerow([csv_header(c) for c in self.columns])
+        w.writerow(self.columns)
         w.writerows(["" if v is None else v for v in r] for r in self.rows)
         text = buf.getvalue()
         if self.notes:
@@ -3672,88 +3592,15 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     )
 
 
-def series_columns(ds: Dataset, s: Series) -> set[str]:
-    """The contract columns a series reads: its measure's, its interval's, and those of the dimensions it filters
-    on or keys rows by. An open question declared as about any of them is quoted beside its rows (#289)."""
-    sem = ds.semantic
-    dims = {d.name: d.column for d in sem.dimensions}
-    out = {dims[d] for d in [*s.filters, s.location_dimension, s.time_dimension] if d in dims}
-    try:
-        metric = sem.metric(s.metric)
-    except KeyError:
-        return out
-    names = [metric.measure]
-    if isinstance(metric.uncertainty, Uncertainty):
-        names += [metric.uncertainty.lower, metric.uncertainty.upper]
-    for name in names:
-        with contextlib.suppress(KeyError):
-            out.add(sem.measure(name).column)
-    return out
-
-
-def unread_findings(engine: Engine, ds: Dataset, s: Series, m: Any) -> set[str]:
-    """The copy's data-check findings whose rule declares the rows it judges (quality.Rule.slice, #608) and that
-    this series reads none of: its metric's reviewed filters, its own filters and the slice together match no row.
-    A finding is kept whenever that can't be told (no slice, or the check can't run): it qualifies, never hides."""
-    found = sliced_caveats(getattr(m, "quality", None))
-    if not found:
-        return set()
-    try:
-        metric = ds.semantic.metric(s.metric)
-    except KeyError:
-        return set()
-    dims = {d.name: d for d in ds.semantic.dimensions}
-    own: list[exp.Expr] = [sqlglot.parse_one(f, dialect="duckdb") for f in metric.filters]
-    for name, value in s.filters.items():
-        d = dims.get(name)
-        if (
-            d is None or d.separator is not None
-        ):  # a several-values column is matched by any value: not pinned
-            continue
-        col = exp.column(d.column, quoted=True)
-        values = list(value) if isinstance(value, list | tuple) else [value]
-        own.append(col.isin(*(exp.convert(v) for v in values)))
-    out: set[str] = set()
-    for caveat, where in found:
-        query = sqlglot.select("1").from_(exp.to_identifier(ds.id, quoted=True)).limit(1)
-        query = query.where(exp.and_(*own, sqlglot.parse_one(where, dialect="duckdb")))
-        try:
-            _, rows = engine.select(ds.id, query.sql("duckdb"))
-        except (duckdb.Error, QueryRefused, sqlglot.errors.SqlglotError):
-            continue
-        if not rows:
-            out.add(caveat)
-    return out
-
-
-def _years_of(got: Sequence[SeriesRow]) -> set[int]:
-    """The years a set of rows covers, as numbers (a text period such as '2025-26' by its first year)."""
-    out: set[int] = set()
-    for r in got:
-        m = re.match(r"\d{4}", str(r.year))
-        if m:
-            out.add(int(m.group()))
-    return out
-
-
 def _dataset_notes(
-    ds: Dataset,
-    m: Any,
-    method: str,
-    got: Sequence[SeriesRow],
-    conditions: Sequence[str] = (),
-    columns: Collection[str] | None = None,
-    unread: Collection[str] = (),
+    ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow], conditions: Sequence[str] = ()
 ) -> list[str]:
-    """The lines every answer from a dataset carries: method, provenance, caveats, open questions about the rows
-    returned (#289), review state, flags. `unread` are the copy's data-check findings about rows this answer
-    doesn't read (unread_findings), left out so a finding qualifies only the figures it is about (#608)."""
+    """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
-    notes += open_question_notes(ds, columns, _years_of(got) or None)
     # The copy's own notes: a failed or warning data check, a code the contract doesn't list, the access policy.
     # A live read's first note (WHO's terms and attribution) is already in the method.
-    notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method and n not in unread]
+    notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
     notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
@@ -4200,15 +4047,7 @@ def get_series(
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
                 notes += case_status_change_notes(ds, s, got)
-                notes += _dataset_notes(
-                    ds,
-                    m,
-                    method,
-                    got,
-                    [s.condition],
-                    series_columns(ds, s),
-                    unread_findings(engine, ds, s, m),
-                )
+                notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
@@ -4258,21 +4097,12 @@ def get_series(
             "number, so a sum or comparison across them is not a count, rate or estimate of anything.",
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
-    ways = measured_two_ways(answered, labels)
-    one_condition = len(ways) == 1 and {spelling_key(x) for x in ways[0]} == {spelling_key(x) for x in labels}
-    if len({spelling_key(x) for x in labels}) > 1 and not one_condition:
+    if len({spelling_key(x) for x in labels}) > 1:
         notes.insert(
             0,
             f"Rows cover {len({spelling_key(x) for x in labels})} different condition labels (see the condition "
             "column): they are different things, so a sum of them is not a count of any one of them (C. auris "
             "screening counts screening detections, not incidence).",
-        )
-    for group in reversed(ways):
-        notes.insert(
-            0,
-            f"{' and '.join(group)} are one condition measured {len(group)} ways (see the condition column), for "
-            "example a case rate and a death rate: each row is one of them, so a sum of them is not a figure of "
-            "anything, and setting one beside the other compares two different measures.",
         )
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
@@ -4285,23 +4115,6 @@ def get_series(
         "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
-
-
-def measured_two_ways(answered: Sequence[tuple[Dataset, Series]], labels: Collection[str]) -> list[list[str]]:
-    """The labels returned that are one condition measured more than one way (#234): series answering the same
-    condition through different metrics (HAICViz's case rate and death rate), one sorted list per condition."""
-    shown = {spelling_key(x) for x in labels}
-    by_condition: dict[str, dict[str, set[str]]] = {}
-    for ds, s in answered:
-        if spelling_key(s.label) in shown:
-            by_condition.setdefault(f"{ds.id}|{spelling_key(s.condition)}", {}).setdefault(
-                s.label, set()
-            ).add(s.metric)
-    return [
-        sorted(group)
-        for group in by_condition.values()
-        if len(group) > 1 and len({m for ms in group.values() for m in ms}) > 1
-    ]
 
 
 def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
@@ -4686,15 +4499,7 @@ def get_aligned_with_gbd(
             if unmatched:
                 notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
             if got:
-                notes += _dataset_notes(
-                    ds,
-                    m,
-                    method,
-                    got,
-                    [s.condition],
-                    series_columns(ds, s),
-                    unread_findings(engine, ds, s, m),
-                )
+                notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):

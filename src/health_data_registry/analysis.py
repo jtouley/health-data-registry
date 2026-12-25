@@ -31,7 +31,6 @@ from health_data_registry.registry import (
     Dataset,
     Registry,
     Series,
-    open_question_notes,
     standing_notes,
 )
 from health_data_registry.tools import (
@@ -433,9 +432,6 @@ def _source_notes(
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
-        # The open questions declared as about this source's figures (#289): these answers don't say which columns
-        # and years they read, so every scoped question is quoted rather than left out.
-        notes += open_question_notes(ds)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:

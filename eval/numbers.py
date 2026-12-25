@@ -52,8 +52,6 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from health_data_registry.tools import CSV_HEADERS, json_name
-
 type Kind = Literal["value", "year", "time", "denominator"]
 type ColumnKind = Literal["time", "place", "series", "count", "running", "maximum", "rate", "other"]
 
@@ -267,11 +265,8 @@ def column_kind(name: str) -> ColumnKind:
 
 
 def _is_header(line: str) -> bool:
-    """A CSV header: identifier-like names, or the plain headers the tools print in their place (#951)."""
     cells = next(csv.reader([line]))
-    return len(cells) >= 2 and all(
-        IDENT_RE.fullmatch(c.strip()) or json_name(c.strip()) in CSV_HEADERS for c in cells
-    )
+    return len(cells) >= 2 and all(IDENT_RE.fullmatch(c.strip()) for c in cells)
 
 
 def tables(response: str, index: int = 0) -> list[Table]:
@@ -283,8 +278,7 @@ def tables(response: str, index: int = 0) -> list[Table]:
         if lines[i].startswith("#") or not _is_header(lines[i]):
             i += 1
             continue
-        # Read by field name: a tool prints plain headers ("Rate per 100,000"), each read back to its field name.
-        header = tuple(json_name(h.strip()) for h in next(csv.reader([lines[i]])))
+        header = tuple(next(csv.reader([lines[i]])))
         rows: list[tuple[str, ...]] = []
         j = i + 1
         while j < len(lines) and lines[j].strip() and not lines[j].startswith("#"):

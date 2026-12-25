@@ -5,6 +5,8 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,6 @@ from health_data_registry import quality, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from health_data_registry.tools import csv_records
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,7 +96,7 @@ def _values(out: Any) -> list[tuple[str, str, Any]]:
 def test_a_plain_question_about_salmonella_isolates_routes_here() -> None:
     reg = load_registry(ROOT)
     text = tools.suggest_datasets(reg, "Salmonella isolates by serotype in Michigan")
-    rows = csv_records(str(text))
+    rows = list(csv.DictReader(line for line in io.StringIO(str(text)) if not line.startswith("#")))
     mine = [r for r in rows if r["source_id"] == DS]
     # It fits on condition and measure; whether it covers Michigan stays unknown until its places are declared
     # (#223), so it is never a "no".

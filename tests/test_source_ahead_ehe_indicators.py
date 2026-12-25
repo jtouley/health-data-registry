@@ -7,7 +7,9 @@ through the catalog's own https_file config, then stored and queried as the serv
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,6 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import RawFetch
-from health_data_registry.tools import csv_records
 from tests.adapters.helpers import xlsx_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,7 +151,7 @@ def _table(out: Any) -> list[dict[str, Any]]:
 
 def _csv(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return csv_records(text)
+    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 # ------------------------------------------------------------------------------------------------- catalog

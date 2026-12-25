@@ -282,13 +282,6 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
     )
 
 
-def _dimension_words(dim: Dimension) -> str:
-    """A dimension in clinical words for a refusal: its description and, where the model gives one, the reason its
-    values are never added (hard rule 12); never its internal name."""
-    what = dim.description.rstrip(".") or "one of the source's groupings"
-    return f"{what} ({dim.non_additive_reason})" if dim.non_additive_reason else what
-
-
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -332,12 +325,11 @@ def compile_metric(
         # A count whose values of d overlap (Michigan includes Detroit) or are different things (conditions): each
         # answer row holds one value of d, by a filter to one value or by grouping by it; never added across them.
         elif not held(d):
-            # Plain words only (hard rule 12): the dimension's clinical description and the reason its values can't
-            # be added, never the metric's or the dimension's internal name.
             raise QueryRefused(
                 "needs_single_value",
-                f"These {measure.unit or 'figures'} are never added up across groups that overlap or count different "
-                f"things: {_dimension_words(dims[d])}. Ask for one of them, or ask to see each one on its own row.",
+                f"{metric.name} is never added up across {d}s: they overlap or count different things (for example "
+                f"a state's count already includes its cities). Filter {d} to one value, or group by {d} to get one "
+                "row each.",
             )
     # Weeks and the running total's own dimensions are handled above, each with its note: the week is let through
     # the non-additive check only when the query holds it or the sum across weeks above is worked out with its note.
@@ -491,18 +483,16 @@ def compile_metric(
             # The running-total path reads raw columns; it can't read a row once per value it holds.
             raise QueryRefused(
                 "multi_valued_running_total",
-                "This figure is a running total, which is read at one value a row, and "
-                f"{'; '.join(_dimension_words(dims[g]) for g in multi_grouped)} holds several values a row. Ask "
-                "without grouping by it, or filter it to the values you want.",
+                f"{metric.name} is a running total, which is read at one value a row, and {', '.join(multi_grouped)} "
+                "holds several values a row. Ask without grouping by it, or filter it to the values you want.",
             )
         banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
         if banded:
             # The running-total path reads raw columns; grouping a banded one there would answer in single values.
             raise QueryRefused(
                 "banded_running_total",
-                "This figure is a running total, which can't be grouped into the declared groups of "
-                f"{'; '.join(_dimension_words(dims[b]) for b in banded)}. Ask without grouping or filtering by "
-                "those groups.",
+                f"{metric.name} is a running total, which can't be grouped into the declared groups of "
+                f"{', '.join(banded)}. Ask without grouping or filtering by {', '.join(banded)}.",
             )
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
@@ -1112,13 +1102,11 @@ def _compile_cumulative(
     if tname is None:
         raise QueryRefused(
             "needs_period",
-            "This figure is a running total read once per period, and this source has no period to read it by.",
+            f"{metric.name} is a running total read once per period, and this source has no period to read it by.",
         )
     if tname == metric.order_by:
         raise QueryRefused(
-            "needs_period",
-            f"This running total can't be grouped by {_dimension_words(sem.dimension(tname))}: it is the order the "
-            "total runs along within each period. Ask for one period at a time.",
+            "needs_period", f"{metric.name} can't be grouped by {tname}, the within-period order."
         )
     # A running total is read once per group (place, condition, period). Asked for several at once, each group's
     # figure is read on its own, then they are added up, with a note (ADR 0018).
