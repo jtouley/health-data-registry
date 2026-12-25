@@ -581,15 +581,15 @@ def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
     # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group; 0.6.0 drops the
-    # always-empty age-adjusted cumulative series
-    assert reg.get("cdc_respnet").semantic.version == "0.6.0"
+    # always-empty age-adjusted cumulative series; 0.7.0: data_findings
+    assert reg.get("cdc_respnet").semantic.version == "0.7.0"
     assert (
         reg.get("cdc_haicviz_cdi").semantic.version == "0.6.0"
     )  # 0.4.0: a series per patient group; 0.5.0: grain; 0.6.0: condition synonyms
     # 0.3.0: weeks non-additive, '-' never 0 (#173); 0.4.0: sums across weeks qualified, not refused (#226);
     # 0.5.0: condition synonyms, after 0.3.1's grains; 0.6.0: 0.4.0's changes merged on top of 0.5.0; 0.6.1: a
     # dimension description (#299); 0.6.2: a declared publication stage (#903); 0.7.0: constraint_notes
-    assert reg.get("cdc_nndss_weekly").semantic.version == "0.7.0"
+    assert reg.get("cdc_nndss_weekly").semantic.version == "0.8.0"
     # 0.2.0: declared time grain; detroit_dhd_epi_annual 0.2.1: a sum with a suppressed row gives the reported
     # rows' sum (#226)
     assert (

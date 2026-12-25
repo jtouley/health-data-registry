@@ -23,6 +23,7 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline, derived_marts
+from health_data_registry.data_findings import LOAD_RESULTS, other_notes, said_of
 from health_data_registry.period_status import (
     PART_YEAR,
     PART_YEARS,
@@ -2830,6 +2831,10 @@ class Engine:
 
     def _origin_label(self, ds: Dataset, m: Manifest | None) -> str:
         if m is not None:
+            if m.snapshot_id.startswith("saved-"):
+                return (
+                    f"the registry's saved copy, read from {ds.entry.publisher} at {m.retrieved_at[:16]} UTC"
+                )
             return {
                 "lake": "the local lake (a maintainer's copy)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
@@ -2844,10 +2849,11 @@ class Engine:
                 if self.hub is not None
                 else "not loaded yet: no open data hub is configured (HDR_HUB)"
             )
+        saved = "not loaded yet: the registry's saved copy where there is one"
         return (
-            f"{ds.entry.publisher}, read live when asked (never published)"
+            f"{saved}, otherwise {ds.entry.publisher}, read live when asked (never published)"
             if self.fetch_at_run_time
-            else "not available: reading this publisher live is turned off"
+            else f"{saved}; reading this publisher live is turned off"
         )
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
@@ -2873,7 +2879,9 @@ class Engine:
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
             "build_manifest_sha256": m.build_manifest_sha256 if m else None,
-            "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
+            "quality": {k: v for k, v in m.quality.items() if k != LOAD_RESULTS}
+            if m and m.quality
+            else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,
                 hub_url=self.hub.url.split("@")[0]
@@ -3129,7 +3137,8 @@ class Engine:
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
             m = self.manifests[i]
-            printed = list(m.notes) if m.origin in ("publisher", "private") else []
+            printed = other_notes(m) if m.origin in ("publisher", "private") else []
+            printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
             caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
             caveats += [f"{i}: {n}" for n in standing_notes(ds)]
@@ -3312,7 +3321,7 @@ def envelope(
     method: str,
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints the copy's own notes below
     notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
@@ -3328,7 +3337,9 @@ def envelope(
             notes.insert(0, blocked)
         if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
             notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
+    notes = (
+        other_notes(m) + said_of(ds, m) + notes
+    )  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,

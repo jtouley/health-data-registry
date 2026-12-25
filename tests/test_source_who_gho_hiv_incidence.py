@@ -229,7 +229,7 @@ def test_a_failed_check_reaches_the_series_answer(tmp_path: Path) -> None:
     assert (2024, -1.0) in [(r["year"], r["value"]) for r in _table(out)]  # shown as WHO published it
     assert isinstance(out, dict)
     notes = " ".join(out["notes"])
-    assert "A data check on this source failed" in notes and "never negative" in notes
+    assert "In the copy of WHO's file read here" in notes and "data check" not in notes
 
 
 def test_a_row_without_a_sex_is_kept_and_its_check_fails() -> None:

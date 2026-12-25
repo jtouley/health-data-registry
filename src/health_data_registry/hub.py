@@ -21,8 +21,9 @@ Where the server reads each source from (query.Engine decides, in this order):
    (ADR 0026). The text is the one contracts/_history keeps, else the release's own copy (contract.odcs.yaml beside
    the data), read only when its sha256 is the one the release manifest records.
    No token is needed for a public dataset.
-3. A restricted source (licence.redistribution false, e.g. WHO GHO): served live by live.py, fetched from the
-   publisher per request, held in memory only for a few minutes, and never written to disk.
+3. A restricted source (licence.redistribution false, e.g. WHO GHO): answered from its privately
+   saved tables (kept_live.py), else fetched from the publisher by live.py and held in memory only for a few
+   minutes; the publisher's raw data is never written to disk.
 
 The cache lives at $HDR_CACHE (default ~/.cache/health-data-registry). Clients keep only normalised tables
 there; the publishers' raw bytes stay in the maintainers' lake.
@@ -54,6 +55,7 @@ from health_data_registry import deadline, golive
 from health_data_registry.build_manifest import BUILD_ID, SHA256, BuildManifestError, read_manifest
 from health_data_registry.contract_changes import ChangeConfigError, load_config
 from health_data_registry.contract_history import readable_from
+from health_data_registry.data_findings import LOAD_RESULTS
 from health_data_registry.publish import CONTRACT_FILE, HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -1022,7 +1024,11 @@ class Hub:
                     *([golive.kept_note(ds)] if kept else []),
                     *release_checks_note(ds, sm),
                 ],
-                "quality": dict(sm.get("quality") or {}),
+                # The release's dbt results, and those of the load itself, which answers read (data_findings.py).
+                "quality": {
+                    **(sm.get("quality") or {}),
+                    LOAD_RESULTS: list((snap.get("quality") or {}).get("results") or ()),
+                },
                 "build_id": build_id,
                 "build_manifest_sha256": build_sha,
             }
