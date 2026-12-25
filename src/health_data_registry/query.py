@@ -57,6 +57,7 @@ from health_data_registry.sql_guard import (
     harden,
     run_guarded,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
@@ -251,10 +252,6 @@ class QueryRefused(ValueError):
         super().__init__(message)
         self.code = code
         self.next_step = next_step or next_step_for(code)
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:

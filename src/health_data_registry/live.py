@@ -37,6 +37,7 @@ from health_data_registry import geo, history
 from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_compiled
 from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
@@ -612,10 +613,6 @@ class LiveProvenance:
 def live_provenance(manifest: Manifest) -> LiveProvenance:
     """The provenance every row of a live read carries: its snapshot id and every raw sha256."""
     return LiveProvenance(manifest.snapshot_id, tuple(manifest.raw_sha256))
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def run_models(

@@ -107,6 +107,7 @@ from health_data_registry.registry import (
     visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import (
     period_mark_sql,
     problem_select,
@@ -2163,10 +2164,6 @@ _SELECT, _FROM = "select ", " from "
 def _select(columns: str, source: str, tail: str = "") -> str:
     """One SELECT of quoted contract identifiers over a dbt ref or a CTE name (generated, never user input)."""
     return _SELECT + columns + _FROM + source + tail
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:

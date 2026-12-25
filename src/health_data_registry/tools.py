@@ -43,7 +43,6 @@ from health_data_registry.query import (
     SQL_NEXT_STEPS,
     Engine,
     QueryRefused,
-    _q,
     breakdown_notes,
     measure_flag,
     next_step_for,
@@ -74,6 +73,7 @@ from health_data_registry.registry import (
     standing_notes,
     unconfirmed_notes,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
