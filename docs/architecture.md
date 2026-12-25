@@ -179,6 +179,7 @@ GBD never enters this flow; it is reached through the IHME connector ([ADR 0004]
 | Where | What |
 |---|---|
 | Scheduled job (weekly) | `refresh --all` for redistributable sources; contract checks; a PR when a source changes shape |
-| CI (every PR, nightly) | `make check`, contract and metamorphic tests; nightly freshness check against each contract |
+| CI (every PR, nightly) | lint, types, the tests, the dbt build on the synthetic fixtures |
+| Other scheduled jobs | The live publisher checks (nightly), and the crawls, the saved-document watch and the rest: [docs/dev/automation.md](dev/automation.md) lists each with its time |
 | Release | The held-out blind evaluation, once; the release bar is at most 2% wrong among answered and at least 80% right among answerable |
 | User's machine | `health-data-registry serve` over stdio; `refresh` into the user's own lake; no telemetry |
