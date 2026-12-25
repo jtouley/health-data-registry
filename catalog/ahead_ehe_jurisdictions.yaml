@@ -22,8 +22,9 @@ licence:
   # "license": "https://creativecommons.org/publicdomain/zero/1.0/", creator U.S. Department of Health and Human
   # Services (Office of Infectious Disease and HIV/AIDS Policy). Its PrEP numerators are estimated from IQVIA
   # pharmacy data (note XIV.b), and whether CC0 covers republishing them is not confirmed. Until a maintainer
-  # decides, the source is read live from AHEAD per question and never stored or published (ADR 0009; the
-  # maintainer's ask that new sources stay private): every catalog entry is hosted exactly when its licence allows
+  # decides, the source is answered from privately saved tables, else read live from AHEAD; its raw data is
+  # never stored and nothing is published (ADR 0009; the maintainer's ask that new sources stay private): every
+  # catalog entry is hosted exactly when its licence allows
   # redistribution, so "stored but not hosted" is not a tier. A reviewed change sets redistribution: true and
   # hosting: public once CC0 is confirmed to cover the PrEP counts.
   id: cc0-iqvia-terms-pending

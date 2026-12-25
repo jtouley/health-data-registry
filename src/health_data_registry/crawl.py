@@ -1,8 +1,8 @@
 """Fetch one catalogued source from its publisher into a lake: every attempt logged, raw bytes kept, one snapshot.
 
 Used by `health-data-registry refresh` / `fetch` (the maintainers' lake) and by the server for sources whose
-nothing else: a source whose licence forbids redistribution (WHO GHO) is never written to any lake; the server
-reads it live (live.py).
+nothing else: a source whose licence forbids redistribution (WHO GHO) is never written to the public lake; the
+server answers from its privately saved tables (kept_live.py) or reads it live (live.py).
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ TABLEAU_DATA = "/bootstrapSession/"
 
 
 class LiveOnly(ValueError):
-    """The source's terms forbid storing it; the server reads it live instead."""
+    """The source's terms forbid publishing a copy, so it is never refreshed into the public lake."""
 
 
 class PrivateTier(LiveOnly):
@@ -1120,8 +1120,9 @@ def refresh_dataset(
         )
     if not ds.entry.licence.redistribution:
         raise LiveOnly(
-            f"{ds.id} is read live from {ds.entry.publisher} only: its terms ({ds.entry.licence.id}) attach to "
-            "anything derived, so no copy is ever stored"
+            f"{ds.id} is read live from {ds.entry.publisher}, not refreshed into the public lake: its terms "
+            f"({ds.entry.licence.id}) don't allow us to publish a copy (keep-live.yml saves its processed tables "
+            "privately)"
         )
     lake.mkdir(parents=True, exist_ok=True)
     streaks = FailureStreaks(lake)
@@ -1242,7 +1243,7 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     Raises when the load can't answer a request the current catalog entry makes, a check fails, a saved fetch is
     left unread, or the raw-layer records come out differently (hard rule 15: that needs a new pull)."""
     if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
-        raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+        raise CantRebuild(f"{ds.id}: it has no load in the public lake to read again")
     if getattr(ds.entry.source.config(), "listing", None) is not None:
         # A listing paces itself item by item whatever answers it (listing.py), so it would sleep through a replay.
         raise CantRebuild(f"{ds.id}: a listing is read page by page by its own crawl, so it isn't read again")
