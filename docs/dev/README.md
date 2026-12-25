@@ -743,8 +743,9 @@ live-only sources included, whose models run in memory on each live read:
   with the `level` column; time with its `grain`; condition on the catalog's condition column, time on the
   semantic model's time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked
   declaration, not a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a
-  warning-level test), never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each
-  derivation and synthetic rows in `tests/fixtures/transform/`. It keeps every row with its flag and what it
+  warning-level test), never a `primaryKey`, until a maintainer confirms it. Add synthetic rows in
+  `tests/fixtures/transform/`, and dbt unit tests for logic of the source's own (a derivation of a new kind, a
+  hand-written model, a staging extension). It keeps every row with its flag and what it
   means, marks total rows and never sums them, and keeps published uncertainty ranges
   ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
 
@@ -753,8 +754,11 @@ declared in the source's own catalog entry, with its reason: `dbt_models: {statu
 reason: ...}` while the models are on their way (the test fails once they exist, so the entry is removed), or
 `status: exempt` for a maintainer's decision that the source never gets them.
 
-Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests for a new source go in
-their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
+A plain source needs no dbt unit test: `tests/test_every_source_read.py` reads every stored source's fixture through
+its staging, intermediate and mart SQL, and checks cell types, row counts, `published` statuses and total rows.
+
+Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests, where a source needs them,
+go in their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
 `total_rows_<id>.yml`), so source pull requests running side by side don't edit one shared file;
 `staging_typing.yml` keeps the tests written before this layout. A contract merges only after a maintainer reviews it
 against the publisher's documentation. The maintainer records that review with `health-data-registry decide review`
