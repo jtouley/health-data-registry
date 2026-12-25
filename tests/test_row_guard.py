@@ -455,7 +455,7 @@ def test_every_sources_fixture_records_pass_the_guard() -> None:
             tables.append((f"{ds.id} (staged)", sorted(made), []))
         for name, fields, held in tables:
             try:
-                check_grain(name, fields, held)
+                check_grain(name, fields, held, ds.entry.facility_id)
             except RowLevelRefused as e:
                 refused.append(str(e))
     assert checked > 100 and not refused, refused

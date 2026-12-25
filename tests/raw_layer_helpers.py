@@ -76,6 +76,7 @@ STORED = (
     "census_ansi_state",
     "census_county_pop",
     "census_state_pop_age",
+    "cms_hai_hospital",
     "cms_hai_national",
     "cms_hai_state",
     "hhs_hospital_capacity_facility",

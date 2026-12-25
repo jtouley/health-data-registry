@@ -927,6 +927,25 @@ class History(_Strict):
     blocked: str | None = Field(default=None, min_length=1)
 
 
+class FacilityGrain(_Strict):
+    """A source whose rows are facilities (hospitals), never people (ADR 0032): the row guard reads its address,
+    telephone, city and ZIP columns as the facility's own. A maintainer's reviewed declaration."""
+
+    # The publisher's facility ID column, by its published name (CMS: the certification number).
+    id_column: str
+
+    @field_validator("id_column")
+    @classmethod
+    def _not_a_person(cls, v: str) -> str:
+        from health_data_registry.adapters import row_guard  # it imports source_config, which imports this
+
+        if not v.strip() or row_guard.is_identifier(v) or row_guard.person_kind(v):
+            raise ValueError(
+                "facility_grain.id_column must name the facility's own ID, never a person's field"
+            )
+        return v
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -943,6 +962,7 @@ class CatalogEntry(_Strict):
     geography: list[str]
     shape: Shape
     grain: str
+    facility_grain: FacilityGrain | None = None
     refresh: Literal["daily", "weekly", "monthly", "quarterly", "annual", "irregular"]
     licence: Licence
     citation: str
@@ -984,6 +1004,10 @@ class CatalogEntry(_Strict):
     discontinued: Discontinued | None = None
     # Set only when the figures are read from another body's copy (CopyOf); every answer then says so.
     copy_of: CopyOf | None = None
+
+    @property
+    def facility_id(self) -> str | None:
+        return None if self.facility_grain is None else self.facility_grain.id_column
 
     @property
     def tier(self) -> Tier:

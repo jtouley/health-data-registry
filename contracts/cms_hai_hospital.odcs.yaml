@@ -1,0 +1,476 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cms_hai_hospital
+name: 'Healthcare Associated Infections - Hospital (CMS Care Compare): standardized infection ratios by hospital'
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'CMS''s hospital-level results for six healthcare-associated infection measures: each hospital''s standardized
+    infection ratio with its published confidence limits, observed and predicted infections and the device days, procedures
+    or patient days, for one 12-month reporting period.'
+  usage: Read one hospital (by CMS facility ID), one measure and one statistic. Read a SIR with its two limit rows. Never
+    average, add or pool SIRs.
+  limitations: 'CMS''s file also has Address and Telephone Number columns, the hospital''s own contact details. This
+    contract does not read them: they answer no clinical question, and one row is one hospital and one measure, never
+    a person. A row is where the hospital is, never where its patients live. One reporting period per release. Limits
+    sit on their own rows. The licence, the NHSN baseline and the confidence level are open questions.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cms.gov/provider-data/dataset/77hc-ibv8
+    description: Publisher dataset page (Provider Data Catalog)
+  - type: businessDefinition
+    url: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/77hc-ibv8
+    description: 'The dataset''s metadata record: title, release dates and the current file''s link (read 2026-12-25)'
+  - type: businessDefinition
+    url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+    description: CMS's Hospital downloadable database data dictionary (read 2026-12-11)
+  - type: businessDefinition
+    url: https://data.cms.gov/provider-data/dataset/y9us-9xdf
+    description: 'CMS''s Footnote Crosswalk: the text of each footnote code (read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf
+    description: 'CDC''s NHSN SIR guide: what an SIR is (read 2026-12-11)'
+context:
+  instructions: Healthcare-associated infection results for single hospitals, for one reporting period. For a state's
+    or the nation's ratio use cms_hai_state or cms_hai_national.
+servers:
+- id: data_cms_gov
+  server: data.cms.gov
+  type: api
+  location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/77hc-ibv8
+  description: The metadata record, which names the current CSV (Healthcare_Associated_Infections-Hospital.csv); the
+    metastore_url extension reads the link from it.
+schema:
+- name: cms_hai_hospital
+  physicalName: cms_hai_hospital
+  physicalType: table
+  logicalType: object
+  description: 'One row per hospital x Measure ID for one reporting period: 4,787 hospitals x 36 Measure IDs, 172,332
+    rows on 2026-12-25.'
+  dataGranularityDescription: facility_id x measure_id x reporting period
+  context:
+    instructions: Find one hospital by its CMS facility ID or full name and state, then read one measure's ratio with
+      its two limits.
+    constraints:
+    - id: not-available-is-not-zero
+      constraint: Do not read 'Not Available' as 0. The footnote says why there is no value.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cms.gov/provider-data/dataset/y9us-9xdf
+    - id: ratios-not-pooled
+      constraint: Do not average or add SIRs across hospitals, measures or periods without saying that the result is
+        not a SIR.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+    - id: same-name-is-not-same-hospital
+      constraint: Do not match a hospital by name alone; check its state and CMS facility ID.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+    verifiedStatements:
+    - question: What is the C. difficile standardized infection ratio at Sinai-Grace Hospital, with its limits?
+    - question: Which hospitals in Michigan does CMS mark worse than the national benchmark for CLABSI?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'No row totals others: each row is one hospital''s own figure. A SIR''s limit, count and denominator
+      rows describe it.'
+  - property: tableShape
+    value: estimate_table
+  - property: conformedDimensions
+    value:
+      place:
+        match: none
+        unresolved: A hospital is one building, not the place its patients live in.
+        column: state
+    description: A hospital reaches no place in dim_place.
+  - property: idDimensions
+    value:
+      condition: measure_name
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: end_date
+      provisionalFlag: null
+    description: 'The infection is named in the Measure Name (the bare name is the SIR; '': Lower/Upper Confidence Limit''
+      names its limits) and coded in the Measure ID (HAI_1 to HAI_6, then SIR, CILOWER or CIUPPER). NHSN''s surveillance
+      definitions are not in the file (see openQuestions). The period is the 12-month window from start_date to end_date,
+      named by its end date.'
+  quality:
+  - id: rows_raw_to_staging
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: staging
+      compare: raw
+    dimension: consistency
+    severity: error
+    description: 'Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact
+      structural fact of the generated staging model).'
+  - id: rows_staging_to_intermediate
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: intermediate
+      compare: staging
+    dimension: consistency
+    severity: error
+    description: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each staging
+      row (an exact structural fact).'
+  - id: load_within_refresh
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: load_within_sla
+      model: staging
+      sla: frequency
+    dimension: timeliness
+    severity: warn
+    description: 'The latest load is no older than the quarterly cadence in slaProperties frequency (CMS: ''Refreshed
+      quarterly''). It times our copy, not CMS''s release date, which is not stored yet (see openQuestions); a warning,
+      never a hold.'
+  - id: one_row_per_hospital_measure_and_period
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: One row per facility ID, Measure ID and reporting period (an exact structural fact of the file read
+      on 2026-12-25).
+    query: SELECT COUNT(*) FROM (SELECT facility_id, measure_id, start_date, end_date FROM {object} GROUP BY facility_id,
+      measure_id, start_date, end_date HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: limits_bracket_the_sir
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Where a hospital's SIR and both limits are published, the lower limit is at most the SIR and the SIR
+      at most the upper limit; CMS states no rule, so a warning.
+    query: SELECT COUNT(*) FROM {object} s JOIN {object} lo ON lo.facility_id = s.facility_id AND lo.start_date = s.start_date
+      AND lo.end_date = s.end_date AND lo.measure_id = replace(s.measure_id, '_SIR', '_CILOWER') JOIN {object} hi ON
+      hi.facility_id = s.facility_id AND hi.start_date = s.start_date AND hi.end_date = s.end_date AND hi.measure_id
+      = replace(s.measure_id, '_SIR', '_CIUPPER') WHERE regexp_full_match(s.measure_id, 'HAI_[0-9]+_SIR') AND (lo.score
+      > s.score OR s.score > hi.score)
+    mustBe: 0
+  properties:
+  - name: facility_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: CMS's facility ID (CMS Certification Number), which tells hospitals of one name apart. Kept as text.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Facility ID
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: facility_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The hospital''s name as CMS writes it. Not unique: several hospitals share a name.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Facility Name
+  - name: hospital
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Added beside CMS''s fields: the hospital''s name, a comma and its state, so hospitals of one name in
+      different states are told apart.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hospital
+  - name: city_town
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The city or town of the hospital's address.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: City/Town
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code of the hospital's address, as text.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ZIP Code
+  - name: county_parish
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The county or parish of the hospital's address.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: County/Parish
+  - name: state
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The hospital's state or territory postal code, as CMS writes it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: State
+  - name: measure_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: 'CMS''s code for the measure and statistic: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery,
+      HAI_4 SSI after abdominal hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER, CIUPPER,
+      DOPC (device days, procedures or patient days), ELIGCASES (predicted infections) or NUMERATOR (observed infections).'
+    enum:
+    - value: HAI_1_CILOWER
+    - value: HAI_1_CIUPPER
+    - value: HAI_1_DOPC
+    - value: HAI_1_ELIGCASES
+    - value: HAI_1_NUMERATOR
+    - value: HAI_1_SIR
+    - value: HAI_2_CILOWER
+    - value: HAI_2_CIUPPER
+    - value: HAI_2_DOPC
+    - value: HAI_2_ELIGCASES
+    - value: HAI_2_NUMERATOR
+    - value: HAI_2_SIR
+    - value: HAI_3_CILOWER
+    - value: HAI_3_CIUPPER
+    - value: HAI_3_DOPC
+    - value: HAI_3_ELIGCASES
+    - value: HAI_3_NUMERATOR
+    - value: HAI_3_SIR
+    - value: HAI_4_CILOWER
+    - value: HAI_4_CIUPPER
+    - value: HAI_4_DOPC
+    - value: HAI_4_ELIGCASES
+    - value: HAI_4_NUMERATOR
+    - value: HAI_4_SIR
+    - value: HAI_5_CILOWER
+    - value: HAI_5_CIUPPER
+    - value: HAI_5_DOPC
+    - value: HAI_5_ELIGCASES
+    - value: HAI_5_NUMERATOR
+    - value: HAI_5_SIR
+    - value: HAI_6_CILOWER
+    - value: HAI_6_CIUPPER
+    - value: HAI_6_DOPC
+    - value: HAI_6_ELIGCASES
+    - value: HAI_6_NUMERATOR
+    - value: HAI_6_SIR
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Measure ID
+  - name: measure_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'CMS''s name for the measure and statistic, exactly as published; the bare infection name (or with '':
+      SIR'') is the ratio.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Measure Name
+  - name: compared_to_national
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'CMS''s comparison of the hospital''s ratio with the national benchmark: ''Better than the National
+      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Compared to National
+  - name: score
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The published value of the row''s statistic (by Measure ID): the ratio, a confidence limit, observed
+      or predicted infections, or the device days, procedures or patient days. Empty where CMS wrote ''Not Available'',
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Score
+    - property: unit
+      value: 'by Measure ID: ratio, infections, days or procedures'
+    - property: missingCodes
+      value:
+      - Not Available
+    - property: measureMeaning
+      value:
+        is: CMS's published value of one statistic of one hospital's infection measure, told apart by Measure ID.
+        isNot: Not a rate per patient-day or person on a SIR row, and never averaged or added across hospitals, measures
+          or periods.
+    quality:
+    - id: score_not_negative
+      type: custom
+      engine: dbt-expectations
+      implementation:
+        check: values_between
+        model: staging
+        min: 0
+      dimension: conformity
+      severity: error
+      description: A ratio of infection counts and its limits, so never below zero (an exact structural fact of a ratio
+        of counts).
+  - name: footnote
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CMS''s footnote code for the row, kept as published (empty for none): it says why a value is missing
+      or how to read it. The meanings are quoted from CMS''s Footnote Crosswalk.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Footnote
+    - property: flagFor
+      value: score
+    - property: flagCodes
+      value:
+        '3': Results are based on a shorter time period than required. (CMS Footnote Crosswalk, footnote 3)
+        '5': Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)
+        '8': The lower limit of the confidence interval cannot be calculated if the number of observed infections equals
+          zero. (CMS Footnote Crosswalk, footnote 8)
+        '12': This measure does not apply to this hospital for this reporting period. (CMS Footnote Crosswalk, footnote
+          12)
+        '13': Results cannot be calculated for this reporting period. (CMS Footnote Crosswalk, footnote 13)
+        '19': Data are shown only for hospitals that participate in the Inpatient Quality Reporting (IQR) and Outpatient
+          Quality Reporting (OQR) programs. (CMS Footnote Crosswalk, footnote 19)
+        '29': This measure was calculated using partial performance period data due to a CMS-approved exception. (CMS
+          Footnote Crosswalk, footnote 29)
+        3, 13: Results are based on a shorter time period than required. Results cannot be calculated for this reporting
+          period. (CMS Footnote Crosswalk, footnotes 3, 13)
+        13, 29: Results cannot be calculated for this reporting period. This measure was calculated using partial performance
+          period data due to a CMS-approved exception. (CMS Footnote Crosswalk, footnotes 13, 29)
+        3, 29: Results are based on a shorter time period than required. This measure was calculated using partial performance
+          period data due to a CMS-approved exception. (CMS Footnote Crosswalk, footnotes 3, 29)
+        3, 13, 29: Results are based on a shorter time period than required. Results cannot be calculated for this reporting
+          period. This measure was calculated using partial performance period data due to a CMS-approved exception.
+          (CMS Footnote Crosswalk, footnotes 3, 13, 29)
+      description: The codes in the hospital file on 2026-12-25, with CMS's Footnote Crosswalk words; combined codes
+        are written with commas. A new code is kept as published and reported.
+  - name: start_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: First day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw layer
+      keeps CMS's text).
+    examples:
+    - 01/01/2025
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Start Date
+    - property: dateFormat
+      value: '%m/%d/%Y'
+  - name: end_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    description: Last day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw layer
+      keeps CMS's text). The period is named by it.
+    examples:
+    - 12/31/2025
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: End Date
+    - property: dateFormat
+      value: '%m/%d/%Y'
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Added by the adapter, not by CMS: the address of the file this row was read from (the link CMS''s metadata
+      named at the time).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Added by the adapter, not by CMS: the sha256 fingerprint of the file''s raw bytes, as kept in the lake''s
+      raw store.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: 'Added by the adapter, not by CMS: when the file was fetched (UTC).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+slaProperties:
+- property: frequency
+  value: 3
+  unit: m
+  driver: analytics
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: citation
+  value: Centers for Medicare & Medicaid Services. Healthcare Associated Infections - Hospital. Provider Data Catalog.
+    https://data.cms.gov/provider-data/dataset/77hc-ibv8
+- property: refresh
+  value: quarterly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: 'Each refresh stores the complete file as a dated, append-only load: CMS replaces the file each quarter
+    with the next 12-month period, so each load keeps its own period, and successive loads are the only history this
+    source has.'
+- property: geographyBasis
+  value: the hospital's address; a hospital's patients may live anywhere, so rows are not keyed to GBD or census places
+- property: unreliableRule
+  value:
+    kind: none
+    description: CMS writes 'Not Available' with a footnote where it publishes no value; the value is empty here.
+- property: openQuestions
+  value:
+  - 'Licence: the dataset''s metadata names no licence. CMS''s API FAQ on data.cms.gov says works of the U.S. Government
+    are public domain and ''some datasets may have license agreements restricting the use of the data''. public-domain-us-federal
+    assumed; maintainer to confirm.'
+  - 'Baseline: which NHSN baseline (2015 or 2022) the predicted infections for this period use is not stated in the file
+    or the data dictionary. SIRs on different baselines are not comparable, so a trend across releases needs this answered.'
+  - 'Confidence limits: the confidence level (95%?) and method are not stated in the file or the data dictionary. They
+    are kept and called ''confidence limits'', as CMS names them.'
+  - NHSN's surveillance definitions are not in the file.
+  - Some SIRs are based on a shorter period (footnote 3); how much shorter is not in the file.

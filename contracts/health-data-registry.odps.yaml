@@ -705,6 +705,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cms_hai_hospital
+    description: 'Each hospital''s healthcare-associated infection results (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period: standardized infection ratios with CMS''s confidence limits.'
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_hospital
+    customProperties:
+    - property: hosted
+      value: true
   - name: cms_hai_national
     description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
     type: tables

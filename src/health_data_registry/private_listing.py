@@ -311,7 +311,7 @@ def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, A
         return [], False
     pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(ck.listed_done().values()))
     name = f"{entry.id} ({entry.source.host})"
-    guarded = [guard_page(name, page) for page in pages]
+    guarded = [guard_page(name, page, facility_id=entry.facility_id) for page in pages]
     if flagged := [p for p in guarded if p.person_level]:
         raise RowLevelRefused(flagged[0].person_level)
     return records_of(guarded, year, entry.source.conference_name), ck.complete

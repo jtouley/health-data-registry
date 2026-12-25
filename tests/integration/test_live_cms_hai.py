@@ -1,4 +1,4 @@
-"""Live contract test for cms_hai_state and cms_hai_national (CMS Provider Data Catalog, data.cms.gov).
+"""Live contract test for cms_hai_state, cms_hai_national and cms_hai_hospital (CMS Provider Data Catalog, data.cms.gov).
 
 Reads each dataset the way a refresh does: the metadata record at the catalog's api_url, the link the metastore_url
 extension resolves from it, checked against the entry's own scope, and the CSV it names, all through the project's
@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from health_data_registry.adapters import pages
+from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 from health_data_registry.fetch import fetch
 from health_data_registry.registry import load_registry
 from health_data_registry.store import RawFetch
@@ -52,6 +53,11 @@ def _read(ds: str) -> tuple[list[str], Rows]:
 @pytest.fixture(scope="module")
 def state() -> tuple[list[str], Rows]:
     return _read("cms_hai_state")
+
+
+@pytest.fixture(scope="module")
+def hospital() -> tuple[list[str], Rows]:
+    return _read("cms_hai_hospital")
 
 
 @pytest.fixture(scope="module")
@@ -121,3 +127,19 @@ def test_national_one_sir_per_measure(national: Any) -> None:
     assert len(ids) == len(set(ids)) and set(ids) <= _enum("cms_hai_national", "measure_id")
     assert {r["Measure Name"] for r in rows} <= _labels("cms_hai_national")
     assert {r["Footnote"] for r in rows if r["Footnote"]} <= _flag_codes("cms_hai_national")
+
+
+def test_hospital_file_is_a_facility_table(hospital: tuple[list[str], Rows]) -> None:
+    """The declaration ADR 0032 rests on: the real file passes the row guard as one row per facility, and not
+    without the declaration; every contract field is served; one row per hospital and measure."""
+    header, rows = hospital
+    entry = load_registry().get("cms_hai_hospital").entry
+    check_grain("cms_hai_hospital", header, rows, entry.facility_id)
+    with pytest.raises(RowLevelRefused):
+        check_grain("cms_hai_hospital", header, rows)
+    _cat, con, _sem = _live.load("cms_hai_hospital")
+    # "hospital" is the column label_columns makes in staging: the name with its state.
+    named = [{**r, "hospital": f"{r['Facility Name']}, {r['State']}"} for r in rows]
+    _live.check_structure(con, named, [*header, "hospital"])
+    keys = [(r["Facility ID"], r["Measure ID"], r["Start Date"], r["End Date"]) for r in rows]
+    assert len(keys) == len(set(keys))

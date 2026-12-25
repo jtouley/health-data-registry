@@ -172,7 +172,7 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
-def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
+def guard_page(name: str, page: Page, *, live: bool = False, facility_id: str | None = None) -> Page:
     """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
     handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
 
@@ -185,7 +185,8 @@ def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
     try:
         for table in page.tables:
             check_grain(f"{name}: {table.name}", list(table.fields), table.rows)
-        check_grain(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records)
+        fields = list(dict.fromkeys(k for r in page.records for k in r))
+        check_grain(name, fields, page.records, facility_id)
     except RowLevelRefused as e:
         if live:
             raise
@@ -386,7 +387,7 @@ def pages(
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):
-        yield guard_page(name, page, live=live)
+        yield guard_page(name, page, live=live, facility_id=entry.facility_id)
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

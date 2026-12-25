@@ -1,0 +1,503 @@
+id: cms_hai_hospital
+title: 'Healthcare Associated Infections - Hospital (CMS Care Compare): standardized infection ratios by hospital'
+summary: 'Each hospital''s healthcare-associated infection results (CLABSI, CAUTI, SSI after colon surgery and abdominal
+  hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period: standardized infection ratios with CMS''s confidence
+  limits.'
+agency: CMS
+publisher: Centers for Medicare & Medicaid Services (CMS), Provider Data Catalog (Care Compare); measures developed by
+  CDC and collected through the National Healthcare Safety Network (NHSN)
+level: federal
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- hais_amr
+years:
+  start: 2025
+  end: null
+geography:
+- hospital
+shape: estimate_table
+grain: One row is one hospital, one healthcare-associated infection measure and one statistic of it (the standardized
+  infection ratio, a confidence limit, observed or predicted infections, or device days, procedures or patient days),
+  for CMS's 12-month reporting period, as CMS published it.
+refresh: quarterly
+facility_grain:
+  id_column: Facility ID
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://data.cms.gov/sites/default/files/2022-12/API%20Guide%20Formatted%201_2_0.pdf
+citation: Centers for Medicare & Medicaid Services. Healthcare Associated Infections - Hospital. Provider Data Catalog.
+  https://data.cms.gov/provider-data/dataset/77hc-ibv8 (accessed <retrieved_at>).
+apa:
+  author: Centers for Medicare & Medicaid Services
+source:
+  type: https_file
+  host: data.cms.gov
+  dataset: 77hc-ibv8
+  landing_url: https://data.cms.gov/provider-data/dataset/77hc-ibv8
+  api_url: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/77hc-ibv8
+  scope_paths:
+  - /provider-data/sites/default/files/resources/[0-9a-f]{32}_[0-9]{10}/Healthcare_Associated_Infections-Hospital\.csv
+  extensions:
+  - name: metastore_url
+    hook: resolve
+    args:
+      dataset_id: 77hc-ibv8
+      media_type: text/csv
+      file_name: Healthcare_Associated_Infections-Hospital.csv
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        hospital:
+        - when:
+            Facility Name: (.+)
+            State: AK
+          from: Facility Name
+          then: \1, AK
+        - when:
+            Facility Name: (.+)
+            State: AL
+          from: Facility Name
+          then: \1, AL
+        - when:
+            Facility Name: (.+)
+            State: AR
+          from: Facility Name
+          then: \1, AR
+        - when:
+            Facility Name: (.+)
+            State: AS
+          from: Facility Name
+          then: \1, AS
+        - when:
+            Facility Name: (.+)
+            State: AZ
+          from: Facility Name
+          then: \1, AZ
+        - when:
+            Facility Name: (.+)
+            State: CA
+          from: Facility Name
+          then: \1, CA
+        - when:
+            Facility Name: (.+)
+            State: CO
+          from: Facility Name
+          then: \1, CO
+        - when:
+            Facility Name: (.+)
+            State: CT
+          from: Facility Name
+          then: \1, CT
+        - when:
+            Facility Name: (.+)
+            State: DC
+          from: Facility Name
+          then: \1, DC
+        - when:
+            Facility Name: (.+)
+            State: DE
+          from: Facility Name
+          then: \1, DE
+        - when:
+            Facility Name: (.+)
+            State: FL
+          from: Facility Name
+          then: \1, FL
+        - when:
+            Facility Name: (.+)
+            State: GA
+          from: Facility Name
+          then: \1, GA
+        - when:
+            Facility Name: (.+)
+            State: GU
+          from: Facility Name
+          then: \1, GU
+        - when:
+            Facility Name: (.+)
+            State: HI
+          from: Facility Name
+          then: \1, HI
+        - when:
+            Facility Name: (.+)
+            State: IA
+          from: Facility Name
+          then: \1, IA
+        - when:
+            Facility Name: (.+)
+            State: ID
+          from: Facility Name
+          then: \1, ID
+        - when:
+            Facility Name: (.+)
+            State: IL
+          from: Facility Name
+          then: \1, IL
+        - when:
+            Facility Name: (.+)
+            State: IN
+          from: Facility Name
+          then: \1, IN
+        - when:
+            Facility Name: (.+)
+            State: KS
+          from: Facility Name
+          then: \1, KS
+        - when:
+            Facility Name: (.+)
+            State: KY
+          from: Facility Name
+          then: \1, KY
+        - when:
+            Facility Name: (.+)
+            State: LA
+          from: Facility Name
+          then: \1, LA
+        - when:
+            Facility Name: (.+)
+            State: MA
+          from: Facility Name
+          then: \1, MA
+        - when:
+            Facility Name: (.+)
+            State: MD
+          from: Facility Name
+          then: \1, MD
+        - when:
+            Facility Name: (.+)
+            State: ME
+          from: Facility Name
+          then: \1, ME
+        - when:
+            Facility Name: (.+)
+            State: MI
+          from: Facility Name
+          then: \1, MI
+        - when:
+            Facility Name: (.+)
+            State: MN
+          from: Facility Name
+          then: \1, MN
+        - when:
+            Facility Name: (.+)
+            State: MO
+          from: Facility Name
+          then: \1, MO
+        - when:
+            Facility Name: (.+)
+            State: MP
+          from: Facility Name
+          then: \1, MP
+        - when:
+            Facility Name: (.+)
+            State: MS
+          from: Facility Name
+          then: \1, MS
+        - when:
+            Facility Name: (.+)
+            State: MT
+          from: Facility Name
+          then: \1, MT
+        - when:
+            Facility Name: (.+)
+            State: NC
+          from: Facility Name
+          then: \1, NC
+        - when:
+            Facility Name: (.+)
+            State: ND
+          from: Facility Name
+          then: \1, ND
+        - when:
+            Facility Name: (.+)
+            State: NE
+          from: Facility Name
+          then: \1, NE
+        - when:
+            Facility Name: (.+)
+            State: NH
+          from: Facility Name
+          then: \1, NH
+        - when:
+            Facility Name: (.+)
+            State: NJ
+          from: Facility Name
+          then: \1, NJ
+        - when:
+            Facility Name: (.+)
+            State: NM
+          from: Facility Name
+          then: \1, NM
+        - when:
+            Facility Name: (.+)
+            State: NV
+          from: Facility Name
+          then: \1, NV
+        - when:
+            Facility Name: (.+)
+            State: NY
+          from: Facility Name
+          then: \1, NY
+        - when:
+            Facility Name: (.+)
+            State: OH
+          from: Facility Name
+          then: \1, OH
+        - when:
+            Facility Name: (.+)
+            State: OK
+          from: Facility Name
+          then: \1, OK
+        - when:
+            Facility Name: (.+)
+            State: OR
+          from: Facility Name
+          then: \1, OR
+        - when:
+            Facility Name: (.+)
+            State: PA
+          from: Facility Name
+          then: \1, PA
+        - when:
+            Facility Name: (.+)
+            State: PR
+          from: Facility Name
+          then: \1, PR
+        - when:
+            Facility Name: (.+)
+            State: RI
+          from: Facility Name
+          then: \1, RI
+        - when:
+            Facility Name: (.+)
+            State: SC
+          from: Facility Name
+          then: \1, SC
+        - when:
+            Facility Name: (.+)
+            State: SD
+          from: Facility Name
+          then: \1, SD
+        - when:
+            Facility Name: (.+)
+            State: TN
+          from: Facility Name
+          then: \1, TN
+        - when:
+            Facility Name: (.+)
+            State: TX
+          from: Facility Name
+          then: \1, TX
+        - when:
+            Facility Name: (.+)
+            State: UT
+          from: Facility Name
+          then: \1, UT
+        - when:
+            Facility Name: (.+)
+            State: VA
+          from: Facility Name
+          then: \1, VA
+        - when:
+            Facility Name: (.+)
+            State: VI
+          from: Facility Name
+          then: \1, VI
+        - when:
+            Facility Name: (.+)
+            State: VT
+          from: Facility Name
+          then: \1, VT
+        - when:
+            Facility Name: (.+)
+            State: WA
+          from: Facility Name
+          then: \1, WA
+        - when:
+            Facility Name: (.+)
+            State: WI
+          from: Facility Name
+          then: \1, WI
+        - when:
+            Facility Name: (.+)
+            State: WV
+          from: Facility Name
+          then: \1, WV
+        - when:
+            Facility Name: (.+)
+            State: WY
+          from: Facility Name
+          then: \1, WY
+  https_file:
+    format: csv
+    max_rows: 400000
+codebook_url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+caveats:
+- 'A standardized infection ratio (SIR) is observed infections divided by the infections CDC''s NHSN models predict for
+  that hospital (CDC''s NHSN SIR guide). Above 1.0: more infections than predicted; below 1.0: fewer. It is not a rate
+  or a count.'
+- CMS publishes each SIR's lower and upper confidence limits, the observed and predicted infections and the device days,
+  procedures or patient days as separate rows of the same hospital and measure. The observed counts and the denominators
+  are read with query_sql.
+- '''Not Available'' is CMS''s text where a value isn''t published (78,690 of 172,332 rows on 2026-12-25); the footnote
+  says why. It is never a zero.'
+- 'Each hospital is named with its state (for example ''... HOSPITAL, MI''), added beside CMS''s own name. 28 hospitals
+  share a name even within one state, so one answer can hold two hospitals: query_sql with the CMS facility ID tells
+  them apart.'
+- One 12-month reporting period per release (01/01/2025 to 12/31/2025 on 2026-12-25), refreshed quarterly. A trend needs
+  successive releases.
+- CLABSI and CAUTI cover ICUs and select wards. SSI covers colon surgery and abdominal hysterectomy only. MRSA and C.
+  difficile are laboratory-identified events.
+- A row is where the hospital is, never where its patients live, and is never a figure for its city, county or state.
+  SIRs are never averaged or added across hospitals.
+- CMS's file also has each hospital's street address and telephone number. They answer no clinical question and are not
+  read; one row is one hospital and one measure, never a patient.
+gbd:
+  location_column: null
+  causes:
+  - condition: Clostridium Difficile (C.Diff) SIR
+    cause: Diarrheal diseases
+    pathogen: Clostridium difficile
+  - condition: MRSA Bacteremia SIR
+    cause: Other infectious diseases
+    pathogen: Staphylococcus aureus
+conditions:
+  dimension: measure
+  source: CMS's own Measure Name values, as published in Healthcare_Associated_Infections-Hospital.csv (Provider Data
+    Catalog 77hc-ibv8, read 25 Dec 2026). The bare name is the standardized infection ratio; other names are that ratio's
+    limits, counts and denominators.
+  labels:
+  - Catheter Associated Urinary Tract Infections (ICU + select Wards)
+  - 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Lower Confidence Limit'
+  - 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Number of Urinary Catheter Days'
+  - 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Observed Cases'
+  - 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Predicted Cases'
+  - 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Upper Confidence Limit'
+  - Central Line Associated Bloodstream Infection (ICU + select Wards)
+  - 'Central Line Associated Bloodstream Infection (ICU + select Wards): Lower Confidence Limit'
+  - 'Central Line Associated Bloodstream Infection (ICU + select Wards): Observed Cases'
+  - 'Central Line Associated Bloodstream Infection (ICU + select Wards): Predicted Cases'
+  - 'Central Line Associated Bloodstream Infection (ICU + select Wards): Upper Confidence Limit'
+  - 'Central Line Associated Bloodstream Infection: Number of Device Days'
+  - Clostridium Difficile (C.Diff)
+  - 'Clostridium Difficile (C.Diff): Lower Confidence Limit'
+  - 'Clostridium Difficile (C.Diff): Observed Cases'
+  - 'Clostridium Difficile (C.Diff): Patient Days'
+  - 'Clostridium Difficile (C.Diff): Predicted Cases'
+  - 'Clostridium Difficile (C.Diff): Upper Confidence Limit'
+  - MRSA Bacteremia
+  - 'MRSA Bacteremia: Lower Confidence Limit'
+  - 'MRSA Bacteremia: Observed Cases'
+  - 'MRSA Bacteremia: Patient Days'
+  - 'MRSA Bacteremia: Predicted Cases'
+  - 'MRSA Bacteremia: Upper Confidence Limit'
+  - SSI - Abdominal Hysterectomy
+  - 'SSI - Abdominal Hysterectomy: Lower Confidence Limit'
+  - 'SSI - Abdominal Hysterectomy: Number of Procedures'
+  - 'SSI - Abdominal Hysterectomy: Observed Cases'
+  - 'SSI - Abdominal Hysterectomy: Predicted Cases'
+  - 'SSI - Abdominal Hysterectomy: Upper Confidence Limit'
+  - SSI - Colon Surgery
+  - 'SSI - Colon Surgery: Lower Confidence Limit'
+  - 'SSI - Colon Surgery: Number of Procedures'
+  - 'SSI - Colon Surgery: Observed Cases'
+  - 'SSI - Colon Surgery: Predicted Cases'
+  - 'SSI - Colon Surgery: Upper Confidence Limit'
+  aliases:
+  - alias: CLABSI
+    label: Central Line Associated Bloodstream Infection (ICU + select Wards)
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Central line-associated bloodstream infections (CLABSI) in ICUs and select wards (alternate Measure ID: HAI_1_SIR)'';
+      read 2026-12-11)'
+    review: publisher_codebook
+  - alias: central line-associated bloodstream infection
+    label: Central Line Associated Bloodstream Infection (ICU + select Wards)
+    source: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      ('Central line-associated bloodstream infections (CLABSI) in ICUs and select wards'; read 2026-12-11)
+    review: publisher_codebook
+  - alias: CAUTI
+    label: Catheter Associated Urinary Tract Infections (ICU + select Wards)
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards (alternate Measure ID: HAI_2_SIR)'';
+      read 2026-12-11)'
+    review: publisher_codebook
+  - alias: catheter-associated urinary tract infection
+    label: Catheter Associated Urinary Tract Infections (ICU + select Wards)
+    source: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      ('Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards'; read 2026-12-11)
+    review: publisher_codebook
+  - alias: 'SSI: Colon'
+    label: SSI - Colon Surgery
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Surgical Site Infection from colon surgery (SSI: Colon) (alternate Measure ID: HAI_3_SIR)''; read 2026-12-11)'
+    review: publisher_codebook
+  - alias: surgical site infection from colon surgery
+    label: SSI - Colon Surgery
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Surgical Site Infection from colon surgery (SSI: Colon)''; read 2026-12-11)'
+    review: publisher_codebook
+  - alias: 'SSI: Hysterectomy'
+    label: SSI - Abdominal Hysterectomy
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy) (alternate Measure ID: HAI_4_SIR)'';
+      read 2026-12-11)'
+    review: publisher_codebook
+  - alias: surgical site infection from abdominal hysterectomy
+    label: SSI - Abdominal Hysterectomy
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy)''; read 2026-12-11)'
+    review: publisher_codebook
+  - alias: MRSA bloodstream infection
+    label: MRSA Bacteremia
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)
+      (alternate Measure ID: HAI_5_SIR)''; read 2026-12-11)'
+    review: publisher_codebook
+  - alias: Methicillin-resistant Staphylococcus aureus bacteremia
+    label: MRSA Bacteremia
+    source: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      ('Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)';
+      read 2026-12-11)
+    review: pending_maintainer_review
+  - alias: C. diff
+    label: Clostridium Difficile (C.Diff)
+    source: 'https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      (''Clostridium difficile (C.diff.) laboratory identified events (intestinal infections) (alternate Measure ID:
+      HAI_6_SIR)''; read 2026-12-11)'
+    review: publisher_codebook
+  - alias: C. difficile
+    label: Clostridium Difficile (C.Diff)
+    source: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)
+    review: pending_maintainer_review
+  - alias: Clostridium difficile
+    label: Clostridium Difficile (C.Diff)
+    source: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)
+    review: publisher_codebook
+  - alias: Clostridioides difficile infection
+    label: Clostridium Difficile (C.Diff)
+    source: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf (CDC's NHSN SIR guide lists 'Clostridioides
+      difficile infections (CDI)' among the HAI types with an SIR; read 2026-12-11)
+    review: pending_maintainer_review
+  not_a_human_case_count:
+    Clostridium Difficile (C.Diff): a standardized infection ratio (observed / predicted infections at one hospital),
+      not a count of people or cases
+    MRSA Bacteremia: a standardized infection ratio (observed / predicted infections at one hospital), not a count of
+      people or cases
+    Central Line Associated Bloodstream Infection (ICU + select Wards): a standardized infection ratio (observed / predicted
+      infections at one hospital), not a count of people or cases
+    Catheter Associated Urinary Tract Infections (ICU + select Wards): a standardized infection ratio (observed / predicted
+      infections at one hospital), not a count of people or cases
+    SSI - Colon Surgery: a standardized infection ratio (observed / predicted infections at one hospital), not a count
+      of people or cases
+    SSI - Abdominal Hysterectomy: a standardized infection ratio (observed / predicted infections at one hospital), not
+      a count of people or cases
+contract: contracts/cms_hai_hospital.odcs.yaml
+semantic_model: semantic/cms_hai_hospital.yaml
+status: draft
+hosting: public
