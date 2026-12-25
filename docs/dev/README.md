@@ -60,6 +60,11 @@ whose licence allows redistribution to the open data hub (cards, licence text, P
 `HF_TOKEN` only for an `hf://` target. `validate` loads and cross-checks every catalog entry, contract and
 semantic model.
 
+`make refresh` leaves the conference abstracts out: they are kept only in private stores. For a local copy, run
+`uv run health-data-registry harvest-doi <conference> [--year YYYY]` (`idweek`, `shea`, `apic` or `icid`; without
+`--year`, the latest catalogued one) into the same lake the server reads. CROI is crawled instead, over days
+([automation.md](automation.md#croi-crawl-crawl-croiyml)).
+
 The lake lives at `$HDR_LAKE` when it is set to a full path, else in a per-user data folder (Linux
 `$XDG_DATA_HOME` or `~/.local/share`, macOS `~/Library/Application Support`, Windows `%LOCALAPPDATA%`, then
 `health-data-registry/lake`); never in the folder the tool is started from. Set `HDR_LAKE=$PWD/lake` to keep a
@@ -805,8 +810,8 @@ any edit or removal of a file there.
 **Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
 [ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
 release or lake snapshot was built with and the installed text is metadata, the server reads it with no decision.
-This is computed at load, never trusted from a label (`contract_history.py`): the kept text's sha256, id and version
-must match its file name, and the diff is classified path by path with the same config as this check. Anything
+This is computed at load, never trusted from a label (`contract_history.py`): the kept text (or, on the hub, the
+release's own `<source>/contract.odcs.yaml` where no text is kept) must match its sha256, id and version, and the diff is classified path by path with the same config as this check. Anything
 else, including an unclassified path or a missing kept text, fails closed. The server logs each such read once,
 with the dataset and both versions only.
 

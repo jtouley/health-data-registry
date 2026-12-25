@@ -5,10 +5,11 @@ change whose every changed path is in a compatible change class (contracts/_chan
 compatible) needs no owner compatibility decision. A hub release or lake snapshot built with the earlier text is read
 by the newer one. Rules, terms and schema changes still need a release built with the new text, as before.
 
-A hub release and a lake manifest record only the contract version and sha256 they were built with, never the text,
-and the hosted server has no git. So the earlier texts ship with the package, in
+A lake manifest records only the contract version and sha256 it was built with, never the text, and the hosted
+server has no git. So the earlier texts ship with the package, in
 contracts/_history/<contract id>/<version>-<sha256>.yaml, one file per earlier text, byte for byte as it was in git.
-The check is computed at load, never trusted from a name or a label:
+A hub release carries the text beside its data too, which hub.py checks with readable_from when this folder has no
+such text; releases made before that carry none. The check is computed at load, never trusted from a name or a label:
 
 - the file's sha256 must equal the one in its name, and its id and version must match the name;
 - its version must be lower than the installed contract's;
