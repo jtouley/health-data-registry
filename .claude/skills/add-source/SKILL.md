@@ -60,7 +60,7 @@ the contract-version check fails on history it can't see.
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
-| Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
+| Forbidden or unclear | `hosting: private`, no `private_store` | Saved tables kept privately, else read live; raw never stored |
 | Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source
@@ -233,9 +233,9 @@ total row if the source has them.
   fixture name fails `make sprawl`.
 - `changelog.d/<short-name>.md` ([format](../../../changelog.d/README.md)).
 
-No question sets come with the PR. After merge, the go-live eval (when enabled) writes and runs them for
-`hosting: public` sources; a private source gets none, so hard rule 3's maintainer review is its review. Never add
-to or read `eval/sealed/`.
+No question sets come with the PR, and none run by themselves. The maintainer may start the optional question tests
+for a `hosting: public` source. Going live needs neither them nor `decide review`. A private source gets no question
+tests, so hard rule 3's maintainer review is its review. Never add to or read `eval/sealed/`.
 
 ## 9. Run, in this order
 

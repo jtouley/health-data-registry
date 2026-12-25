@@ -7,7 +7,8 @@ dataset: cdc_nhanes_id_prevalence
 # 0.4.0: NCHS's race and Hispanic origin estimates, declared as a breakdown the same way, under NCHS's own labels.
 # 0.5.0: condition_synonyms (HSV-1, HSV-2), moved here from the catalog's aliases.
 # 0.6.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
-version: 0.6.0
+# 0.6.1: seroprevalence_by_subgroup says that, read on its own, it holds every grouping side by side.
+version: 0.6.1
 dimensions:
   - {name: cycle, column: time_period, type: time, grain: survey_cycle, non_additive: false, description: "Two-year NHANES survey cycle, such as 2017-2018."}
   - name: infection
@@ -41,7 +42,7 @@ metrics:
     filters: ["population_group = 'Total'", "estimate_type = 'Percent of population, crude'"]
     uncertainty: {lower: seroprevalence_lower, upper: seroprevalence_upper}
   - name: seroprevalence_by_subgroup
-    description: "Crude percent with antibody for one published subgroup (an age band, a sex, a race and Hispanic origin group, or a sex and age band), with its 95% interval and flag; the Total row is left out and nothing is added."
+    description: "Crude percent with antibody for one published subgroup, with its 95% interval and flag; the Total row is left out and nothing is added. Read without choosing a population_group, it lists age bands, sexes, race and Hispanic origin groups, and sex and age bands side by side: each grouping covers the same people again, so read one grouping at a time."
     measure: seroprevalence
     aggregation: none
     exclude_total_rows: true

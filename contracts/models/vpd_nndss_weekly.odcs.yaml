@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: vpd_nndss_weekly
 name: Data product view - vaccine-preventable diseases weekly cases from NNDSS
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -19,8 +19,8 @@ description:
     widely, so any comparison with it says so. Never add labels together: the labels of one disease overlap (all ages beside under
     5 years, all serogroups beside each serogroup) or are different series (imported and indigenous measles, confirmed and
     probable). Never add weekly counts into a year (use ytd_cases), never add a total row to its parts, and never count a
-    flagged count as 0. Cases are counted people; vaccination coverage is a percent of a population and a later port of this
-    product (#748), never combined with these counts. Built by transform/models/marts/vpd_nndss_weekly.sql, generated from this contract''s
+    flagged count as 0. Cases are counted people; vaccination coverage is a percent of a population, in
+    this product''s vpd_kindergarten_coverage port, never combined with these counts. Built by transform/models/marts/vpd_nndss_weekly.sql, generated from this contract''s
     view of fct_cdc_nndss_weekly.'
   limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
     in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open

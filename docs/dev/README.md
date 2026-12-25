@@ -744,8 +744,9 @@ location crosswalk), so it never answers a question on its own.
    conditions up there. How words are matched (general words, misspelling tolerance) is control-plane config, in
    `config/condition_matching.yaml`; the registry validates it at load.
 
-The pull request carries no question sets. After it merges, the go-live eval, when it is enabled, writes and runs
-them for `hosting: public` datasets ([go-live eval](automation.md#go-live-eval-golive-evalyml), hard rule 17).
+The pull request carries no question sets, and none run by themselves. The maintainer may start the optional
+question tests for a `hosting: public` dataset ([go-live eval](automation.md#go-live-eval-golive-evalyml), hard rule
+17).
 
 For a covariate: step 1's crosswalk is the GBD location crosswalk only, with no GBD cause; the catalog entry and
 semantic model declare no conditions or series; and questions asked of it are infectious-disease questions that set
@@ -821,17 +822,16 @@ its staging, intermediate and mart SQL, and checks cell types, row counts, `publ
 A plain source needs no live test either: `tests/integration/test_live_every_source.py` reads each source with none of
 its own as a refresh does and runs its contract's quality rules and its key, so put a plausibility range in a contract
 rule. It leaves out sources read with a browser. Add `tests/integration/test_live_<id>.py` where the source has
-something more to check. Hand-written dbt unit tests, where a source needs them,
-go in their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
-`total_rows_<id>.yml`), so source pull requests running side by side don't edit one shared file;
-`staging_typing.yml` keeps the tests written before this layout. A new contract merges as `status: draft`. For a `hosting: public`
-dataset the passing question sets are its review (hard rule 17); any other dataset gets none, so the maintainer
-reviews its contract before it merges (hard rule 3). The maintainer may record a review with
-`health-data-registry decide review`
+something more to check. Hand-written dbt unit tests, where a source needs them, go in their own files under
+`transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`, `total_rows_<id>.yml`), so source
+pull requests running side by side don't edit one shared file; `staging_typing.yml` keeps the tests written before
+this layout. A new contract merges as `status: draft`. Going live needs neither the question tests nor `decide review`
+(hard rules 3 and 17). A dataset that isn't `hosting: public` gets no question tests, so the maintainer reviews its
+contract before it merges (hard rule 3). The maintainer may record a review with `health-data-registry decide review`
 ([Contract versions and owner decisions](#contract-versions-and-owner-decisions)); never by editing `status:` in the
-catalog, which claims a review no decision records and fails `validate`. Sources whose terms forbid redistribution are "listed, not hosted": they get a
-catalog entry and a contract, are fetched from the publisher at run time, and are never published as snapshots
-([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
+catalog, which claims a review no decision records and fails `validate`. Sources whose terms forbid redistribution are
+"listed, not hosted": they get a catalog entry and a contract, are fetched from the publisher at run time, and are
+never published as snapshots ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
 
 ### A meeting that covers more than infectious disease
 

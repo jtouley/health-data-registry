@@ -1,10 +1,9 @@
 """The go-live checks (hard rule 17, the maintainer's rule of 2 Dec 2026, amended by ADR 0024 on 12 Dec 2026).
 
-"For each dataset, before it goes live, the semantic model, dbt, tools and contracts must be in, reviewed, and an
-MCP agent run with 3 separate newly created question sets must run and pass 80% and give answers." And, the same
-day: "If it's not in CI for new datasets then it's never going to get done, this is why we have eval, why would I
-review these". So the passing runs are the review: a contract is reviewed when its exact text passes this gate,
-and `decide review` is available but not required. The runs happen in CI (.github/workflows/golive-eval.yml).
+The question tests are optional. Only the maintainer starts them, in CI (.github/workflows/golive-eval.yml), for the
+datasets they name, and they block nothing and gate nothing (the maintainer's decision of 25 Dec 2026). A contract
+whose exact text passes is reported as reviewed; `decide review` is available but not required. A dataset goes live
+with neither.
 
 Since ADR 0024 (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give
 an answer versus all these hard limits ... Our goal is to be a trusted partner with doctors.") the checks qualify an
