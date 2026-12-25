@@ -43,7 +43,6 @@ from health_data_registry.query import (
     SQL_NEXT_STEPS,
     Engine,
     QueryRefused,
-    _q,
     breakdown_notes,
     measure_flag,
     next_step_for,
@@ -55,6 +54,7 @@ from health_data_registry.registry import (
     BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
     COVARIATE,
+    INFECTION_ONLY_CAVEAT,
     AdviceUse,
     Breakdown,
     Column,
@@ -74,6 +74,7 @@ from health_data_registry.registry import (
     series_covers_ages,
     spelling_key,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -2572,6 +2573,8 @@ def _literature_row(
         return "no", f"holds {name} abstracts only, not {_listed(meetings, 'or')}", supports
     if y0 is not None and not coverage.declared_coverage(ds).holds_years(y0, y1):
         return "no", f"holds {name} abstracts for {_years(ds)} only", supports
+    if e.served_by_infection_tag:  # a selection of the meeting, so never a plain "yes"
+        return "unknown", INFECTION_ONLY_CAVEAT, supports
     return "yes", "fits", supports
 
 
@@ -5660,6 +5663,7 @@ def get_series(
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     # The live sources this question will read, read from their publishers at the same time first (bounded).
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
@@ -5685,6 +5689,7 @@ def get_series(
                     failed.add(ds.id)
                 continue
             ran.append((ds, s, unmatched))
+            years_read += [(ds, s, r.place, r.year) for r in got]
             if got:
                 answered.append((ds, s))
                 figures[(ds.id, s.label)] = _figure_values(got)
@@ -5703,6 +5708,10 @@ def get_series(
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     notes += same_figure_notes(matches, figures)
+    no_rows = {(ds.id, place) for ds, _, unmatched in ran for place in unmatched}
+    notes += missing_year_notes(
+        engine, years_read, locations, year_start, year_end, unmatched=no_rows, group=bool(asked)
+    )
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
         # "nothing is shown for" it, as if the figure were known not to be its.
@@ -5954,6 +5963,97 @@ def span_notes(
         for label, covers in column.period_spans
         if label in got
     ]
+
+
+def _plain_year(ds: Dataset, s: Series, value: object) -> int | None:
+    """The year a period is, read as published.period reads a year. None when the semantic model declares another
+    grain for the series' time dimension (weeks, seasons, school years, cycles); with no grain declared, as on the
+    count tables' year columns, only a plain four-digit value is one, never a date or "All Time"."""
+    from health_data_registry.published import period  # published imports this module
+
+    dim = ds.semantic.dimension(s.time_dimension)
+    column = ds.contract.column(dim.column)
+    if dim.grain not in (None, "year"):
+        return None
+    return period(column.period_value(value) if column.period_marks else value, "year").calendar_year
+
+
+def _years_held(engine: Engine, ds: Dataset, s: Series) -> set[int]:
+    """The years the file holds for this series anywhere; none when its periods aren't single years, or when the
+    file can't be read for them just now (the figures already read are still answered)."""
+    column = ds.semantic.dimension(s.time_dimension).column
+    fixed = {k: v for k, v in s.filters.items() if isinstance(v, str)}
+    try:
+        values = engine.distinct_values(ds.id, column, fixed, metric=s.metric)
+    except QueryRefused:
+        return set()
+    return {y for v in values if v is not None and (y := _plain_year(ds, s, v)) is not None}
+
+
+def _without_any_row(
+    have: dict[tuple[str, str, str], set[int]],
+    locations: Sequence[str],
+    unmatched: Collection[tuple[str, str]],
+) -> None:
+    """Add each asked state a series has rows for elsewhere but none for, in the years asked. A place the answer
+    already says it has no rows for (`unmatched`) is left to that note."""
+    states = {p.name: asked for asked in locations if (p := geo.place(asked)) and p.level == "state"}
+    for sid, label in {(sid, label) for sid, label, _ in have}:
+        for name, asked in states.items():
+            if (sid, asked) not in unmatched:
+                have.setdefault((sid, label, name), set())
+
+
+def _gap(in_file: set[int], years: set[int], start: int | None, end: int | None) -> list[int]:
+    """The years asked (else the place's own first to last) that the file holds and the place has no row for."""
+    if not in_file:
+        return []
+    first = max(min(in_file), start if start is not None else min(years, default=0))
+    last = min(max(in_file), end if end is not None else max(years, default=0))
+    return sorted(set(range(first, last + 1)) - years)
+
+
+def missing_year_notes(
+    engine: Engine,
+    got: Iterable[tuple[Dataset, Series, str, object]],
+    locations: Sequence[str],
+    year_start: int | None,
+    year_end: int | None,
+    *,
+    unmatched: Collection[tuple[str, str]] = (),
+    group: bool = False,
+) -> list[str]:
+    """Years a series' file has no row for, for a place asked (#223), said as a fact about the file. `got` is every
+    row read, as (source, series, place, period); nothing is said unless places were asked. The years looked at are
+    those asked (else the place's own first to last), inside the first and last year the file holds for the series.
+    `group`: only one group's rows were read, and the note says so."""
+    have: dict[tuple[str, str, str], set[int]] = {}
+    read: dict[tuple[str, str], tuple[Dataset, Series]] = {}
+    for ds, s, place, period in got if locations else ():
+        if (year := _plain_year(ds, s, period)) is not None:
+            have.setdefault((ds.id, s.label, place), set()).add(year)
+            read[(ds.id, s.label)] = (ds, s)
+    if year_start is not None and year_end is not None:
+        _without_any_row(have, locations, unmatched)
+    held = {key: _years_held(engine, ds, s) for key, (ds, s) in read.items()}
+    missing: dict[tuple[str, str, str], list[str]] = {}  # (source, place, years) -> the series
+    for (sid, label, place), years in sorted(have.items()):
+        if gap := _gap(held[(sid, label)], years, year_start, year_end):
+            missing.setdefault((sid, place, _year_runs(gap)), []).append(label)
+    agencies = {ds.id: ds.entry.agency for ds, _ in read.values()}
+    for_group = ", for the group asked" if group else ""
+    return [
+        f"{agencies[sid]}'s file ({sid}) has no figure for {place} for {years} ({'; '.join(labels)}{for_group})."
+        for (sid, place, years), labels in missing.items()
+    ]
+
+
+def years_fitted_note(ds: Dataset, label: str, place: str, years: Iterable[int | None]) -> list[str]:
+    """Which years a fit used, when it skips one inside its own span."""
+    used = sorted({y for y in years if y is not None})
+    if not used or len(used) == used[-1] - used[0] + 1:
+        return []
+    return [f"{ds.id}: the trend for '{label}' in {place} uses the years {', '.join(map(str, used))}."]
 
 
 def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
@@ -7002,9 +7102,10 @@ def _key_sql(ds: Dataset) -> str:
 
 def _searched(text: str, extra: Sequence[str] = (), *, store: bool = False) -> str:
     """The SQL of what a search reads for one row: the title (a text store has none), the text, and the source's own
-    extra columns (research_columns.search, a paper's subject headings)."""
+    extra columns (research_columns.search, a paper's subject headings), each on its own line and the last one ended
+    too, as tagging reads them (research_tags.words_read)."""
     cols = [*([] if store else ["title"]), text, *(_q(c) for c in extra)]
-    return " || ' ' || ".join(f"coalesce({c}, '')" for c in cols) or "''"
+    return " || ".join(f"coalesce({c}, '') || '\n'" for c in cols)
 
 
 # The most words a condition is loosened into: a longer one is matched as written only, so a huge value can't make
@@ -7072,7 +7173,7 @@ def _term_sql(
     read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
     words themselves. Returns (predicate, params, whether a word rule named it). ``store``: the table is a text
     store, which holds the text and no title or tags."""
-    from health_data_registry.research_tags import rules_for
+    from health_data_registry.research_tags import rules_for, title_only
 
     words = _searched(text, extra, store=store)
     parts: list[str] = []
@@ -7082,8 +7183,10 @@ def _term_sql(
         if column is not None and not store:
             parts.append(f"list_contains(string_split(coalesce({_q(column)}, ''), '; '), ?)")
             params.append(tag)
-        parts.append(f"regexp_matches({words}, ?)")
-        params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in patterns))
+        # A text store holds no title, so a title-only rule would read the start of the abstract instead.
+        if read := [p for p in patterns if not (store and title_only(p))]:
+            parts.append(f"regexp_matches({words}, ?)")
+            params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in read))
     text = term.strip()
     lead = r"\b" if text[:1].isalnum() else ""
     tail = r"\b" if text[-1:].isalnum() else ""
@@ -7301,13 +7404,18 @@ def _all_words_sql(
     return " AND ".join(found), params
 
 
+def _selection_note(ds: Dataset, name: str) -> list[str]:
+    """For a meeting served by infection tag: the answer lists and counts a selection, never the whole meeting."""
+    return [f"{name}: {INFECTION_ONLY_CAVEAT}"] if ds.entry.served_by_infection_tag else []
+
+
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
-    """The years a source's store holds. For published papers a year read in full that holds nothing is held too:
-    it was searched, and had no record."""
+    """The years a source's store holds. For published papers, and for a meeting served by infection tag, a year read
+    in full that serves nothing is held too: it was searched, and had no record."""
     from health_data_registry.private import partition_year
 
     held = {int(r[1]) for r in got if r[1] is not None}
-    if _record_type(ds) == "published_paper":
+    if _record_type(ds) == "published_paper" or ds.entry.served_by_infection_tag:
         partitions = engine.private_partitions(ds.id).items()
         held |= {y for p, whole in partitions if whole and (y := partition_year(p))}
     return sorted(held)
@@ -7586,6 +7694,7 @@ def find_prior_work(
             unread.append((ds, err))
             seen["empty"] = err.code == "private_store_empty"
             continue
+        notes += _selection_note(ds, name)
         held = _held_years(engine, ds, got)
         held_by[ds.id] = held
         lo, hi = span if span is not None else (min(held, default=0), max(held, default=0))

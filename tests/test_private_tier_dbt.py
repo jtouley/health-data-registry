@@ -36,6 +36,7 @@ CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's ad
 PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)
 PRIVATE_TIER = ABSTRACTS | CROI | PAPERS
 REGISTRY = load_registry(REPO)
+ENTRY = REGISTRY.get("idweek_abstracts").entry
 
 
 def _lake(tmp_path: Path) -> Path:
@@ -165,7 +166,7 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
 ) -> None:
     lake = _lake(tmp_path)
     shas = _shas(lake)
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert warning is None
     rows = _rows(sql)
     version = "private-" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
@@ -181,20 +182,22 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
 
 
 def test_a_sample_is_left_out_and_a_missing_store_is_empty(tmp_path: Path) -> None:
-    sql, warning = dbt_raw.private_load_sql(tmp_path / "nowhere", "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(
+        tmp_path / "nowhere", "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY
+    )
     assert sql == empty_sql(FIELDS)
     assert warning is not None and "has no private store on this machine" in warning
     lake = _lake(tmp_path)
     manifest = _folder(lake) / "year=2025.manifest.json"
     manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "complete": False}))
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert {r[1] for r in _rows(sql)} == {"2024"}
     assert warning == (
         "idweek_abstracts: partitions year=2025 were not read in full (a sample, a year still being crawled, or no manifest), so "
         "stg_idweek_abstracts leaves them out. Run the full harvest, or let the crawl finish, to include them."
     )
     (_folder(lake) / "year=2024.manifest.json").unlink()
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert sql == empty_sql(FIELDS)
     assert warning is not None and "partitions year=2024, year=2025 were not read in full" in warning
 
@@ -204,7 +207,7 @@ def test_a_partition_that_no_longer_matches_its_manifest_stops_the_build(tmp_pat
     part = _folder(lake) / "year=2024.jsonl"
     part.write_text(part.read_text().replace("Synthetic abstract 1", "Edited abstract 1"))
     with pytest.raises(private.PrivateStoreChanged, match=r"year=2024\.jsonl in its private store no longer"):
-        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     with pytest.raises(bm.BuildManifestError, match="its private store can't be pinned"):
         bm.private_inputs(REGISTRY, lake)
 
@@ -245,7 +248,9 @@ def test_with_a_pin_dbt_reads_only_the_pinned_partitions_from_hashed_copies(tmp_
     inputs = bm.resolve_inputs(REGISTRY, lake, private_tier=True)
     copies = tmp_path / "copies"
     copies.mkdir()
-    sql, warning = dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies)
+    sql, warning = dbt_raw.private_pinned_sql(
+        lake, "idweek_abstracts", FIELDS, inputs, copies=copies, entry=ENTRY
+    )
     assert warning is None and len(_rows(sql)) == 3
     assert str(lake) not in sql  # read from the copies, never the store itself
     assert {r[3] for r in _rows(sql)} == {inputs["idweek_abstracts"]["private_store"]["version"]}
@@ -253,16 +258,18 @@ def test_with_a_pin_dbt_reads_only_the_pinned_partitions_from_hashed_copies(tmp_
     part = _folder(lake) / "year=2025.jsonl"
     part.write_text(part.read_text().replace("Synthetic", "Changed"))
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="no longer holds the bytes the build pinned"):
-        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies)
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies, entry=ENTRY)
     # A pin made without --private-tier names no private store, so the source fails rather than reading one.
     plain = bm.resolve_inputs(REGISTRY, lake)
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="pin-build --private-tier"):
-        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, plain, copies=copies)
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, plain, copies=copies, entry=ENTRY)
     bad = {"idweek_abstracts": {"private_store": {"version": "v", "partitions": [{"file": "../x.jsonl"}]}}}
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="is not a partition file"):
-        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, bad, copies=copies)
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, bad, copies=copies, entry=ENTRY)
     empty = {"idweek_abstracts": {"private_store": {"version": None, "partitions": []}}}
-    sql, warning = dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, empty, copies=copies)
+    sql, warning = dbt_raw.private_pinned_sql(
+        lake, "idweek_abstracts", FIELDS, empty, copies=copies, entry=ENTRY
+    )
     assert sql == empty_sql(FIELDS) and warning is not None and "no complete partition" in warning
 
 
@@ -395,12 +402,21 @@ def test_a_private_tier_source_reads_a_renamed_field_from_the_column_its_store_w
     assert tables["idweek_abstracts"]["meta"]["stored_as"] == {}
     lake = FIXTURES
     fields = ["Abstract Number", "year", "document_url", "title"]
-    sql, warning = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, croi, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(
+        lake,
+        "croi_abstracts_index",
+        fields,
+        croi,
+        kind="rows",
+        entry=REGISTRY.get("croi_abstracts_index").entry,
+    )
     assert warning is None
     got = _rows(f'SELECT "Abstract Number", year, document_url, title FROM ({sql})')
     assert got[0][:2] == ("101", "2025") and got[0][2].endswith("-101-2025/")
     # Without the map, a renamed field reads a name no stored row has: empty, never another column's value.
-    bare, _ = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, kind="rows")
+    bare, _ = dbt_raw.private_load_sql(
+        lake, "croi_abstracts_index", fields, kind="rows", entry=REGISTRY.get("croi_abstracts_index").entry
+    )
     assert {r[0] for r in _rows(f'SELECT "Abstract Number" FROM ({bare})')} == {None}
     ds = REGISTRY.get("croi_abstracts_index")
     renamed = [c for c in ds.contract.columns if c.source_field != c.name]
@@ -612,7 +628,7 @@ def test_a_partition_of_the_other_kind_is_never_pinned_or_built(tmp_path: Path) 
     entry = bm.resolve_inputs(REGISTRY, lake, private_tier=True)["idweek_abstracts"]
     assert entry["partial"] is True and entry["private_store"]["left_out"] == ["year=2024"]
     assert [p["file"] for p in entry["private_store"]["partitions"]] == ["year=2025.jsonl"]
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert (
         warning is not None and "year=2024 hold another kind than its private store holds (rows)" in warning
     )
@@ -621,4 +637,4 @@ def test_a_partition_of_the_other_kind_is_never_pinned_or_built(tmp_path: Path) 
 
 def test_a_private_raw_source_without_its_kind_is_not_read(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="is not a kind of private store"):
-        dbt_raw.private_load_sql(_lake(tmp_path), "idweek_abstracts", FIELDS, kind="None")
+        dbt_raw.private_load_sql(_lake(tmp_path), "idweek_abstracts", FIELDS, kind="None", entry=ENTRY)

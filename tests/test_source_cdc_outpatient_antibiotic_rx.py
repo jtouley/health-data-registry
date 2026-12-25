@@ -25,7 +25,7 @@ from tests.live_only_helpers import assert_read_live_never_stored, csv_rows
 
 DS = "cdc_outpatient_antibiotic_rx"
 URL = "https://data.cdc.gov/resource/533q-q3rp.json"
-PROV = ("live-20260101T000000Z-test", "b" * 64)
+PROV = live.LiveProvenance("live-20260101T000000Z-test", ("b" * 64,))
 ALL = ("All ages", "All Sexes (total)")
 
 
@@ -190,7 +190,7 @@ def test_every_row_kept_with_its_status_and_total_flag_and_no_rate_filled() -> N
     assert by[("Other", 2024, "National", "0-19", "All Sexes (total)")] == (0.0, "published", False, "nation")
     assert by[("Penicillins", 2023, "Michigan", *ALL)] == (190.0, "published", False, "state")
     assert by[("All classes", 2024, "District Of Columbia", *ALL)] == (702.0, "published", True, "state")
-    assert {r[0] for r in con.execute(f'SELECT snapshot_id FROM "{DS}"').fetchall()} == {PROV[0]}
+    assert {r[0] for r in con.execute(f'SELECT snapshot_id FROM "{DS}"').fetchall()} == {PROV.snapshot_id}
     assert all(r["status"] == "pass" for r in got.quality.results), got.quality.results
 
 

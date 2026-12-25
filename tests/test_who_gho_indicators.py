@@ -46,7 +46,7 @@ SOURCES = (
     "who_gho_rr_tb_testing_new",
     "who_gho_rr_tb_treatment_success",
 )
-PROV = ("live-20260101T000000Z-test", "a" * 64)
+PROV = live.LiveProvenance("live-20260101T000000Z-test", ("a" * 64,))
 
 
 @pytest.fixture(scope="module")
