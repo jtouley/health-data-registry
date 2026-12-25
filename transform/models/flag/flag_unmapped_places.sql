@@ -447,6 +447,11 @@ from {{ ref('int_who_gho_rr_tb_testing_new_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_rr_tb_treatment_success' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_rr_tb_treatment_success_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_tb_deaths' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_tb_deaths_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
