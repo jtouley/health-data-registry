@@ -193,7 +193,8 @@ def test_a_year_of_daily_deaths_says_how_many_days_had_no_number(catalogue: Regi
     """With no population to divide by, the count is still shown, and so is why it may be too low."""
     out = analysis.get_rate(catalogue, engine(catalogue, tmp_path, DAILY, rows(DAILY)), condition="COVID-19 deaths", year=2021,
                             locations=["Detroit"], source_id=DAILY)  # fmt: skip
-    assert "38" in str(out) and "1 value in it had no number" in str(out)
+    # The publisher suppresses small values, so the sum is a minimum (#543).
+    assert "at least 38: 1 value the publisher shows as suppressed" in str(out)
 
 
 def test_the_all_time_totals_are_read_and_kept_apart(catalogue: Registry, tmp_path: Path) -> None:
