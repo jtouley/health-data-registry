@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_hospital
 name: Detroit hospital bed occupancy
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "The shares of hospital inpatient beds occupied, and occupied with COVID-19, on the city's COVID-19 dashboard. The dashboard does not say which hospitals are counted."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,20 @@ schema:
   logicalType: object
   description: One row per occupancy chart.
   dataGranularityDescription: worksheet
+  context:
+    instructions: "Read one chart's share: all occupied beds, or beds occupied with COVID-19."
+    constraints:
+      - id: no-year
+        constraint: "Do not say which year or date a share is for. The dashboard shows its updated date without a year."
+      - id: which-hospitals
+        constraint: "Do not say which hospitals are counted, or that they are all of Detroit's. The dashboard does not say."
+      - id: share-not-count
+        constraint: "Do not give a share as a number of beds or patients. The rows carry shares only."
+      - id: shares-not-added
+        constraint: "Do not add the two shares without saying that a bed occupied with COVID-19 is also an occupied bed."
+    verifiedStatements:
+      - question: "What share of hospital inpatient beds in Detroit does the dashboard show as occupied?"
+      - question: "What share of inpatient beds does the dashboard show as occupied with COVID-19?"
   customProperties:
   - property: conformedDimensions
     value:

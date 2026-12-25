@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_places
 name: COVID-19 vaccination by place on the Detroit citywide stats tab
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "COVID-19 vaccination initiation and completion for the city of Detroit and for Wayne, Oakland, Macomb and Washtenaw counties, from the city's COVID-19 dashboard. The figures for ages 65 and older are for Detroit only."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,25 @@ schema:
   logicalType: object
   description: One row per place chart.
   dataGranularityDescription: worksheet x place
+  context:
+    instructions: "Read one place on one chart: initiation or completion, and ages 5 and older or 65 and older."
+    constraints:
+      - id: places-not-added
+        constraint: "Do not add percentages across places without saying that the sum is not a coverage figure."
+      - id: wayne-and-detroit
+        constraint: "Do not say that Wayne's completion figure includes or leaves out Detroit. The dashboard does not say."
+      - id: charts-same-people
+        constraint: "Do not add figures from two charts without saying that initiation and completion, and the two age groups, describe the same people."
+      - id: doses-not-people
+        constraint: "Do not give a count of doses as a number of people."
+      - id: two-scales
+        constraint: "Do not compare the columns for the two age groups without checking their scales. Those for ages 5 and older are shares of 1; those for 65 and older are recorded as percents as published."
+      - id: no-year
+        constraint: "Do not say which year or date the figure is for. The dashboard shows its as-of date without a year."
+    verifiedStatements:
+      - question: "How does COVID-19 vaccination initiation in Detroit compare with Oakland and Macomb counties?"
+      - question: "What is the COVID-19 vaccination completion for Detroit residents aged 65 and older?"
+      - question: "What is Washtenaw County's COVID-19 vaccination completion on the Detroit dashboard?"
   customProperties:
   - property: conformedDimensions
     value:

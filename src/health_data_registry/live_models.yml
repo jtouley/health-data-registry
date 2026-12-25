@@ -1892,7 +1892,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_hospital:
     contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - SUM(Percent Inpatient Beds Occupied) (alias)
     - SUM(Percent Inpatient Beds Occupied) flag
@@ -1985,7 +1985,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_age:
     contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Coverage NEW)
     - AGG(Coverage NEW) flag
@@ -2085,7 +2085,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_michigan:
     contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AVG(Michigan Pop All Ages) (alias)
     - AVG(Michigan Pop All Ages) flag
@@ -2222,7 +2222,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_places:
     contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Initiation %) (alias)
     - AGG(Initiation %) flag
@@ -2377,7 +2377,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     raw_fields:
     - AGG(Completion less than 0) (alias)
     - AGG(Completion less than 0) flag
@@ -2477,7 +2477,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_zip:
     contract: contracts/detroit_dhd_covid_zip.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - SUM(Zip case count All) (alias)
     - SUM(Zip case count All) flag
@@ -2585,7 +2585,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_ehe:
     contract: contracts/detroit_dhd_ehe.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Aggregate Metric1
     - Race/Gender1 (alias)
@@ -2808,7 +2808,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_measles_cases:
     contract: contracts/detroit_dhd_measles_cases.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2921,7 +2921,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -3013,7 +3013,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_resp_ed_demographics:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Demographic1
     - Diagnosis1
@@ -3113,7 +3113,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     raw_fields:
     - Diagnosis1
     - SUM(Percent)
@@ -3329,7 +3329,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_ryan_white:
     contract: contracts/detroit_dhd_ryan_white.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Aggregate Metric1
     - Race/Gender1 (alias)

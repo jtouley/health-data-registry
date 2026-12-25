@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age and year
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "MMR and childhood and adolescent vaccine series coverage in Detroit by age group and by year, from the Vaccinations tab of the city's measles dashboard."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,22 @@ schema:
   logicalType: object
   description: One row per chart, labelled group, and year when the chart has one.
   dataGranularityDescription: worksheet x group label x year
+  context:
+    instructions: "Read one age group, or one series in one year."
+    constraints:
+      - id: fraction-shown-as-percent
+        constraint: "Do not read coverage as a percent as it stands. The chart's data carry a fraction, which the chart labels as a percent."
+      - id: coverage-not-added
+        constraint: "Do not add percentages across age groups, series or years without saying that the sum is not a coverage figure."
+      - id: series-is-not-mmr
+        constraint: "Do not give a childhood or adolescent series figure as MMR coverage."
+      - id: year-only-on-yearly
+        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year."
+      - id: no-zip
+        constraint: "Do not give coverage for a ZIP code from this source. The dashboard's ZIP map is not read here."
+    verifiedStatements:
+      - question: "How has MMR coverage in Detroit changed by year?"
+      - question: "What is MMR coverage for Detroit children aged 19 to 35 months and teenagers aged 13 to 17?"
   customProperties:
   - property: conformedDimensions
     value:

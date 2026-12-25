@@ -724,7 +724,7 @@ outputPorts:
   - name: detroit_dhd_covid_hospital
     description: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_hospital
     customProperties:
     - property: hosted
@@ -734,7 +734,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_age
     description: COVID-19 vaccination coverage by age group (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_vax_age
     customProperties:
     - property: hosted
@@ -744,7 +744,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_michigan
     description: COVID-19 vaccination initiation and completion for Michigan, as the Detroit citywide stats tab shows them. Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_vax_michigan
     customProperties:
     - property: hosted
@@ -754,7 +754,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_places
     description: COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_vax_places
     customProperties:
     - property: hosted
@@ -764,7 +764,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_sex
     description: COVID-19 vaccination initiation and completion by sex (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_covid_vax_sex
     customProperties:
     - property: hosted
@@ -774,7 +774,7 @@ outputPorts:
   - name: detroit_dhd_covid_zip
     description: COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_zip
     customProperties:
     - property: hosted
@@ -784,7 +784,7 @@ outputPorts:
   - name: detroit_dhd_ehe
     description: Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_ehe
     customProperties:
     - property: hosted
@@ -794,7 +794,7 @@ outputPorts:
   - name: detroit_dhd_measles_cases
     description: Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_measles_cases
     customProperties:
     - property: hosted
@@ -804,7 +804,7 @@ outputPorts:
   - name: detroit_dhd_measles_vaccination
     description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_measles_vaccination
     customProperties:
     - property: hosted
@@ -814,7 +814,7 @@ outputPorts:
   - name: detroit_dhd_resp_ed_demographics
     description: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_resp_ed_demographics
     customProperties:
     - property: hosted
@@ -834,7 +834,7 @@ outputPorts:
   - name: detroit_dhd_ryan_white
     description: Ryan White Part A clients, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_ryan_white
     customProperties:
     - property: hosted
