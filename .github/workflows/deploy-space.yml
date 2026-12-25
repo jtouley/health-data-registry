@@ -17,7 +17,7 @@
 #
 # After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code.
 #
-# A failed verify or deploy on a release tag opens, or comments on, the one open "Space deploy failed" issue
+# A failed verify, deploy or keep-live start on a release tag opens, or comments on, the one open "Space deploy failed" issue
 # (report-failure, the only job with issues: write).
 #
 # Secrets: HF_TOKEN (HF_SPACE_TOKEN, if set, overrides it with a token limited to the Space), set only on the

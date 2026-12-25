@@ -355,7 +355,8 @@ asks the server's `/healthz` for its version (after a deploy it waits until that
 unless the tag's commit is on main; the workflow itself runs from main. A source main no longer lists is not read,
 so removing one stops its reads at once; any other change to how a source is read, its pace included, applies from
 the next release. To stop all reads now, disable the workflow. The browser image is main's, so after a Playwright
-bump on main, sources read in a browser fail here until the next release. Each runs
+bump on main, sources read in a browser fail here until the next release. The workflow's commands, variable names
+and tool pins are main's too, so a change to one of them must keep working with the released code. Each runs
 `health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
 it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
 `control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
