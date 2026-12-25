@@ -205,6 +205,13 @@ _BOMS: Final = (
 )
 # The labels browsers read as Windows-1252.
 _LATIN_1: Final = frozenset({"iso-8859-1", "iso8859-1", "latin-1", "latin1", "l1", "ascii", "us-ascii"})
+# The other sets a page may name, by label: the single-byte and East Asian ones the web uses. A list, because Python
+# also answers to names that are no page's character set (rot13, unicode-escape) or can't be one that was just read
+# as ASCII (utf-16, u32, utf-7).
+_PAGE_CHARSET: Final = re.compile(
+    r"iso-?8859-(?:[2-9]|1[0-6])|cp(?:125[0-8]|874)|koi8-[ru]|macintosh|big5(?:-hkscs)?|gb2312|gbk|gb18030"
+    r"|shift-jis|sjis|euc-(?:jp|kr)"
+)
 # <meta charset=x>, or <meta http-equiv=Content-Type content="text/html; charset=x">
 _META_CHARSET: Final = re.compile(rb"<meta\b[^>]*?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
 
@@ -221,15 +228,17 @@ def _decode(content: bytes) -> str:
     except UnicodeDecodeError:
         pass
     declared = _META_CHARSET.search(content[:1024])
-    name = "" if declared is None else declared[1].decode("ascii").lower().replace("_", "-")
+    name = (
+        ""
+        if declared is None
+        else declared[1].decode("ascii").lower().replace("_", "-").replace("windows-", "cp")
+    )
     if name in _LATIN_1:
         name = "cp1252"
-    # a UTF-16 or 32 label on bytes with no mark is wrong (the <meta> was read as ASCII), and Python's escape codecs
-    # are not character sets
-    if name and not name.startswith("utf") and "escape" not in name:
+    if _PAGE_CHARSET.fullmatch(name):
         try:
             return content.decode(name, "replace")
-        except (LookupError, UnicodeError):  # unknown, or a codec that is no text encoding
+        except LookupError:  # iso-8859-12 was never made
             pass
     return content.decode("utf-8", "replace")
 

@@ -75,8 +75,16 @@ def test_a_page_is_decoded_as_it_is_written(content: bytes) -> None:
         b'<meta charset="idna">',
         b'<meta charset="unicode_escape">',
         b'<meta charset="utf-16">',
+        b'<meta charset="u7">',
+        b'<meta charset="unicode-1-1-utf-7">',
+        b'<meta charset="u32">',
+        b'<meta charset="iso-8859-12">',
         b" " * 1024 + b'<meta charset="windows-1252">',
     ],
 )
 def test_a_page_with_no_usable_declaration_reads_as_utf8_with_replacements(head: bytes) -> None:
     assert _paragraph(head + b"<p>Caf\xe9</p>") == "Caf\ufffd"
+
+
+def test_a_windows_label_python_knows_by_another_name_is_read() -> None:
+    assert _paragraph(b'<meta charset="windows-874"><p>' + "ไทย".encode("cp874") + b"</p>") == "ไทย"
