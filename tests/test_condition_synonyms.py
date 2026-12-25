@@ -214,6 +214,44 @@ def test_a_declared_synonym_reads_as_its_labels(tmp_path: Path) -> None:
     assert dim.exact("toy_cases", "Tularemia") == (["Tularemia"], None)
 
 
+GATED = """\
+  - condition: syphilis early-onset
+    label: Early-onset syphilis
+    metric: case_rate
+    measure: rate
+    filters: {condition: Syphilis}
+    location_dimension: state
+    time_dimension: year
+    asked_with: ["early-onset"]
+    offered_when_pinned: true
+"""
+
+
+ALL_LABELS = """\
+generic_series:
+  - {metric: case_count, measure: cases, location_dimension: state, time_dimension: year}
+"""
+
+
+@pytest.mark.parametrize("plain", [True, False])
+def test_a_synonym_gets_an_offered_series_only_where_its_label_would(tmp_path: Path, plain: bool) -> None:
+    """ "group B strep" is the all-ages rate, never the infant early-onset one; "C. difficile" is CMS's ratio, its
+    only series. With the series' own word, the synonym names it either way."""
+    others, own = SEMANTIC.split("  - condition: syphilis\n")
+    model = f"{others}  - condition: Syphilis\n{own}" if plain else others
+    semantic = (
+        model + GATED + ALL_LABELS + SYN.format(synonym="lues", labels="Syphilis", source="https://x.test/cb")
+    )
+    catalog = CATALOG.replace("contract: contracts/", textwrap.dedent(VOCAB) + "contract: contracts/")
+    reg = load_registry(write_registry(tmp_path / "r", catalog=catalog, semantic=semantic))
+
+    def named(asked: str) -> set[str]:
+        return {s.label for _, s in tools.series_for(reg, asked, None, "toy_cases")}
+
+    assert named("lues early-onset") == {"Early-onset syphilis"}
+    assert named("lues") == ({"Syphilis"} if plain else {"Early-onset syphilis"})
+
+
 @pytest.mark.parametrize(
     ("kwargs", "expect"),
     [
