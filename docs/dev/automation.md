@@ -140,7 +140,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    `transform/macros/qualify.sql`).
    A pass records only the verdict. After `export-public` has uploaded the release, `gate --confirm <tag>`
    records the exact tag it created (`release-<date>`, or `release-<date>.N` for a correction) as served and
-   swaps `SERVING` to it. The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
+   swaps `SERVING` to it, a record for audit only: the hosted server never reads it, and picks
+   its release from the hub's own tags (`hub.py`). The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
    the start of the job from, and kept at the end (after a hold too) in, the private ops dataset
    `<owner>/health-data-registry-ops-release-gate`, checked with `naming assert-private` both times. A failed
    restore fails the job, so an empty state never overwrites the real one. Not an Actions artifact: artifacts
