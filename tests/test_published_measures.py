@@ -313,6 +313,30 @@ def test_age_adjust_shows_cdcs_own_age_adjusted_rate_beside_its_crude_rate(
     assert any("Use get_rate" in n for n in out["notes"]) is False
 
 
+def test_age_adjust_never_says_a_figure_is_beside_when_none_was_published(
+    real: tuple[Registry, Engine],
+) -> None:
+    reg, eng = real
+    # A place with crude rates and no age-adjusted row, as RSV in Michigan was asked.
+    out = analysis.age_adjust(reg, eng, condition="FluSurv-NET", location="Georgia", year=2025, fmt="json")
+    assert isinstance(out, dict) and out["rows"], out
+    said = " ".join(out["notes"])
+    assert "shown beside its crude rate" not in said and "beside its crude figure" not in said, said
+    assert "has no row for Georgia in 2025" in said, said
+
+
+def test_no_series_asks_cdc_for_an_age_adjusted_rate_of_every_race(real: tuple[Registry, Engine]) -> None:
+    # CDC publishes its age-adjusted rates only by race and ethnicity, so such a series was always empty.
+    reg, _ = real
+    ds = reg.get("cdc_respnet")
+    assert not [
+        s.label
+        for s in ds.semantic.series
+        if "Age-Adjusted'" in " ".join(ds.semantic.metric(s.metric).filters)
+        and s.filters.get("race_ethnicity") == "All"
+    ]
+
+
 def test_a_place_the_source_does_not_cover_is_named_not_dropped(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = analysis.get_trend(reg, eng, condition="HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)",

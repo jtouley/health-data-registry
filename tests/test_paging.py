@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
+import dataclasses
 import hashlib
 import hmac
 import inspect
@@ -18,12 +20,13 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from health_data_registry import analysis, cli, geo, paging, tools
+from health_data_registry import analysis, cli, geo, golive, hub, paging, tools
 from health_data_registry.hosted import CallGuard, HostedConfig, Metrics
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
+from health_data_registry.server import build_server
 from health_data_registry.sql_guard import guard_sql
 from health_data_registry.store import build_snapshot, latest_snapshot, write_ndjson
 from tests.conftest import raw_fetch, write_registry
@@ -121,7 +124,7 @@ def test_over_budget_gives_page_one_with_rows_a_header_and_the_next_call(
     page, pages, lo, hi, total = (int(g.replace(",", "")) for g in found.groups())
     assert (page, lo) == (1, 1) and pages > 1 and total == TOTAL
     cols, rows = csv_rows(out)
-    assert cols[:3] == ["location", "year", "value"] and len(rows) == hi
+    assert cols[:3] == ["Place", "Year", "Reported value"] and len(rows) == hi
     m = latest_snapshot(eng.lake, "toy_cases")
     assert m is not None
     nxt = next_call(out)
@@ -1091,3 +1094,81 @@ def test_plan_recuts_when_its_estimate_is_short() -> None:
     bounds = paging.plan(res, "csv", 2_000, render)
     assert all(paging.wire_size(render(lo, hi, 0, bounds)) <= 2_000 for lo, hi in bounds if hi - lo > 1)
     assert [b for b in bounds if b[1] > b[0]] and bounds[-1][1] == 40
+
+
+# --------------------------------------------------------------------- list_caveats: pages with no version
+
+
+def many_caveats(reg: Registry, mark: str = "") -> Registry:
+    """The toy registry with 60 long caveats on its source, numbered so their order shows."""
+    ds = reg.get("toy_cases")
+    caveats = tuple(f"Caveat {i:02d}{mark}: " + "a long synthetic sentence. " * 6 for i in range(60))
+    entry = ds.entry.model_copy(update={"caveats": caveats})
+    return dataclasses.replace(
+        reg, datasets={**reg.datasets, "toy_cases": dataclasses.replace(ds, entry=entry)}
+    )
+
+
+def caveat_call(server: Any, **kw: Any) -> Any:
+    out = asyncio.run(server.call_tool("list_caveats", {"fmt": "json", **kw}))
+    return out.structured_content["result"]
+
+
+def test_list_caveats_comes_in_pages_that_hold_every_row_in_order(
+    registry: Registry, eng: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg = many_caveats(registry)
+    server = build_server(reg, Engine(registry=reg, lake=eng.lake, hub=None))
+    whole = caveat_call(server)
+    assert "page" not in whole and whole == tools.list_caveats(reg, fmt="json")  # one page: as before
+    monkeypatch.setenv("HDR_PAGE_CHARS", "8000")
+    first = caveat_call(server)
+    pin = first["page"]["pin"]
+    assert pin.startswith("~") and first["page"]["pages"] > 1  # no source read, so no version named
+    rows, page = list(first["rows"]), first
+    while page["page"]["next"] is not None:
+        n = page["page"]["page"] + 1
+        assert page["page"]["next"] == f"list_caveats(fmt='json', page={n}, pin='{pin}')"
+        page = caveat_call(server, page=n, pin=pin)
+        assert paging.wire_size(page) <= 8000
+        rows += page["rows"]
+    assert rows == whole["rows"]
+
+
+def test_a_later_page_of_list_caveats_over_a_changed_catalog_is_refused(
+    registry: Registry, eng: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_PAGE_CHARS", "8000")
+    first = tools.list_caveats(many_caveats(registry), eng, fmt="json")
+    changed = tools.list_caveats(
+        many_caveats(registry, " (revised)"), eng, page=2, pin=first["page"]["pin"], fmt="json"
+    )
+    assert changed["refused"] == "page_rows_changed" and "rows" not in changed
+    assert "start from page 1" in changed["next_step"] + changed["message"]
+
+
+def test_list_caveats_says_the_hub_releases_own_check_from_what_is_already_read(
+    tmp_path: Path, releases: tuple[Registry, dict[str, Path]], fake_hf: set[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """#871: a source that passed the checks, served from a release built with another contract text."""
+    ds = releases[0].get("toy_cases")
+    ready = dataclasses.replace(ds, golive=golive.GoLive(True))
+    reg = dataclasses.replace(releases[0], datasets={**releases[0].datasets, "toy_cases": ready})
+    e = hub_engine(reg, tmp_path, f"release-{RUN}", hosted=True)
+    note = f"toy_cases: {golive.CHECKS_PENDING}"
+    many = many_caveats(reg)
+    monkeypatch.setenv("HDR_PAGE_CHARS", "8000")
+
+    def notes(**kw: Any) -> Any:
+        return tools.list_caveats(many, e, fmt="json", **kw)["notes"]
+
+    first = tools.list_caveats(many, e, fmt="json")
+    assert note not in first["notes"] and e.hub._release is None  # listing caveats reads no release
+    release = e.hub.release()
+    assert note not in notes()  # built with the text that passed
+    release["sources"]["toy_cases"]["contract"]["sha256"] = "0" * 64
+    monkeypatch.setattr(hub, "contract_compatible", lambda *a: True)  # as by a decision in force
+    assert note in notes()
+    # Known only now, between two pages: page 2 is still served, and says it.
+    assert note in notes(page=2, pin=first["page"]["pin"])
