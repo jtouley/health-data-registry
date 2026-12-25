@@ -36,6 +36,9 @@ class Crawling(Strict):
     # Bounded in code: these say how often a publisher is asked again, and how soon.
     retry_waits_s: list[Annotated[float, Field(ge=60, le=3600)]] = Field(max_length=3)
     listing_max_requests: int = Field(gt=0)
+    # The most days a live source's saved copy goes unread, whatever its catalog's `refresh` says (kept_live.py).
+    # Absent: the catalog's cadence.
+    live_copy_max_age_days: int | None = Field(default=None, gt=0)
     # Sources whose crawl state is kept in a named ops dataset instead of their own (health-data-registry-ops-<name>).
     state_datasets: dict[str, str] = Field(default_factory=dict)
 

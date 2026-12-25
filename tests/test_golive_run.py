@@ -7,8 +7,9 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import subprocess
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -19,13 +20,14 @@ import yaml
 
 from eval import golive_ci as ci
 from eval import golive_run as g
+from eval import score
 from health_data_registry import golive
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import latest_snapshot
 
 REPO = Path(__file__).resolve().parents[1]
 PINNED = {
-    ("prompts", g.PROMPTS_VERSION): "1d43b32e4016a842bf77fccaefb10b97131580531c2ecbbf2d33e6d749efb260",
+    ("prompts", g.PROMPTS_VERSION): "ed90144798f34aaeb0cd8bba4f8047c61e742c9116a2a2ec35dcc278cd079557",
     ("rubric", g.RUBRIC_VERSION): "c29fb60f7bba22c897bc8abededd2c85452aa6203ff2d9df1580c164d5cbf325",
 }
 
@@ -33,6 +35,16 @@ PINNED = {
 def test_the_prompts_and_rubric_are_versioned() -> None:
     assert g.prompts_sha256() == PINNED[("prompts", g.PROMPTS_VERSION)]
     assert g.rubric_sha256() == PINNED[("rubric", g.RUBRIC_VERSION)]
+
+
+def test_the_configs_accepted_versions_name_the_current_ones() -> None:
+    """A rubric, prompt or scorer change whose new version the config doesn't accept would leave every new run
+    uncounted (#406): accept it in a config pull request first, then drop the old one in another."""
+    accepted = golive.load_config(REPO).accepted_versions
+    if accepted is not None:
+        assert g.rubric_sha256() in accepted.rubric_sha256
+        assert g.prompts_sha256() in accepted.prompts_sha256
+        assert score.SCORER_VERSION in accepted.scorer_version
 
 
 def key(registry: Registry, n: int = 15, answer: int = 12, query: str = "SELECT 1") -> list[dict[str, Any]]:
@@ -52,11 +64,14 @@ def a_set(registry: Registry, n: int = 15, answer: int = 12) -> bytes:
     return "".join(json.dumps(x) + "\n" for x in [header, *key(registry, n, answer)]).encode()
 
 
-# The committed config without its ci block: a committed block names the real models, which the runs these tests
-# record don't use (Run.passes), so each test sets the ci block it needs.
+# The committed config without its ci block, accepted versions, seal recipient and not-scored cap: a committed block
+# names the real models, versions and key, which the runs and sets here don't use (Run.passes, seal), so each test
+# sets what it needs.
 def config_doc() -> dict[str, Any]:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
-    doc.pop("ci", None)
+    for k in ("ci", "accepted_versions", "seal_recipient"):
+        doc.pop(k, None)
+    doc["question_sets"].pop("max_not_scored_share", None)
     return doc
 
 
@@ -74,7 +89,8 @@ def files(tmp: Path, registry: Registry, data: bytes, outcomes: dict[str, tuple[
     ds = registry.get("toy_cases")
     if register:
         g.SETS.write_text(json.dumps({"set_sha256": set_sha, "contract_sha256": ds.contract_sha256,
-                                      "dataset_id": ds.id, "questions": 15}) + "\n")  # fmt: skip
+                                      "dataset_id": ds.id, "questions": 15,
+                                      "prompts_sha256": g.prompts_sha256()}) + "\n")  # fmt: skip
     ids = sorted(outcomes)
     kinds = {str(q["id"]): str(q["expected_kind"]) for q in g.parse_set(data).questions}
     # eval/drive.py's transcript: a header naming the server commit, then one record per call.
@@ -383,6 +399,58 @@ def test_with_a_ci_block_only_runs_by_its_models_count(tmp_path: Path, registry:
         assert not run.passes(other)
 
 
+def test_with_accepted_versions_only_runs_judged_under_them_count(tmp_path: Path, registry: Registry) -> None:
+    """#406: the rubric, the prompts and the scorer must all be named; a list may name several."""
+    run = golive.Run(seq=1, **record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)}))
+    named = {"rubric_sha256": [run.rubric_sha256], "prompts_sha256": [run.prompts_sha256],
+             "scorer_version": [run.scorer_version]}  # fmt: skip
+    doc = config_doc()
+    both = {**named, "rubric_sha256": ["0" * 64, run.rubric_sha256]}
+    for accepted in (named, both):
+        assert run.passes(golive.Config.model_validate({**doc, "accepted_versions": accepted}))
+    for field, other in (("rubric_sha256", "0" * 64), ("prompts_sha256", "0" * 64), ("scorer_version", "0")):
+        cfg = golive.Config.model_validate({**doc, "accepted_versions": {**named, field: [other]}})
+        assert not run.passes(cfg)
+    for bad in (
+        {**named, "judge": ["x"]},
+        {**named, "rubric_sha256": []},
+        {**named, "prompts_sha256": ["abc"]},
+        {**named, "rubric_sha256": ["A" * 64]},
+        {**named, "scorer_version": [""]},
+        {k: v for k, v in named.items() if k != "scorer_version"},
+    ):
+        with pytest.raises(ValueError, match="accepted_versions"):
+            golive.Config.model_validate({**doc, "accepted_versions": bad})
+
+
+def test_a_run_with_too_many_unscored_questions_doesnt_count(tmp_path: Path, registry: Registry) -> None:
+    """#407: the judge's key errors leave the denominator; with max_not_scored_share only so many may."""
+    labels = ["key_error"] * 2 + ["correct"] * 13  # 2 of 15 unscored, 13 still scored
+    outcomes = {f"q{i:02d}": (label, True) for i, label in enumerate(labels)}
+    run = golive.Run(seq=1, **record(tmp_path, registry, outcomes))
+    doc = config_doc()
+
+    def passes(share: float | None) -> bool:
+        sets = {**doc["question_sets"], "max_not_scored_share": share}
+        return run.passes(golive.Config.model_validate({**doc, "question_sets": sets}))
+
+    assert run.not_scored == 2 and passes(None) and passes(2 / 15) and passes(1.0)
+    assert not passes(0.1) and not passes(0.0)
+    # The cool-down ignores a run whose only failure is the cap, but not one that also scored too low.
+    now = datetime.fromisoformat(run.run_at) + timedelta(days=1)
+    cool = golive.Cooldown(failed_runs=2, days=7)
+    capped = golive.Config.model_validate(
+        {**doc, "question_sets": {**doc["question_sets"], "max_not_scored_share": 0.1}}
+    )
+    low = dataclasses.replace(run, correct=1.0)
+    assert ci._cooling_down(cool, capped, [run, run], now) is None
+    assert ci._cooling_down(cool, capped, [low, run], now) is None  # one failure held against it, not two
+    assert "cooling down" in str(ci._cooling_down(cool, capped, [low, low], now))
+    for bad in (-0.1, 1.1):
+        with pytest.raises(ValueError, match="max_not_scored_share"):
+            passes(bad)
+
+
 def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
     registry: Registry, golive_enforced: None
 ) -> None:
@@ -419,6 +487,24 @@ class _PlanRegistry:
         return iter(self.datasets.values())
 
 
+class _PlanRegistryWithList(_PlanRegistry):
+    """The same, with one catalogued place-code list (`d_ref`) that no tool serves."""
+
+    def served(self) -> _PlanRegistry:
+        kept = _PlanRegistry(self.root, {})
+        kept.datasets = {k: v for k, v in self.datasets.items() if k != "d_ref"}
+        return kept
+
+
+def test_the_plan_says_why_a_named_place_code_list_is_not_run(tmp_path: Path) -> None:
+    _write_config(tmp_path)
+    reg = cast(Registry, _PlanRegistryWithList(tmp_path, {"d_ref": (False, True)}))
+    assert ci.plan(reg, ["d_ref"]) == (
+        [],
+        {"d_ref": "a place-code reference list: no tool reads it, so it has no questions"},
+    )
+
+
 def _write_config(root: Path, **ci: Any) -> dict[str, Any]:
     """control_plane/golive.yaml under ``root`` with these ci settings; the document written."""
     doc = ci_config_doc(**ci)
@@ -443,8 +529,8 @@ def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_u
     run, skipped = ci.plan(reg, [])
     assert run == ["d_e", "d_c", "d_a"]
     assert skipped == {
-        "d_b": "over this run's cap of 3 datasets (next run)",
-        "d_d": "over this run's cap of 3 datasets (next run)",
+        "d_b": "over this run's cap of 3 datasets; name it in another run",
+        "d_d": "over this run's cap of 3 datasets; name it in another run",
         "d_nomart": "in ci.priority, but no mart model",
         "d_live": "in ci.priority, but it has already passed the go-live gate",
         "d_private": "in ci.priority, but not `hosting: public`: its lake copy can't be built in CI",
@@ -495,14 +581,28 @@ def test_the_plan_rotates_by_attempts_skips_pending_passes_and_cools_down(
     # #719: d_d (never tried) first, then d_b and d_c (one try each at this text), the older last attempt first.
     run, skipped = ci.plan(reg, [], pending=tried, now=now)
     assert run == ["d_d", "d_b"] and skipped == {
-        "d_c": "over this run's cap of 2 datasets (next run)",
-        "d_a": "over this run's cap of 2 datasets (next run)",
+        "d_c": "over this run's cap of 2 datasets; name it in another run",
+        "d_a": "over this run's cap of 2 datasets; name it in another run",
     }
     # #830: three passing runs waiting to be merged: not run again.
     waiting = [a_run("d_d", 10 + i, passed=True, at="2026-12-19T00:00:00+00:00") for i in range(3)]
     assert ci.plan(reg, ["d_d"], pending=waiting, now=now)[1] == {
         "d_d": "its passing runs wait to be merged (an open bot pull request holds them)"
     }
+    # #406: passing runs that wait under a superseded rubric don't count, so the dataset is run again, and with
+    # ci.cooldown they aren't held against it as failures.
+    doc["accepted_versions"] = {
+        "rubric_sha256": ["0" * 64],
+        "prompts_sha256": ["0" * 64],
+        "scorer_version": ["x"],
+    }
+    doc["ci"]["cooldown"] = {"failed_runs": 2, "days": 7}
+    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    monkeypatch.undo()  # the real Run.passes
+    monkeypatch.setattr(golive, "missing_models", lambda ds, root, cfg: [])
+    assert ci.plan(reg, ["d_d"], pending=waiting, now=now) == (["d_d"], {})
+    del doc["accepted_versions"], doc["ci"]["cooldown"]
+    monkeypatch.setattr(golive.Run, "passes", lambda self, cfg: self.score >= 0.8)
     # #459: with ci.cooldown, d_a's last two runs failed a day ago: it waits; absent, it is planned as before.
     doc["ci"]["cooldown"] = {"failed_runs": 2, "days": 7}
     (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
@@ -680,25 +780,37 @@ def test_an_unsealed_set_is_never_written_inside_the_repository(tmp_path: Path) 
         g.unseal(tmp_path / "c.age", "0" * 64, REPO / "eval" / "x.jsonl", "AGE-SECRET-KEY-1")
 
 
-def test_sealing_deletes_the_plaintext(
-    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+def sealing_from(
+    registry: Registry, monkeypatch: pytest.MonkeyPatch, doc: dict[str, Any] | None = None
 ) -> None:
-    import subprocess
-
-    plaintext = tmp_path / "set.jsonl"
-    plaintext.write_bytes(a_set(registry))
+    """Point `seal` at this registry, with `doc` (default: config_doc) as its go-live config."""
     (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text(config_text())
+    (registry.root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc or config_doc(), sort_keys=False))
     monkeypatch.setattr(g, "load_registry", lambda: registry)
+
+
+def stub_age(monkeypatch: pytest.MonkeyPatch) -> None:
+    """age stood in: it "encrypts" by writing a fixed ciphertext to --output."""
 
     def fake_age(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
         Path(argv[argv.index("--output") + 1]).write_bytes(b"sealed")
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     monkeypatch.setattr(g, "_run", fake_age)
+
+
+def test_sealing_deletes_the_plaintext(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plaintext = tmp_path / "set.jsonl"
+    plaintext.write_bytes(a_set(registry))
+    sealing_from(registry, monkeypatch)
+
+    stub_age(monkeypatch)
     entry = g.seal(plaintext, "age1example", tmp_path / "set.age", tmp_path / "questions.jsonl")
     assert not plaintext.exists() and (tmp_path / "set.age").is_file()
     assert entry["questions"] == 15 and (tmp_path / "questions.jsonl").is_file()
+    assert entry["recipient"] == "age1example"  # no seal_recipient in the config: any age key
     assert entry["ciphertext_sha256"] == g.sha256_bytes(b"sealed")
 
 
@@ -708,9 +820,7 @@ def test_sealing_without_a_recipient_keeps_only_the_sha256(
     plaintext = tmp_path / "set.jsonl"
     data = a_set(registry)
     plaintext.write_bytes(data)
-    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text(config_text())
-    monkeypatch.setattr(g, "load_registry", lambda: registry)
+    sealing_from(registry, monkeypatch)
 
     def no_age(argv: list[str], **kw: Any) -> Any:
         raise AssertionError("age must not run without a recipient")
@@ -724,10 +834,54 @@ def test_sealing_without_a_recipient_keeps_only_the_sha256(
     # CI keeps the file for the judge and record (its temporary directory is deleted after); no ciphertext exists.
     assert plaintext.read_bytes() == data and not list(tmp_path.glob("*.age"))
     assert entry["ciphertext_sha256"] is None and entry["set_sha256"] == g.sha256_bytes(data)
+    assert entry["recipient"] is None
     assert g.registered()[entry["set_sha256"]]["ciphertext_sha256"] is None
     (tmp_path / "set.age").write_bytes(b"anything")
     with pytest.raises(g.RunError, match="without an age recipient"):
         g.unseal(tmp_path / "set.age", entry["set_sha256"], tmp_path / "open.jsonl", "AGE-SECRET-KEY-1")
+
+
+def test_seal_refuses_any_recipient_but_the_configs(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#407: with seal_recipient, a set can't be sealed to a key whoever seals holds; the registration names it."""
+    theirs, other = "age1" + "q" * 58, "age1" + "p" * 58
+    doc = config_doc() | {"seal_recipient": theirs}
+    sealing_from(registry, monkeypatch, doc)
+
+    stub_age(monkeypatch)
+    plaintext = tmp_path / "set.jsonl"
+    plaintext.write_bytes(a_set(registry))
+    with pytest.raises(g.RunError, match="seal_recipient"):
+        g.seal(plaintext, other, tmp_path / "set.age", tmp_path / "questions.jsonl")
+    assert plaintext.is_file() and not list(tmp_path.glob("*.age")) and not g.registered()
+    entry = g.seal(plaintext, theirs, tmp_path / "set.age", tmp_path / "questions.jsonl")
+    assert g.registered()[entry["set_sha256"]]["recipient"] == theirs
+    with pytest.raises(ValueError, match="seal_recipient"):
+        golive.Config.model_validate(doc | {"seal_recipient": "age1example"})
+
+
+def test_a_recipient_is_checked_before_anything_is_spent(
+    registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The workflow's step before the writer: the config's key passes, any other is refused and the reason printed."""
+    theirs, other = "age1" + "q" * 58, "age1" + "p" * 58
+    sealing_from(registry, monkeypatch, config_doc() | {"seal_recipient": theirs})
+    assert g.main(["check-recipient", theirs]) == 0
+    assert g.main(["check-recipient", other]) == 1
+    assert "seal_recipient" in capsys.readouterr().err
+    sealing_from(registry, monkeypatch, config_doc())
+    assert g.main(["check-recipient", other]) == 0  # no seal_recipient in the config: any age key
+
+
+def test_a_set_sealed_under_other_prompts_is_not_recorded(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#406: its questions came from another writer prompt, so it can't be stamped with the current one."""
+    f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
+    monkeypatch.setattr(g, "prompts_sha256", lambda: "0" * 64)
+    with pytest.raises(g.RunError, match="prompts changed since the set was sealed"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
 
 
 def test_a_bad_pending_export_is_left_out_and_never_stops_the_plan(

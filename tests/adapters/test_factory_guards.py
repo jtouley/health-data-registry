@@ -149,6 +149,8 @@ ALLOWED_IMPORTS = {"__future__", "collections", "collections.abc", "dataclasses"
                    "health_data_registry.source_config", "health_data_registry.adapters.extensions", "math",
                    # The one layout refusal, in a module of its own with no imports (checked below).
                    "health_data_registry.adapters.errors",
+                   # The one SQL identifier quoter (#9): string work only, no imports (tests/test_sql_quoting.py).
+                   "health_data_registry.sql_quoting",
                    "decimal", "unicodedata", "string", "itertools", "functools", "html", "json",
                    # The HTML reader parse extensions use: a pure parser (checked below), no network or files.
                    "health_data_registry.adapters.html"}  # fmt: skip
@@ -195,7 +197,7 @@ def test_the_html_reader_extensions_may_use_is_pure() -> None:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     names = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
     names += [n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
-    # re parses the catalog's selectors here, never publisher text
+    # re reads the catalog's selectors here, and of publisher text only the first 1024 bytes and a raised number's start
     assert names and not [n for n in names if not _allowed(n, frozenset({"html.parser", "re"}))]
     calls = [_called(n) for n in ast.walk(tree) if isinstance(n, ast.Call)]
     assert not set(calls) & FORBIDDEN_CALLS

@@ -25,7 +25,7 @@ from tests.live_only_helpers import assert_read_live_never_stored, csv_rows
 
 DS = "cdc_outpatient_antibiotic_rx"
 URL = "https://data.cdc.gov/resource/533q-q3rp.json"
-PROV = ("live-20260101T000000Z-test", "b" * 64)
+PROV = live.LiveProvenance("live-20260101T000000Z-test", ("b" * 64,))
 ALL = ("All ages", "All Sexes (total)")
 
 
@@ -152,11 +152,11 @@ def test_beside_a_resistant_infection_question_it_is_named_beside_the_disease_so
     assert "cdc_nhsn_ar_hai" in rows[DS]["why"] and "a covariate" in rows[DS]["why"]
 
 
-def test_describe_dataset_says_it_is_a_covariate_read_live_and_never_a_denominator() -> None:
+def test_describe_dataset_says_it_is_a_covariate_and_never_a_denominator() -> None:
     text = tools.describe_dataset(load_registry(), DS)
     assert isinstance(text, str)
     assert "this is a covariate. It describes places" in text and "hard rule" not in text
-    assert "never as the denominator of a rate" in text and "read live" in text
+    assert "never as the denominator of a rate" in text
     assert "prescribing clinician" in text  # the caveat on whose state it is
 
 
@@ -190,7 +190,7 @@ def test_every_row_kept_with_its_status_and_total_flag_and_no_rate_filled() -> N
     assert by[("Other", 2024, "National", "0-19", "All Sexes (total)")] == (0.0, "published", False, "nation")
     assert by[("Penicillins", 2023, "Michigan", *ALL)] == (190.0, "published", False, "state")
     assert by[("All classes", 2024, "District Of Columbia", *ALL)] == (702.0, "published", True, "state")
-    assert {r[0] for r in con.execute(f'SELECT snapshot_id FROM "{DS}"').fetchall()} == {PROV[0]}
+    assert {r[0] for r in con.execute(f'SELECT snapshot_id FROM "{DS}"').fetchall()} == {PROV.snapshot_id}
     assert all(r["status"] == "pass" for r in got.quality.results), got.quality.results
 
 

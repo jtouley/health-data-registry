@@ -316,11 +316,15 @@ blocked." when it finds one; the DEV report only counts them.
 
 [`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
+environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
 
-Every input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below. A
-typed value overrides it and is checked the same way. A run with every input blank still decrypts TEST and is
-logged as one use of it, so starting one is never a free click.
+A run decrypts TEST and, in `evaluate` mode, spends money, so the input `confirm` must be typed: exactly
+`decrypt TEST`, in either mode. It has no default, and the `inputs` job refuses anything else before any other check,
+any secret and the intent entry.
+
+Every other input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below.
+A typed value overrides it and is checked the same way. A confirmed run with those left blank decrypts TEST and is
+logged as one use of it.
 
 | Input | What it is | Blank means |
 |---|---|---|
@@ -397,15 +401,23 @@ created by title, or creates it, and asks in a warning for the number to be pinn
 
 ## Go-live runs
 
-Hard rule 17 (the maintainer's rule of 2 Dec 2026, amended by
-[ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026): a dataset passes the go-live checks
-only when its contract, semantic model and dbt models are in and pass validate,
-the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
-different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
-contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
-done, this is why we have eval, why would I review these"); `decide review` is available but not required. The thresholds and the model paths are control-plane config (`control_plane/golive.yaml`);
-`health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
-needs.
+Hard rule 17. The runs are optional: they happen only when the maintainer starts them, on the datasets they name, and
+they block and gate nothing ([ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md), amended 25 Dec 2026). A
+dataset passes the go-live checks only when its contract, semantic model and dbt models are in and pass validate, the
+conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
+different, newly written question set, each at least 80% correct with every question answered. A contract text that
+passes is reported as reviewed. Going live needs neither these runs nor `decide review`. The thresholds and the model
+paths are control-plane config (`control_plane/golive.yaml`); `health_data_registry.golive` reads them, and
+`health-data-registry readiness status` shows what each dataset still needs.
+
+With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `scorer_version`, each a list), a run
+counts only when all three of its own values are named there; without the block every recorded run counts, whatever
+judged it. A run that stops counting stays in the log, but its dataset is no longer passed, its answers carry the
+note below, and the next plans run it again (`ci.cooldown` doesn't hold those runs against it). To change the rubric,
+a prompt (`drive_prompt.md`, which CI's answerer uses, included) or the scorer: first add the new value beside the old one in a config pull request (compute it with
+`golive_run.rubric_sha256()` or `golive_run.prompts_sha256()` on the changed files, or read `score.SCORER_VERSION`),
+then merge the change, then drop the old value in another config pull request, which is when earlier passes stop
+counting. A test fails when the config doesn't accept the current three.
 
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way, and so is every restricted source, live or from its private store
@@ -417,30 +429,29 @@ it passes or its entry is removed in a pull request of its own. Every other data
 
 ### In CI
 
-[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline unattended, in the
-GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract and
-nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
-For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
-`ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest, fewest attempts
-at their current contract text first, then the oldest last attempt, then registry order, with ties taking turns
-from one run to the next, so a dataset that keeps failing, even before a run is recorded, never starves the others
-(#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull request
-is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at its
-contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
-eligible is listed with why, and the plan's summary lists every dataset that waits and why), it builds a fresh lake
-copy and the context pack, then for each of the config's
-focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
-thread and time limits), the set is registered by its sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the
-maintainer's age key and stored in the private ops dataset), the answerer
-(`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness
-record. The writer, answerer and judge models are the config's (`ci.writer_model`, `ci.answerer_model`,
-`ci.judge_model`), and a run counts toward going live only when its models are those. An export job appends the runs
-to the ops log, writes the job summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and
-files the fix items as issues (labelled type, area and priority, de-duplicated against every earlier one, open or
-closed). A last job opens a bot pull request with `GITHUB_TOKEN` that changes `control_plane/readiness_runs/` and
-nothing else, starts its CI by `workflow_dispatch` and closes any earlier open bot pull request it supersedes; the
-maintainer merges it. It needs the repository setting "Allow GitHub Actions to create and approve pull requests"
-(docs/dev/automation.md).
+[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline in the GitHub
+environment `eval` (main only). Only the maintainer starts it, by hand from main, naming the datasets; nothing starts
+it on a schedule, a push or a pull request. It is disabled in the repository's Actions settings, and only the
+maintainer enables it. For each named dataset that is unready, `hosting: public` and has complete models (`python -m
+eval.golive_ci plan`, capped by `ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order,
+then the rest, fewest attempts at their current contract text first, then the oldest last attempt, then registry
+order, with ties taking turns from one run to the next, so a dataset that keeps failing, even before a run is
+recorded, never starves the others (#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull
+request is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at
+its contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
+eligible is listed with why, and the plan's summary lists every named dataset that is left out and why), it builds a
+fresh lake copy and the context pack, then for each of the config's focuses: the writer writes a set whose every query
+is run read-only on the lake (within the config's row, memory, thread and time limits), the set is registered by its
+sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the maintainer's age key and stored in
+the private ops dataset), the answerer (`eval/drive.py`) answers through the real server, the judge scores it, and
+`golive_run record` writes the readiness record. The writer, answerer and judge models are the config's
+(`ci.writer_model`, `ci.answerer_model`, `ci.judge_model`), and a run counts toward a pass only when its models
+are those. An export job appends the runs to the ops log, writes the job summary (scores, answered rates, pass or
+fail, prompt-cache totals per dataset), and files the fix items as issues (labelled type, area and priority,
+de-duplicated against every earlier one, open or closed). A last job opens a bot pull request with `GITHUB_TOKEN` that
+changes `control_plane/readiness_runs/` and nothing else, starts its CI by `workflow_dispatch` and closes any earlier
+open bot pull request it supersedes; the maintainer merges it. It needs the repository setting "Allow GitHub Actions
+to create and approve pull requests" (docs/dev/automation.md).
 
 The `eval` environment needs two secrets, `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN`; the run fails closed and names
 any that is missing. Age sealing is optional: it is for the maintainer, who can then open a set or its fix items
@@ -462,9 +473,12 @@ that block every step refuses.
 ### By hand: three agents
 
 The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
-prompt is in `golive/prompts/`; the three together have one sha256 (`golive_run.prompts_sha256`), and the rubric
+prompt is in `golive/prompts/`; the three and `drive_prompt.md`, the prompt CI's answerer uses instead of
+`answerer.md`, together have one sha256 (`golive_run.prompts_sha256`; `record` refuses a set sealed under other
+prompts), and the rubric
 and output schema another (`rubric_sha256`). Both are pinned in `tests/test_golive_run.py`: change a file, bump
-`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both.
+`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both, and `accepted_versions`
+(above) decides which ones still count.
 
 1. **Question writer** (Sonnet, `prompts/writer.md`). It is given the dataset's context pack and nothing else:
 
@@ -491,7 +505,9 @@ and output schema another (`rubric_sha256`). Both are pinned in `tests/test_goli
    at least `min_answer_share` of them expecting numbers. Then it is encrypted with age and its sha256 is registered
    in `control_plane/readiness_runs/sets.jsonl`. Without `--recipient` and `--ciphertext` only the sha256 is
    registered (`ciphertext_sha256` null): no copy exists, so the set can't be unsealed, and the evaluator has to read
-   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). That file is committed and holds no question. The questions alone go to
+   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). The
+   registration names the recipient; the file is committed and holds no question. With `seal_recipient` in the
+   config (the maintainer's public key), `seal` refuses to encrypt to any other key. The questions alone go to
    `questions.jsonl` for the answerer. Upload the ciphertext to the private ops dataset
    `<owner>/health-data-registry-ops-eval` under `golive/<dataset>/<set sha256>.age`, then delete the plaintext.
    Builders never read a set (hard rule 14). A set is used once, pass or fail; a new contract text needs new sets.
@@ -553,6 +569,8 @@ class), as JSON against `golive/evaluation.schema.json`. [`score.py`](score.py) 
 criteria, with the weights and pass rules in `control_plane/golive.yaml`: a correct question counts 1, a partly
 correct one 0.5, and a run passes at 80% with every question answered. A question whose key the judge finds wrong
 (`key_error`) is not scored, and becomes a fix item against the writer prompt; the judge never overrides the key.
+With `question_sets.max_not_scored_share` in the config, a run that left a larger share of its questions unscored
+doesn't count; `ci.cooldown` ignores a run that fails only for that, because key errors are the writer's.
 
 There is one scorer for go-live runs: `score.py`. `scorer.py` stays the behaviour scorer of the DEV and TEST sets
 above; for go-live it runs only its rule-based fabrication check, as a cheap pre-check that never disagrees silently.

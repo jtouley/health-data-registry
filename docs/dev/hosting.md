@@ -11,7 +11,7 @@ refusals), served over Streamable HTTP by `health-data-registry serve --http`, w
 Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Face proxy)
     --> container: uvicorn on 0.0.0.0:7860 --> /mcp (Streamable HTTP, stateless), /healthz, /
         --> hub releases (hf://datasets/jtouley/health-data-registry@release-<date>), cached on disk
-        --> restricted sources (WHO GHO) read live per question, memory only (live.py)
+        --> restricted sources (WHO GHO): privately saved tables, else read live (live.py)
 ```
 
 - **Transport:** Streamable HTTP at `/mcp`, the MCP Python SDK's (2.3) `stateless_http` mode. No session state

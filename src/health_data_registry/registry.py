@@ -683,7 +683,8 @@ Shape = Literal[
 # Where a source's rows may live (ADR 0009, licences decide mirroring); CatalogEntry.tier. Whether the open data
 # release carries a public-tier source's files is a separate, reviewed choice (CatalogEntry.hosting).
 #   public   redistribution allowed: snapshotted in the lake (published only when `hosting: public`)
-#   live     redistribution forbidden: read from the publisher per question, in memory only, never stored
+#   live     redistribution forbidden: read from the publisher; raw data never stored, the project's own
+#            tables saved privately (kept_live.py)
 #   private  redistribution forbidden, `private_store` set: kept only in that source's own private store
 #            (lake/private/<id>/ locally, one private Hugging Face dataset per source for the hosted server)
 Tier = Literal["public", "live", "private"]
@@ -866,6 +867,15 @@ class ApiColumns(_Strict):
     retrieved_at: str
 
 
+# What every answer from a source served by infection tag says (CatalogEntry.infection_tags): added to its caveats
+# when the field is set, so no surface can serve the selection without saying it is one.
+INFECTION_ONLY_CAVEAT = (
+    "This meeting covers more than infectious disease, so only abstracts whose title or text matches the registry's "
+    "fixed words for an infection are shown. The words can miss some infection abstracts and can include some that "
+    "are mainly about something else, so an abstract not found here may still have been presented."
+)
+
+
 class ResearchColumns(_Strict):
     """Which column of a research-index source (conference abstracts) holds each role the harvester and the
     publish checks read, declared in its catalog entry rather than written in code (hard rule 16, #1066). Every
@@ -973,6 +983,11 @@ class CatalogEntry(_Strict):
     history: History | None = None
     # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
     research_columns: ResearchColumns | None = None
+    # For a meeting that covers more than infectious disease (hard rule 11): the condition tags of
+    # control_plane/research_tags.yaml that count as an infection. When set, only abstracts that carry one are served;
+    # the private store keeps them all. The selection is made on each read, by the rules of that day, over each
+    # abstract's title and text (private.served_rows), and INFECTION_ONLY_CAVEAT joins the caveats.
+    infection_tags: list[str] | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -993,6 +1008,12 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @property
+    def served_by_infection_tag(self) -> bool:
+        """Only this source's abstracts with an infection tag are served (infection_tags), so what it serves is not
+        everything the meeting presented."""
+        return self.infection_tags is not None
+
+    @property
     def models_in_memory(self) -> bool:
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private store of records (`private_store: records`). Its rows are the publisher's
@@ -1005,6 +1026,17 @@ class CatalogEntry(_Strict):
         """Its models are built only in a private-tier dbt build, over its own private store (`models:
         private_tier`), and never run on a read."""
         return self.models == "private_tier"
+
+    @field_validator("infection_tags", mode="before")
+    @classmethod
+    def _infection_tags_left_blank(cls, v: Any) -> Any:
+        # A key with nothing after it must not read as "serve everything". Not run when the key is absent.
+        if v is None:
+            raise ValueError(
+                "infection_tags is blank: list the condition tags that count as an infection, or take the key out "
+                "for a meeting that is only about infection"
+            )
+        return v
 
     @field_validator("private_store", mode="before")
     @classmethod
@@ -1101,6 +1133,19 @@ class CatalogEntry(_Strict):
                     f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
                     f"({', '.join(sorted(h for h in own if h))})"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _infection_tags_select_stored_abstracts(self) -> CatalogEntry:
+        if self.infection_tags is None:
+            return self
+        if self.source.conference is None or self.private_store != "rows" or self.research_columns is None:
+            raise ValueError(
+                "infection_tags selects stored conference abstracts, so it needs portal: doi, private_store: rows "
+                "and research_columns naming the abstract text"
+            )
+        if INFECTION_ONLY_CAVEAT not in self.caveats:
+            self.caveats.append(INFECTION_ONLY_CAVEAT)  # the model is frozen; pydantic made this list its own
         return self
 
     @model_validator(mode="after")
@@ -2277,6 +2322,16 @@ class Contract:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
 
+    def suppression_marker(self, column: str) -> str | None:
+        """The flag the publisher shows in place of a small value of this column, e.g. '<16': only where the
+        unreliableRule is publisher_suppressed with a threshold and the column's flag column declares that very
+        code. Any other rule of that kind may withhold a label or an estimate, not this count, so None."""
+        rule, flag = self.unreliable, self.flag_column(column)
+        if rule.kind != "publisher_suppressed" or rule.threshold is None or flag is None:
+            return None
+        marker = f"<{rule.threshold:g}"
+        return marker if marker in dict(flag.flag_codes) else None
+
     def margin_column(self, column: str) -> Column | None:
         """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
         return next((c for c in self.columns if c.printed_beside == column), None)
@@ -2376,6 +2431,12 @@ def _label_ages(value: Any, where: str) -> tuple[tuple[str, AgeBand], ...]:
         return tuple((str(k), AgeBand(**v)) for k, v in value.items())
     except ValidationError as e:
         raise RegistryError(f"{where}: {e.errors()[0]['msg']}") from e
+
+
+def _longest_first(marks: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """periodMarks in the order both readers try them (Column.period_mark, query.period_mark_sql): the longest first,
+    so '2023-24***' ends with '***', never with '*' and a stray '**' left on the season."""
+    return tuple(sorted(marks, key=lambda pair: -len(pair[0])))
 
 
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
@@ -2738,7 +2799,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
-                period_marks=marks,
+                period_marks=_longest_first(marks),
                 period_spans=spans,
                 value_bands=bands,
                 date_format=date_format,
@@ -3476,6 +3537,26 @@ class PublisherAgeAdjusted(_Strict):
     by: str | None = None
 
 
+class GroupChange(_Strict):
+    """A dated change in who a series' group counts (#824): from `year` on, `change` in plain words, from the
+    publisher's own footnote at `source` (an exact structural fact, hard rule 1). get_trend is split there and
+    compare_rates(other_year) across it says so."""
+
+    year: int
+    change: str = Field(min_length=1)
+    source: str = Field(pattern=r"^https://")
+
+
+class SameFigure(_Strict):
+    """Another source's series that prints the same figure as this one (#882): the dataset and series label, and
+    the publisher's pages or the checked structural fact that says so. An answer that shows both says they are one
+    figure printed twice, never two counts to add or compare."""
+
+    dataset: str
+    series: str
+    source: str = Field(min_length=1)
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -3539,6 +3620,10 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # Dated changes in who the series' group counts (#824), oldest first.
+    group_changes: list[GroupChange] = Field(default_factory=list)
+    # Series of other sources that print the same figure (#882).
+    same_figure_as: list[SameFigure] = Field(default_factory=list)
     # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
     # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
     place_is: str | None = None
@@ -3809,12 +3894,14 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        that reads a bound subgroup reads `ages`: get_series, and get_rate and compare_rates, which read only the
+        publisher's own figures for one. No rate is computed from a bound count. Its
         `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
         read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        fields["same_figure_as"] = []  # one group's figure is not the figure the series prints for all groups
         if any(k in s.filters and s.filters[k] != v for k, v in self.filters.items()):
             fields["covers_ages"] = None
         head, aside = label_parts(s.label)
@@ -3933,6 +4020,16 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"series {ser.condition} reads one value a row of {found[0]}, which holds several values a row"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _group_changes_in_order(self) -> SemanticModel:
+        for s in self.series:
+            if s.group_changes and s.measure in ("cases", "deaths", "hospitalized"):
+                raise ValueError(f"series {s.label!r}: the count tools don't read group_changes")
+            years = [c.year for c in s.group_changes]
+            if years != sorted(set(years)):
+                raise ValueError(f"series {s.label!r}: group_changes are oldest first, one per year")
         return self
 
     @model_validator(mode="after")
@@ -4319,6 +4416,9 @@ class Dataset:
     semantic: SemanticModel
     # The sha256 of the contract file's bytes: the exact text decisions, releases and snapshots name.
     contract_sha256: str = ""
+    # The sha256 of its mart model contract's bytes (contracts/models/fct_<id>.odcs.yaml), where it has one: the text
+    # a live read's compiled models must have been made from (live.models_for). Empty: none installed.
+    mart_contract_sha256: str = ""
     # The earlier (contract version, contract sha256) pairs whose releases and snapshots this contract's readers
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
@@ -4662,6 +4762,16 @@ def _yaml(path: Path) -> Any:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
 
+def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
+    """The dataset's mart model contract (contracts/models/fct_<id>.odcs.yaml): the registry's own, else the one
+    that ships with this code, as other model contracts are read; None when neither has one."""
+    for base in (root, code_root()):
+        path = base / "contracts" / "models" / f"fct_{dataset_id}.odcs.yaml"
+        if path.is_file():
+            return path
+    return None
+
+
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
     raw = _yaml(entry_path)
     try:
@@ -4690,19 +4800,47 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
+    _check_infection_tags(root, entry, contract)
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
+
+    mart = mart_contract_path(root, entry.id)
 
     return Dataset(
         entry=entry,
         contract=contract,
         semantic=semantic,
         contract_sha256=sha,
+        mart_contract_sha256=hashlib.sha256(mart.read_bytes()).hexdigest() if mart is not None else "",
         root=root,
         matching=load_matching(root),
         metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )
+
+
+def _check_infection_tags(root: Path, entry: CatalogEntry, contract: Contract) -> None:
+    """Each tag of infection_tags is a condition tag the word rules have, so a misspelled one can't silently drop
+    abstracts, and the contract has the title the rules are read over. A rules file that can't be used doesn't stop
+    the registry loading every other source: `validate` reports it, and reading this source refuses
+    (private.served_rows)."""
+    if entry.infection_tags is None:
+        return
+    from health_data_registry import research_tags  # reads its config through this module's load_yaml
+
+    if "title" not in contract.column_names:
+        raise RegistryError(
+            f"{entry.id}: infection_tags reads each abstract's title, which the contract lacks"
+        )
+    try:
+        known = research_tags.load(root)["condition_tags"]
+    except research_tags.ResearchTagsError:
+        return
+    if unknown := sorted(set(entry.infection_tags) - set(known)):
+        raise RegistryError(
+            f"{entry.id}: infection_tags names {', '.join(map(repr, unknown))}, which is no condition tag in "
+            f"{research_tags.CONFIG_PATH.as_posix()}"
+        )
 
 
 _PREDICATE_FUNCS = frozenset(
@@ -5505,6 +5643,7 @@ def load_registry(root: Path | None = None) -> Registry:
     _check_hosts_agree(datasets.values())
     _check_entities(datasets.values())
     _check_finalizes(datasets)
+    _check_same_figures(datasets)
     _check_beside_sources(datasets)
     _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
@@ -5570,6 +5709,19 @@ def _check_entities(datasets: Iterable[Dataset]) -> None:
                     f"{owner.id}'s is {', '.join(keyed)} ({', '.join(other)}); the same columns, of the same "
                     "types, in the same order"
                 )
+
+
+def _check_same_figures(datasets: Mapping[str, Dataset]) -> None:
+    """A series' same_figure_as names another catalogued source's series by its label, never one of its own source."""
+    labels = {ds.id: {s.label for s in ds.semantic.series} for ds in datasets.values()}
+    for ds in datasets.values():
+        for s in ds.semantic.series:
+            for same in s.same_figure_as:
+                if same.dataset == ds.id or same.series not in labels.get(same.dataset, set()):
+                    raise RegistryError(
+                        f"{ds.id}: series {s.label!r} says it prints the same figure as {same.dataset}'s "
+                        f"{same.series!r}, which is not another catalogued source's series"
+                    )
 
 
 def _check_finalizes(datasets: Mapping[str, Dataset]) -> None:

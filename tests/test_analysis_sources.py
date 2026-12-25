@@ -85,24 +85,28 @@ def _other(
 
 UNREACHABLE = (
     "Toy publisher could not be reached for Toy toy_other, which is read live from the publisher because its "
-    "terms don't allow us to keep a copy. Try again in a few minutes."
+    "terms don't allow us to republish a copy. Try again in a few minutes."
 )
 
 
 @pytest.fixture
-def one_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Registry, Engine]:
+def one_unreadable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> tuple[Registry, Engine]:
+    code = getattr(request, "param", "publisher_unreachable")
     reg, eng = _registry(tmp_path, {OTHER: _other()})
     real = Engine.manifest
 
     def manifest(self: Engine, dataset_id: str) -> Any:
         if dataset_id == OTHER:
-            raise QueryRefused("publisher_unreachable", UNREACHABLE)
+            raise QueryRefused(code, UNREACHABLE)
         return real(self, dataset_id)
 
     monkeypatch.setattr(Engine, "manifest", manifest)
     return reg, eng
 
 
+@pytest.mark.parametrize("one_unreadable", ["publisher_unreachable", "live_models_stale"], indirect=True)
 def test_one_unreadable_source_never_sinks_a_rate(one_unreadable: tuple[Registry, Engine]) -> None:
     """hepvax F3: get_rate("Hepatitis C", 2022, ["West Virginia"]) failed on an unrelated source."""
     reg, eng = one_unreadable

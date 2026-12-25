@@ -14,8 +14,7 @@ models:
   meta:
     contract: contracts/cdc_covid_variants.odcs.yaml
     contract_id: cdc_covid_variants
-    contract_version: 0.4.0
-    contract_status: draft
+    contract_version: 0.4.1
     primary_key: &id001
     - region
     - week_ending
@@ -167,11 +166,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_variants_share_filled
-        config:
-          severity: warn
   - name: share_lower
     data_type: double
     description: 'The lower end of CDC''s 95% interval for the share (column share_lo: ''The lower bound of the
@@ -185,11 +179,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_variants_share_lower_filled
-        config:
-          severity: warn
   - name: share_upper
     data_type: double
     description: 'The upper end of CDC''s 95% interval for the share (column share_hi: ''The upper bound of the
@@ -202,11 +191,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_covid_variants_share_upper_filled
-        config:
-          severity: warn
   - name: reliability_flag
     data_type: varchar
     description: 'CDC''s reliability flag for the estimate, as written (column count_lt10: ''True if estimate is

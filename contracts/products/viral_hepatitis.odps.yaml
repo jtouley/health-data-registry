@@ -15,17 +15,16 @@ description:
   purpose: >-
     Answers "Acute and chronic hepatitis A, B and C, and how many carry it?" from the sources already loaded: CDC
     HepTracker's reported cases by year, nationally and by state, age, sex, race and ethnicity and risk exposure,
-    and NNDSS's weekly provisional cases by state, each in its own port with its source, flags and snapshot on
-    every row.
+    HepTracker's deaths from death certificates (NVSS), and NNDSS's weekly provisional cases by state, each in its
+    own port with its source, flags and snapshot on every row.
   usage: >-
     Read one port at a time and show ports side by side: HepTracker's annual counts and NNDSS's weekly provisional
-    counts are different counts, never added together or ranked. Never add acute, chronic and perinatal counts,
+    counts are different counts, never added together or ranked. Never add deaths to cases. Never add acute, chronic and perinatal counts,
     Confirmed and Probable, or groups across groupings.
   limitations: >-
-    Reported cases only: no source on main yet says how many people carry hepatitis B or C (the catalogued NHANES
+    No source on main yet says how many people carry hepatitis B or C (the catalogued NHANES
     prevalence dataset holds herpes simplex only). Detroit's hepatitis C counts are in a private store, whose
-    read does not run product views yet. CDC HepTracker's viral hepatitis death rows (from death certificates) are not
-    in this product, since a death is not a case; they stay in fct_cdc_heptracker. Every contract is a draft until
+    read does not run product views yet. Every contract is a draft until
     the maintainer reviews it.
 tags: [infectious-disease, hepatitis, hepatitis-a, hepatitis-b, hepatitis-c, surveillance]
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
@@ -41,13 +40,21 @@ outputPorts:
   - name: us_hepatitis_cases
     description: >-
       Reported cases of hepatitis A and of acute, chronic and perinatal hepatitis B and C by year, nationally and
-      by state, HHS region, age, sex, race and ethnicity and risk exposure (CDC HepTracker), with CDC's codes and
-      what they mean. CDC's death rows are not in this port.
+      by state, age, sex, race and ethnicity and risk exposure (CDC HepTracker), with CDC's codes and what they
+      mean. CDC's death rows are in us_hepatitis_deaths, not this port.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: us_hepatitis_cases
     customProperties:
       - {property: firstPort, value: true}
+  - name: us_hepatitis_deaths
+    description: >-
+      Hepatitis A, B and C deaths from death certificates (NVSS) by year, nationally and by state, HHS region (hepatitis
+      B and C only), age, sex and race and ethnicity (CDC HepTracker), with CDC's codes and what they mean. A death is
+      not a case: never added to the case ports.
+    type: tables
+    version: 0.1.0
+    contractId: us_hepatitis_deaths
   - name: hepatitis_nndss_weekly
     description: >-
       Weekly provisional cases of hepatitis A, B and C by state, New York City and territory (CDC NNDSS), each

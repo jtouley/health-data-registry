@@ -828,7 +828,7 @@ def test_the_child_holds_the_parents_table_and_reruns_nothing(
     ran: list[str] = []
     for module, name in (
         (live, "load_live"), (live, "run_models"), (live, "run_rules"), (live, "check_rules"),
-        (live, "stage_entry"), (live, "stage_checked"), (quality, "run_rules"),
+        (live, "stage_compiled"), (live, "stage_checked"), (quality, "run_rules"),
     ):  # fmt: skip
         monkeypatch.setattr(module, name, lambda *a, _name=name, **k: ran.append(_name))
     child = isolation.build_connection((source,))

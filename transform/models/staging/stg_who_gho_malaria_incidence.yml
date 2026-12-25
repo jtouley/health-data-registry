@@ -14,7 +14,6 @@ models:
     contract: contracts/who_gho_malaria_incidence.odcs.yaml
     contract_id: who_gho_malaria_incidence
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: id
@@ -80,11 +79,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_parent_location_code_filled
-        config:
-          severity: warn
   - name: parent_location
     data_type: varchar
     description: WHO region name of the country; empty for aggregate rows.
@@ -95,11 +89,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_parent_location_filled
-        config:
-          severity: warn
   - name: time_dim
     data_type: bigint
     description: Calendar year (2000 to 2025 on 2026-12-25).
@@ -124,11 +113,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_value_text_filled
-        config:
-          severity: warn
   - name: numeric_value
     data_type: double
     description: Estimated new malaria cases per 1000 population at risk per year.
@@ -139,11 +123,6 @@ models:
       unit: /1000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_numeric_value_filled
-        config:
-          severity: warn
   - name: low
     data_type: double
     description: Lower bound of WHO's 95% uncertainty interval.
@@ -154,11 +133,6 @@ models:
       unit: /1000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_low_filled
-        config:
-          severity: warn
   - name: high
     data_type: double
     description: Upper bound of WHO's 95% uncertainty interval.
@@ -169,11 +143,6 @@ models:
       unit: /1000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_high_filled
-        config:
-          severity: warn
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given (none on 2026-12-25).
@@ -194,11 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_malaria_incidence_date_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

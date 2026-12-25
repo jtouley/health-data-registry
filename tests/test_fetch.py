@@ -145,7 +145,9 @@ class LocalHttpsSource:
         context.load_cert_chain(cert, key)
         self._server.socket = context.wrap_socket(self._server.socket, server_side=True)
         self.port: int = self._server.server_address[1]
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        )
 
     def start(self) -> None:
         self._thread.start()
@@ -370,6 +372,8 @@ def test_validateUrl_allowlistCaseInsensitive() -> None:
         ("fc00::1", False),
         ("ff02::1", False),
         ("2001:db8::1", False),
+        ("4000::1", False),  # unassigned IPv6 space, which Python calls "global" and "reserved"
+        ("224.0.1.1", False),  # multicast that Python also calls "global"
         ("::ffff:127.0.0.1", False),
         ("::ffff:93.184.215.14", True),
         ("64:ff9b::7f00:1", False),
@@ -782,6 +786,27 @@ def test_fetch_readTimeout_appliesAtBothWaits(
     with pytest.raises(FetchRefused) as capped:
         _get(source.url("/slow.json"), read_timeout=3.0, timeout=0.5)
     assert capped.value.code == "timeout"
+
+
+def test_fetch_timeout_saysWhetherTheRequestWasSent(
+    source: LocalHttpsSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source.routes["/slow.json"] = Canned(body=CSV, delay_before_headers_s=1.0)
+    with pytest.raises(FetchRefused) as sent:
+        _get(source.url("/slow.json"), read_timeout=0.2)
+    assert sent.value.code == "timeout" and sent.value.sent
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # takes the connection, never shakes hands
+        monkeypatch.setattr(
+            fetch_mod, "_open_tcp",
+            lambda _a, _p, timeout: socket.create_connection(silent.getsockname(), timeout=timeout),
+        )  # fmt: skip
+        for limit in ({"timeout": 0.2}, {}):  # the whole fetch's deadline, then the connect timeout alone
+            if not limit:
+                monkeypatch.setattr(fetch_mod, "CONNECT_TIMEOUT_S", 0.2)
+            with pytest.raises(FetchRefused) as unsent:
+                _get(source.url("/slow.json"), **limit)
+            assert unsent.value.code == "timeout" and not unsent.value.sent
 
 
 def test_fetch_readTimeout_mustBePositive() -> None:

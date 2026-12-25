@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_weekly
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -99,11 +98,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_filled
-        config:
-          severity: warn
   - name: share_flag
     data_type: varchar
     description: A suppression marker on the week's share, exactly as the dashboard would show it. The chart showed

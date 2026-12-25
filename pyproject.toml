@@ -132,7 +132,7 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["src", "eval", "tools", "scripts/branch_hygiene.py"]
+files = ["src", "eval", "tools", "scripts/branch_hygiene.py", "scripts/draft_fixture.py", "scripts/source_check.py"]
 exclude = ["^eval/sealed/"]
 strict = true
 ignore_missing_imports = true
@@ -175,6 +175,11 @@ markers = [
     "network: hits a live publisher (deselected in CI by default)",
     "smoke: the C. auris in Michigan reference journey on a synthetic lake (make smoke; also part of make test)",
 ]
+
+[tool.impacted-tests]
+# A change whose tests are more than this share of the test files runs only the tests named for it at commit
+# (scripts/impacted_tests.py); CI runs every test either way.
+broad-share = 0.05
 
 [tool.coverage.run]
 source = ["health_data_registry", "eval"]

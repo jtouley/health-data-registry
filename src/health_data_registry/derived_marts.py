@@ -21,9 +21,10 @@ from typing import Any
 import duckdb
 
 from health_data_registry import private
-from health_data_registry.live import compiled_models_file, load_live
+from health_data_registry.live import LiveProvenance, compiled_models_file, load_live
 from health_data_registry.quality import expected_ids, unchecked_message
 from health_data_registry.registry import Registry
+from health_data_registry.sql_quoting import quote_ident
 
 
 def marts() -> Mapping[str, Mapping[str, Any]]:
@@ -32,7 +33,7 @@ def marts() -> Mapping[str, Mapping[str, Any]]:
 
 
 def create_view(con: duckdb.DuckDBPyConnection, name: str, sql: str) -> None:
-    con.execute(f'CREATE TEMP VIEW "{name}" AS {sql}')
+    con.execute(f"CREATE TEMP VIEW {quote_ident(name)} AS {sql}")
 
 
 def _plain(value: Any) -> Any:
@@ -62,7 +63,7 @@ def materialize(lake: Path, registry: Registry, dataset_id: str) -> list[str]:
     con = duckdb.connect(":memory:")
     try:
         staged = load_live(
-            con, ds, records, provenance=("mart-build", " ".join(str(r["sha256"]) for r in reads))
+            con, ds, records, provenance=LiveProvenance("mart-build", tuple(str(r["sha256"]) for r in reads))
         )
         if why := unchecked_message(
             ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract), publisher=ds.entry.publisher
@@ -72,8 +73,8 @@ def materialize(lake: Path, registry: Registry, dataset_id: str) -> list[str]:
         for name, mart in wanted.items():
             for other, columns in mart["sources"].items():
                 if other != ds.id:  # another source's reads are in its own store: no rows from it here
-                    cols = ", ".join(f'"{c}" {t}' for c, t in columns)
-                    con.execute(f'CREATE TEMP TABLE IF NOT EXISTS "{other}" ({cols})')
+                    cols = ", ".join(f"{quote_ident(c)} {t}" for c, t in columns)
+                    con.execute(f"CREATE TEMP TABLE IF NOT EXISTS {quote_ident(other)} ({cols})")
             create_view(con, name, mart["sql"])
             found = con.table(name).order("ALL")
             names = found.columns

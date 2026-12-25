@@ -10,7 +10,7 @@ import contextlib
 import logging
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -48,6 +48,7 @@ from health_data_registry.registry import (
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
+from health_data_registry.research_tags import ResearchTagsError
 from health_data_registry.sql_guard import (
     GuardedQuery,
     GuardedResult,
@@ -57,6 +58,7 @@ from health_data_registry.sql_guard import (
     harden,
     run_guarded,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
@@ -189,8 +191,11 @@ NEXT_STEPS: dict[str, str] = {
     "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
     "method_provenance_clash": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it; asking again won't help.",
-    "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
-    "link), and run the Something's wrong helper so the maintainer hears of it.",
+    # Both are raised with the publisher's own page in their next step (_publisher_page_step): get_provenance can't
+    # give it, since it reads the source first and meets the same refusal.
+    "live_models_stale": "Run the Something's wrong helper so the maintainer rebuilds this server; asking again "
+    "won't help.",
+    "publisher_layout_changed": "Run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
     "(see the setup guide), which can load this source.",
     "modelled_measure": "Run the IHME GBD connector call given below. For observed counts here, ask "
@@ -251,8 +256,36 @@ class QueryRefused(ValueError):
         self.next_step = next_step or next_step_for(code)
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
+def _publisher_page_step(ds: Dataset, code: str) -> str:
+    """The next step of a refusal that another question can't get past: the publisher's own page, by its address,
+    then the code's own step."""
+    return (
+        f"Read the figures on {ds.entry.publisher}'s own page, {ds.entry.source.landing_url}, for now. "
+        f"{next_step_for(code)}"
+    )
+
+
+def _stale_models_refusal(ds: Dataset) -> QueryRefused:
+    return QueryRefused(
+        "live_models_stale",
+        f"The steps this server reads {ds.id} with were not made from the contract installed for it (they come "
+        "from another version of it, or were changed since), so no numbers are shown for it rather than read them "
+        "by rules the contract doesn't hold. Other sources are not affected.",
+        _publisher_page_step(ds, "live_models_stale"),
+    )
+
+
+def _check_live_models(ds: Dataset) -> None:
+    """Refuse, before anything is read, a source whose compiled models don't fit the installed contract
+    (live.models_for): it depends only on installed files, so the read could never be answered."""
+    from health_data_registry.live import LiveModelsUnavailable, models_for
+
+    if not ds.entry.models_in_memory:
+        return
+    try:
+        models_for(ds)
+    except LiveModelsUnavailable as e:
+        raise _stale_models_refusal(ds) from e
 
 
 def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:
@@ -442,6 +475,18 @@ def _with_week_mark(mark_sel: list[str], weeks: Sequence[str]) -> list[str]:
 def _week_words(weeks: Sequence[str]) -> str:
     words = " (days added into MMWR weeks, Sunday to Saturday, each named by its Saturday; a year is its MMWR year)"
     return words if weeks else ""
+
+
+def _minimum_note(ds: Dataset, column: str) -> str:
+    """Where the publisher shows a marker in place of this column's small values, a group's sum is a minimum (#543)."""
+    marker = ds.contract.suppression_marker(column)
+    if marker is None:
+        return ""
+    return (
+        f" The publisher shows '{marker}' in place of small values (the contract's unreliableRule, "
+        "publisher_suppressed), and a value with no number is not in the sum, so a group with suppressed_rows has "
+        "at least the sum shown: the true figure is that or more."
+    )
 
 
 def _dimension_words(dim: Dimension) -> str:
@@ -771,6 +816,7 @@ def compile_metric(
                 else ""
             )
         )
+        method += _minimum_note(ds, measure.column)
         if multi_grouped:
             method += " " + multi_valued_note([dims[g] for g in multi_grouped])
         if across_within:
@@ -1493,6 +1539,10 @@ def _added_across(
         f"{status} AS period_status",
         "string_agg(DISTINCT flag, ', ' ORDER BY flag) AS flag",
     ]
+    # The next table's restated figures, added up the same way beside the sum, with their own count of parts with no
+    # number (#545, ADR 0018): never merged into the sum, as year_to_date_at_last_week sits beside a weekly sum.
+    beside, restated_said = _restated_beside(inner.columns)
+    sel += [expr for expr, _ in beside]
     sql = _select(sel, f"({inner.sql})")
     if cols:
         sql += " GROUP BY ALL ORDER BY ALL"
@@ -1509,7 +1559,7 @@ def _added_across(
     ]
     note = (
         f" Then added up across {', '.join(across)}: each {', '.join(across)} value's own figure, read as above "
-        "(the next table's restated figure is not in the sum). A figure with no number is not counted as 0: "
+        f"{restated_said}. A figure with no number is not counted as 0: "
         "suppressed_rows says how many had none, and period_status and flag carry what each part's own status "
         "and the publisher's flags say."
         + (
@@ -1522,8 +1572,39 @@ def _added_across(
     return CompiledMetric(
         sql=sql,
         params=inner.params,
-        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag"],
+        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag", *(c for _, c in beside)],
         method=inner.method + note,
+    )
+
+
+# The restated figures added up beside a running total's sum across years or places (_added_across), how many
+# parts had no restated figure, how many have one that covers only part of its period, and the publisher's flags.
+RESTATED_ADDED_UP = "restated_added_up"
+RESTATED_NO_NUMBER = "restated_parts_with_no_number"
+RESTATED_PART = "restated_parts_not_the_whole_period"
+RESTATED_FLAGS = "restated_flags"
+
+
+def _restated_beside(columns: Sequence[str]) -> tuple[list[tuple[str, str]], str]:
+    """The (expression, column) pairs that sum the restated figures beside a sum, and the method's words on them."""
+    if "restated" not in columns:
+        return [], "(the next table's restated figure is not in the sum)"
+    value, status, flag = _q("restated"), _q("restated_status"), _q("restated_flag")
+    pairs = [
+        (f"sum({value})", RESTATED_ADDED_UP),
+        (f"count(*) FILTER (WHERE {value} IS NULL)", RESTATED_NO_NUMBER),
+        (
+            f"count(*) FILTER (WHERE {value} IS NOT NULL AND contains({status}, 'not the whole'))",
+            RESTATED_PART,
+        ),
+        (f"string_agg(DISTINCT {flag}, ', ' ORDER BY {flag})", RESTATED_FLAGS),
+    ]
+    return [(f"{expr} AS {_q(name)}", name) for expr, name in pairs], (
+        f"(the next table's restated figures are not in the sum: they are added up beside it, in "
+        f"{RESTATED_ADDED_UP}. {RESTATED_NO_NUMBER} says how many parts had no restated figure, so that sum "
+        f"covers only the parts that have one; {RESTATED_PART} says how many of the figures added cover only part "
+        "of their period, so where it is above 0 the two sums don't cover the same time and their difference is "
+        f"not a revision; {RESTATED_FLAGS} carries the publisher's flags on them)"
     )
 
 
@@ -1635,7 +1716,7 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
     if fallback is None:
         return (
             f"{publisher} could not be reached for {title}, which is read live from the publisher because its terms "
-            "don't allow us to keep a copy."
+            "don't allow us to republish a copy."
         )
     if ds.entry.history is not None:
         return f"{publisher}'s dashboard could not be reached for {title}, so there are no figures to show."
@@ -1651,6 +1732,42 @@ class _Built:
     manifest: Manifest
 
 
+def _listing_store(ds: Dataset) -> bool:
+    """Whether a source is a listing crawled into its private store, year by year (private_listing.py)."""
+    return ds.entry.tier == "private" and getattr(ds.entry.source.config(), "shape", None) == "listing"
+
+
+def _years_so_far(
+    ds: Dataset, manifests: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]
+) -> dict[int, tuple[int, int | None]]:
+    """Per year of a listing's store that isn't complete: the abstracts held, and the listing's own total for it
+    (None when it isn't known, or is fewer than are held)."""
+    from health_data_registry import private
+
+    if not _listing_store(ds):
+        return {}
+    held = Counter(str(r.get("year")) for r in rows)
+    out = {}
+    for m in manifests:
+        year = private.partition_year(str(m.get("partition")))
+        if year is None or m.get("complete") is True:
+            continue
+        n, total = held[str(year)], m.get("listing_total")
+        out[year] = (n, total if isinstance(total, int) and total >= n else None)
+    return out
+
+
+def _missing_pages(manifests: Sequence[Mapping[str, Any]]) -> dict[int, int]:
+    """Per year of a private store of rows, the listed pages its manifest records as missing."""
+    from health_data_registry import private
+
+    return {
+        y: len(m["missing_pages"])
+        for m in manifests
+        if m.get("missing_pages") and (y := private.partition_year(str(m.get("partition")))) is not None
+    }
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1658,8 +1775,8 @@ class Engine:
     A redistributable source comes from the local lake when it holds a snapshot (maintainers, CI), else from the
     published hub release (downloaded on first use, checked against its sha256, bounded cache). A restricted
     source (e.g. WHO GHO) is served live: fetched from the publisher per request, held in memory for at most
-    live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and
-    never written to disk (see live.py).
+    live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and the
+    server stores nothing from a live read; where a saved mart exists, it answers instead (kept_live.py).
     """
 
     registry: Registry
@@ -1675,8 +1792,13 @@ class Engine:
     _con: duckdb.DuckDBPyConnection | None = None
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
+    # dataset id -> a fresh live read set aside because a question named places it lacks: the next read of the source
+    # reads only those places' pages and keeps both (live.extend_live), within the catalog's live_max_pages
+    _live_partial: dict[str, Any] = field(default_factory=dict)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
+    # ...of which this server's compiled models don't fit the installed contract
+    _live_models_stale: set[str] = field(default_factory=set)
     # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
@@ -1685,6 +1807,9 @@ class Engine:
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
+    _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
+    _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     _private_at: dict[str, float] = field(
@@ -1773,7 +1898,7 @@ class Engine:
 
     def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
         """Put a private store's table on the connection, built and checked, when its rows are held."""
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         held = self._private.get(ds.id)
@@ -1784,6 +1909,10 @@ class Engine:
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
             staged = load_live(con, ds, held[0], provenance=prov)
+        except LiveModelsUnavailable:  # as for a live table below
+            del self._private[ds.id]
+            self._mark_models_stale(ds)
+            return
         except Exception:  # noqa: BLE001 - one bad store must not break the other sources
             del self._private[ds.id]
             return
@@ -1804,14 +1933,23 @@ class Engine:
         if not self._keep_built(con, ds.id, held[0], manifest, sources):
             del self._private[ds.id]
 
+    def _mark_models_stale(self, ds: Dataset) -> None:
+        """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
+        self._live_failed.add(ds.id)
+        self._live_models_stale.add(ds.id)
+        self._unchecked.pop(ds.id, None)
+
     def _live_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
         """Put a restricted source's live read on the connection, built and checked, when one is held."""
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         table = self._live.get(ds.id)
         if table is None:
-            return  # restricted sources are never read from disk, even a maintainer's lake
+            return  # a live source comes from disk only as a saved copy (kept_live)
+        if table.saved is not None:
+            self._saved_table(con, ds, table, sources)
+            return
         if self._load_built(con, ds.id, table.records, sources):
             return
         try:
@@ -1821,6 +1959,10 @@ class Engine:
             self._live_failed.add(ds.id)
             self._live_layout.add(ds.id)
             self._unchecked.pop(ds.id, None)
+            return
+        except LiveModelsUnavailable:  # this server's compiled models don't fit the installed contract
+            del self._live[ds.id]
+            self._mark_models_stale(ds)
             return
         except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
             del self._live[ds.id]
@@ -1847,6 +1989,45 @@ class Engine:
         if not self._keep_built(con, ds.id, table.records, manifest, sources):
             del self._live[ds.id]
             self._live_failed.add(ds.id)
+
+    def _saved_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, table: Any, sources: list[Any]
+    ) -> None:
+        """Put a saved copy's mart on the connection (kept_live), with the checks recorded when it was saved."""
+        from health_data_registry import kept_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        if self._load_built(con, ds.id, table.records, sources):
+            return
+        if why := unchecked_message(  # held back exactly as a stored copy with a check that did not run
+            ds.id, table.manifest.quality, expected=expected_ids(ds.contract), publisher=ds.entry.publisher
+        ):
+            del self._live[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        try:
+            kept_live.load(con, ds, table.saved)
+        except Exception:  # noqa: BLE001 - an unreadable copy is as if there were none
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            return
+        if not self._keep_built(con, ds.id, table.records, table.manifest, sources):
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+
+    def _saved_copy(self, ds: Dataset) -> Any:
+        """The registry's saved copy of a live source (kept_live), as a read to hold; None when there is none."""
+        from health_data_registry import kept_live
+
+        if ds.entry.tier != "live":
+            return None
+        try:
+            copy = kept_live.newest(self.lake, ds)
+            return None if copy is None else kept_live.as_read(self.registry, ds, copy)
+        except Exception:  # noqa: BLE001 - only a fallback: the publisher's own refusal stands
+            _ops_log.error("the saved copy of %s couldn't be read", ds.id)
+            return None
 
     def _load_built(
         self, con: duckdb.DuckDBPyConnection, dataset_id: str, rows: list[dict[str, Any]], sources: list[Any]
@@ -2039,6 +2220,9 @@ class Engine:
             except HubError as e:
                 raise QueryRefused(e.code, str(e)) from e
             return True
+        if (saved := self._saved_copy(ds)) is not None:  # answered as any stored source is, with no wait
+            self._live[ds.id] = saved
+            return True
         if not self.fetch_at_run_time:
             return False
         self._live[ds.id] = self._fetch_live(ds, fallback)
@@ -2050,7 +2234,9 @@ class Engine:
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
         held = self._live.get(ds.id)
-        return held is None or not held.fresh() or not self._live_covers(ds, held)
+        if held is not None and held.fresh() and self._live_covers(ds, held):
+            return False
+        return self._saved_copy(ds) is None
 
     def _needs_store_read(self, ds: Dataset) -> bool:
         """A private store's source this question would read afresh (its store, else its pages live): nothing in
@@ -2158,14 +2344,20 @@ class Engine:
         from health_data_registry.adapters.row_guard import RowLevelRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.deadline import DeadlineExceeded
-        from health_data_registry.live import asked_places, fetch_live, page_scope
+        from health_data_registry.live import asked_places, extend_live, fetch_live, page_scope
 
+        _check_live_models(ds)
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
         # Only the pages the question's places need, where the source declares a page per place.
         scope = page_scope(ds, asked_places(), place_match_key)
+        # A fresh read of other places of this source (set aside by manifest, or still held when the question's
+        # sources are read together): only the pages it lacks are read, while the two stay within live_max_pages.
+        held = self._live_partial.pop(ds.id, None) or self._live.get(ds.id)
         try:
-            table = fetch_live(ds, get, scope=scope)
+            table = extend_live(ds, get, held, scope) if held is not None and scope is not None else None
+            if table is None:
+                table = fetch_live(ds, get, scope=scope)
             if fallback is not None:  # the answer says why it read the publisher rather than the private copy
                 table = replace(
                     table, manifest=replace(table.manifest, notes=[fallback, *table.manifest.notes])
@@ -2186,7 +2378,7 @@ class Engine:
                 ) from e
             raise QueryRefused(
                 e.code, str(e), e.next_step
-            ) from e  # refused before any request: its own words
+            ) from e  # refused before any page is read: its own words
         except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
@@ -2199,26 +2391,31 @@ class Engine:
             ) from e
         except (LayoutError, RowLevelRefused) as e:
             # The publisher answered; asking again gives the same answer until a maintainer looks.
-            raise QueryRefused("publisher_layout_changed", _unusable_words(ds, e)) from e
+            raise QueryRefused(
+                "publisher_layout_changed",
+                _unusable_words(ds, e),
+                _publisher_page_step(ds, "publisher_layout_changed"),
+            ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
 
-    def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
-        """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest
-        that carries its version and provenance; plain-words refusals when it can't be read."""
+    def _store_rows(self, ds: Dataset, step: str | None) -> Any:
+        """private.read_rows, with each way it can't be read as a plain-words refusal."""
         from health_data_registry import private
 
+        _check_live_models(ds)
         e = ds.entry
-        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
-        step = (
-            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
-            "be filled or reconnected."
-            if e.models_in_memory
-            else None
-        )
         try:
             got = private.read_rows(self.lake, ds)
+        except ResearchTagsError as err:  # the rules that select what is served can't be read: serve nothing
+            _ops_log.error("the word rules for %s can't be used, so its store was not read", ds.id)
+            raise QueryRefused(
+                err.code,
+                f"{e.title} shows only abstracts about an infection, and the word rules that pick them can't be used "
+                f"right now, so none are shown. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
+                "tell the maintainer.",
+            ) from err
         except private.PrivateRefused as err:
             # The ops logger passes the hosted privacy filter: a catalog id and a code, never a path or a question.
             _ops_log.error("the private store of %s was refused (%s), so it was not read", ds.id, err.code)
@@ -2233,6 +2430,22 @@ class Engine:
             ) from err
         if got is None:
             raise _no_private_rows(self.lake, ds, step)
+        return got
+
+    def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
+        """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest
+        that carries its version and provenance; plain-words refusals when it can't be read."""
+        from health_data_registry import private
+
+        e = ds.entry
+        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
+        step = (
+            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
+            "be filled or reconnected."
+            if e.models_in_memory
+            else None
+        )
+        got = self._store_rows(ds, step)
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
@@ -2265,7 +2478,9 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
-        if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
+        notes = self._shortfall_notes(ds, got.manifests, got.rows, notes)
+        # A listing store is never a sample: an incomplete year of one is a year so far, said above.
+        if got.manifests and not got.complete and not _listing_store(ds):
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
@@ -2295,10 +2510,43 @@ class Engine:
         )
         return records, m
 
+    def _shortfall_notes(
+        self,
+        ds: Dataset,
+        manifests: Sequence[Mapping[str, Any]],
+        rows: Sequence[Mapping[str, Any]],
+        notes: list[str],
+    ) -> list[str]:
+        """``notes`` with what a private store of rows lacks: first each year still being read, last the pages
+        gone from the publisher's site. Keeps both for find_prior_work (private_so_far, private_missing)."""
+        so_far = self._private_so_far[ds.id] = _years_so_far(ds, manifests, rows)
+        missing = self._private_missing[ds.id] = _missing_pages(manifests)
+        conference = str(ds.entry.source.conference_name or ds.entry.title).split(" (")[0]
+        reading = [
+            f"{n}{'' if total is None else f' of the {total}'} abstracts listed for {conference} {y} so far: that "
+            "year is still being read, so it is not complete."
+            for y, (n, total) in sorted(so_far.items())
+        ]
+        gone = [
+            f"{n} of the pages listed for {y} are not in this copy: the publisher's site no longer had them."
+            for y, n in sorted(missing.items())
+        ]
+        return [*reading, *notes, *gone]
+
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
         (its manifest says complete); empty until the store is read."""
         return dict(self._private_complete.get(dataset_id, {}))
+
+    def private_missing(self, dataset_id: str) -> dict[int, int]:
+        """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
+        site no longer had them (the manifest's missing_pages); empty until the store is read."""
+        return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
+        """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
+        total; empty until the store is read."""
+        return dict(self._private_so_far.get(dataset_id, {}))
 
     def held_manifest(self, dataset_id: str) -> Manifest | None:
         """The manifest of a copy already read this session, without reading anything; None when it hasn't been."""
@@ -2378,16 +2626,44 @@ class Engine:
         self._private[ds.id] = held
         self._private_at[ds.id] = time.monotonic()
 
+    def _one_crawl(self, ds: Dataset) -> list[Dataset]:
+        """The stores one listing crawl fills (an index and the text kept apart from it), or the source alone."""
+        from health_data_registry.private_listing import group
+
+        return group(self.registry, ds) if _listing_store(ds) else [ds]
+
+    def _renew_private(self, ds: Dataset) -> None:
+        """Let go of an outdated private copy, so the store is read again, or this question's places live. A
+        listing's store is read again here, with the other stores of its crawl that are held: an index and its text
+        are searched together, so they are held from the same time. One that can't be reached now leaves the copy
+        held to answer until the next try; one refused for any other reason is let go of, and its own read says
+        why."""
+        if not _listing_store(ds):
+            del self._private[ds.id]
+            self._reconnect()
+            return
+        for d in [d for d in self._one_crawl(ds) if d.id in self._private]:
+            try:
+                self._hold_private(d, self._read_private(d))
+            except QueryRefused as e:
+                if e.code == "private_store_unavailable":
+                    self._private_at[d.id] = time.monotonic()
+                else:
+                    del self._private[d.id]
+        self._reconnect()
+
     def _private_outdated(self, ds: Dataset) -> bool:
-        """Must the private copy held be let go: it lacks a page the question's places need, or it is a dashboard's
-        dated reads, which the fill job adds to, held as long as a downloaded copy is (private.HUB_TTL_S)?"""
+        """Must the private copy held be let go: it lacks a page the question's places need, or its store is one a
+        scheduled job adds to (a dashboard's dated reads, a listing read a slice at a time) and it, or another store
+        of its crawl, has been held as long as a downloaded copy is (private.HUB_TTL_S)?"""
         from health_data_registry.private import HUB_TTL_S
 
         if self._store_lacks_asked(ds):
             return True
-        return (
-            ds.entry.history is not None and time.monotonic() - self._private_at.get(ds.id, 0.0) >= HUB_TTL_S
-        )
+        if ds.entry.history is None and not _listing_store(ds):
+            return False
+        held = [self._private_at.get(d.id, 0.0) for d in self._one_crawl(ds) if d.id in self._private]
+        return time.monotonic() - min(held, default=0.0) >= HUB_TTL_S
 
     def _private_pages_manifest(self, ds: Dataset, got: Any) -> Manifest:
         """The manifest of a private store of the publisher's pages (private.write_records): every stored page's
@@ -2469,7 +2745,9 @@ class Engine:
             del self._live[dataset_id]  # past the in-memory limit: read the publisher again
             self._reconnect()
         elif ds is not None and live is not None and not self._live_covers(ds, live):
-            del self._live[dataset_id]  # the read in memory holds other places' pages: read this question's
+            # The read in memory lacks this question's places: set it aside, so the read below fetches only the
+            # missing pages and keeps both (Engine._fetch_live).
+            self._live_partial[dataset_id] = self._live.pop(dataset_id)
             self._reconnect()
         elif ds is not None and live is not None and self._store_answers_now(ds):
             del self._live[
@@ -2477,8 +2755,7 @@ class Engine:
             ]  # a fallback read of a few places: the private copy answers this question
             self._reconnect()
         elif ds is not None and dataset_id in self._private and self._private_outdated(ds):
-            del self._private[dataset_id]  # read the store again, or this question's places live
-            self._reconnect()
+            self._renew_private(ds)
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:
             raise self._lake_refused[dataset_id]  # never fall back quietly from a copy that failed its checks
@@ -2488,21 +2765,7 @@ class Engine:
         if m is None and (why := self._unchecked.pop(dataset_id, None)):
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
-            self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
-            if dataset_id in self._live_layout:
-                self._live_layout.discard(dataset_id)
-                raise QueryRefused(
-                    "publisher_layout_changed",
-                    f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
-                    f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
-                    "again won't help until a maintainer updates the contract; other sources are not affected.",
-                )
-            raise QueryRefused(
-                "publisher_bad_table",
-                f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
-                "read (a value did not match its column), so no numbers are shown for it. Other sources are not "
-                "affected. Try again later; if it keeps happening, run the Something's wrong helper.",
-            )
+            raise self._failed_live_read(dataset_id, ds)
         if m is not None:
             self.touched[dataset_id] = None
         if m is None:
@@ -2512,6 +2775,29 @@ class Engine:
                 "publisher is read), so there are no numbers to show.",
             )
         return m
+
+    def _failed_live_read(self, dataset_id: str, ds: Dataset | None) -> QueryRefused:
+        """Why the source's live table could not be loaded; the next question reads the publisher afresh."""
+        self._live_failed.discard(dataset_id)
+        publisher = ds.entry.publisher if ds else "The publisher"
+        if dataset_id in self._live_layout:
+            self._live_layout.discard(dataset_id)
+            return QueryRefused(
+                "publisher_layout_changed",
+                f"{publisher} no longer sends every field the contract for "
+                f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
+                "again won't help until a maintainer updates the contract; other sources are not affected.",
+                _publisher_page_step(ds, "publisher_layout_changed") if ds else None,
+            )
+        if dataset_id in self._live_models_stale:
+            self._live_models_stale.discard(dataset_id)
+            return _stale_models_refusal(self.registry.get(dataset_id))
+        return QueryRefused(
+            "publisher_bad_table",
+            f"{publisher} sent a table for {dataset_id} that could not be "
+            "read (a value did not match its column), so no numbers are shown for it. Other sources are not "
+            "affected. Try again later; if it keeps happening, run the Something's wrong helper.",
+        )
 
     def _serves(self, pins: Mapping[str, tuple[str, str | None]]) -> bool:
         """Does this engine read exactly these versions (snapshot id, hub release tag) of these sources?"""
@@ -2624,6 +2910,10 @@ class Engine:
 
     def _origin_label(self, ds: Dataset, m: Manifest | None) -> str:
         if m is not None:
+            if m.snapshot_id.startswith("saved-"):
+                return (
+                    f"the registry's saved copy, read from {ds.entry.publisher} at {m.retrieved_at[:16]} UTC"
+                )
             return {
                 "lake": "the local lake (a maintainer's copy)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
@@ -2638,10 +2928,11 @@ class Engine:
                 if self.hub is not None
                 else "not loaded yet: no open data hub is configured (HDR_HUB)"
             )
+        saved = "not loaded yet: the registry's saved copy where there is one"
         return (
-            f"{ds.entry.publisher}, read live when asked (never stored)"
+            f"{saved}, otherwise {ds.entry.publisher}, read live when asked (never published)"
             if self.fetch_at_run_time
-            else "not available: reading this publisher live is turned off"
+            else f"{saved}; reading this publisher live is turned off"
         )
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
@@ -3120,7 +3411,8 @@ def envelope(
             blocked := sample_blocked_message(ds.id, m.quality, expected=expected_ids(ds.contract))
         ):
             notes.insert(0, blocked)
-        notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
+        if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
+            notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
