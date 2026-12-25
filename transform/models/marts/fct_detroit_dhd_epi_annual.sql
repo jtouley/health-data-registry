@@ -17,5 +17,6 @@ select
   case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "cases_flag_meaning" is not null then 'not published: ' || "cases_flag_meaning" else 'not published: the publisher wrote ''' || "cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cases_status",
   case when "rate" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "rate_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_detroit_dhd_epi_annual') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_detroit_dhd_epi_annual') }} as src left join {{ ref('int_detroit_dhd_epi_annual_place_keys') }} as pk on pk."location_label" = src."location_label") as base

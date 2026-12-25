@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_id: who_gho_tb_incidence
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_lab_positivity
 name: NSSP Commercial Laboratory Data for COVID, FLU and RSV
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,10 @@ schema:
         value: none
         description: "No national, regional or all-virus row: every row is one state (geography_type 'state') and one virus (18,144 rows on 2026-11-25: 112 weeks x 54 states and territories x 3 viruses)."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: geography_value}
+        description: "The state or territory by postal code."
       - property: idDimensions
         value:
           condition: pathogen

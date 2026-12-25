@@ -13,5 +13,6 @@ select
   case when "beds_occupied" is not null then 'published' when nullif(trim(cast("beds_occupied_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "beds_occupied_flag" || ''' in its place, a code the contract quotes no meaning for' end as "beds_occupied_status",
   case when "beds_occupied_covid" is not null then 'published' when nullif(trim(cast("beds_occupied_covid_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "beds_occupied_covid_flag" || ''' in its place, a code the contract quotes no meaning for' end as "beds_occupied_covid_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_covid_hospital') }}

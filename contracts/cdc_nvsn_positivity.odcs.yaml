@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nvsn_positivity
 name: NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory Illness, 2017 to Present
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -18,6 +18,8 @@ description:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/kipu-qxy8.json
     description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+context:
+  instructions: "Percent of enrolled children who tested positive for each respiratory virus, at surveillance sites only. The numbers tested are not given."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -31,6 +33,15 @@ schema:
   logicalType: object
   description: 'Long table: one row per week, virus and age group.'
   dataGranularityDescription: MMWR week, virus and age group
+  context:
+    instructions: "Read one virus, age group and week."
+    constraints:
+      - id: small-denominators
+        constraint: "Do not give a footnoted percent without saying that it is based on fewer than 10 patients."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kipu-qxy8.json"}
+      - id: percents-not-added
+        constraint: "Do not add percents across viruses, ages or weeks without saying that the sum is not a percent positive."
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/kipu-qxy8.json
@@ -40,6 +51,10 @@ schema:
     description: All is the publisher's own all-ages percent, not a sum; no row is ever added.
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "NVSN's surveillance sites are not a whole place, and the table has no place column."}
+    description: "How a row's place reaches dim_place."
   - property: idDimensions
     value:
       condition: pathogen
@@ -178,6 +193,7 @@ schema:
     - property: flagCodes
       value:
         Calculation is based on fewer than 10 patients in the denominator: fewer than 10 children in the denominator
+      description: "Known codes, list may not be complete."
 customProperties:
 - property: licence
   value: public-domain-us-federal
@@ -206,4 +222,3 @@ customProperties:
   - Which sites does NVSN cover, and does CDC call recent weeks preliminary? The table states neither.
   - What do HCOV, PIV, HMPV and RV/EV stand for? The column descriptions give only the variable names, so no synonym is
     declared for them.
-dataset: cdc_nvsn_positivity

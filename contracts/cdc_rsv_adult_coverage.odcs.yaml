@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsv_adult_coverage
 name: "Weekly Cumulative RSV Vaccination Coverage and Intent Among Adults 75 and Older and 50-74 Years with High-Risk Conditions"
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,15 @@ schema:
         value: none
         description: "No total row is read as one: National sits beside the ten HHS regions and Overall beside the groups; every metric reads one published estimate (7,400 rows on 2026-11-25)."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: geography_name
+            places:
+              National: {key: USA, level: nation}
+        description: "National is the nation; Region 1 to Region 10 are queued."
       - property: idDimensions
         value:
           condition: vaccine

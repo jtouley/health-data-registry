@@ -14,8 +14,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture
-def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def _load(monkeypatch: pytest.MonkeyPatch, base_ref: str) -> ModuleType:
+    """scripts/commit_checks.py as loaded with GITHUB_BASE_REF set to `base_ref` (empty outside a pull request)."""
+    monkeypatch.setenv("GITHUB_BASE_REF", base_ref)
     spec = importlib.util.spec_from_file_location("commit_checks", ROOT / "scripts" / "commit_checks.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
@@ -24,6 +25,27 @@ def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     for name in ("GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITHUB_WORKFLOW"):
         monkeypatch.delenv(name, raising=False)
     return mod
+
+
+@pytest.fixture
+def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    return _load(monkeypatch, "")
+
+
+@pytest.mark.parametrize("base_ref", ["", "main"])
+def test_every_other_run_still_compares_with_main(monkeypatch: pytest.MonkeyPatch, base_ref: str) -> None:
+    """No pull request (a local commit, a push to main) and a pull request into main: main, as before."""
+    assert _load(monkeypatch, base_ref).BASE == "origin/main"
+
+
+def test_a_stacked_pull_request_compares_with_the_branch_it_goes_into(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, Any]] = []
+    stacked = _load(monkeypatch, "wip/places")
+    monkeypatch.setattr(stacked.subprocess, "run", recorder(calls))
+    assert stacked.main(["contract-versions"]) == 0
+    assert calls[0]["cmd"] == ["git", "merge-base", "origin/wip/places", "HEAD"]
 
 
 def recorder(

@@ -239,7 +239,7 @@ def test_a_rate_per_live_births_is_never_offered_a_census_denominator(
     cdc_sti_state_rates' congenital syphilis) is never given a Census population as its denominator, says why in
     plain words, and its base words are never read as a condition's."""
     assert "people" in catalogue.words.people_words
-    _parts, rows, notes = _ask(catalogue, question)
+    _parts, rows, notes = _ask(catalogue.served(), question)
     census = {sid: r for sid, r in rows.items() if sid.startswith("census_")}
     assert census and all(r["role"] != "supporting" for r in census.values())
     assert all("the rate asked is per live births" in r["why"] for r in census.values())

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_hiv_surveillance_report
 name: Fact - HIV diagnoses and prevalence by area of residence (NHSS Table 16)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -240,6 +240,19 @@ schema:
         required: true
         description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+      - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "CDC withholds nothing; its Table 16 note says 'Numbers less than 12, and rates based on these numbers, should be interpreted with caution', carried on every row by the *_caution columns (the source contract's unreliableRule stays none; whether to declare it as a rule is an open question there)."}}
   - property: openQuestions

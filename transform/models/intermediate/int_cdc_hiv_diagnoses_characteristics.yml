@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
     contract_id: cdc_hiv_diagnoses_characteristics
-    contract_version: 0.1.0
+    contract_version: 0.2.1
     contract_status: draft
   data_tests:
   - odcs_check:

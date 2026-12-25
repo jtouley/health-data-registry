@@ -3,7 +3,7 @@ kind: DataContract
 id: hhs_hospital_capacity_facility
 name: COVID-19 Reported Patient Impact and Hospital Capacity by Facility (HHS), Michigan hospitals, read from Carnegie Mellon
   University's copy
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -35,10 +35,15 @@ description:
   - type: businessDefinition
     url: docs/adr/0002-primary-sources-only.md
     description: The maintainer's dated exception that lets this one source be read from a copy
+context:
+  instructions: "Weekly figures for single hospitals in Michigan, from the last release in the copy (8 March 2024). HHS calls the data preliminary."
+  constraints:
+    - id: not-a-place-figure
+      constraint: "Do not give a hospital's figures as its city's or county's. Its patients may live anywhere."
 servers:
 - id: api_delphi_cmu_edu
   server: api.delphi.cmu.edu
-  type: https
+  type: api
   location: https://api.delphi.cmu.edu/epidata/covid_hosp_facility/
   description: 'Carnegie Mellon University''s Delphi Epidata API, one CSV per request, no key. The request names 144 Michigan
     hospitals and one HHS release (publication_dates=20240308). The answer is kept whole; staging reads the columns below.
@@ -54,6 +59,15 @@ schema:
     adult-only bed counts, admissions by age band, suspected-only admissions and vaccination counts. They are kept in the
     stored file and not read here.'
   dataGranularityDescription: hospital x reporting week
+  context:
+    instructions: "Read one figure for one hospital and week, with the days reported beside it. Columns ending in _avg are averages per day; admissions and visits are totals for the week."
+    constraints:
+      - id: suppressed-is-not-zero
+        constraint: "Do not read a suppressed figure as 0. HHS hides every sum or average under four."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.ct.gov/d/vvtn-9xef"}
+      - id: averages-are-not-totals
+        constraint: "Do not set a daily average beside a weekly total as the same thing, or add averages across weeks without saying what the sum is."
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.ct.gov/d/vvtn-9xef
@@ -64,6 +78,10 @@ schema:
       full Michigan load 2026-12-23: 26,211 rows, 144 hospitals, no hospital and week repeated.'
   - property: tableShape
     value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "A hospital is one building, not the place its patients live in.", column: county_fips}
+    description: "How a row's place reaches dim_place."
   - property: idDimensions
     value:
       condition: null
@@ -84,7 +102,7 @@ schema:
     severity: error
     type: library
     metric: rowCount
-    mustBeBetween: [26211, 26211]
+    mustBe: 26211
     description: 'A finished release: 26,211 hospital-weeks on the full Michigan load of 2026-12-23. Another count means the
       copy sent part of it, or changed it.'
     customProperties:
@@ -344,6 +362,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for inpatient_beds_avg, as written: -999999 (or -999999.0) means
       suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -353,12 +378,6 @@ schema:
       value: inpatient_beds_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: inpatient_beds_avg_codes_known
       dimension: conformity
@@ -428,6 +447,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for inpatient_beds_used_avg, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -437,12 +463,6 @@ schema:
       value: inpatient_beds_used_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: inpatient_beds_used_avg_codes_known
       dimension: conformity
@@ -511,6 +531,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for icu_beds_avg, as written: -999999 (or -999999.0) means suppressed
       because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -520,12 +547,6 @@ schema:
       value: icu_beds_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: icu_beds_avg_codes_known
       dimension: conformity
@@ -594,6 +615,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for icu_beds_used_avg, as written: -999999 (or -999999.0) means
       suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -603,12 +631,6 @@ schema:
       value: icu_beds_used_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: icu_beds_used_avg_codes_known
       dimension: conformity
@@ -703,6 +725,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for adult_covid_patients_avg, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -712,12 +741,6 @@ schema:
       value: adult_covid_patients_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: adult_covid_patients_avg_codes_known
       dimension: conformity
@@ -789,6 +812,13 @@ schema:
     description: 'HHS''s code where it published no figure for adult_covid_or_suspected_patients_avg, as written: -999999
       (or -999999.0) means suppressed because the figure is less than four. Empty beside a published figure, and where HHS
       sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -798,12 +828,6 @@ schema:
       value: adult_covid_or_suspected_patients_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: adult_covid_or_suspected_patients_avg_codes_known
       dimension: conformity
@@ -875,6 +899,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for pediatric_covid_patients_avg, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -884,12 +915,6 @@ schema:
       value: pediatric_covid_patients_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: pediatric_covid_patients_avg_codes_known
       dimension: conformity
@@ -966,6 +991,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for adult_icu_covid_patients_avg, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -975,12 +1007,6 @@ schema:
       value: adult_icu_covid_patients_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: adult_icu_covid_patients_avg_has_values
       dimension: completeness
@@ -1065,6 +1091,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for influenza_patients_avg, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1074,12 +1107,6 @@ schema:
       value: influenza_patients_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: influenza_patients_avg_has_values
       dimension: completeness
@@ -1158,6 +1185,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for icu_influenza_patients_avg, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1167,12 +1201,6 @@ schema:
       value: icu_influenza_patients_avg
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: icu_influenza_patients_avg_codes_known
       dimension: conformity
@@ -1257,6 +1285,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for adult_covid_admissions, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1266,12 +1301,6 @@ schema:
       value: adult_covid_admissions
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: adult_covid_admissions_codes_known
       dimension: conformity
@@ -1343,6 +1372,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for pediatric_covid_admissions, as written: -999999 (or -999999.0)
       means suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1352,12 +1388,6 @@ schema:
       value: pediatric_covid_admissions
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: pediatric_covid_admissions_codes_known
       dimension: conformity
@@ -1434,6 +1464,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for influenza_admissions, as written: -999999 (or -999999.0) means
       suppressed because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1443,12 +1480,6 @@ schema:
       value: influenza_admissions
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: influenza_admissions_has_values
       dimension: completeness
@@ -1504,6 +1535,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for covid_ed_visits, as written: -999999 (or -999999.0) means suppressed
       because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1513,12 +1551,6 @@ schema:
       value: covid_ed_visits
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: covid_ed_visits_codes_known
       dimension: conformity
@@ -1566,6 +1598,13 @@ schema:
     required: false
     description: 'HHS''s code where it published no figure for ed_visits, as written: -999999 (or -999999.0) means suppressed
       because the figure is less than four. Empty beside a published figure, and where HHS sent nothing.'
+    enum:
+    - value: "-999999"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
+    - value: "-999999.0"
+      label: "suppressed by HHS"
+      description: "suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS's data description); don't read it as zero"
     customProperties:
     - property: role
       value: attribute
@@ -1575,12 +1614,6 @@ schema:
       value: ed_visits
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        '-999999': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
-        '-999999.0': 'suppressed by HHS: the sum or average is less than four (4), so HHS writes -999,999 in its place (HHS''s
-          data description); don''t read it as zero'
     quality:
     - id: ed_visits_codes_known
       dimension: conformity

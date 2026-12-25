@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
     contract_id: cdc_hiv_surveillance_report
-    contract_version: 0.1.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: []
   data_tests:

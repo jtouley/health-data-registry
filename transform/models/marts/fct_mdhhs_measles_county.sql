@@ -17,5 +17,6 @@ select
   case when "total_cases" is not null then 'published' when nullif(trim(cast("total_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "total_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "total_cases_status",
   case when "outbreak_cases" is not null then 'published' when nullif(trim(cast("outbreak_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "outbreak_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "outbreak_cases_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_mdhhs_measles_county') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_mdhhs_measles_county') }} as src left join {{ ref('int_mdhhs_measles_county_place_keys') }} as pk on pk."county" = src."county") as base

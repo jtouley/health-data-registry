@@ -77,8 +77,8 @@ Every change, including the maintainer's, lands through a pull request; nothing 
 request gets one review round, then one round of fixes, and then it is merged. Each review comes from a fresh agent
 that has seen only the pull request, so it reads the change without the author's reasoning, and that agent posts
 it on the pull request in full, unedited. A round is up to three reviews: a code review always, one area review
-chosen by the paths your change touches (security-sensitive code first, then data, then CI and merge gating, then
-docs), and a second area review only when the change spans two of those areas
+chosen by the paths your change touches (security-sensitive code first, then ODCS contracts, then data, then CI and
+merge gating, then docs), and a second area review only when the change spans two or more of those areas
 ([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
 the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
 run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): answer every posted finding by
@@ -91,10 +91,13 @@ squash-merged into `main`, and its branch is deleted afterwards.
 
 A dataset is added in one pull request with four parts:
 
-1. **Catalog entry** in `catalog/`: agency, years, geography, research area, licence and terms, citation, and the
-   publisher hosts it is fetched from (HTTPS only).
+1. **Catalog entry** in `catalog/`: agency, years, geography, research area (infectious disease, population
+   denominator, covariate, or a place-code list), licence and terms, citation, and the publisher hosts it is fetched
+   from (HTTPS only).
 2. **ODCS data contract** in `contracts/`: every column with its type, unit (UCUM), codes (ICD, GBD cause, FIPS),
-   missing and suppression codes, and quality rules that assert only what the publisher's codebook states.
+   missing and suppression codes (what each flag code means goes in the column's `enum` when the publisher documents
+   the whole list), quality rules that assert only what the publisher's codebook states, and how its
+   place labels reach `dim_place` ([adding a dataset](docs/dev/README.md#adding-a-dataset)).
 3. **Semantic model** in `semantic/`: the metrics a question can ask for, with how each aggregates (rates and
    totals are never summed).
 4. **Blind questions**: 8 to 10 clinician questions written by someone who has not seen the connector, each answer

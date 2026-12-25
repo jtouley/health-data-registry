@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_atlasplus_sti.odcs.yaml
     contract_id: cdc_atlasplus_sti
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -729,7 +729,7 @@ models:
       derived_from_contract: true
   - name: suppression_meaning
     data_type: varchar
-    description: What the publisher's suppression code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's suppression code means, quoted from its codebook (the contract's codes); empty
+      when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

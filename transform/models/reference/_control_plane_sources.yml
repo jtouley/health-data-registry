@@ -10,7 +10,7 @@ sources:
     description: One row per owner decision, numbered by seq in the order made.
     meta:
       contract: contracts/control_plane/owner_decisions.odcs.yaml
-      contract_version: 0.1.0
+      contract_version: 0.2.0
       plugin: hdr_raw
       primary_key:
       - seq

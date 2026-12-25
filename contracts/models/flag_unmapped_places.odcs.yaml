@@ -1,0 +1,48 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: flag_unmapped_places
+name: Review queue - place labels that do not reach dim_place
+version: 0.1.1
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Lists place labels a stored source publishes that dim_place does not key: a name, code or FIPS with no match, so a maintainer can declare the mapping. The source row stays; nothing is dropped or guessed into a key."
+  usage: "A review queue for maintainers. It removes and changes nothing. `make contracts` generates the SQL from each source contract's conformedDimensions.place and, where a mart derives or fills its own key, from that derivation."
+  limitations: "A source whose contract says match fixed is not listed: every row is one declared place. A source whose contract says match none is listed when it names the place column, because those labels do not reach dim_place. HHS regions, census divisions and sewersheds have no dim_place key yet, so their labels appear here until a key exists. A label the contract declares part of a place (partialPlaces) or a network's catchment is left out: it has no key on purpose. A suppressed or unknown marker a mart declares in its code column (placeKeyNotQueued) is left out for the same reason."
+schema:
+  - name: flag_unmapped_places
+    physicalName: flag_unmapped_places
+    physicalType: table
+    logicalType: object
+    description: "One row per stored source and published place label that does not reach dim_place."
+    customProperties:
+      - {property: layer, value: flag}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: dataset
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The catalogued source that publishes the label."
+        customProperties: [{property: role, value: dimension}]
+      - name: label
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place label or code as published; where a key is read from several columns, their values joined by a space."
+        customProperties: [{property: role, value: dimension}]
+      - name: row_count
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "How many published rows carry the label."
+        customProperties: [{property: role, value: attribute}]
+      - name: reason
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why the row is in the queue, in plain words."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a review queue, not published numbers."}}

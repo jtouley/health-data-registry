@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_covid_deaths_week_state
 name: Provisional COVID-19 Death Counts by Week Ending Date and State
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,10 @@ schema:
         value: "state = 'United States'"
         description: "NCHS: 'United States death counts include the 50 states, plus the District of Columbia and New York City. New York state estimates exclude New York City' (index page, read 2026-12-11). Structural check on the live table, 2026-12-11: for the 2024 'By Year' rows the 52 jurisdictions other than the United States and Puerto Rico add up to the United States row exactly (deaths from all causes 3,082,195; COVID-19 47,540). Puerto Rico is published but is not in the United States row."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+        description: "The jurisdiction of occurrence by the name NCHS writes, including United States and New York City."
       - property: idDimensions
         value:
           condition: null

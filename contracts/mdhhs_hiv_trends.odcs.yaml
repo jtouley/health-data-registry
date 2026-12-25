@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_trends
 name: "New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,7 +17,7 @@ description:
 servers:
 - id: michigan_gov
   server: www.michigan.gov
-  type: https
+  type: custom
   location: "https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2026/HIV-Diagnosis-Trends-Tables-2016-2025.pdf"
   description: "One PDF of tables, linked from MDHHS's page of HIV and STI trends in Michigan and read with a browser. Each\
     \ block of lines is a place or group, one measure to a line, the years across. The adapter reads every cell and label\

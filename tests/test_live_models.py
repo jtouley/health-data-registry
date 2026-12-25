@@ -8,6 +8,7 @@ intermediate, then the mart, and answers from the mart. These tests use syntheti
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -121,6 +122,12 @@ def test_every_model_a_lake_build_leaves_off_is_tagged_live_only(reg: Registry) 
         assert tg.LIVE_TAG in model["config"]["tags"], name
 
 
+def _live_columns(contract: Any, props: Any) -> list[str]:
+    """The mart's columns as a live read holds them: a generated place_key is the dbt build's alone, since the
+    live read has no dim_place."""
+    return [name for name in props if name != "place_key" or not tg.generated_key(contract)]
+
+
 def _render(text: str, dataset_id: str) -> str:
     """The dbt model as Jinja renders it, with source() and ref() naming the in-memory relations, config() and the
     var on, as dbt's compile does (make transform checks dbt's own compiled SQL the same way)."""
@@ -141,12 +148,39 @@ def test_the_live_read_runs_the_dbt_models_own_sql(reg: Registry, dataset_id: st
     """The SQL in live_models.yml is each dbt model's text rendered with only its relations renamed."""
     compiled = compiled_models_file()["datasets"][dataset_id]
     assert compiled["contract_version"] == reg.get(dataset_id).contract.version
-    models = tg.live_model_files(reg, reg.get(dataset_id))
+    models = tg.live_model_files(reg, reg.get(dataset_id), _contracts())
     for model, (path, materialized) in zip(compiled["models"], models, strict=True):
         assert model["dbt_model"] == path.as_posix()
         assert model["materialized"] == materialized
-        rendered = _render((REPO / path).read_text(encoding="utf-8"), dataset_id)
+        text = (REPO / path).read_text(encoding="utf-8")
+        if path.parent.name == "marts":
+            text = _without_the_key(reg, dataset_id, text)
+        rendered = _render(text, dataset_id)
         assert [ln for ln in rendered.splitlines() if ln] == [ln for ln in model["sql"].splitlines() if ln]
+
+
+@functools.cache
+def _contracts() -> list[tuple[Path, Any]]:
+    """The repo's model contracts, parsed once: parsing them for each source took most of these tests' time."""
+    return tg.model_contracts(REPO)
+
+
+def _without_the_key(reg: Registry, dataset_id: str, committed: str) -> str:
+    """The live mart's text, after checking that the dbt mart differs from it only by place_key: the same select
+    lines in the same order, plus the key's own column and join. The live read has no dim_place, so it runs none
+    of the join, and no answer changes."""
+    path, mart = tg.live_mart(reg, reg.get(dataset_id), _contracts())
+    live, dbt = (
+        tg._with_live_config(tg.mart_sql(mart, str(path), reg, keyed=keyed)) for keyed in (False, True)
+    )
+    assert committed == dbt
+
+    def columns(sql: str) -> list[str]:
+        lines = [ln.rstrip(",") for ln in sql.splitlines() if ln.startswith("  ") and ' as "' in ln]
+        return [ln for ln in lines if not ln.endswith(' as "place_key"') or not tg.generated_key(mart)]
+
+    assert columns(dbt) == columns(live)
+    return live
 
 
 def test_the_compiled_models_file_is_what_the_contracts_generate(reg: Registry) -> None:
@@ -171,6 +205,8 @@ def test_compiled_differences_names_a_missing_or_changed_model(reg: Registry, tm
             sql = sql.replace(f"{{{{ source('raw', '{ds.id}') }}}}", f'"ci"."raw"."{ds.id}"')
             for ref in ("stg", "int"):
                 sql = sql.replace(f"{{{{ ref('{ref}_{ds.id}') }}}}", f'"ci"."main_x"."{ref}_{ds.id}"')
+            for name in (tg.place_key_model_name(ds), "dim_place"):
+                sql = sql.replace(f"{{{{ ref('{name}') }}}}", f'"ci"."main_y"."{name}"')
             out = compiled / model.relative_to("transform")
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(sql.rstrip("\n"), encoding="utf-8")
@@ -246,7 +282,8 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     con = eng.connect()
     mart = con.table(dataset_id)
     cols = list(mart.columns)
-    assert cols == list(props)
+    # A generated place_key is the dbt build's alone (transform_gen.generated_key): the live read has no dim_place.
+    assert cols == _live_columns(contract, props)
     assert {c.name for c in ds.contract.columns} <= set(cols)
     rows = mart.fetchall()
     # every row the publisher sent, none dropped or added: one mart row per record and declared staging row (a pivot
@@ -390,7 +427,8 @@ def test_no_model_on_the_lake_reads_a_live_only_model(reg: Registry) -> None:
     live_refs = [f"ref('{layer}_{ds.id}')" for ds in tg.live_only(reg) for layer in ("stg", "int")]
     for path, text in {**hand_written, **files}.items():
         if path.suffix == ".sql" and any(r in text for r in live_refs):
-            assert tg.LIVE_CONFIG in text, f"{path} reads a live-only model but is on on the lake"
+            gated = "{% if var('live_only_models', false) %}" in text
+            assert tg.LIVE_CONFIG in text or gated, f"{path} reads a live-only model but is on on the lake"
     assert tg.live_model_names(reg) >= {
         f"{p}_{ds.id}" for ds in tg.live_only(reg) for p in ("stg", "int", "fct")
     }
@@ -431,18 +469,26 @@ def _mart(dataset_id: str) -> dict[str, Any]:
 def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, dataset_id: str) -> None:
     """The checks the live read runs are read from the mart's generated schema, the one dbt tests, so the two
     can't list different checks: the row count against intermediate, each enforced not-null column, each
-    declared status's accepted values and the warnings."""
-    path, _contract = tg.live_mart(reg, reg.get(dataset_id))
+    declared status's accepted values and the warnings. One check is the live read's own: not-null on a derived
+    place_key, which the live read fills on every row and dbt's build may leave empty (no dim_place live)."""
+    path, _contract = tg.live_mart(reg, reg.get(dataset_id), _contracts())
     yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
-    checks = tg.mart_checks(yml)
-    assert _mart(dataset_id)["checks"] == checks
+    # A generated place_key is in dbt's mart alone, so its checks are dbt's alone (transform_gen.generated_key).
+    dbt_only = {"place_key"} if tg.generated_key(_contract) else set()
+    checks = [c for c in tg.mart_checks(yml) if c.get("column") not in dbt_only]
+    own = tg._live_key_checks(_contract)
+    assert _mart(dataset_id)["checks"] == checks + own
+    checks += own
     doc = load_yaml(yml)["models"][0]
     not_null = [
         c["name"]
         for c in doc["columns"]
-        if {"type": "not_null"} in (c.get("constraints") or [])
-        or any("not_null" in test for test in c.get("data_tests") or [])
-    ]
+        if c["name"] not in dbt_only
+        and (
+            {"type": "not_null"} in (c.get("constraints") or [])
+            or any("not_null" in test for test in c.get("data_tests") or [])
+        )
+    ] + [c["column"] for c in own]
     assert [c["column"] for c in checks if c["test"] == "not_null"] == not_null
     assert [c["id"] for c in checks if c["test"] == "rows_match"] == [
         f"{_contract.id}_rows_match_int_{dataset_id}"

@@ -1,0 +1,10 @@
+dataset: who_gho_country
+version: 0.1.0
+# A place-code list (hard rule 11, ADR 0030): no series, so get_series and the analysis tools never answer from it.
+dimensions:
+  - {name: country, column: country_code, type: categorical, description: "Country or area code."}
+  - {name: country_name, column: country_name, type: categorical, description: "WHO's title for the country or area."}
+  - {name: who_region, column: who_region, type: categorical, description: "WHO region code, when WHO names one."}
+measures: []
+metrics: []
+series: []

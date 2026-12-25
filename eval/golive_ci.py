@@ -371,7 +371,7 @@ def plan(
     def skip(ds_id: str, why: str) -> None:
         skipped[ds_id] = f"in ci.priority, but {why}" if ds_id in priority else why
 
-    for ds in registry:
+    for ds in registry.served():  # a list no tool reads has no question to answer
         if asked and ds.id not in asked:
             continue
         if ds.golive.ready:

@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_annual_cases
 name: Data product view - NNDSS provisional cases by MMWR year
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -57,7 +57,7 @@ schema:
         grain: year
   - property: candidateKey
     value:
-    - place_key
+    - place_label_key
     - condition_key
     - mmwr_year
     description: One year per area and label; a label that changes spelling within a year would break it, which the warning
@@ -79,26 +79,26 @@ schema:
     - property: derivedBy
       value:
         value: cdc_nndss_weekly
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: true
     description: 'The reporting area as the key it is matched on across years: upper case, without dots, with a renamed
       territory under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan'' in 2025 are
-      one place. dim_place joins here once it lands (#223).'
+      one place. Join to dim_place on place_key.'
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
-      value: place_key
+      value: place_label_key
   - name: reporting_area
     physicalType: VARCHAR
     logicalType: string
     required: true
     description: The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown under its
       earlier name (the 2025 'Commonwealth of Northern Mariana Islands' reads as Northern Mariana Islands). Its case can
-      change between years ('MICHIGAN' in 2024, 'Michigan' in 2025), so match an area across years on place_key, never on
-      this column.
+      change between years ('MICHIGAN' in 2024, 'Michigan' in 2025), so match an area across years on place_label_key, never
+      on this column.
     customProperties:
     - property: role
       value: attribute
@@ -260,6 +260,19 @@ schema:
     required: false
     description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year has a
       number, at the label's last week (where it says why); exactly as written, empty where there is none.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -389,6 +402,19 @@ schema:
     required: false
     description: CDC's flag on the restated count at the week restated_cases is from, or, where none has a number, at next
       year's last week for this label; exactly as written.
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
     customProperties:
     - property: role
       value: attribute
@@ -476,6 +502,25 @@ schema:
       value: attribute
     - property: sourceField
       value: raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s
+      conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place
+      or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract
+      says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row
+      has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+    - property: sourceField
+      value: place_key
 customProperties:
 - property: unreliableRule
   value:

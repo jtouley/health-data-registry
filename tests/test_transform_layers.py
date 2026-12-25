@@ -236,7 +236,7 @@ def test_label_keys_match_in_python_and_duckdb() -> None:
     ("comparator", "bound", "sql"),
     [("mustBe", 0, "v = 0"), ("mustNotBe", 3, "v <> 3"), ("mustBeGreaterThan", 0, "v > 0"),
      ("mustBeGreaterOrEqualTo", 1, "v >= 1"), ("mustBeLessThan", 1.0, "v < 1.0"), ("mustBeLessOrEqualTo", 2, "v <= 2"),
-     ("mustBeBetween", [21, 21], "v BETWEEN 21 AND 21"), ("mustNotBeBetween", [1, 2], "v NOT BETWEEN 1 AND 2")],
+     ("mustBeBetween", [20, 22], "(v > 20 AND v < 22)"), ("mustNotBeBetween", [1, 3], "(v <= 1 OR v >= 3)")],
 )  # fmt: skip
 def test_condition_sql(comparator: str, bound: Any, sql: str) -> None:
     from health_data_registry.quality import Rule
@@ -340,7 +340,7 @@ TIED_ROWS = [
     sorted(
         p.stem
         for p in FLAGS.glob("flag_*.sql")
-        if p.stem not in ("flag_unmapped_labels", "flag_coverage_mismatch")
+        if p.stem not in ("flag_unmapped_labels", "flag_unmapped_places", "flag_coverage_mismatch")
     ),
 )
 def test_flag_queues_are_idempotent(name: str) -> None:
@@ -399,7 +399,7 @@ def test_flag_and_intermediate_models_are_contract_backed_and_generated_where_pe
     flags = {p.stem for p in FLAGS.glob("*.sql")}
     assert flags == {k for k, v in contracts.items() if v == "flag"} == {
         "flag_cauris_clinical_screening_swap", "flag_all_dash_areas", "flag_near_zero_running_totals",
-        "flag_unmapped_labels", "flag_coverage_mismatch"}  # fmt: skip
+        "flag_unmapped_labels", "flag_unmapped_places", "flag_coverage_mismatch"}  # fmt: skip
     with pytest.raises(
         ValueError, match="declares its layer once, as one of reference, intermediate, flag, marts"
     ):

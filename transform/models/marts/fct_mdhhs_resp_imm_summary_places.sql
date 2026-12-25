@@ -18,5 +18,6 @@ select
   case when "residents_vaccinated" is not null then 'published' when nullif(trim(cast("residents_vaccinated_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "residents_vaccinated_flag" || ''' in its place, a code the contract quotes no meaning for' end as "residents_vaccinated_status",
   case when "population" is not null then 'published' when nullif(trim(cast("population_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "population_flag" || ''' in its place, a code the contract quotes no meaning for' end as "population_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_mdhhs_resp_imm_summary_places') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_mdhhs_resp_imm_summary_places') }} as src left join {{ ref('int_mdhhs_resp_imm_summary_places_place_keys') }} as pk on pk."place" = src."place") as base

@@ -11,31 +11,31 @@ unit_tests:
   - input: ref('fct_cdc_arbonet_wnv')
     format: sql
     rows: |
-      select 'West Nile virus disease' as condition, 'Neuroinvasive disease cases' as type_of_case, '2025' as year, 'MI' as place, 39::bigint as reported_cases, '17 to 49' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'West Nile virus disease' as condition, 'Neuroinvasive disease cases' as type_of_case, '2025' as year, 'MI' as place, 39::bigint as reported_cases, '17 to 49' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
       union all
-      select 'West Nile virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'PR' as place, 1::bigint as reported_cases, '1 to 6' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'West Nile virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'PR' as place, 1::bigint as reported_cases, '1 to 6' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
       union all
-      select 'West Nile virus disease' as condition, 'Neuroinvasive disease cases' as type_of_case, '1999-2025' as year, 'MI' as place, 1278::bigint as reported_cases, '>50' as map_band, true as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'West Nile virus disease' as condition, 'Neuroinvasive disease cases' as type_of_case, '1999-2025' as year, 'MI' as place, 1278::bigint as reported_cases, '>50' as map_band, true as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
   - input: ref('fct_cdc_arbonet_pow')
     format: sql
     rows: |
-      select 'Powassan virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'NY' as place, 3::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'Powassan virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'NY' as place, 3::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
   - input: ref('fct_cdc_arbonet_eee')
     format: sql
     rows: |
-      select 'Eastern equine encephalitis virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'DC' as place, 1::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'Eastern equine encephalitis virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'DC' as place, 1::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
   - input: ref('fct_cdc_arbonet_lac')
     format: sql
     rows: |
-      select 'La Crosse virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'GU' as place, 2::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'La Crosse virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'GU' as place, 2::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
   - input: ref('fct_cdc_arbonet_sle')
     format: sql
     rows: |
-      select 'St. Louis encephalitis virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, ' MI' as place, 4::bigint as reported_cases, '4 to 6' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      select 'St. Louis encephalitis virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, ' MI' as place, 4::bigint as reported_cases, '4 to 6' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key
   - input: ref('fct_cdc_arbonet_jcv')
     format: sql
     rows: |
-      select 'Jamestown Canyon virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'MI' as place, 1::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256 where false
+      select 'Jamestown Canyon virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'MI' as place, 1::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256, null::varchar as place_key where false
   expect:
     rows:
     - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "2025", place: "MI", place_level: state, reported_cases: 39}

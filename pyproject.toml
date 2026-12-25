@@ -1,6 +1,6 @@
 [project]
 name = "health-data-registry"
-version = "0.1.5"
+version = "0.1.6"
 description = "Ask Claude about observed public health data (CDC, WHO and more), alongside the GBD connector, in plain English: a read-only MCP server over reviewed dataset contracts."
 readme = "README.md"
 license = "Apache-2.0"
@@ -23,6 +23,8 @@ dependencies = [
     # Linear-time matching for catalogued patterns that run over publisher pages (no catastrophic backtracking).
     "google-re2>=1.1,<2",
     "huggingface-hub>=1.0,<3",
+    # `validate` checks the contracts against the vendored ODCS schema (odcs_schema.py). mcp installs it too.
+    "jsonschema>=4.23,<5",
     "mcp>=2.3,<3",
     "pdfminer-six>=20251107",  # CVE-2025-64512: older releases can load a pickled CMap from a crafted PDF
     "pdfplumber>=0.11.8,<1",

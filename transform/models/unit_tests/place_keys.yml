@@ -1,0 +1,126 @@
+# The one place match, as `make contracts` writes it for every source (int_<id>_place_keys, transform_gen
+# .place_key_models): a label that names exactly one place in dim_place gets its key; a label that names none, or
+# more than one, gets no key and keeps its row count, so flag_unmapped_places queues it. Never dropped, never
+# guessed. NIS child coverage reports states and counties, so a name shared by a state and a county is ambiguous.
+version: 2
+unit_tests:
+- name: place_keys_key_one_match_and_leave_no_match_and_two_matches_empty
+  model: int_cdc_nis_child_coverage_place_keys
+  given:
+  - input: ref('int_cdc_nis_child_coverage')
+    rows:
+    - {geography: Michigan}
+    - {geography: MICHIGAN}
+    - {geography: MICHIGAN}
+    - {geography: Region 1}
+    - {geography: Washington}
+    - {geography: null}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-26, place_name: Michigan, place_level: state, postal: MI}
+    - {place_key: US-53, place_name: Washington, place_level: state, postal: WA}
+    - {place_key: US-49053, place_name: Washington, place_level: county, postal: null}
+  expect:
+    rows:
+    - {geography: Michigan, row_count: 1, place_key: US-26}
+    - {geography: MICHIGAN, row_count: 2, place_key: US-26}
+    - {geography: Region 1, row_count: 1, place_key: null}
+    - {geography: Washington, row_count: 1, place_key: null}
+    - {geography: null, row_count: 1, place_key: null}
+# A key is the row's own place at its own level, never a place it is part of: NNDSS 'New York' leaves New York City
+# out (the source contract's partialPlaces), so it takes no key, though dim_place has New York State. The Lyme county
+# facts hold the same rule in their own unit test: MI with an unknown county takes no key, though US-26 is listed.
+- name: place_keys_never_give_part_of_a_place_the_whole_places_key
+  model: int_cdc_nndss_weekly_place_keys
+  given:
+  - input: ref('int_cdc_nndss_weekly')
+    rows:
+    - {states: Michigan, states_key: MICHIGAN, states_partial_note: null}
+    - {states: New York, states_key: NEW YORK, states_partial_note: New York State excluding New York City}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-26, place_name: Michigan, place_level: state, postal: MI}
+    - {place_key: US-36, place_name: New York, place_level: state, postal: NY}
+  expect:
+    rows:
+    - {states: Michigan, place_key: US-26}
+    - {states: New York, place_key: null}
+# The same label in a source that declares no partialPlaces is the whole place, and keys as it.
+- name: place_keys_key_the_same_label_where_the_source_declares_it_whole
+  model: int_cdc_fluview_ilinet_place_keys
+  given:
+  - input: ref('int_cdc_fluview_ilinet')
+    rows:
+    - {region: New York}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-36, place_name: New York, place_level: state, postal: NY}
+  expect:
+    rows:
+    - {region: New York, place_key: US-36}
+# District of Columbia is a state-level place and a county-equivalent of one name; NIS writes a local area with its
+# state's postal code, so its contract declares the bare name as DC itself.
+- name: place_keys_take_the_declared_place_where_dim_place_has_the_name_twice
+  model: int_cdc_nis_teen_coverage_place_keys
+  given:
+  - input: ref('int_cdc_nis_teen_coverage')
+    rows:
+    - {geography: District of Columbia}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: US-11, place_name: District of Columbia, place_level: state, postal: DC}
+    - {place_key: US-11001, place_name: District of Columbia, place_level: county, postal: null}
+  expect:
+    rows:
+    - {geography: District of Columbia, place_key: US-11}
+# The marts carry the key their key model gives: a mart's join that lost it would leave every key empty.
+- name: place_keys_reach_the_mart_on_its_own_label_column
+  model: fct_cdc_beam_report
+  given:
+  - input: ref('int_cdc_beam_report_place_keys')
+    rows:
+    - {state: MI, place_key: US-26}
+    - {state: ZZ, place_key: null}
+  - input: ref('int_cdc_beam_report')
+    rows:
+    - {state: MI}
+    - {state: ZZ}
+  expect:
+    rows:
+    - {place: MI, place_key: US-26}
+    - {place: ZZ, place_key: null}
+# A period model groups by the label key, so the labels under one key must agree on one place: where they don't, the
+# mart takes no key.
+- name: place_keys_reach_a_period_mart_only_where_its_labels_agree
+  model: fct_cdc_nndss_annual
+  given:
+  - input: ref('int_cdc_nndss_weekly_place_keys')
+    rows:
+    - {states: Michigan, states_key: MICHIGAN, place_key: US-26}
+    - {states: MICHIGAN, states_key: MICHIGAN, place_key: US-26}
+    - {states: Guam, states_key: GUAM, place_key: US-66}
+    - {states: GUAM, states_key: GUAM, place_key: null}
+  - input: ref('int_cdc_nndss_weekly_by_mmwr_year')
+    rows:
+    - {reporting_area_key: MICHIGAN, mmwr_year: 2024}
+    - {reporting_area_key: GUAM, mmwr_year: 2024}
+  expect:
+    rows:
+    - {place_label_key: MICHIGAN, place_key: US-26}
+    - {place_label_key: GUAM, place_key: null}
+# The United States is dim_place's nation row, not a country row; WHO's USA is the same place.
+- name: place_keys_key_the_united_states_from_its_iso3_code
+  model: int_who_gho_country_place_keys
+  given:
+  - input: ref('int_who_gho_country')
+    rows:
+    - {country_code: USA}
+    - {country_code: GBR}
+  - input: ref('dim_place')
+    rows:
+    - {place_key: USA, place_name: United States, place_level: nation}
+    - {place_key: GBR, place_name: United Kingdom, place_level: country}
+  expect:
+    rows:
+    - {country_code: USA, place_key: USA}
+    - {country_code: GBR, place_key: GBR}

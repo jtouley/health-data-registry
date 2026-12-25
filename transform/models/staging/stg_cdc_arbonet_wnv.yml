@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_arbonet_wnv.odcs.yaml
     contract_id: cdc_arbonet_wnv
-    contract_version: 0.1.2
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: []
   data_tests:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_covid19_weekly
 name: Detroit COVID-19 cases and deaths by MMWR week (from the daily dashboard reads)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -31,6 +31,8 @@ schema:
   customProperties:
   - property: layer
     value: marts
+  - property: noPlaceKey
+    value: "query_sql serves this SQL over stored reads, which carry no place_key: adding the column here would change a tool's output."
   # Served in query_sql and saved by the fill job, computed from these sources' stored reads (derived_marts.py).
   - property: overStoredReads
     value:

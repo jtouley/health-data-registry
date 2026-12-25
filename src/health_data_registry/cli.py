@@ -13,7 +13,14 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
+from health_data_registry.registry import (
+    Hosting,
+    Registry,
+    RegistryError,
+    load_registry,
+    load_yaml,
+    sources_without_place,
+)
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -172,6 +179,26 @@ def fill_private(
     return 0
 
 
+def _missing_place_or_apa(registry: Registry) -> int:
+    missing_place = sources_without_place(registry)
+    if missing_place:
+        print(
+            f"FAIL {', '.join(missing_place)}: the source contract does not say how its place labels reach "
+            "dim_place (conformedDimensions.place)",
+            file=sys.stderr,
+        )
+        return 1
+    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
+    if missing_apa:
+        print(
+            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
+            "(and apa.publisher where it isn't the author)",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> int:
     """Save the marts that read a private-store source, built from its stored reads (derived_marts.py)."""
     from health_data_registry.derived_marts import materialize
@@ -208,6 +235,25 @@ def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
                           store=not a.no_store, max_requests=a.max_requests)  # fmt: skip
 
 
+def _outside_odcs(root: Path) -> bool:
+    """Print how the contracts fit the official ODCS schema (odcs_schema.py); True when one doesn't."""
+    from health_data_registry.odcs_schema import API_VERSION, SchemaUnusable, check_contracts
+
+    try:
+        problems, count = check_contracts(root)
+    except SchemaUnusable as e:
+        problems, count = [str(e)], 0
+    for line in problems:
+        print(f"FAIL ODCS schema: {line}", file=sys.stderr)
+    if not problems:
+        print(f"ok   ODCS schema {API_VERSION}: {count} contracts checked")
+    return bool(problems)
+
+
+def _contracts_unfit(registry: Registry) -> bool:
+    return bool(_missing_place_or_apa(registry)) or _outside_odcs(registry.root)
+
+
 def validate(registry: Registry, lake: Path) -> int:
     """Every entry loaded and cross-checked (load_registry did that); then each local snapshot's condition labels
     against the catalog's list. A label the catalog doesn't list fails: add it from the publisher's codebook."""
@@ -224,13 +270,7 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
-    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
-    if missing_apa:
-        print(
-            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
-            "(and apa.publisher where it isn't the author)",
-            file=sys.stderr,
-        )
+    if _contracts_unfit(registry):
         return 1
     try:
         models = model_contracts(registry.root)
@@ -1547,7 +1587,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "eval":
         return run_eval(a.sealed, a.run)
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
-        return run_analysis(registry, a)
+        return run_analysis(registry.served(), a)
     if a.cmd == "check-contracts":
         return check_contracts(registry, a.hosting, a.source)
     if a.cmd == "harvest-doi":

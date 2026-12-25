@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_diagnoses_characteristics
 name: "HIV diagnoses by year and selected characteristics (sex, age, race/ethnicity, transmission category, region), United States, 2020-2024 (NHSS Table 1a)"
-version: 0.1.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
     description: "One sheet of CDC's data release workbook, Table 1a, read by name. The workbook's bytes are kept unchanged. The https_file adapter reads every cell as stored (a number as stored, so 18.6 reads as '18.600000000000001'), a header over two rows joined by ' | ' ('2021 | No.', '2021 | Rateb'), the unlabelled column A as characteristic, CDC's section headings in column A as metadata on the rows under them (characteristic_group, and transmission_group inside the transmission section), each row's sheet row, and the place printed in the title. Staging then pivots the table from wide to long (the wide_to_long extension) as a purely structural step: each printed row becomes five rows, one per year, carrying that year's count and rate; year_label keeps the year as printed and year its four digits. No value is changed, computed, rounded or dropped."
 schema:
@@ -30,6 +30,10 @@ schema:
         value: "trim(characteristic) IN ('Subtotal', 'Total')"
         description: "CDC's three transmission Subtotal rows (males aged 13 and older, females aged 13 and older, children under 13) and its Total row, the United States. Read from the sheet's layout on 2026-12-12: each '     Subtotal' ends its sex and age heading, and 'Total' is the last printed row, after the regions, so it carries the Region of residencej heading as printed (#796); it is the total of every section, never a region."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, matchOnly: true, column: area, places: {'United States': {key: USA, level: nation}}}
+        description: "Every row is the United States."
       - property: idDimensions
         value:
           condition: null

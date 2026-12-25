@@ -6,7 +6,7 @@ provenance_columns:
 datasets:
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.1
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -335,7 +335,7 @@ datasets:
         column: raw_sha256
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.1
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -673,7 +673,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     raw_fields:
     - counties_served
     - county_fips
@@ -885,7 +885,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     raw_fields:
     - counties_served
     - county_fips
@@ -1097,7 +1097,7 @@ datasets:
         column: raw_sha256
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     raw_fields:
     - counties_served
     - county_fips
@@ -1309,7 +1309,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
@@ -1421,7 +1421,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_deaths_daily:
     contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - AGG(Confirmed & Probable Death Count ZN)
     - AGG(Confirmed & Probable Death Count ZN) flag
@@ -1533,7 +1533,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_demographics:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - AGG(Tot Rec Prob Suppressed) (alias)
     - AGG(Tot Rec Prob Suppressed) flag
@@ -2230,7 +2230,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Completion less than 0) (alias)
     - AGG(Completion less than 0) flag
@@ -2530,7 +2530,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -3648,7 +3648,7 @@ datasets:
         column: raw_sha256
   mdhhs_hiv_trends:
     contract: contracts/mdhhs_hiv_trends.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - column_header
@@ -3885,10 +3885,6 @@ datasets:
         severity: error
         test: not_null
         column: condition
-      - id: fct_mdhhs_hiv_trends_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_hiv_trends_place_key_declared
         severity: error
         test: accepted_values
@@ -3930,9 +3926,13 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_hiv_trends_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_hiv_trends_2015_2024:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - column_header
@@ -4169,10 +4169,6 @@ datasets:
         severity: error
         test: not_null
         column: condition
-      - id: fct_mdhhs_hiv_trends_2015_2024_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_hiv_trends_2015_2024_place_key_declared
         severity: error
         test: accepted_values
@@ -4214,6 +4210,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_hiv_trends_2015_2024_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.5.0
@@ -5569,7 +5569,7 @@ datasets:
         column: raw_sha256
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - '2001'
     - '2002'
@@ -5786,10 +5786,6 @@ datasets:
         severity: error
         test: not_null
         column: place
-      - id: fct_mdhhs_sti_county_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_county_place_key_declared
         severity: error
         test: accepted_values
@@ -5892,9 +5888,13 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_county_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_sti_trends:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - change_years
@@ -6135,10 +6135,6 @@ datasets:
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_mdhhs_sti_trends_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_trends_place_key_declared
         severity: error
         test: accepted_values
@@ -6187,9 +6183,13 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_trends_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
   mdhhs_sti_trends_2015_2024:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - cell_text
     - change_years
@@ -6430,10 +6430,6 @@ datasets:
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
-        severity: error
-        test: not_null
-        column: place_key
       - id: fct_mdhhs_sti_trends_2015_2024_place_key_declared
         severity: error
         test: accepted_values
@@ -6482,9 +6478,95 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+      - id: fct_mdhhs_sti_trends_2015_2024_place_key_not_null
+        severity: error
+        test: not_null
+        column: place_key
+  who_gho_country:
+    contract: contracts/who_gho_country.odcs.yaml
+    contract_version: 0.1.0
+    raw_fields:
+    - Code
+    - Dimension
+    - ParentCode
+    - ParentDimension
+    - ParentTitle
+    - Title
+    models:
+    - name: stg_who_gho_country
+      dbt_model: transform/models/staging/stg_who_gho_country.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/who_gho_country.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
+        -- intermediate models.
+        -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
+        select
+          CASE WHEN trim("Code") <> '' THEN "Code" END AS "country_code",
+          CASE WHEN trim("Title") <> '' THEN "Title" END AS "country_name",
+          "ParentCode" AS "who_region",
+          "ParentTitle" AS "who_region_name",
+          CASE WHEN trim("Dimension") <> '' THEN "Dimension" END AS "dimension",
+          "ParentDimension" AS "parent_dimension",
+          "_snapshot_id",
+          "_raw_sha256"
+        from "_live_raw_who_gho_country"
+    - name: int_who_gho_country
+      dbt_model: transform/models/intermediate/int_who_gho_country.sql
+      materialized: view
+      sql: |
+        -- Generated by `make contracts` from contracts/who_gho_country.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.
+        -- Nothing is removed or changed: each rule adds a column beside the published values.
+        select
+          stg.*,
+          false AS "is_total_row"
+        from "stg_who_gho_country" as stg
+    - name: fct_who_gho_country
+      dbt_model: transform/models/marts/fct_who_gho_country.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/models/fct_who_gho_country.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Every row of int_who_gho_country, none removed, added or summed: each column is renamed from its contract's
+        -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
+        select
+          "country_code" as "country_code",
+          "country_name" as "country_name",
+          "who_region" as "who_region",
+          "who_region_name" as "who_region_name",
+          "dimension" as "dimension",
+          "parent_dimension" as "parent_dimension",
+          "_snapshot_id" as "snapshot_id",
+          "_raw_sha256" as "raw_sha256"
+        from "int_who_gho_country"
+      checks:
+      - id: fct_who_gho_country_rows_match_int_who_gho_country
+        severity: error
+        test: rows_match
+        compare: int_who_gho_country
+      - id: fct_who_gho_country_country_code_not_null
+        severity: error
+        test: not_null
+        column: country_code
+      - id: fct_who_gho_country_country_name_not_null
+        severity: error
+        test: not_null
+        column: country_name
+      - id: fct_who_gho_country_dimension_not_null
+        severity: error
+        test: not_null
+        column: dimension
+      - id: fct_who_gho_country_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_who_gho_country_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - Comments
     - Date
@@ -6655,7 +6737,7 @@ datasets:
         column: raw_sha256
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     raw_fields:
     - Comments
     - Date
@@ -6823,7 +6905,7 @@ datasets:
         column: raw_sha256
 derived:
   detroit_covid19_weekly:
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     sources:
       detroit_dhd_covid_archive_daily:
       - - view
@@ -6957,7 +7039,7 @@ derived:
       ) as cal on daily.day between cal."week_start" and cal."week_end"
       group by all
   measles_county_read_changes:
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     sources:
       mdhhs_measles_county:
       - - view

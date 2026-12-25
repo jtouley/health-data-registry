@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_mdhhs_sti_trends.odcs.yaml
     contract_id: fct_mdhhs_sti_trends
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -456,7 +456,8 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): Michigan, and each county that is one
-      health department''s whole area; ''not keyed'' for the other areas.'
+      health department''s whole area; ''not keyed'' for the other areas. That is the live read; the dbt build keeps
+      only a key dim_place has, and leaves the rest empty.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -588,8 +589,6 @@ models:
           then: US-26161
         otherwise: 'not keyed: an area the place dimension doesn''t list'
     data_tests:
-    - not_null:
-        name: fct_mdhhs_sti_trends_place_key_not_null
     - accepted_values:
         name: fct_mdhhs_sti_trends_place_key_declared
         arguments:
@@ -626,6 +625,11 @@ models:
           - '''US-26161'''
           - '''not keyed: an area the place dimension doesn''''t list'''
           quote: false
+    - relationships:
+        name: fct_mdhhs_sti_trends_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: value_status
     data_type: varchar
     description: 'Whether the cell holds a figure: ''published'', or the text printed in its place.'

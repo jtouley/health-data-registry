@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_covid_zip
 name: Fact - COVID-19 cases and rates by Detroit ZIP code
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,13 +30,15 @@ schema:
     description: How this mart is keyed to the conformed dimensions (ADR 0020).
     value:
       place:
-        none: The dashboard covers the City of Detroit only, with no place column.
+        none: "One row per ZIP code: a ZIP is part of the City of Detroit, and a key is the row's own place, never one it is part of. dim_place has no ZIP codes."
       condition:
         none: The table is one condition, named by the catalog, with no condition column.
       time:
         none: The charts read here carry no period on the row; the dashboard's as-of date is an open question.
   - property: source
     value: detroit_dhd_covid_zip
+  - property: noPlaceKey
+    value: "One row per ZIP code: a ZIP is part of the City of Detroit, and a key is the row's own place, never one it is part of. dim_place has no ZIP codes."
   - property: totalRows
     value: none
   - property: tableShape

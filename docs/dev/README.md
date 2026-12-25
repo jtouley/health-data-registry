@@ -21,7 +21,8 @@ Every commit, by people and agents, goes through these hooks; `--no-verify` is n
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 The outside skills the review round and the builders use (CLAUDE.md's skills table) are installed per session,
-outside the repo: [outside-skills.md](outside-skills.md) has the steps.
+outside the repo: [outside-skills.md](outside-skills.md) has the steps. The two ODCS skills are the exception:
+they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 
 ## Commands
 
@@ -637,9 +638,17 @@ Every table's provenance line must be complete and carry the sha256 of the raw b
 
 ## Adding a dataset
 
-One pull request, four parts. Scope is infectious disease, the population denominators of its rates, and
+One pull request, four parts. Scope is infectious disease, the population denominators of its rates,
 area-level covariates that explain its rates, such as social vulnerability
-([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)). A covariate's catalog entry sets
+([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)), and place-code lists that match place names and
+codes between sources ([ADR 0030](../adr/0030-place-code-reference-lists.md): `research_areas: [reference]`, no
+conditions or series).
+
+Every source contract says how its place labels reach `dim_place`, in its schema's `conformedDimensions.place`, and
+`validate` fails without it. `match` is one of `state_name` (a name or postal abbreviation, in `column`), `label`
+(only the labels its `places` map lists), `fips` (`stateColumn`, `countyColumn`), `iso3`, `fixed` (one place) or
+`none` (with the reason in `unresolved`). `matchOnly: true` keeps the places for dbt matching only: they are then no
+coverage claim and change no answer. A covariate's catalog entry sets
 `research_areas: [covariate]` and declares no conditions, series, GBD cause or `id_areas` (it keeps the GBD
 location crosswalk), so it never answers a question on its own.
 
@@ -650,6 +659,18 @@ location crosswalk), so it never answers a question on its own.
    codes, total rows, and quality rules that assert only what the codebook states. A fact that changes a number
    comes only from the publisher's codebook, an exact structural fact, or a maintainer's reviewed declaration;
    anything else is an open question in the contract ([ADR 0007](../adr/0007-odcs-contracts-and-semantic-models.md)).
+   Use the standard's own field for a fact where it has one
+   ([which field holds which fact](../adr/0007-odcs-contracts-and-semantic-models.md#which-field-holds-which-fact-note-of-24-dec-2026-1152)):
+   - **Flag codes** go in the flag column's `enum`, each with a `label`, when the publisher documents the whole list.
+     Otherwise they go in `customProperties.flagCodes`, with a description that starts "Known codes, list may not be
+     complete". Never both: the registry refuses it.
+   - **What must not be done with the data** goes in `context.constraints`, each citing its source: on the contract
+     for what holds everywhere, on the table for the rest. State only what the contract already declares.
+   - **A server** that answers queries is `type: api`; a web page or a file download is `type: custom`. Both carry a
+     `location`. ODCS has no `https` type.
+   - **An exact row count** is `mustBe: n`. `mustBeBetween` leaves out both ends.
+
+   `validate` checks the file against the official ODCS schema (`odcs_schema.py`) and names the place that doesn't fit.
 3. `semantic/<id>.yaml`: dimensions, measures and metrics, each with its aggregation rule. Frequency counts are
    summed with total rows excluded; rates and estimates are never summed. Trends and signals
    never join figures that share a period: declare `separates: true` on a dimension whose values are never one series

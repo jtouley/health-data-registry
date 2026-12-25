@@ -6,6 +6,8 @@ unit_tests:
   config:
     enabled: "{{ var('live_only_models', false) }}"
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-26081}, {place_key: US-26163/detroit}]
   - input: ref('int_mdhhs_hiv_trends')
     format: sql
     rows: |
@@ -21,7 +23,7 @@ unit_tests:
   expect:
     rows:
     - {row_number: 1, place: Detroit, place_key: US-26163/detroit, condition: HIV, value: 340.0, value_status: published, printed_again: false}
-    - {row_number: 2, place: Detroit Health Department jurisdiction, place_key: "not keyed: an area or city the place dimension doesn't list", condition: HIV, value: 360.0, value_status: published, printed_again: false}
+    - {row_number: 2, place: Detroit Health Department jurisdiction, place_key: null, condition: HIV, value: 360.0, value_status: published, printed_again: false}
     - {row_number: 3, place: Kent County, place_key: US-26081, condition: HIV, value: 50.0, value_status: published, printed_again: false}
     - {row_number: 4, place: Michigan, place_key: US-26, condition: HIV, value: null, value_status: "not published: the publisher wrote '?' in its place, which the report doesn't explain", printed_again: false}
     - {row_number: 5, place: Detroit, place_key: US-26163/detroit, condition: HIV, value: 340.0, value_status: published, printed_again: true}

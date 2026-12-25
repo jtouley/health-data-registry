@@ -222,9 +222,10 @@ def _at_0_1_3(text: str) -> str:
     description and geographyBasis (0.6.0: schema, terms and rules changes) and #471's countsDeaths with its open
     question (0.7.0) taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone. #913's
     gbdScope (0.6.1) is metadata (#950) and is taken out too, as it isn't part of 0.1.3, and so is #1019's sentence on
-    the count columns (0.7.1)."""
+    the count columns (0.7.1). The flag codes' move to enum (0.8.0, #1152) stays in: both texts compared here have it,
+    so it changes nothing between them."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.7.1"
+    assert doc["version"] == "0.8.0"
     for column in doc["schema"][0]["properties"]:
         if column["name"] in ("m1", "m2", "m3", "m4"):
             column["description"], said, _ = column["description"].partition(" Under COVID-19-associated ")
