@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_state_pop_age
 name: State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Vintage 2025)
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: denominator
 description:
@@ -25,7 +25,7 @@ schema:
     physicalName: census_state_pop_age
     physicalType: table
     logicalType: object
-    description: "One row per state, sex, Hispanic origin, race group, single year of age and year (after the structural wide-to-long pivot described under servers)."
+    description: "One row per state, sex, Hispanic origin, race group, single year of age and year (each published row is first made into one row per year, a purely structural step that changes no value)."
     dataGranularityDescription: "state x sex x Hispanic origin x race group x single year of age x year"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/SC-EST2025-ALLDATA6.pdf"}

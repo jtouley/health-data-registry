@@ -156,6 +156,13 @@ def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, 
     return wrap
 
 
+def _with_state_named(asked: str) -> str:
+    """ "Wayne County, MI" as "Wayne County, Michigan", the way sources declare their county pages."""
+    head, comma, tail = asked.rpartition(",")
+    state = geo.place(tail) if comma else None
+    return f"{head}, {state.name}" if state is not None and state.level == "state" else asked
+
+
 def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | None:
     """The pages a live read needs for `places`: the declared place set's values whose place matches one asked
     (compared with `key`, the answer's own place matching), plus the set's `always` places. None reads every page:
@@ -170,18 +177,22 @@ def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | N
     if (narrow := ask_by(ds)) is not None:
         if not asked:
             return None
-        states = frozenset(p.postal.lower() for a in asked if (p := geo.place(a)) and p.level == "state")
+        # A county or city written with its state ("Washtenaw County, Michigan") names that state: its rows are
+        # read, and the answer says they are not for the smaller place alone.
+        found = (geo.place(a) or geo.containing_state(a) for a in asked)
+        states = frozenset(p.postal.lower() for p in found if p and p.level == "state")
         scope = {narrow.place_field: states}
         if (years := _YEARS.get()) is not None:
             scope[narrow.date_field] = frozenset(str(y) for y in range(years[0], years[1] + 1))
         return scope
     if pset is None or pset.places is None or not asked:
         return None
-    wanted = {key(p) for p in asked}
+    wanted = {key(p) for p in map(_with_state_named, asked)}
     rows = [
         row
         for row, place in zip(pset.values, pset.places, strict=True)
-        if key(place) in wanted or place in pset.always
+        # A county asked without its state ("Wayne County") is read from the source's page for it.
+        if key(place) in wanted or key(place.rpartition(",")[0]) in wanted or place in pset.always
     ]
     return {f: frozenset(r[i] for r in rows) for i, f in enumerate(pset.fields)}
 

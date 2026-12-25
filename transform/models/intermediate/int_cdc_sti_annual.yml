@@ -17,7 +17,7 @@ models:
   meta:
     contract: contracts/cdc_sti_annual.odcs.yaml
     contract_id: cdc_sti_annual
-    contract_version: 0.3.1
+    contract_version: 0.3.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -111,6 +111,67 @@ models:
             or from changed bytes at this address (CDC finalising the 2024 counts in place), fails here, so another
             edition''s marks are never read with this one''s footnote: the catalog''s api_url and expected_sha256,
             this rule, periodMarks and the mart''s derivedBy change together, in a reviewed contract change.'
+  - odcs_check:
+      name: cdc_sti_annual_enum_data_file
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("data_file" IS NULL OR trim(CAST("data_file" AS VARCHAR))
+          = '') AND "data_file" NOT IN ('Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx', 'Public Spreadsheets/CT
+          - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public
+          Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Women
+          by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US
+          2015-2024).xlsx')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_data_file
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'A value of data_file is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: cdc_sti_annual_enum_sti
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("sti" IS NULL OR trim(CAST("sti" AS VARCHAR)) = '')
+          AND "sti" NOT IN ('Chlamydia', 'Gonorrhea', 'Total syphilis', 'Primary and secondary syphilis')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_sti
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'A value of sti is not one the contract lists for it: a new value to review, never read as one
+            of the listed ones.'
+  - odcs_check:
+      name: cdc_sti_annual_enum_sex
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("sex" IS NULL OR trim(CAST("sex" AS VARCHAR)) = '')
+          AND "sex" NOT IN ('Men', 'Women', 'Total', 'Female', 'Male')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_sex
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'A value of sex is not one the contract lists for it: a new value to review, never read as one
+            of the listed ones.'
+  - odcs_check:
+      name: cdc_sti_annual_enum_syphilis_stage
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("syphilis_stage" IS NULL OR trim(CAST("syphilis_stage"
+          AS VARCHAR)) = '') AND "syphilis_stage" NOT IN ('Primary and secondary', 'Early non-primary non-secondary',
+          'Unknown duration or late')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_syphilis_stage
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'A value of syphilis_stage is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
   - odcs_check:
       name: cdc_sti_annual_fill_rate_sti
       arguments:
@@ -343,7 +404,13 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
+    meta:
+      derived_from_contract: true
+  - name: year_period_mark
+    data_type: varchar
+    description: 'What the publisher''s mark on year means, in its own footnote''s words (the contract''s periodMarks,
+      the read path''s period_mark): empty for a period with no mark. The period is kept as written (#518).'
     meta:
       derived_from_contract: true

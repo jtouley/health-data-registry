@@ -136,7 +136,7 @@ outputPorts:
   - name: ahead_ehe_indicators
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: ahead_ehe_indicators
     customProperties:
     - property: hosted
@@ -146,7 +146,7 @@ outputPorts:
   - name: ahead_ehe_jurisdictions
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: ahead_ehe_jurisdictions
     customProperties:
     - property: hosted
@@ -156,7 +156,7 @@ outputPorts:
   - name: cdc_abcs_group_a_strep
     description: ABCs invasive group A Streptococcus disease, 1997 onward (rates by age, race and sex, syndrome rates, rounded case and death numbers, emm type shares, resistance).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_group_a_strep
     customProperties:
     - property: hosted
@@ -164,7 +164,7 @@ outputPorts:
   - name: cdc_abcs_group_b_strep
     description: ABCs invasive group B Streptococcus disease, 1997 onward (rates in the ABCs surveillance areas, counts, syndromes, serotypes, ALPH groups, resistance).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_group_b_strep
     customProperties:
     - property: hosted
@@ -172,7 +172,7 @@ outputPorts:
   - name: cdc_abcs_haemophilus_influenzae
     description: ABCs invasive Haemophilus influenzae disease, 1997 onward (rates by age, race, sex and serotype, counts, syndromes).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_haemophilus_influenzae
     customProperties:
     - property: hosted
@@ -180,7 +180,7 @@ outputPorts:
   - name: cdc_abcs_meningococcal
     description: ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_meningococcal
     customProperties:
     - property: hosted
@@ -188,7 +188,7 @@ outputPorts:
   - name: cdc_abcs_pneumococcal
     description: ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_pneumococcal
     customProperties:
     - property: hosted
@@ -372,7 +372,7 @@ outputPorts:
   - name: cdc_hiv_diagnoses_characteristics
     description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_hiv_diagnoses_characteristics
     customProperties:
     - property: hosted
@@ -380,7 +380,7 @@ outputPorts:
   - name: cdc_hiv_prevalence_characteristics
     description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
@@ -388,7 +388,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_hiv_surveillance_report
     customProperties:
     - property: hosted
@@ -575,6 +575,16 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_outpatient_antibiotic_rx
+    description: CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read live beside an infectious-disease answer.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_outpatient_antibiotic_rx
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
@@ -610,7 +620,7 @@ outputPorts:
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_sti_annual
     customProperties:
     - property: hosted
@@ -618,7 +628,7 @@ outputPorts:
   - name: cdc_sti_state_rates
     description: CDC STI Surveillance 2023 rates of chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis, by state and territory and year, 2014-2023.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_sti_state_rates
     customProperties:
     - property: hosted
@@ -634,7 +644,7 @@ outputPorts:
   - name: cdc_tb_age_group
     description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_tb_age_group
     customProperties:
     - property: hosted
@@ -682,7 +692,7 @@ outputPorts:
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: census_county_pop
     customProperties:
     - property: hosted
@@ -690,7 +700,7 @@ outputPorts:
   - name: census_state_pop_age
     description: Census Bureau state resident population estimates by single year of age, sex, race and Hispanic origin, the denominator for age-specific and age-adjusted rates.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: census_state_pop_age
     customProperties:
     - property: hosted
@@ -794,7 +804,7 @@ outputPorts:
   - name: detroit_dhd_measles_vaccination
     description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_measles_vaccination
     customProperties:
     - property: hosted
@@ -814,7 +824,7 @@ outputPorts:
   - name: detroit_dhd_resp_immunization
     description: Detroit respiratory virus immunization coverage and doses (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_resp_immunization
     customProperties:
     - property: hosted
@@ -998,11 +1008,41 @@ outputPorts:
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: nchs_resp_deaths_pct
     customProperties:
     - property: hosted
       value: true
+  - name: who_gho_amr_ecoli_3gc
+    description: 'WHO GLASS: share of E. coli bloodstream infections resistant to third-generation cephalosporins. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_amr_ecoli_3gc
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_amr_mrsa
+    description: 'WHO GLASS: share of S. aureus bloodstream infections that are methicillin-resistant. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_amr_mrsa
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_art_coverage
+    description: WHO estimated share of people with HIV receiving antiretroviral therapy. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_art_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_country
     description: 'WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region'
     type: tables
@@ -1013,11 +1053,181 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_dtp3_coverage
+    description: WHO/UNICEF estimates of third-dose DTP vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_dtp3_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_gonorrhoea_isolates_tested
+    description: 'WHO GASP: number of gonococcal isolates tested, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_gonorrhoea_isolates_tested
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_gonorrhoea_resistance
+    description: 'WHO GASP: share of gonococcal isolates resistant or less susceptible, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_gonorrhoea_resistance
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hbsag_under5
+    description: WHO modelled hepatitis B surface antigen prevalence in children under 5. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.2.0
+    contractId: who_gho_hbsag_under5
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hbv_new_infections
+    description: New chronic hepatitis B infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hbv_new_infections
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hcv_new_infections
+    description: New hepatitis C infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hcv_new_infections
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hepatitis_bc_deaths
+    description: Deaths from chronic hepatitis B and C combined. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hepatitis_bc_deaths
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hepb3_coverage
+    description: WHO/UNICEF estimates of third-dose hepatitis B vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hepb3_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: who_gho_hiv_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_malaria_deaths
+    description: WHO estimated number of malaria deaths. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_malaria_deaths
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_malaria_incidence
+    description: WHO estimated malaria incidence per 1000 population at risk. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_malaria_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_mcv1_coverage
+    description: WHO/UNICEF estimates of first-dose measles vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_mcv1_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_mcv2_coverage
+    description: WHO/UNICEF estimates of second-dose measles vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_mcv2_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_measles_cases
+    description: Measles cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_measles_cases
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_rr_tb_incidence
+    description: WHO estimated number of people who developed rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_rr_tb_testing_new
+    description: Share of new TB cases tested for rifampicin resistance. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_testing_new
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_rr_tb_treatment_success
+    description: Treatment success among people treated for rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_treatment_success
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_tb_deaths
+    description: WHO estimated tuberculosis deaths among HIV-negative people per 100,000. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_tb_deaths
     customProperties:
     - property: hosted
       value: false
@@ -1026,8 +1236,18 @@ outputPorts:
   - name: who_gho_tb_incidence
     description: WHO estimated tuberculosis incidence. Listed, not hosted (non-commercial terms).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: who_gho_tb_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_tb_treatment_coverage
+    description: Share of estimated tuberculosis cases that were notified and treated. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_tb_treatment_coverage
     customProperties:
     - property: hosted
       value: false

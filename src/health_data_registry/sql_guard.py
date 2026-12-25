@@ -84,6 +84,8 @@ class GuardedQuery:
     limit: int | None
     # What the guard changed in the query so a sum follows the sources' rules, in plain words (SumRules).
     notes: tuple[str, ...] = ()
+    # The columns of the catalogued tables it reads, casefolded: run_guarded's words for a column the engine can't find.
+    columns: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -374,6 +376,7 @@ def guard_sql(
         _check_columns(scope, tables)
         _check_joins(scope, tables, joins)
         _check_sums(scope, tables, loose, across)
+    _check_star_has_a_table(tree)
     # Every catalogued table named anywhere, a CTE no scope reads included, is checked as one more scope.
     _check_pairs({t.name.casefold() for t in tree.find_all(exp.Table)} & set(tables), joins)
     # Every other aggregate of each scope, found before any rewrite: the columns the guard adds beside a figure hold
@@ -392,7 +395,13 @@ def guard_sql(
     generated = _render_guarded_sql(tree)
     _require_single_select(generated)
     _check_as_duckdb_reads_it(generated, tables)
-    return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
+    return GuardedQuery(
+        sql=generated,
+        tables=frozenset(used),
+        limit=limit,
+        notes=tuple(dict.fromkeys(notes)),
+        columns=frozenset().union(*(tables[name] for name in used)),
+    )
 
 
 def _render_guarded_sql(tree: exp.Query) -> str:
@@ -1240,6 +1249,7 @@ def _closest(name: str, known: frozenset[str]) -> str:
 
 
 def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
+    # Deliberately not resolved inside CTEs and derived tables: DuckDB judges those, and _missing_column words it (#1075).
     if isinstance(scope.expression, exp.SetOperation):
         return  # ORDER BY of a set operation names its output columns
     stars = [c for c in scope.stars if isinstance(c, exp.Column)]
@@ -1270,6 +1280,20 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
                 "unknown_column",
                 f"There is no column named {column.name} in the tables this query reads."
                 + _closest(column.name, known),
+            )
+
+
+def _check_star_has_a_table(tree: exp.Expr) -> None:
+    """A * in a SELECT with no FROM has nothing to show (issue #1076): "SELECT * FRO" reads FRO as a name for the *."""
+    for star in tree.find_all(exp.Star):
+        if isinstance(star.parent, exp.Count | exp.Column):
+            continue  # count(*) names no column; t.* is checked with the columns
+        select = star.find_ancestor(exp.Select)
+        if select is not None and not select.args.get("from_"):
+            raise SqlRefused(
+                "no_table",
+                "This query names no table, so * has no columns to show. Add FROM and the source_id of the table "
+                "to read after the *.",
             )
 
 
@@ -2500,6 +2524,9 @@ def harden(
 
 
 _BINDER_COLUMN = re.compile(r'column "?([A-Za-z_][A-Za-z0-9_]{0,63})"? not found')
+_NO_SUCH_COLUMN = re.compile(
+    rf'{_BINDER_COLUMN.pattern}|does not have a column named "?([A-Za-z_][A-Za-z0-9_]{{0,63}})"?'
+)
 _COULD_NOT_RUN: Final[tuple[tuple[type[duckdb.Error], str, str], ...]] = (
     (
         duckdb.OutOfMemoryException,
@@ -2514,6 +2541,37 @@ _COULD_NOT_RUN: Final[tuple[tuple[type[duckdb.Error], str, str], ...]] = (
     (duckdb.BinderException, "query_failed", "The query does not fit the tables' columns or types."),
     (duckdb.PermissionException, "not_allowed", "The query tried to reach something outside the catalogue."),
 )
+
+
+def _missing_column(e: duckdb.Error, q: GuardedQuery) -> SqlRefused | None:
+    """The guard's own words for the engine finding no column of a name in any table the query reads, such as one
+    misspelled inside a WITH part; None for every other error. Only a name the query itself wrote is echoed."""
+    found = _NO_SUCH_COLUMN.search(str(e)) if isinstance(e, duckdb.BinderException) else None
+    if found is None or not q.columns:
+        return None
+    name = found[1] or found[2]
+    written = sqlglot.parse_one(q.sql, dialect=_DIALECT).find_all(exp.Identifier)
+    # A name a table does have is out of reach here for another reason (a WITH part didn't select it).
+    if name.casefold() in q.columns or name.casefold() not in {i.name.casefold() for i in written}:
+        return None
+    return SqlRefused(
+        "unknown_column",
+        f"There is no column named {name} in the tables this query reads.{_closest(name, q.columns)}",
+    )
+
+
+def _engine_refusal(e: duckdb.Error, q: GuardedQuery) -> SqlRefused:
+    """The refusal for a query the engine could not run."""
+    # The engine's message can quote a cell value or a path: log the type only.
+    logger.info("guarded SQL failed: %s", type(e).__name__)
+    if missing := _missing_column(e, q):
+        return missing
+    for kind, code, message in _COULD_NOT_RUN:
+        if isinstance(e, kind):
+            # A column the query itself names is safe to echo (an identifier, never a cell value).
+            named = _BINDER_COLUMN.search(str(e)) if isinstance(e, duckdb.BinderException) else None
+            return SqlRefused(code, message + (f" The column at fault: {named[1]}." if named else ""))
+    return SqlRefused("query_failed", "The query could not run on these tables.")
 
 
 def run_guarded(con: duckdb.DuckDBPyConnection, q: GuardedQuery, *, timeout_s: float = 20.0) -> GuardedResult:
@@ -2555,16 +2613,7 @@ def run_guarded(con: duckdb.DuckDBPyConnection, q: GuardedQuery, *, timeout_s: f
     except duckdb.InterruptException as e:
         raise SqlRefused("timeout", TIMED_OUT) from e
     except duckdb.Error as e:
-        # The engine's message can quote a cell value or a path: log the type only.
-        logger.info("guarded SQL failed: %s", type(e).__name__)
-        for kind, code, message in _COULD_NOT_RUN:
-            if isinstance(e, kind):
-                # A column the query itself names is safe to echo (an identifier, never a cell value).
-                named = _BINDER_COLUMN.search(str(e)) if isinstance(e, duckdb.BinderException) else None
-                raise SqlRefused(
-                    code, message + (f" The column at fault: {named[1]}." if named else "")
-                ) from e
-        raise SqlRefused("query_failed", "The query could not run on these tables.") from e
+        raise _engine_refusal(e, q) from e
     finally:
         with lock:
             finished = True

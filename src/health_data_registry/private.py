@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from health_data_registry import __version__, history, naming
+from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import Dataset
 from health_data_registry.store import RawFetch, sha256_file
@@ -157,18 +158,27 @@ def primary_key(ds: Dataset) -> tuple[str, ...]:
 # ------------------------------------------------------------------------------------------------ write
 
 
+def _stored(ds: Dataset) -> list[str]:
+    """The columns a store of rows holds: every contract column except those a staging step makes on each read, so
+    the store is the publisher's values as sent and the metadata added to them (hard rule 15)."""
+    from health_data_registry.staging import raw_fields
+
+    read = set(raw_fields(ds.entry, [c.source_field for c in ds.contract.columns]))
+    return [c.name for c in ds.contract.columns if c.source_field in read]
+
+
 def _clean(ds: Dataset, row: Mapping[str, Any]) -> dict[str, Any]:
-    allowed = ds.contract.column_names
-    extra = sorted(set(row) - allowed)
+    kept = _stored(ds)
+    extra = sorted(set(row) - set(kept))
     if extra:
         raise PrivateRefused(
             "undeclared_field",
             f"{ds.id}: {', '.join(extra)} is not a column of its contract, so it is never stored",
         )
     for c in ds.contract.columns:
-        if c.required and row.get(c.name) in (None, ""):
+        if c.name in kept and c.required and row.get(c.name) in (None, ""):
             raise PrivateRefused("missing_required", f"{ds.id}: a row has no {c.name}")
-    return {c.name: row.get(c.name) for c in ds.contract.columns}
+    return {name: row.get(name) for name in kept}
 
 
 def _key(row: Mapping[str, Any], keys: tuple[str, ...]) -> tuple[str, ...]:
@@ -177,7 +187,7 @@ def _key(row: Mapping[str, Any], keys: tuple[str, ...]) -> tuple[str, ...]:
 
 def _project(ds: Dataset, row: Mapping[str, Any]) -> dict[str, Any]:
     """A stored row onto the current contract's columns: a column the contract dropped is dropped from it too."""
-    return {c.name: row.get(c.name) for c in ds.contract.columns}
+    return {name: row.get(name) for name in _stored(ds)}
 
 
 def _private_dir(path: Path) -> Path:
@@ -187,10 +197,22 @@ def _private_dir(path: Path) -> Path:
     return path
 
 
+def partitions(lake: Path, ds: Dataset) -> list[str]:
+    """The partitions the source's local private area holds."""
+    require_private(ds)
+    return sorted(p.name.removesuffix(".jsonl") for p in area(lake, ds.id).glob("*.jsonl"))
+
+
+def is_complete(lake: Path, ds: Dataset, partition: str) -> bool:
+    """Whether a stored partition's manifest says it was read in full."""
+    found = read_manifest(area(lake, ds.id), partition)
+    return bool(found and found.get("complete") is True)
+
+
 def _read_partition(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def _manifest_path(folder: Path, partition: str) -> Path:
@@ -264,6 +286,7 @@ def write_records(
     from health_data_registry.staging import raw_fields
 
     require_private(ds)
+    require_installed()  # the manifest names the build that wrote it (harvester_version)
     if not ds.entry.models_in_memory:
         raise PrivateRefused(
             "not_modelled",
@@ -341,7 +364,7 @@ def _partitions(folder: Path) -> Iterator[tuple[str, bytes, str, dict[str, Any] 
 
 
 def _records(body: bytes) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in body.decode("utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in body.decode("utf-8").split("\n") if line.strip()]
 
 
 def history_reads(
@@ -393,6 +416,7 @@ def write_history(
     which are never rewritten. No raw answer is stored (keeps_raw). Returns the records written (0 when unchanged).
     """
     require_private(ds)
+    require_installed()  # the manifest names the build that wrote it (harvester_version)
     if ds.entry.history is None:
         raise PrivateRefused("no_history", f"{ds.id} keeps no dated reads")
     if not fetches:
@@ -473,6 +497,7 @@ def write_rows(
     *,
     complete: bool = False,
     replace: bool = False,
+    moving: bool = False,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -484,6 +509,7 @@ def write_rows(
     contract and harvester versions: its sha256 is the partition's version.
     """
     require_private(ds)
+    require_installed()  # the manifest names the build that wrote it (harvester_version)
     if ds.entry.models_in_memory:
         raise PrivateRefused(
             "records_only",
@@ -506,7 +532,7 @@ def write_rows(
         for r in _read_partition(p)
     }
     clash = sorted({k for r in new if (k := _key(r, keys)) in elsewhere})
-    if clash:
+    if clash and not moving:  # moving: the caller takes the key out of its old partition after this write
         raise PrivateRefused(
             "duplicate_key",
             f"{ds.id}: {', '.join('/'.join(k) for k in clash[:3])} is already stored in "
@@ -911,6 +937,13 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     if got is None or (not got.rows and not got.skipped):
         return None
     return got
+
+
+def reached_and_empty(lake: Path, ds: Dataset) -> bool:
+    """Whether the source's hub dataset was read and holds no partition: the store is reachable and nothing has been
+    stored in it yet, which is not the same as a store that can't be reached."""
+    repo = hf_repo(ds.id)
+    return repo is not None and repo in _hub_read_at and not any(hub_cache(lake, ds.id).glob("*.jsonl"))
 
 
 # What the start-up check found for one private store's hub dataset (#812): a state, never a token or a reply.

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
     contract_id: cdc_hiv_surveillance_report
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -568,7 +568,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

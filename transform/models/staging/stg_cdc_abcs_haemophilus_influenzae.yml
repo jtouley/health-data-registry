@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
     contract_id: cdc_abcs_haemophilus_influenzae
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   columns:

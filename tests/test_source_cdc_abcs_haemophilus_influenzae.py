@@ -5,8 +5,6 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from pathlib import Path
 from typing import Any
@@ -19,6 +17,7 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.abcs import statuses
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_abcs_haemophilus_influenzae"
@@ -31,6 +30,8 @@ RECORDS = [
      "viewby2": ">=65 years old"},
     {"year": "2023", "value": "2.4", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
      "viewby2": "Overall"},
+    {"year": "2023", "value": "2.4", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Race",
+     "viewby2": "Black"},
     {"year": "2023", "value": "2.3", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
      "viewby2": "Female"},
     {"year": "2023", "value": "0.1", "units": RATE, "bacteria": BUG, "topic": "Serotypes", "viewby": "Overall",
@@ -59,11 +60,6 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
         lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/uxwq-vny5.json", RECORDS)], [f]
     )
     return reg, Engine(registry=reg, lake=lake), lake
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def test_a_plain_question_about_haemophilus_serotypes_routes_here() -> None:

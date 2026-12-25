@@ -9,7 +9,8 @@ listing crawl needs):
   path (``in_scope``). One source can never reach another source's host, nor inherit its robots.txt policy.
 - **Pace.** The wait between two requests to a host is the longest of the policy floor (10 s on government and
   browser hosts), robots.txt's Crawl-delay or Request-rate, an API's published rate and the source's own
-  ``min_interval_s``: config can only slow a crawl (``pace_s``). A long crawl writes the time of each request
+  ``min_interval_s``: config can only slow a crawl (``pace_s``). ``HDR_PACE_SCALE`` (a number, at least 1)
+  multiplies that wait, for jobs that fetch side by side from their own lakes and so can't share a pace (#832). A long crawl writes the time of each request
   before sending it (``PaceStore``), so a crash or a restart can't send two requests closer than the pace, and a
   restored state is refused when it names another host or holds a value that isn't a time.
 - **One crawler per host** for this user (``HostLock``), whatever lake or checkout it writes to.
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
 ROBOTS_MAX_AGE_S: Final = 24 * 3600.0
 DORMANT_AFTER: Final = timedelta(weeks=8)
 LOCKS_ENV: Final = "HDR_CRAWL_LOCKS"
+PACE_SCALE_ENV: Final = "HDR_PACE_SCALE"
 # Query parameters that carry a credential: never written to a manifest, a fetch log or an answer. Names are
 # compared folded (lower case, without "$", "-" and "_"), so api-key, apiKey and API_KEY are one name; a name
 # that starts with one of SECRET_PREFIXES (cloud pre-signed URLs) is a credential whatever follows.
@@ -123,13 +125,17 @@ def _own_host_path(source: Source, url: str) -> tuple[str, str] | None:
 
 def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = ()) -> bool:
     """May ``source`` fetch ``url``? Only on its own hosts, and only a catalogued URL, a path under one, a path its
-    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole."""
+    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole. A landing_url that is a
+    site's front page (path "/") puts only that exact address in scope, never every path on its host."""
     found = _own_host_path(source, url)
     if found is None:
         return False
     host, path = found
-    for catalogued in (source.api_url, source.landing_url):
-        c = urlsplit(normalise(catalogued))
+    landing = normalise(source.landing_url)
+    if normalise(url) == landing:
+        return True
+    catalogued = [normalise(source.api_url), *([landing] if urlsplit(landing).path != "/" else [])]
+    for c in map(urlsplit, catalogued):
         if c.hostname == host and _under(path, unquote(c.path)):
             return True
     if path in set(own_paths):
@@ -176,7 +182,25 @@ def pace_s(*, floor: float, crawl_delay: float | None, request_rate: tuple[int, 
     asked = [floor, crawl_delay or 0.0, api_interval or 0.0, source_min or 0.0]
     if request_rate is not None and request_rate[0] > 0:
         asked.append(request_rate[1] / request_rate[0])
-    return max(max(asked), 0.0)
+    return max(max(asked), 0.0) * pace_scale()
+
+
+def pace_scale() -> float:
+    """``HDR_PACE_SCALE``: how many crawlers share each host's pace without sharing a lake (the go-live eval's
+    parallel dataset jobs, #832), so each waits that many times longer. Unset or blank is 1. It can only slow a
+    crawl: anything but a finite number of at least 1 is refused, never read as a faster pace."""
+    raw = os.environ.get(PACE_SCALE_ENV, "").strip()
+    if not raw:
+        return 1.0
+    try:
+        scale = float(raw)
+    except ValueError:
+        scale = math.nan
+    if not (math.isfinite(scale) and scale >= 1):
+        raise ValueError(
+            f"{PACE_SCALE_ENV} must be a number of at least 1 (got {raw!r}); unset it for the usual pace."
+        )
+    return scale
 
 
 def _seconds(v: object) -> bool:

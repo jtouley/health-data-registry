@@ -272,16 +272,29 @@ def test_rate_trend_and_comparison_answer_for_the_united_states(real: tuple[Regi
 
 
 def test_the_marts_provisional_label_is_the_contracts_footnote() -> None:
-    """The mart's year_status rule and the source contract's periodMarks quote the same footnote."""
+    """#518: the footnote is declared once, in the source contract's periodMarks. make contracts generates the
+    intermediate model's year_period_mark from it (the read path's SQL), and the mart's year_status reads that
+    column, so the two can never quote different footnotes."""
     import yaml
 
-    col = load_registry(ROOT).get(DS).contract.column("year")
+    from health_data_registry.query import _q, period_mark_sql
+    from health_data_registry.transform_gen import derived_columns
+
+    contract = load_registry(ROOT).get(DS).contract
+    col = contract.column("year")
+    assert col.period_marks
+    made = {name: sql for name, _t, sql, _d in derived_columns(contract)}
+    assert made["year_period_mark"] == period_mark_sql(col, _q("year"))
     mart = yaml.safe_load((ROOT / "contracts" / "models" / "fct_cdc_sti_annual.odcs.yaml").read_text())
     prop = next(p for p in mart["schema"][0]["properties"] if p["name"] == "year_status")
     rule = next(c["value"] for c in prop["customProperties"] if c["property"] == "derivedBy")
-    for case in rule["cases"]:
-        mark = col.period_mark(case["when"]["equals"])
-        assert mark is not None and mark[1].rstrip(".").endswith(case["then"]), (case, mark)
+    assert rule == {
+        "cases": [
+            {"when": {"column": "year_period_mark", "filled": True}, "then": {"concat": ["year_period_mark"]}}
+        ],
+        "otherwise": "as published",
+    }
+    assert "August 14, 2025" not in str(rule)  # no second copy of the footnote
 
 
 def test_a_state_question_is_told_the_table_is_national() -> None:
@@ -456,3 +469,12 @@ def test_sex_words_never_make_this_source_match_a_topic() -> None:
     assert isinstance(out, dict) and "rows" in out, out
     why = next(dict(zip(out["columns"], r, strict=True))["why_it_fits"] for r in out["rows"] if r[0] == DS)
     assert "women" not in str(why).split(";")[0], why
+
+
+def test_men_and_women_compare_in_the_provisional_year(real: tuple[Registry, Engine]) -> None:
+    # Live 0.1.6 said "No published figures" for 2024: the year is printed '2024*' and was not read as 2024.
+    reg, eng = real
+    both = analysis.compare_rates(reg, eng, condition="Chlamydia", location="United States", year=2024,
+                                  group_by="sex", group="Men", other_group="Women", source_id=DS, fmt="json")  # fmt: skip
+    values = [r["estimate"] for r in _table(both) if str(r["what"]).startswith("the United States")]
+    assert values == [300.5, 600.25], both

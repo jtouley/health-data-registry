@@ -11,7 +11,9 @@ dataset: nchs_resp_deaths_pct
 # 0.4.0: a breakdown by sex (NCHS's Sex rows), so get_series answers a question about women or men.
 # 0.5.0: NCHS's age groups declared as a breakdown too, so get_series' age_group picks one age group's series
 # (each was already its own series, returned side by side).
-version: 0.5.0
+# 0.6.0: NCHS's race and Hispanic origin groups declared as a breakdown, under NCHS's own labels.
+# 0.7.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+version: 0.7.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
   - {name: week_ending, column: weekending_date, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's (a week's deaths, and its deaths from all causes, can be: they are that week's only)", additive_measures: [deaths_involving, all_cause_deaths], description: "The Saturday that ends the week of reporting."}
@@ -46,96 +48,108 @@ series:
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "COVID-19", group_kind: "Age Group", group: "0-17 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "COVID-19 deaths"
     label: "COVID-19 percent of all deaths, ages 18 to 64 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "COVID-19", group_kind: "Age Group", group: "18-64 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "COVID-19 deaths"
     label: "COVID-19 percent of all deaths, ages 65 and older (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "COVID-19", group_kind: "Age Group", group: "65+ years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Influenza deaths"
     label: "Influenza percent of all deaths, ages 0 to 17 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "Influenza", group_kind: "Age Group", group: "0-17 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Influenza deaths"
     label: "Influenza percent of all deaths, ages 18 to 64 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "Influenza", group_kind: "Age Group", group: "18-64 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Influenza deaths"
     label: "Influenza percent of all deaths, ages 65 and older (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "Influenza", group_kind: "Age Group", group: "65+ years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "RSV deaths"
     label: "RSV percent of all deaths, ages 0 to 17 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "RSV", group_kind: "Age Group", group: "0-17 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "RSV deaths"
     label: "RSV percent of all deaths, ages 18 to 64 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "RSV", group_kind: "Age Group", group: "18-64 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "RSV deaths"
     label: "RSV percent of all deaths, ages 65 and older (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "RSV", group_kind: "Age Group", group: "65+ years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Combined respiratory virus deaths"
     label: "COVID-19, influenza and RSV combined percent of all deaths, ages 0 to 17 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "Combined", group_kind: "Age Group", group: "0-17 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Combined respiratory virus deaths"
     label: "COVID-19, influenza and RSV combined percent of all deaths, ages 18 to 64 (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "Combined", group_kind: "Age Group", group: "18-64 years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Combined respiratory virus deaths"
     label: "COVID-19, influenza and RSV combined percent of all deaths, ages 65 and older (NCHS, national, weekly, provisional)"
     metric: weekly_percent_of_deaths
     measure: percent
     filters: {cause: "Combined", group_kind: "Age Group", group: "65+ years"}
-    place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    place_coverage: "the United States: US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
     asked_with: ["death", "deaths", "mortality"]
 # NCHS publishes each cause's percent of deaths again by sex (demographic_type "Sex", demographic_values Female or
 # Male), from the contract's demographic_type and demographic_values columns.
@@ -150,3 +164,8 @@ breakdowns:
     filters: {group_kind: "Age Group"}
     label: "{condition} as a percent of all deaths, ages {value} (NCHS, national, weekly, provisional)"
     source: "the contract's demographic_type column (value Age Group) and demographic_values column (0-17 years, 18-64 years, 65+ years)"
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_kind: "Race/Ethnicity"}
+    label: "{condition} as a percent of all deaths, {value}, all ages (NCHS, national, weekly, provisional)"
+    source: "the contract's demographic_type column (value Race/Ethnicity) and demographic_values column (NCHS's race and Hispanic origin groups, e.g. 'Hispanic', 'White, NH', 'Black, NH')"

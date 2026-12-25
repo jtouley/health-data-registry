@@ -14,7 +14,8 @@ by selector, or a ``parse`` extension). Every record carries the provenance of t
 Shape ``table`` over several pages (``pages``): the same table on every page a URL template names, filled from
 declared, bounded parameter sets; each row carries the values of its page's parameters (metadata). A read may be
 scoped to some of the declared values (``Read.scope``: a clinician's places and years, say), never to a value the
-catalog doesn't list. A live read is refused before its first request when it needs more pages than the catalog's
+catalog doesn't list. With ``place_field``, a page naming another place than the catalog lists for its values is
+refused before any of its rows is handed on. A live read is refused before its first request when it needs more pages than the catalog's
 ``live_max_pages`` or the hosted call's deadline allows at the host's pace, so it is never cut short.
 
 Section rows (``section_rows``): a body row whose one non-blank cell spans the rest of the table labels the rows
@@ -100,41 +101,52 @@ def _span(cell: Element, name: str) -> int:
     return n
 
 
+def _next_free(slots: dict[tuple[int, int], str], r: int, c: int) -> int:
+    """The first column from ``c`` on that no spanning cell above has taken in row ``r``."""
+    while (r, c) in slots:
+        c += 1
+    return c
+
+
+def _place_row(slots: dict[tuple[int, int], str], r: int, tr: Element) -> bool:
+    """Put one header row's cells into every slot each covers; True when any of them spans."""
+    spans = False
+    c = 0
+    for cell in _cells(tr):
+        c = _next_free(slots, r, c)
+        cs, rs = _span(cell, "colspan"), _span(cell, "rowspan")
+        spans = spans or cs > 1 or rs > 1
+        slots.update({(r + dr, c + dc): cell.text() for dr in range(rs) for dc in range(cs)})
+        c += cs
+    return spans
+
+
+def _column_label(slots: dict[tuple[int, int], str], c: int, nrows: int, separator: str) -> str:
+    """One column's label: its distinct texts down the header rows, joined with ``separator``."""
+    texts = filter(None, (slots.get((r, c), "") for r in range(nrows)))
+    return separator.join(text for text, _same in itertools.groupby(texts))
+
+
 def _header(entry: CatalogEntry, cfg: HtmlTableConfig, rows: list[Element]) -> list[str]:
     slots: dict[tuple[int, int], str] = {}
     spans = False
     for r, tr in enumerate(rows):
-        c = 0
-        for cell in _cells(tr):
-            while (r, c) in slots:
-                c += 1
-            cs, rs = _span(cell, "colspan"), _span(cell, "rowspan")
-            spans = spans or cs > 1 or rs > 1
-            for dr in range(rs):
-                for dc in range(cs):
-                    slots[(r + dr, c + dc)] = cell.text()
-            c += cs
+        spans = _place_row(slots, r, tr) or spans
     if spans and cfg.header_separator is None:
         raise LayoutError(f"{entry.id}: the table's header has cells spanning columns or rows, and the catalog "
                           "declares no header_separator to join them")  # fmt: skip
     width = 1 + max((c for _r, c in slots), default=-1)
-    labels = []
-    for c in range(width):
-        parts: list[str] = []
-        for r in range(len(rows)):
-            text = slots.get((r, c), "")
-            if text and (not parts or parts[-1] != text):
-                parts.append(text)
-        labels.append((cfg.header_separator or "").join(parts))
+    labels = [_column_label(slots, c, len(rows), cfg.header_separator or "") for c in range(width)]
     if any(not label for label in labels) or len(set(labels)) != len(labels):
         raise LayoutError(f"{entry.id}: the table's header has an empty or repeated label")
     return labels
 
 
 def read_table(
-    entry: CatalogEntry, cfg: HtmlTableConfig, content: bytes
+    entry: CatalogEntry, cfg: HtmlTableConfig, content: bytes, values: Mapping[str, str] | None = None
 ) -> tuple[list[str], list[dict[str, str]]]:
-    """The labels and records of the one table the config names."""
+    """The labels and records of the one table the config names. With a templated page's parameter ``values``,
+    the page is first checked to be the place the catalog lists for them."""
     if cfg.table_selector is None:  # the config model requires one for shape table
         raise ValueError(f"{entry.id}: an html_table table needs a table_selector")
     doc = parse_page(content)
@@ -151,6 +163,7 @@ def read_table(
                 f"{entry.id}: the table's caption is {caps[0] if caps else 'missing'!r}, not {cfg.caption!r}"
             )
     page = _page_values(entry, cfg, doc)
+    _check_place(entry, cfg, values, page)
     rows = _rows(table)
     head = [tr for tr in rows if tr.parent is not None and tr.parent.tag == "thead"] or rows[:1]
     labels = _header(entry, cfg, head)
@@ -220,6 +233,25 @@ def _page_values(entry: CatalogEntry, cfg: HtmlTableConfig, doc: Element) -> dic
             text = kept
         out[name] = text
     return out
+
+
+def _check_place(
+    entry: CatalogEntry, cfg: HtmlTableConfig, values: Mapping[str, str] | None, page: Mapping[str, str]
+) -> None:
+    """With ``place_field``, the page prints the place the catalog lists for the values it was asked for."""
+    pset = None if cfg.pages is None else cfg.pages.place_set()
+    if values is None or pset is None or pset.places is None or pset.place_field is None:
+        return
+    asked = [values[f] for f in pset.fields]
+    listed = pset.places[pset.values.index(asked)]
+    printed = page[pset.place_field]
+    if printed != listed:
+        codes = ", ".join(f"{f} {values[f]}" for f in pset.fields)
+        raise LayoutError(
+            f"{entry.id}: the publisher's page for {codes} names {printed[:200]!r}, and the catalog lists "
+            f"{listed!r} there, so the publisher's page codes have moved and nothing from this page was used. It "
+            "is read again once a maintainer corrects the catalog's list."
+        )
 
 
 def _section_label(cells: list[Element], width: int) -> str | None:
@@ -327,7 +359,7 @@ def pages(read: Read) -> Iterator[Page]:
     first: list[str] | None = None
     for url, values in todo:
         raw = get_following(read.entry, read.get, url, hops)
-        labels, recs = read_table(read.entry, cfg, raw.content)
+        labels, recs = read_table(read.entry, cfg, raw.content, values)
         if first is None:
             first = labels
         elif labels != first:  # every page is the same table: a column renamed on one page is a layout change
@@ -347,8 +379,8 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not html_table")
     if cfg.listing is not None:
         return set(cfg.listing.fields) | set(DOCUMENT_FIELDS)
-    url = entry.source.api_url if cfg.pages is None else template_pages(entry, cfg.pages)[0][0]
-    labels, _recs = read_table(entry, cfg, get_following(entry, get, url).content)
+    url, values = (entry.source.api_url, None) if cfg.pages is None else template_pages(entry, cfg.pages)[0]
+    labels, _recs = read_table(entry, cfg, get_following(entry, get, url).content, values)
     return set(labels) | set(DOCUMENT_FIELDS) | set(cfg.added_fields())
 
 

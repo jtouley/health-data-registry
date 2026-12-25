@@ -7,7 +7,7 @@ The same tools as the stdio server (server.build_server), with these rules on to
   17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
   from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
-  newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
+  newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
@@ -40,8 +40,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
   summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket; and,
-  for each catalog source a call read, its rows bucket and the answer's size bucket (the maintainer's decision of
-  12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
+  for each catalog source a call read, its rows bucket (or `failed`, when a read of it didn't finish) and the
+  answer's size bucket (the maintainer's decision of 12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
   anywhere (no telemetry). `caps-report` reads them back from the log.
 """
 
@@ -62,17 +62,25 @@ from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from health_data_registry import __version__, private, tools
+from health_data_registry.adapters.pdf_table import reports
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
-from health_data_registry.deadline import BUSY, DeadlineExceeded, HelpersBusy, call_deadline, stragglers
+from health_data_registry.deadline import (
+    BUSY,
+    DeadlineExceeded,
+    HelpersBusy,
+    arrived_at,
+    call_deadline,
+    stragglers,
+)
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, configured_key, page_budget, wire_size
@@ -377,6 +385,7 @@ NO_SOURCE = (
 OTHER_SOURCE = "(other)"  # a source id outside the registry's own list
 MANY_ROWS = 5000  # the maintainer's figure: a read this large means its mart needs more aggregation
 MANY = f"{MANY_ROWS}+"  # the rows bucket at or over MANY_ROWS
+FAILED_READ = "failed"  # the rows bucket of a read that didn't finish
 VERY_LARGE = "very_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS (served whole)
 SHAPE_LOG = "answer shapes in the hour from"
 CALLS_LOG = "tool calls in the hour from"
@@ -470,16 +479,23 @@ class Metrics:
         self._lock = threading.Lock()
 
     def record_shape(self, tool: str, reads: list[Read], size: int, limit: int) -> None:
-        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source and
-        the whole answer's size. Reads only counts and catalog ids."""
+        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source, or
+        FAILED_READ when any read of it didn't finish, and the whole answer's size. Reads only counts and catalog
+        ids."""
         name = tool if tool in self.tool_names else OTHER
         per: dict[str, int] = {}
+        failed: set[str] = set()
         for r in reads:
             for src in r.sources:
                 known = src if src in self.source_ids else OTHER_SOURCE
-                per[known] = per.get(known, 0) + r.rows
+                per[known] = per.get(known, 0) + (r.rows or 0)
+                if r.rows is None:
+                    failed.add(known)
         sized = size_bucket(size, limit)
-        keys = [(name, src, rows_bucket(rows), sized) for src, rows in per.items()]
+        keys = [
+            (name, src, FAILED_READ if src in failed else rows_bucket(rows), sized)
+            for src, rows in per.items()
+        ]
         with self._lock:
             for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized)]:
                 self.shapes[shape] += 1
@@ -552,15 +568,25 @@ class CapHits:
     calls: int = 0
     many_rows: int = 0  # calls that read MANY_ROWS rows or more from this source
     very_large: int = 0  # calls whose answer was over HDR_MAX_RESULT_CHARS
+    failed: int = (
+        0  # calls where a read of this source didn't finish (timeout, memory or the engine refused it)
+    )
 
     @property
     def hits(self) -> int:
-        return self.many_rows + self.very_large
+        return self.many_rows + self.very_large + self.failed
+
+    def add(self, rows: str, size: str, n: int) -> None:
+        """`n` calls with this rows bucket and size bucket."""
+        self.calls += n
+        self.many_rows += n if rows == MANY else 0
+        self.very_large += n if size == VERY_LARGE else 0
+        self.failed += n if rows == FAILED_READ else 0
 
 
 def caps_report(lines: Iterable[str]) -> list[CapHits]:
-    """Per tool and source_id, how often a call read MANY_ROWS rows or more and how often its answer was very
-    large, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
+    """Per tool and source_id, how often a call read MANY_ROWS rows or more, how often its answer was very large and
+    how often a read didn't finish, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
     hits first, then most calls.
 
     A source near the top needs its marts aggregated further, so no answer needs that many rows.
@@ -581,10 +607,7 @@ def caps_report(lines: Iterable[str]) -> list[CapHits]:
             if len(parts) != 4 or not isinstance(n, int):
                 continue
             tool, source, rows, size = parts
-            hit = found.setdefault((tool, source), CapHits(tool, source))
-            hit.calls += n
-            hit.many_rows += n if rows == MANY else 0
-            hit.very_large += n if size == VERY_LARGE else 0
+            found.setdefault((tool, source), CapHits(tool, source)).add(rows, size, n)
     return sorted(found.values(), key=lambda h: (-h.hits, -h.calls, h.tool, h.source))
 
 
@@ -665,6 +688,8 @@ class CallGuard:
             reasons.append("a hub download is still running after its call gave up")
         if isolation is not None and bool(isolation.poisoned()):
             reasons.append("a query process did not stop when it was killed")
+        if reports().poisoned():
+            reasons.append("a process reading a publisher's PDF did not stop when it was killed")
         return reasons
 
     def _check_free_stuck(self, now: float) -> tuple[int, bool]:
@@ -787,6 +812,9 @@ class CallGuard:
             box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
             return
         try:
+            if budget - (time.monotonic() - start) <= 0:  # it got its turn only after its time was up
+                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
+                return
             if self.poisoned():  # became poisoned while this call waited for the engine
                 box["status"] = ("refused", "poisoned")
                 box["out"] = tools.message(POISONED, fmt, refused="busy")
@@ -824,8 +852,16 @@ class CallGuard:
             self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
         return ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
 
+    def _refuse_unstarted(self, tool: str, message: str, kind: str, start: float, fmt: Fmt) -> Out:
+        """Answer without starting a worker, and count the refusal."""
+        refused = tools.message(message, fmt, refused="busy")
+        self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
+        self.metrics.record(tool, "refused", kind, time.monotonic() - start)
+        return refused
+
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
-        start = time.monotonic()
+        arrived = arrived_at()  # the budget runs from the request's arrival, not from this thread's turn
+        start = time.monotonic() if arrived is None else arrived
         engine_free = tool in ENGINE_FREE_TOOLS
         budget = self.cfg.tool_timeout_s
         # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
@@ -834,10 +870,9 @@ class CallGuard:
         owner = object()
 
         if self.poisoned():  # refused before any thread or lock: the earlier work may still be running
-            refused = tools.message(POISONED, fmt, refused="busy")
-            self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
-            self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
-            return refused
+            return self._refuse_unstarted(tool, POISONED, "poisoned", start, fmt)
+        if time.monotonic() - start >= budget:  # no worker thread was free until its time was up
+            return self._refuse_unstarted(tool, BUSY, "busy", start, fmt)
 
         worker = threading.Thread(
             target=copy_context().run,
@@ -846,7 +881,7 @@ class CallGuard:
             name=f"tool-{tool}",
         )
         worker.start()
-        worker.join(budget + GRACE_S)
+        worker.join(max(0.0, budget - (time.monotonic() - start)) + GRACE_S)
         if worker.is_alive():
             (outcome, kind), out = self._handle_stuck(worker, engine_free, owner, budget, fmt)
         elif "out" in box:
@@ -882,16 +917,40 @@ TOO_LARGE_REQUEST = (
 )
 
 
+# The message the MCP SDK's POST handler puts in its own 500 (mcp.server.streamable_http); a test checks it still does.
+SDK_POST_FAILURE = "Error handling POST request"
+
+
 class HostedMiddleware:
-    """Refuses a request body over MAX_BODY_BYTES before it is read. Logs nothing about requests."""
+    """Refuses a request body over MAX_BODY_BYTES before it is read, and a GET of the MCP path: a stateless server
+    never sends anything on that listen stream (the spec allows 405), and an open one would hold up a stop
+    (uvicorn_config). Words a POST's failure in place of a generic 500: one raised before any answer started, here or
+    below, and the MCP SDK's own "Error handling POST request". Logs nothing about requests but a failure's exception
+    type."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"].rstrip("/") != MCP_PATH or scope["method"] != "POST":
+            if scope["type"] == "http" and scope["path"].rstrip("/") == MCP_PATH and scope["method"] == "GET":
+                await Response(status_code=405, headers={"allow": "POST"})(scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
+        answer = _WordedAnswer(send)
+        try:
+            await self._post(scope, receive, answer)
+        except Exception as e:
+            # Not cancellation (no Exception). A client that left is owed no answer, and a response already on its
+            # way can't be replaced: both are raised on, as before.
+            if answer.started or _client_left(e):
+                raise
+            # In place of uvicorn's record of it, which no longer happens: the type only, never the exception's text.
+            logging.getLogger(OPS_LOGGER).error("a request failed before any answer (%s)", type(e).__name__)
+            await _failure_response()(scope, receive, send)
+
+    async def _post(self, scope: Scope, receive: Receive, send: Send) -> None:
         declared = _content_length(scope)
         if declared is not None and declared > MAX_BODY_BYTES:
             await _request_too_large()(scope, receive, send)
@@ -929,19 +988,74 @@ UNEXPECTED_FAILURE = (
 )
 
 
+class _WordedAnswer:
+    """A `send` that passes every message on as it comes, except a status 500: that one is held until its body is
+    whole, so the MCP SDK's generic message can be replaced. `started` says whether anything has been sent."""
+
+    def __init__(self, send: Send) -> None:
+        self.send = send
+        self.started = False
+        self._held: Message | None = None
+        self._body = b""
+
+    async def __call__(self, message: Message) -> None:
+        if message["type"] == "http.response.start" and message["status"] == 500:
+            self._held = message
+            return
+        if self._held is None:
+            self.started = True
+            await self.send(message)
+            return
+        self._body += message.get("body", b"")
+        if message.get("more_body", False):
+            return
+        start, body = _reworded(self._held, self._body)
+        self._held, self.started = None, True
+        await self.send(start)
+        await self.send({"type": "http.response.body", "body": body})
+
+
+def _reworded(start: Message, body: bytes) -> tuple[Message, bytes]:
+    """A 500 carrying the SDK's generic message, with UNEXPECTED_FAILURE in its place (the same JSON-RPC envelope,
+    id and code); any other 500 exactly as it was."""
+    try:
+        envelope = json.loads(body)
+        if envelope["error"]["message"] != SDK_POST_FAILURE:
+            return start, body
+    except (ValueError, KeyError, TypeError):
+        return start, body
+    envelope["error"]["message"] = UNEXPECTED_FAILURE
+    worded = json.dumps(envelope, separators=(",", ":")).encode()
+    headers = [(k, v) for k, v in start.get("headers", []) if k.lower() != b"content-length"]
+    headers.append((b"content-length", str(len(worded)).encode()))
+    return {**start, "headers": headers}, worded
+
+
+def _client_left(e: BaseException) -> bool:
+    """Is this failure only the client going away (alone, or every part of a task group's exception group)?"""
+    if isinstance(e, BaseExceptionGroup):
+        return all(_client_left(x) for x in e.exceptions)
+    return isinstance(e, ClientDisconnect)
+
+
+def _failure_response() -> Response:
+    """UNEXPECTED_FAILURE as a JSON-RPC error. The request's id isn't echoed: JSON-RPC 2.0 sends a null id when the
+    request's can't be determined."""
+    body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": UNEXPECTED_FAILURE}}
+    return JSONResponse(body, status_code=500)
+
+
 async def _unexpected_failure(request: Request, exc: Exception) -> Response:
     """A plain-words answer in place of Starlette's bare "Internal Server Error", for a failure inside the MCP app.
 
-    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the last net for the app
-    itself. It doesn't cover a failure in HostedMiddleware, which wraps the app, the SDK's own POST handler, which
-    answers its errors itself, or a response that has already started. Nothing is logged here: uvicorn logs the
-    exception, and PrivacyFilter cuts that record down to the exception's type. The request's id isn't echoed: the
-    transport has already read the body, and JSON-RPC 2.0 sends a null id when the request's can't be determined.
+    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the net for the app
+    itself; HostedMiddleware, which wraps the app, words its own failures and the SDK's own POST 500. Neither
+    replaces a response that has already started. Nothing is logged here: uvicorn logs the exception, and
+    PrivacyFilter cuts that record down to the exception's type.
     """
     if request.url.path.rstrip("/") != MCP_PATH:
         return PlainTextResponse(UNEXPECTED_FAILURE, status_code=500)
-    body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": UNEXPECTED_FAILURE}}
-    return JSONResponse(body, status_code=500)
+    return _failure_response()
 
 
 def _request_too_large() -> Response:
@@ -1038,8 +1152,11 @@ class Hosted:
         try:
             hub = self.engine.hub
             if hub is not None:
-                self.warm["release"] = hub.revision()
-                hub.release()
+                with call_deadline(
+                    self.cfg.tool_timeout_s
+                ):  # a stalled hub never holds the release lock for good
+                    self.warm["release"] = hub.revision()
+                    hub.release()
             self.engine.connect()
         except Exception as e:  # noqa: BLE001 - a failed warm-up is retried by the first question
             log.info("warm start incomplete: %s", getattr(e, "code", e.__class__.__name__))
@@ -1132,7 +1249,9 @@ def build_hosted(
     reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
-        hub = Hub(url=cfg.hub_url, cache=cfg.cache)
+        # Only the sources read from the hub take part in choosing its release (Engine._obtain).
+        served = tuple(d for d in reg if d.entry.licence.redistribution and d.entry.tier != "private")
+        hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=served)
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
@@ -1205,18 +1324,25 @@ def connector_url(request: Request) -> str:
     return base + MCP_PATH
 
 
-def uvicorn_config(app: Any, host: str, port: int) -> Any:
+def uvicorn_config(app: Any, host: str, port: int, *, drain_s: float) -> Any:
     """uvicorn with no access log and no logging setup of its own (so the privacy filter sees everything).
 
     Nothing is left for uvicorn to guess: the interface is named (ASGI 3), and the app is handed over as a factory,
     so uvicorn never probes it by calling it with no arguments. A wrapper around the middleware (a profiler, a
     mutation-testing trampoline) can then never be mistaken for a factory or for an ASGI 2 app.
+
+    A stop (a redeploy or a restart) lets the calls in flight finish. sse_starlette would otherwise end every reply
+    stream the moment the server is told to stop, and the client gets 200 with an empty body. uvicorn then waits for
+    them, at most `drain_s`. A platform that kills the process sooner still cuts a call off.
     """
     import uvicorn
+    from sse_starlette.sse import AppStatus
 
+    # Process-wide, and paired with timeout_graceful_shutdown below. The library types neither side of it.
+    cast(Callable[[], None], AppStatus.disable_automatic_graceful_drain)()
     return uvicorn.Config(
         lambda: app, factory=True, interface="asgi3", host=host, port=port, access_log=False, log_config=None,
-        server_header=False, proxy_headers=False,
+        server_header=False, proxy_headers=False, timeout_graceful_shutdown=math.ceil(drain_s),
     )  # fmt: skip
 
 
@@ -1239,6 +1365,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     threading.Thread(target=state.metrics.run, args=(stop,), daemon=True, name="counters").start()
     log.info("serving %s on port %d", MCP_PATH, port)
     try:
-        uvicorn.Server(uvicorn_config(app, host, port)).run()
+        drain_s = cfg.tool_timeout_s + GRACE_S  # the longest a call in flight can take
+        uvicorn.Server(uvicorn_config(app, host, port, drain_s=drain_s)).run()
     finally:
         state.metrics.flush()  # the hour so far, so a restart or redeploy doesn't lose it

@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast, get_args
@@ -100,9 +101,19 @@ def headers_of(sent: list[dict[str, Any]]) -> dict[bytes, bytes]:
     return dict(sent[0]["headers"])
 
 
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/"])
+def test_a_listen_stream_is_refused_before_the_app_sees_it(path: str) -> None:
+    """A stateless server sends nothing on a GET stream, and an open one would hold up a stop."""
+    inner = Inner()
+    mw, _ = mw_with(inner)
+    sent = call(mw, scope("GET", path=path), b"")
+    assert sent[0]["status"] == 405 and headers_of(sent)[b"allow"] == b"POST"
+    assert inner.calls == []
+
+
 def test_other_paths_methods_and_scopes_pass_straight_through() -> None:
-    for sc in (scope("GET"), scope(path="/healthz"), scope(path="/mcpx"), scope(kind="websocket"),
-               scope("DELETE")):  # fmt: skip
+    for sc in (scope("GET", path="/healthz"), scope(path="/healthz"), scope(path="/mcpx"),
+               scope(kind="websocket"), scope("DELETE")):  # fmt: skip
         inner = Inner()
         mw, metrics = mw_with(inner)
         for _ in range(3):
@@ -690,6 +701,17 @@ def test_the_guard_is_poisoned_by_an_unreaped_child_or_a_straggling_download(
     assert not CallGuard(cfg(tmp_path), Metrics(), object()).poisoned()
 
 
+def test_a_pdf_process_that_would_not_stop_poisons_the_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.adapters import pdf_table
+
+    guard = CallGuard(cfg(tmp_path), Metrics(), object())
+    assert not guard.poisoned()
+    monkeypatch.setattr(pdf_table.reports(), "poisoned", lambda: True)
+    assert guard.poison_reasons() == ["a process reading a publisher's PDF did not stop when it was killed"]
+
+
 def test_a_poisoned_engine_is_logged_once_shown_on_health_and_restarts_after_a_while(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -861,7 +883,7 @@ def test_size_bucket(chars: int, bucket: str) -> None:
     assert hosted.size_bucket(chars, 140_000) == bucket
 
 
-def _read(*sources: str, rows: int = 1) -> Any:
+def _read(*sources: str, rows: int | None = 1) -> Any:
     from health_data_registry.query import Read
 
     return Read(tuple(sources), rows)
@@ -878,7 +900,10 @@ def test_record_shape_counts_one_per_source_with_only_known_labels() -> None:
     )  # very large, unknown source
     m.record_shape("query_sql", [_read("none", rows=2)], 10, 140_000)  # a catalog id spelled like a label
     m.record_shape("zz-not-a-tool", [], 10, 140_000)  # no read
+    # One read finished and another didn't: the call counts once for the source, as failed.
+    m.record_shape("get_series", [_read("b", rows=6000), _read("b", rows=None)], 500, 140_000)
     assert m._shapes() == {
+        "get_series|b|failed|<1k": 1,
         "get_series|a|51-500|<1k": 1,
         "query_sql|a|5000+|50k+": 1,
         "query_sql|b|5000+|50k+": 1,
@@ -896,25 +921,30 @@ def test_guard_counts_the_reads_of_a_call_and_a_very_large_answer(tmp_path: Path
 
     def reads(text: str, rows: int = 7) -> Any:
         def body() -> str:
-            _note_read(("a",), rows)
+            _note_read(("a",))(rows)
             return text
 
         return body
 
     guard("get_series", reads("1234"), "csv")
     guard("x", reads("123456", rows=6000), "csv")  # 12 characters on the wire: over HDR_MAX_RESULT_CHARS
-    _note_read(("a",), 99)  # outside a call: never counted
+    _note_read(("a",))(99)  # outside a call: never counted
     assert metrics._shapes() == {"get_series|a|1-50|<1k": 1, "x|a|5000+|very_large": 1}
 
 
-def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> None:
+def _toy_engine(tmp_path: Path) -> Any:
     from health_data_registry import query
     from health_data_registry.registry import load_registry
     from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
-    lake = make_lake(tmp_path / "lake", reg, tmp_path)
-    eng = query.Engine(registry=reg, lake=lake)
+    return query.Engine(registry=reg, lake=make_lake(tmp_path / "lake", reg, tmp_path))
+
+
+def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> None:
+    from health_data_registry import query
+
+    eng = _toy_engine(tmp_path)
     with query.reads_in_call() as reads:
         metric = eng.query_metric("toy_cases", "case_count", group_by=["state", "year", "condition"])
         sql = eng.query_sql("SELECT year FROM toy_cases")
@@ -923,6 +953,48 @@ def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> 
         (("toy_cases",), len(metric["rows"])), (("toy_cases",), len(sql["rows"])), (("toy_cases",), 1),
     ]  # fmt: skip
     assert len(metric["rows"]) > 1 and len(sql["rows"]) > 1 and limited["rows"] == sql["rows"][:1]
+
+
+@pytest.mark.parametrize("fault", ["too_slow", "too_much_memory", "query_failed", "deadline"])
+def test_a_read_that_does_not_finish_is_noted_against_its_source_before_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    """#815: each kind of read names its source though it never returns, and so while it is still running."""
+    from health_data_registry import query
+
+    eng = _toy_engine(tmp_path)
+    eng.connect()
+    running: list[list[query.Read]] = []
+    reads: list[query.Read] = []
+
+    def boom(*_: object, **__: object) -> Any:
+        running.append(list(reads))
+        raise DeadlineExceeded() if fault == "deadline" else query.QueryRefused(fault, "no")
+
+    monkeypatch.setattr(eng, "_run", boom)
+    calls: list[Callable[[], object]] = [
+        lambda: eng.query_metric("toy_cases", "case_count", group_by=["state", "year", "condition"]),
+        lambda: eng.select("toy_cases", "SELECT 1"),
+        lambda: eng.distinct_values("toy_cases", "reporting_area"),
+        lambda: eng.query_sql("SELECT year FROM toy_cases"),
+    ]
+    failed = query.Read(("toy_cases",), None)
+    for call in calls:
+        with query.reads_in_call() as got:
+            reads = got
+            with pytest.raises((query.QueryRefused, DeadlineExceeded)):
+                call()
+        assert got == [failed]
+    assert running == [[failed]] * len(calls)
+
+
+def test_a_lookup_that_finishes_is_not_counted(tmp_path: Path) -> None:
+    from health_data_registry import query
+
+    eng = _toy_engine(tmp_path)
+    with query.reads_in_call() as reads:
+        assert eng.distinct_values("toy_cases", "reporting_area")
+    assert reads == []
 
 
 def _log(hour: str, shapes: dict[str, int]) -> str:
@@ -942,18 +1014,20 @@ def test_caps_report_sums_the_hours_per_tool_and_source(
         '2026-12-12T07:00Z INFO x tool calls in the hour from 2026-12-12T07:00Z: {"get_series|answered|<1s": 5}',
         _log("08", {"query_sql|a|501-4999|very_large": 1, "get_series|b|5000+|10k-50k": 1}),
         f"{hosted.SHAPE_LOG} broken: not json",
+        _log("08", {"get_rate|c|failed|<1k": 2}),
         _log("09", {"bad-key": 3, "get_series|a|1-50|<1k": "3", "old|a|cap|50k+|cut": 4}),
     ]
     hits = hosted.caps_report(lines)
-    assert [(h.tool, h.source, h.calls, h.many_rows, h.very_large) for h in hits] == [
-        ("query_sql", "a", 3, 2, 1), ("get_series", "b", 1, 1, 0), ("get_series", "a", 5, 0, 0),
+    assert [(h.tool, h.source, h.calls, h.many_rows, h.very_large, h.failed) for h in hits] == [
+        ("query_sql", "a", 3, 2, 1, 0), ("get_rate", "c", 2, 0, 0, 2), ("get_series", "b", 1, 1, 0, 0),
+        ("get_series", "a", 5, 0, 0, 0),
     ]  # fmt: skip
     log = tmp_path / "space.log"
     log.write_text("\n".join(lines) + "\n")
     assert cli.main(["caps-report", str(log)]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers", "query_sql,a,3,2,1",
-        "get_series,b,1,1,0", "get_series,a,5,0,0",
+        "tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers,failed_reads", "query_sql,a,3,2,1,0",
+        "get_rate,c,2,0,0,2", "get_series,b,1,1,0,0", "get_series,a,5,0,0,0",
     ]  # fmt: skip
     log.write_text("nothing here\n")
     assert cli.main(["caps-report", str(log)]) == 1

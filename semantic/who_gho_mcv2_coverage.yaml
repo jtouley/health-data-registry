@@ -1,0 +1,56 @@
+dataset: who_gho_mcv2_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: mcv2_coverage
+  column: numeric_value
+  kind: percent
+  unit: percent of children due the dose
+  description: The percentage of children given two doses of a measles-containing vaccine by the recommended age
+    (WHO/UNICEF estimates).
+metrics:
+- name: mcv2_coverage
+  description: Measles vaccine, second dose coverage (WHO/UNICEF estimate, %).
+  measure: mcv2_coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: MCV2
+  label: Measles vaccine, second dose coverage (WHO/UNICEF estimate, %)
+  metric: mcv2_coverage
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - coverage
+  - vaccine
+  - vaccination
+  - vaccinated
+  - immunization
+covers_ages:
+  groups:
+  - childhood
+  said: young children
+vaccination_coverage:
+- mcv2_coverage

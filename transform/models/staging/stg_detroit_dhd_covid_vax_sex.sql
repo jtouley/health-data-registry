@@ -7,9 +7,9 @@ select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   "Sex1 (alias)" AS "sex",
-  TRY_CAST(NULLIF(trim("AGG(Initiation less than 0) (alias)"), '') AS DOUBLE) AS "initiation_share",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("AGG(Initiation less than 0) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("AGG(Initiation less than 0) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "initiation_share",
   "AGG(Initiation less than 0) flag" AS "initiation_share_flag",
-  TRY_CAST(NULLIF(trim("AGG(Completion less than 0) (alias)"), '') AS DOUBLE) AS "completion_share",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("AGG(Completion less than 0) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("AGG(Completion less than 0) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "completion_share",
   "AGG(Completion less than 0) flag" AS "completion_share_flag",
   "_snapshot_id",
   "_raw_sha256"
