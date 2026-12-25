@@ -190,6 +190,34 @@ def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
     return page
 
 
+class _Distinct(str):
+    """A provenance value two or more pages gave differently: the JSON list of the values, in page order."""
+
+    values: tuple[str, ...]
+
+    def __new__(cls, values: tuple[str, ...]) -> _Distinct:
+        self = super().__new__(cls, json.dumps(values))
+        self.values = values
+        return self
+
+    def __reduce__(self) -> tuple[type[_Distinct], tuple[tuple[str, ...]]]:
+        return _Distinct, (self.values,)  # what a copy (dataclasses.asdict) is rebuilt from
+
+
+def merge_provenance(read: dict[str, str], page: Mapping[str, str]) -> None:
+    """Add one page's provenance to the read's (#737). A key given once, or the same way by every page, keeps the
+    value as given; different values are all kept, each once, in page order, as a JSON list. Nothing is refused
+    (ADR 0029) and no page's value wins."""
+    for key, value in page.items():
+        had = read.get(key)
+        if had is None:
+            read[key] = value
+            continue
+        seen = had.values if isinstance(had, _Distinct) else (had,)
+        if value not in seen:
+            read[key] = _Distinct((*seen, value))
+
+
 def parse_page(content: bytes) -> Any:
     """A publisher's HTML page as a tree (adapters.html); a page too large or too deeply nested to read is refused
     as a layout change, in the same plain words as any other."""

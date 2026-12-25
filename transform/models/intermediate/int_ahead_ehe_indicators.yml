@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
-    contract_version: 0.3.2
+    contract_version: 0.3.3
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -56,10 +56,8 @@ models:
           dimension: completeness
           rule: every_indicator_year_has_every_place
           contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 rows for
-            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). The sheet''s
-            data end where AHEAD''s notes begin, read by a fixed footer length (catalog skip_footer_rows): if the
-            notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that.'
+          checks: Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 rows for
+            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a).
   - odcs_check:
       name: ahead_ehe_indicators_indicator_is_one_of_the_six
       arguments:

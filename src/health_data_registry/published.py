@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -39,6 +39,7 @@ from health_data_registry.publisher_advice import (
 from health_data_registry.query import BREAKDOWN_PREFIX, PART_PERIODS, Engine, QueryRefused
 from health_data_registry.registry import (
     AdviceUse,
+    Column,
     Dataset,
     Registry,
     Series,
@@ -142,6 +143,14 @@ def period(value: Any, grain: str | None, week_ends: str | None = None) -> Perio
         if stop >= start:
             return Period(text, None, (start + stop) / 2.0)
     return Period(text, None, None)
+
+
+def _as_printed(column: Column, value: Any, grain: str | None, week_ends: str | None) -> Period:
+    """`value` as a period, read without the footnote mark the contract declares for it (periodMarks: '2024*' is the
+    year 2024), its label kept as the publisher printed it, mark included; what the mark means is in the status."""
+    if column.period_mark(value) is None:
+        return period(value, grain, week_ends)
+    return replace(period(column.period_value(value), grain, week_ends), label=str(value).strip())
 
 
 def incomplete_period(status: str) -> str:
@@ -300,6 +309,7 @@ def read(
     value_col = metric or s.metric
     time_dim = ds.semantic.dimension(s.time_dimension)
     grain = time_dim.grain
+    column = ds.contract.column(time_dim.column)
     breakdown = [c for c in out["columns"] if c.startswith(BREAKDOWN_PREFIX)]
 
     def get(r: Sequence[Any], name: str) -> Any:
@@ -319,7 +329,7 @@ def read(
         else:
             place = s.place_coverage or area or "as published"
         v, lo, hi = get(r, value_col), get(r, "lower"), get(r, "upper")
-        when = period(r[at[s.time_dimension]], grain, time_dim.week_ends)
+        when = _as_printed(column, r[at[s.time_dimension]], grain, time_dim.week_ends)
         status = row_status(get(r, "period_mark"), get(r, "period_status"))
         points.append(
             Point(
@@ -414,6 +424,13 @@ def _flags(p: Point, ds: Dataset) -> str:
     if why := incomplete_period(p.status):
         out.append(f"not the whole period: {why}")
     return "; ".join(out)
+
+
+def _marked(p: Point, ds: Dataset, s: Series) -> str:
+    """The status of a figure whose period carries a declared mark, for an answer with no status column: the same
+    words the count answers give such a row. "" where _flags already says the status, or there is no mark."""
+    column = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
+    return p.status if column.period_mark(p.when.label) and not incomplete_period(p.status) else ""
 
 
 def _source_notes(
@@ -789,7 +806,9 @@ def _compare_one(
         return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
 
     def figure(p: Point, side: _Side) -> list[Any]:
-        said = "; ".join(filter(None, (in_percent(u, p.value, p.lower, p.upper), _flags(p, ds))))
+        said = "; ".join(
+            filter(None, (in_percent(u, p.value, p.lower, p.upper), _marked(p, ds, s), _flags(p, ds)))
+        )
         return [name(p, side), s.label, what, p.value, p.lower, p.upper, u, said, ds.id]
 
     if not a_pts and not b_pts:
@@ -1120,6 +1139,7 @@ def get_trend(
                     run.shows(ds, s, _years(fitted), fitted)
                     uses += _sets_years_apart(fitted)
         split_at, crossed = fits.split_at, fits.crossed
+        notes += fits.marked(ds)
         if split_at:
             notes.append(
                 f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "
@@ -1208,6 +1228,11 @@ class _Fits:
     def __init__(self) -> None:
         self.split_at: set[int] = set()
         self.crossed: set[int] = set()
+        self.marks: dict[str, str] = {}  # a fitted period the publisher marks -> what the mark means
+
+    def marked(self, ds: Dataset) -> list[str]:
+        """What the publisher's marks on the periods fitted mean, for the notes."""
+        return [f"{ds.id}: the trend includes {label}, where {said}." for label, said in self.marks.items()]
 
     def of(
         self,
@@ -1227,7 +1252,9 @@ class _Fits:
         parts = _definition_parts(mine_all, changes, weekly=weekly)
         inside = _changes_inside(changes, mine_all, weekly=weekly)
         (self.split_at if len(parts) > 1 else self.crossed).update(inside)
-        return [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        out = [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        self.marks |= {p.when.label: said for _, used in out for p in used if (said := _marked(p, ds, s))}
+        return out
 
 
 def _latest_weeks(points: Sequence[Point], span: int) -> list[Point]:

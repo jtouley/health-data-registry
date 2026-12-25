@@ -7,9 +7,10 @@ guesses when the archive could be read two ways or could expand without bound:
   disagree on which one wins;
 - an entry that is encrypted, a symbolic link, an absolute path or one that climbs out with ``..`` refused, for
   the whole archive, not skipped;
-- the declared uncompressed size of every entry, in total, at most ``max_uncompressed_bytes``, and no entry's
-  declared ratio (uncompressed over compressed) past ``max_ratio``; the bytes actually read are capped again, so a
-  header that lies about its size gains nothing;
+- no entry's declared ratio (uncompressed over compressed) past ``max_ratio``, and at most
+  ``max_uncompressed_bytes`` inflated: for a plain .zip the declared sizes of every entry, in total; for a container
+  (an xlsx workbook, read part by part) only the parts a read opens. The bytes actually read are capped, so a header
+  that lies about its size gains nothing;
 - the member read must not itself be an archive (no nested zips).
 """
 
@@ -43,10 +44,19 @@ def _clean(name: str) -> str:
     return posixpath.normpath(name.replace("\\", "/"))
 
 
-class SafeZip:
-    """A checked zip archive: every entry was inspected before any part is read."""
+def _check_total(what: str, total: int, caps: Caps) -> None:
+    """The declared sizes of every entry, in total, against the cap (0 for a container: its reads are capped)."""
+    if total > caps.max_uncompressed_bytes:
+        raise ArchiveRefused(f"{what} expands to {total:,} bytes, more than {caps.max_uncompressed_bytes:,}")
 
-    def __init__(self, content: bytes, caps: Caps, *, what: str = "the archive") -> None:
+
+class SafeZip:
+    """A checked zip archive: every entry was inspected before any part is read. ``container``: a file format made
+    of parts (xlsx), whose size cap counts only the parts read (``read``), not every entry's declared size (#600)."""
+
+    def __init__(
+        self, content: bytes, caps: Caps, *, what: str = "the archive", container: bool = False
+    ) -> None:
         self.caps, self.what = caps, what
         try:
             self.zf = zipfile.ZipFile(io.BytesIO(content))
@@ -76,10 +86,7 @@ class SafeZip:
             total += info.file_size
             if info.file_size > caps.max_ratio * max(info.compress_size, 1):
                 raise ArchiveRefused(f"{what}: {raw!r} expands more than {caps.max_ratio} times")
-        if total > caps.max_uncompressed_bytes:
-            raise ArchiveRefused(
-                f"{what} expands to {total:,} bytes, more than {caps.max_uncompressed_bytes:,}"
-            )
+        _check_total(what, 0 if container else total, caps)
         self.names = names
         self.inflated = 0  # bytes read out of the archive so far, across every part: capped as a whole
 

@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
-    contract_version: 0.3.2
+    contract_version: 0.3.3
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -57,12 +57,10 @@ models:
           dimension: completeness
           rule: every_indicator_year_has_every_place
           contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-          checks: 'Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places
-            for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place
-            is a state and county together, and the rule counts distinct places per indicator-year, not rows, so
-            a repeated place can''t hide a missing one. The sheet''s data end where AHEAD''s notes begin, read by
-            a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would
-            be cut off, and this rule fails on exactly that.'
+          checks: Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places for
+            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place is a
+            state and county together, and the rule counts distinct places per indicator-year, not rows, so a repeated
+            place can't hide a missing one.
   - odcs_check:
       name: ahead_ehe_jurisdictions_county_names_one_place
       arguments:
