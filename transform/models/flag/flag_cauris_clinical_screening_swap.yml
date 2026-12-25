@@ -15,9 +15,16 @@ models:
   meta:
     contract: contracts/models/flag_cauris_clinical_screening_swap.odcs.yaml
     contract_id: flag_cauris_clinical_screening_swap
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - states
+    - year
+  data_tests:
+  - one_row_per_key:
+      name: flag_cauris_clinical_screening_swap_one_row_per_states_year
+      arguments:
+        columns: *id001
   columns:
   - name: states
     data_type: varchar
