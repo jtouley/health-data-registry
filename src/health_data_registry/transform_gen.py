@@ -3719,9 +3719,12 @@ def _period_columns(
             )
         )
         if f"{d.column}_partial_note" in derived:
-            # arg_max_null: arg_max skips empty values, so a last row with no note would take an earlier row's.
+            # From the row the number is from, as its flag is, or the last row where no week has a number.
+            # arg_max_null: arg_max skips empty values, so a row with no note would take another row's.
+            note, c = _q(d.column + "_partial_note"), _q(meas.column)
             shown.append(
-                f"arg_max_null({_q(d.column + '_partial_note')}, _ord) as {_q(d.name + '_partial_note')}"
+                f"case when count({c}) > 0 then arg_max_null({note}, _ord) filter (where {c} is not null)"
+                f" else arg_max_null({note}, _ord) end as {_q(d.name + '_partial_note')}"
             )
             cols.append(
                 (

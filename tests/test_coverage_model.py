@@ -380,8 +380,8 @@ KEYS = ["USA", "US-26", "US-36", "US-36001", "US-36005", "US-36/nyc", "US-26163"
         "US-72", "US-66", "US-06037", "US-39"]  # fmt: skip
 
 
-def test_a_source_still_published_is_covered_to_the_newest_year_the_rows_name(catalogue: Registry) -> None:
-    """No year is written in the model: rows of a new year extend the coverage with no change to the project."""
+def test_a_source_still_published_is_covered_to_the_newest_observed_year(catalogue: Registry) -> None:
+    """No year is written in the model: int_observed_places rows of a new year extend the coverage."""
     years = {y for d, _p, y in _fct(catalogue, newest_year=2031) if d == "cdc_nndss_weekly"}
     assert max(years) == 2031
 

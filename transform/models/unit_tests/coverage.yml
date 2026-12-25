@@ -92,7 +92,7 @@ unit_tests:
         - {dataset_id: grew, place_key: US-26, year: 2021, coverage_status: not_covered, denominator: census_place, dim_dataset_coverage_sk: null}
         - {dataset_id: grew, place_key: US-26, year: 2022, coverage_status: covered, denominator: census_place, dim_dataset_coverage_sk: h}
 
-  - name: fct_dataset_place_year_coverage_runs_a_published_source_to_the_newest_year_the_rows_name
+  - name: fct_dataset_place_year_coverage_runs_a_published_source_to_the_newest_observed_year
     model: fct_dataset_place_year_coverage
     given:
       - input: ref('dim_place')
@@ -100,7 +100,7 @@ unit_tests:
           - {place_key: USA, place_level: nation, parent_key: null}
       - input: ref('dim_dataset_coverage')
         rows:
-          # Still published (no last year): it runs to 2028, the newest year another source's rows name.
+          # Still published (no last year): it runs to 2028, the newest year in int_observed_places.
           - {dim_dataset_coverage_sk: i, dataset_id: open, place_key: USA, valid_from: 2027, valid_to: null, coverage_kind: full, part: whole, counties: null, denominator: census_place, dataset_first_year: 2027, dataset_last_year: null, reported_levels: "nation"}
       - input: ref('int_observed_places')
         rows:

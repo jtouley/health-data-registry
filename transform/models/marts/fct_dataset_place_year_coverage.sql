@@ -6,8 +6,9 @@
 --   * none holds the year: not_covered;
 --   * only part of the place: partial_catchment for a catchment (or other non-full kind), partial_counties for full
 --     surveillance of some of its counties.
--- Years run from the source's first year to its last, or, while it is published, to the newest year any source's
--- rows name (int_observed_places): read from the build's own inputs, never a date written here or today's.
+-- Years run from the source's first year to its last, or, while it is published, to the newest year in
+-- int_observed_places, which holds only the sources whose coverage is reconciled (stored, with declared places and a
+-- year column): read from the build's own inputs, never a date written here or today's.
 with recursive ancestry as (
     select place_key, place_key as ancestor_key, place_level, 0 as depth
     from {{ ref('dim_place') }}

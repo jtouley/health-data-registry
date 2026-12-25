@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "For each source, each place its declarations reach and each year of the source: covered, partial_catchment, partial_counties, not_covered or unknown, with the denominator a rate may use. Routing and the rate tools read this rule."
   usage: "Read one source, place and year. A place inside a declared one appears only at a level the source reports (its catalog geography), and a city only when declared itself. Built by transform/models/marts/fct_dataset_place_year_coverage.sql from dim_dataset_coverage and dim_place; coverage.py applies the same rule in the server."
-  limitations: "Only the places some declaration reaches have rows: a source that declares no place (a catchment whose sites aren't declared, an abstract list) has none, and neither has a place outside every declaration (NNDSS's counties, Detroit through Michigan). A place absent here is not declared, which means unknown, never not covered. Years run to the source's last year or, while it is still published, to the newest year any source's rows name."
+  limitations: "Only the places some declaration reaches have rows: a source that declares no place (a catchment whose sites aren't declared, an abstract list) has none, and neither has a place outside every declaration (NNDSS's counties, Detroit through Michigan). A place absent here is not declared, which means unknown, never not covered. Years run to the source's last year or, while it is still published, to the newest year in int_observed_places, which holds only the sources whose coverage is reconciled."
 schema:
   - name: fct_dataset_place_year_coverage
     physicalName: fct_dataset_place_year_coverage
