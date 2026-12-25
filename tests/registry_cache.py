@@ -92,8 +92,9 @@ def _snapshot() -> dict[tuple[str, ...], int]:
         for key, value in list(vars(mod).items()):
             out[(name, key)] = id(value)
             if inspect.isclass(value) and getattr(value, "__module__", None) == name:
-                for attr, member in list(vars(value).items()):
-                    out[(name, key, attr)] = id(member)
+                members = list(vars(value).items())
+                # __slotnames__ is copy.deepcopy's own cache, set on a class the first time it copies one.
+                out |= {(name, key, a): id(m) for a, m in members if a != "__slotnames__"}
     return out
 
 

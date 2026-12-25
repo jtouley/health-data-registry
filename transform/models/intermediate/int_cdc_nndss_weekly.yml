@@ -290,13 +290,12 @@ models:
     data_type: varchar
     description: 'Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical;
       Syphilis, Primary and secondary). Some labels name a case status ('', Confirmed'', '', Probable'') or a total
-      ('', Total'' or '', total''); each is its own series, and which labels sit beside which is in the table''s
-      idDimensions description. Case definitions: https://ndc.services.cdc.gov/. Labels whose counts are not new
-      cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on screening swabs (colonisation),
-      not new cases of disease in the population (a rate per 100,000 people from them is labelled ''screening detections,
-      not incidence''). Labels whose counts are deaths, not cases: ''COVID-19-associated pediatric mortality'' counts
-      deaths of children with COVID-19 reported to CDC, not cases of COVID-19; ''Influenza-associated pediatric
-      mortality'' counts deaths of children with influenza reported to CDC, not cases of influenza.'
+      ('', Total'' or '', total''); each is its own series. Case definitions: https://ndc.services.cdc.gov/. Labels
+      whose counts are not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris
+      on screening swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from
+      them is labelled ''screening detections, not incidence''). Labels whose counts are deaths, not cases: ''COVID-19-associated
+      pediatric mortality'' counts deaths of children with COVID-19 reported to CDC, not cases of COVID-19; ''Influenza-associated
+      pediatric mortality'' counts deaths of children with influenza reported to CDC, not cases of influenza.'
     meta:
       logical_type: string
       physical_type: VARCHAR

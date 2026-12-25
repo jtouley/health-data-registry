@@ -40,6 +40,10 @@ REASONS: dict[str, tuple[Relationship, str]] = {
         "context_only",
         "GBD's estimates end in {gbd_last_year}, so GBD has no figure for {year}",
     ),
+    "period_incomplete": (
+        "context_only",
+        "this figure is provisional or covers only part of {year}, and GBD's is for the whole year",
+    ),
     "broader_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers more than {condition}"),
     "narrower_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers less than {condition}"),
     "scope_undeclared": (
@@ -115,8 +119,16 @@ class RowFacts:
     )
     unkeyed_area: str | None = None  # one figure for an area with no place breakdown (a nation, pooled sites)
     basis_unresolved: bool = False
+    period_incomplete: bool = False  # the row's status says its period is provisional or not the whole year
     located: bool = True  # the place has a GBD location name
     gbd_last_year: int = 0
+
+
+def _time_reasons(f: RowFacts) -> list[str]:
+    """Why the row's year or period isn't the one GBD's figure is for. A year past GBD's last says only that."""
+    if f.year is not None and f.year > f.gbd_last_year:
+        return ["year_outside_coverage"]
+    return ["period_incomplete"] if f.period_incomplete else []
 
 
 def relate(f: RowFacts) -> Relation:
@@ -125,8 +137,7 @@ def relate(f: RowFacts) -> Relation:
     if not f.mapped:
         found.append("no_gbd_cause" if f.no_cause else "mapping_unknown")
     else:
-        if f.year is not None and f.year > f.gbd_last_year:
-            found.append("year_outside_coverage")
+        found += _time_reasons(f)
         found.append(
             {"broader": "broader_pathogen_scope", "narrower": "narrower_pathogen_scope", "same": ""}.get(
                 f.scope or "", "scope_undeclared"

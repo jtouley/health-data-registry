@@ -6575,8 +6575,7 @@ sources:
       description: 'Publisher field label, as text; read into label (Notifiable condition as named in the NNDSS
         tables (for example Legionellosis, Candida auris, clinical; Syphilis, Primary and secondary). Some labels
         name a case status ('', Confirmed'', '', Probable'') or a total ('', Total'' or '', total''); each is its
-        own series, and which labels sit beside which is in the table''s idDimensions description. Case definitions:
-        https://ndc.services.cdc.gov/.)'
+        own series. Case definitions: https://ndc.services.cdc.gov/.)'
     - name: location1
       data_type: varchar
       description: Publisher field location1, as text; read into location1 (Name of a single jurisdiction (state,
@@ -17088,13 +17087,13 @@ sources:
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: pubmed_case_reports
-    description: 'Raw records of PubMed case reports: infections of the heart, large vessels and their devices as
-      its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging reshapes
-      it (pubmed_record). Private tier: never in the lake or a release. Read from the source''s own private store
-      on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+    description: 'Raw records of PubMed case reports: heart and vessel infections, and infections in transplant,
+      pregnancy, travel and immunosuppression as its harvester stored them, every value as text: the file exactly
+      as the publisher laid it out; staging reshapes it (pubmed_record). Private tier: never in the lake or a release.
+      Read from the source''s own private store on this machine, complete partitions only, and only by a build that
+      turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/pubmed_case_reports.odcs.yaml
       load: snapshot
       load_key: []
