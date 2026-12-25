@@ -10,15 +10,15 @@ select src."area", src.row_count, k.place_key as place_key from labels as src
 left join (
         select label_key, min(place_key) as place_key
         from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            select regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
 
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            union select regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key
         having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
+    ) as k on regexp_replace(upper(trim(regexp_replace(CAST(src."area" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key

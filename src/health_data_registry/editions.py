@@ -66,25 +66,6 @@ def not_the_file(kind: str, content: bytes) -> bool:
     )
 
 
-def definitions(node: Any, *, kinds: tuple[str, ...] = ()) -> list[str]:
-    """Every address a contract names under authoritativeDefinitions, at any level; of the given types, if any."""
-    out: list[str] = []
-    if isinstance(node, Mapping):
-        for key, value in node.items():
-            if key == "authoritativeDefinitions" and isinstance(value, list):
-                out += [
-                    str(d["url"])
-                    for d in value
-                    if isinstance(d, Mapping) and d.get("url") and (not kinds or d.get("type") in kinds)
-                ]
-            else:
-                out += definitions(value, kinds=kinds)
-    elif isinstance(node, list):
-        for value in node:
-            out += definitions(value, kinds=kinds)
-    return out
-
-
 def under(host: str, domains: Iterable[str]) -> bool:
     """True when ``host`` is one of ``domains`` or a host under one."""
     return any(host == d or host.endswith("." + d) for d in domains)

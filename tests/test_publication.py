@@ -246,7 +246,7 @@ def test_unknown_inputs_are_refused_in_plain_words(kw: dict[str, Any], expect: s
 
 def test_aliases_and_csv_default() -> None:
     text = get_publication_outlook(conference="  idweek ", design="Retrospective_Cohort", data_sources="x")
-    assert isinstance(text, str) and text.startswith("conference,stage,step,status,outlook")
+    assert isinstance(text, str) and text.startswith("Conference,Stage,Step,Status,Outlook")
     assert "design: retrospective cohort; data sources: x" in text
 
 
@@ -256,7 +256,7 @@ def test_aliases_and_csv_default() -> None:
 def test_cli_csv_json_and_refusal(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["publication-outlook", "--conference", "IDWeek", "--design", "ecological"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("conference,stage") and "24–30%" in out
+    assert out.startswith("Conference,Stage") and "24–30%" in out
     assert cli.main(["publication-outlook", "--json", "--data-source", "a", "--data-source", "b"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert len(data["rows"]) == len(CONFERENCES)

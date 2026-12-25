@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_id: mdhhs_sti_county
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -99,9 +99,10 @@ models:
           contract: contracts/mdhhs_sti_county.odcs.yaml
           checks: 'The page''s own heading names the place the catalog lists for its code: Michigan for S 0, and
             the county in MDHHS''s alphabetical order for C 1 to 83 (checked on 2026-12-11 for 0, 42 Keweenaw and
-            82 Wayne). A heading naming another place means the codes moved: every row still carries the place its
-            own page names, and a failed check puts a caveat beside the answer (on a live read a failed rule qualifies
-            the answer; it does not hold it back) so the list is corrected.'
+            82 Wayne). A heading naming another place means the codes moved: each page is checked as it is read
+            (the catalog''s place_field), and a live question that needs such a page is refused whole, while the
+            monthly fill stores nothing for that place and goes on with the others. This rule checks the rows held
+            or read, and a failed check puts a caveat beside the answer.'
   - odcs_check:
       name: mdhhs_sti_county_some_figures_printed
       arguments:
@@ -183,6 +184,70 @@ models:
           rule: figures_not_negative
           contract: contracts/mdhhs_sti_county.odcs.yaml
           checks: Cases, rates and ratios are never negative.
+  - odcs_check:
+      name: mdhhs_sti_county_enum_area_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("area_type" IS NULL OR trim(CAST("area_type" AS VARCHAR))
+          = '') AND "area_type" NOT IN ('S', 'C')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_area_type
+          contract: contracts/mdhhs_sti_county.odcs.yaml
+          checks: 'A value of area_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: mdhhs_sti_county_enum_statistic
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("statistic" IS NULL OR trim(CAST("statistic" AS VARCHAR))
+          = '') AND "statistic" NOT IN ('N', 'R')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_statistic
+          contract: contracts/mdhhs_sti_county.odcs.yaml
+          checks: 'A value of statistic is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: mdhhs_sti_county_enum_place
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("place" IS NULL OR trim(CAST("place" AS VARCHAR))
+          = '') AND "place" NOT IN ('Michigan', 'Alcona County, Michigan', 'Alger County, Michigan', 'Allegan County,
+          Michigan', 'Alpena County, Michigan', 'Antrim County, Michigan', 'Arenac County, Michigan', 'Baraga County,
+          Michigan', 'Barry County, Michigan', 'Bay County, Michigan', 'Benzie County, Michigan', 'Berrien County,
+          Michigan', 'Branch County, Michigan', 'Calhoun County, Michigan', 'Cass County, Michigan', 'Charlevoix
+          County, Michigan', 'Cheboygan County, Michigan', 'Chippewa County, Michigan', 'Clare County, Michigan',
+          'Clinton County, Michigan', 'Crawford County, Michigan', 'Delta County, Michigan', 'Dickinson County,
+          Michigan', 'Eaton County, Michigan', 'Emmet County, Michigan', 'Genesee County, Michigan', 'Gladwin County,
+          Michigan', 'Gogebic County, Michigan', 'Grand Traverse County, Michigan', 'Gratiot County, Michigan',
+          'Hillsdale County, Michigan', 'Houghton County, Michigan', 'Huron County, Michigan', 'Ingham County, Michigan',
+          'Ionia County, Michigan', 'Iosco County, Michigan', 'Iron County, Michigan', 'Isabella County, Michigan',
+          'Jackson County, Michigan', 'Kalamazoo County, Michigan', 'Kalkaska County, Michigan', 'Kent County, Michigan',
+          'Keweenaw County, Michigan', 'Lake County, Michigan', 'Lapeer County, Michigan', 'Leelanau County, Michigan',
+          'Lenawee County, Michigan', 'Livingston County, Michigan', 'Luce County, Michigan', 'Mackinac County,
+          Michigan', 'Macomb County, Michigan', 'Manistee County, Michigan', 'Marquette County, Michigan', 'Mason
+          County, Michigan', 'Mecosta County, Michigan', 'Menominee County, Michigan', 'Midland County, Michigan',
+          'Missaukee County, Michigan', 'Monroe County, Michigan', 'Montcalm County, Michigan', 'Montmorency County,
+          Michigan', 'Muskegon County, Michigan', 'Newaygo County, Michigan', 'Oakland County, Michigan', 'Oceana
+          County, Michigan', 'Ogemaw County, Michigan', 'Ontonagon County, Michigan', 'Osceola County, Michigan',
+          'Oscoda County, Michigan', 'Otsego County, Michigan', 'Ottawa County, Michigan', 'Presque Isle County,
+          Michigan', 'Roscommon County, Michigan', 'Saginaw County, Michigan', 'St. Clair County, Michigan', 'St.
+          Joseph County, Michigan', 'Sanilac County, Michigan', 'Schoolcraft County, Michigan', 'Shiawassee County,
+          Michigan', 'Tuscola County, Michigan', 'Van Buren County, Michigan', 'Washtenaw County, Michigan', 'Wayne
+          County, Michigan', 'Wexford County, Michigan')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_place
+          contract: contracts/mdhhs_sti_county.odcs.yaml
+          checks: 'A value of place is not one the contract lists for it: a new value to review, never read as one
+            of the listed ones.'
   - odcs_check:
       name: mdhhs_sti_county_fill_rate_sex
       arguments:
@@ -431,8 +496,8 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
   - name: value_flag_meaning

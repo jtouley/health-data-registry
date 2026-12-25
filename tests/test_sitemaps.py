@@ -169,6 +169,14 @@ def test_parse_notASitemap_raises(content: bytes) -> None:
         sm.parse(content)
 
 
+@pytest.mark.parametrize("encoding", ["x-made-up-name", "utf-32"])
+def test_parse_unreadableEncoding_raisesWithoutQuotingItPublicly(encoding: str) -> None:
+    content = f'<?xml version="1.0" encoding="{encoding}"?><urlset/>'.encode()
+    with pytest.raises(sm.SitemapError, match="not XML") as e:
+        sm.parse(content)
+    assert e.value.public == "the answer isn't a usable sitemap"
+
+
 def test_take_sitemapIndex_followsChildrenOnSameHost() -> None:
     # Arrange
     a, b = "https://www.example.gov/demo/a.xml", "https://www.example.gov/demo/b.xml"
