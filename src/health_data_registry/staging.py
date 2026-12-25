@@ -330,7 +330,7 @@ def _problem(contract: Contract, c: Column) -> list[tuple[str, str]]:
     empty = f"({_typed(contract, c)}) IS NULL"
     if c.required:
         return [("a value is always expected here, and the publisher sent none that can be read", empty)]
-    if c.physical_type == "VARCHAR" or inline_flag(contract, c) is not None:
+    if (c.physical_type == "VARCHAR" and c.text_part is None) or inline_flag(contract, c) is not None:
         return []
     src = _q(c.source_field)
     codes = "".join(f", {_lit(m)}" for m in c.missing_codes)

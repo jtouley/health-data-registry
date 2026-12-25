@@ -76,6 +76,6 @@ group by l."label"
 
 select dataset, earlier_label, later_label, times_both_published, years,
     'Both labels are published for the same place and period ' || times_both_published || ' times (' || years || '). '
-    || 'They are kept as separate series and never added together; adding them would count those cases '
+    || 'They are kept as separate series and never added together; adding them may count the same cases '
     || 'twice. Check with the publisher which label the figures belong to.' as reason
 from overlap

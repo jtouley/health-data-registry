@@ -73,20 +73,34 @@ unit_tests:
       select '' as "_95_ci", 'NA' as "coverage_estimate", cast(null as varchar) as "dimension", cast(null as varchar) as "dimension_type", cast(null as varchar) as "dose", 'B' as "geography", cast(null as varchar) as "geography_type", '' as "population_sample_size", cast(null as varchar) as "vaccine", cast(null as varchar) as "year_season", cast(null as varchar) as "_snapshot_id", cast(null as varchar) as "_raw_sha256"
       union all
       select cast(null as varchar) as "_95_ci", ' NA ' as "coverage_estimate", cast(null as varchar) as "dimension", cast(null as varchar) as "dimension_type", cast(null as varchar) as "dose", 'C' as "geography", cast(null as varchar) as "geography_type", '300.0' as "population_sample_size", cast(null as varchar) as "vaccine", cast(null as varchar) as "year_season", cast(null as varchar) as "_snapshot_id", cast(null as varchar) as "_raw_sha256"
+      union all
+      select '60.3-68.3' as "_95_ci", '61.0' as "coverage_estimate", cast(null as varchar) as "dimension", cast(null as varchar) as "dimension_type", cast(null as varchar) as "dose", 'D' as "geography", cast(null as varchar) as "geography_type", '100' as "population_sample_size", cast(null as varchar) as "vaccine", cast(null as varchar) as "year_season", cast(null as varchar) as "_snapshot_id", cast(null as varchar) as "_raw_sha256"
   expect:
     rows:
     - geography: A
       coverage_estimate: 90.0
       ci_95: 85.0 to 94.0
+      ci_95_lower: 85.0
+      ci_95_upper: 94.0
       population_sample_size: 300
     - geography: B
       coverage_estimate: null
       ci_95: ''
+      ci_95_lower: null
+      ci_95_upper: null
       population_sample_size: null
     - geography: C
       coverage_estimate: null
       ci_95: null
+      ci_95_lower: null
+      ci_95_upper: null
       population_sample_size: 300
+    - geography: D
+      coverage_estimate: 61.0
+      ci_95: 60.3-68.3
+      ci_95_lower: null
+      ci_95_upper: null
+      population_sample_size: 100
 - name: stg_cdc_schoolvaxview_kindergarten_estimate_codes_are_no_value_and_kept_as_sent
   model: stg_cdc_schoolvaxview_kindergarten
   given:

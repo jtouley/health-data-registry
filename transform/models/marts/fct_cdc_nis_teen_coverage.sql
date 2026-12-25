@@ -13,6 +13,8 @@ select
   "estimate_as_published" as "estimate_as_published",
   case when "coverage_estimate" is not null then 'published' when nullif(trim(cast("estimate_as_published" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when trim(cast("estimate_as_published" as varchar)) = 'NA' then 'not published: CDC wrote NA (not applicable)' else 'not published: CDC wrote a code it does not define (see estimate_as_published)' end as "value_status",
   "ci_95" as "interval_as_published",
+  "ci_95_lower" as "ci_lower",
+  "ci_95_upper" as "ci_upper",
   "population_sample_size" as "teens_sampled",
   "is_total_row" as "is_total_row",
   case when regexp_full_match(cast("year_season" as varchar), '[0-9]{4}') then 'year' else 'pooled_years' end as "period_grain",

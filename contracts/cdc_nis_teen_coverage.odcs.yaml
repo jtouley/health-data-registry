@@ -198,7 +198,7 @@ schema:
             type: sql
             query: "SELECT COUNT(*) FROM {object} WHERE trim(ci_95) <> '' AND NOT regexp_full_match(trim(ci_95), '[0-9]+([.][0-9]+)? to [0-9]+([.][0-9]+)?')"
             mustBe: 0
-            description: "Structural: every interval published on 2026-11-25 (29,636 rows) is two numbers joined by ' to '. A value in any other form is a change to review before the interval is split into lower and upper ends."
+            description: "Structural: every interval published on 2026-11-25 (29,636 rows) is two numbers joined by ' to '. A value in any other form leaves ci_95_lower and ci_95_upper empty and is a change to review."
       - name: ci_95_lower
         physicalType: DOUBLE
         logicalType: number
@@ -266,7 +266,7 @@ customProperties:
         - {vaccine: "HPV", causes: [], note: "HPV has no infectious-disease cause in GBD 2023 (it sits under cervical cancer); labelled, not mapped."}
   - property: openQuestions
     value:
-      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper'. The raw layer keeps it as sent (hard rule 15); staging reads the two ends into ci_95_lower and ci_95_upper (customProperties.textPart, #172), and stops the load on a value that isn't two parts joined by ' to '. Which interval method does CDC use? The column description says 95%; TeenVaxView's data sources page (not yet read) should say."
+      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper'. The raw layer keeps it as sent (hard rule 15); staging reads the two ends into ci_95_lower and ci_95_upper (customProperties.textPart, #172), and a value that isn't two parts joined by ' to ' leaves both ends empty, keeps its row and is queued. Which interval method does CDC use? The column description says 95%; TeenVaxView's data sources page (not yet read) should say."
       - "Up to date: what does 'Up-to-Date' mean for HPV (and when did it change, e.g. from 2016), and what do the dose labels count for each vaccine and year? Codebook only; until read, each dose label is shown exactly as CDC writes it and series are not joined across a definition change."
       - "Overall row: which row is the overall estimate? In a single survey year the only groups are by age, and '13-17 Years' is the survey's whole age range (the dataset title); the pooled five-year estimates have a dimension_type 'Overall' row. The series read '13-17 Years' for single years; a maintainer confirms. Groups are never added either way."
       - "Suppression: does CDC blank or flag estimates from small samples or with wide intervals (e.g. a relative standard error rule)? NA is described only as 'not applicable'. Until the codebook says, unreliableRule is none and every estimate is shown with its interval and sample size."

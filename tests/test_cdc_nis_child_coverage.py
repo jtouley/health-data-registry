@@ -209,13 +209,19 @@ def test_quality_rules_pass_on_a_well_formed_row() -> None:
         # regexp_full_match doesn't trim: a padded interval is a change in form to review too.
         ("interval_text_form", {"ci_95": " 92.2 to 96.1"}),
         ("interval_ends_in_order", {"coverage_estimate": None, "ci_95_lower": 96.1, "ci_95_upper": 92.2}),
-        ("estimate_inside_interval", {"coverage_estimate": 97.0, "ci_95_lower": 92.2, "ci_95_upper": 96.1}),
     ],
 )
 def test_a_quality_rule_fires_on_a_bad_row(rule: str, bad: dict[str, Any]) -> None:
     status = _report([GOOD, {**GOOD, "geography": "Ohio", **bad}])
     assert status[rule] in ("fail", "warn")
     assert {k for k, v in status.items() if v != "pass"} == {rule}
+
+
+def test_estimate_inside_interval_warns_above_the_three_known_rows() -> None:
+    outside = {"coverage_estimate": 97.0, "ci_95_lower": 92.2, "ci_95_upper": 96.1}
+    rows = [{**GOOD, "geography": f"Place {i}", **outside} for i in range(4)]
+    assert _report([GOOD, *rows[:3]])["estimate_inside_interval"] == "pass"
+    assert _report([GOOD, *rows])["estimate_inside_interval"] == "warn"
 
 
 def test_a_repeated_cell_fires_the_grain_check_with_no_dose_and_an_empty_dose_alike() -> None:

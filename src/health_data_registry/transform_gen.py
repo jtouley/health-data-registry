@@ -2513,13 +2513,12 @@ def label_overlap_sql(registry: Registry) -> str:
         f"with overlap as (\n{body}\n)\n\n"
         "select dataset, earlier_label, later_label, times_both_published, years,\n"
         "    'Both labels are published for the same place and period ' || times_both_published || ' times (' || years || '). '\n"
-        "    || 'They are kept as separate series and never added together; adding them would count those cases '\n"
+        "    || 'They are kept as separate series and never added together; adding them may count the same cases '\n"
         "    || 'twice. Check with the publisher which label the figures belong to.' as reason\n"
         "from overlap\n"
     )
 
 
-CENSUS = "census_county_pop"
 PLACE_KEY = "place_key"
 # The custom property that marks a place_key column `make contracts` wrote into a model contract (keyed_contract_text).
 GENERATED_KEY = "placeKey"

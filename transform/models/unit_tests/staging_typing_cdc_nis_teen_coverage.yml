@@ -15,20 +15,35 @@ unit_tests:
       select 'HPV' as "vaccine", 'Up-to-Date, Males and Females' as "dose", 'States/Local Areas' as "geography_type", 'Toy State' as "geography", '2023' as "year_season", 'Age' as "dimension_type", '13-15 Years' as "dimension", ' NA ' as "coverage_estimate", '' as "_95_ci", '' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
       select 'HPV' as "vaccine", 'Up-to-Date, Males and Females' as "dose", 'States/Local Areas' as "geography_type", 'Toy State' as "geography", '2022' as "year_season", 'Age' as "dimension_type", '13-17 Years' as "dimension", '' as "coverage_estimate", cast(null as varchar) as "_95_ci", cast(null as varchar) as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'HPV' as "vaccine", 'Up-to-Date, Males and Females' as "dose", 'States/Local Areas' as "geography_type", 'Toy State' as "geography", '2021' as "year_season", 'Age' as "dimension_type", '13-17 Years' as "dimension", '61.0' as "coverage_estimate", '60.3-68.3' as "_95_ci", '100' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
   expect:
     rows:
     - vaccine: "≥1 Dose MenACWY"
       year_season: "2024"
       coverage_estimate: 73.2
       ci_95: "68.1 to 77.7"
+      ci_95_lower: 68.1
+      ci_95_upper: 77.7
       population_sample_size: 400
     - vaccine: HPV
       year_season: "2023"
       coverage_estimate: null
       ci_95: ""
+      ci_95_lower: null
+      ci_95_upper: null
       population_sample_size: null
     - vaccine: HPV
       year_season: "2022"
       coverage_estimate: null
       ci_95: null
+      ci_95_lower: null
+      ci_95_upper: null
       population_sample_size: null
+    - vaccine: HPV
+      year_season: "2021"
+      coverage_estimate: 61.0
+      ci_95: "60.3-68.3"
+      ci_95_lower: null
+      ci_95_upper: null
+      population_sample_size: 100

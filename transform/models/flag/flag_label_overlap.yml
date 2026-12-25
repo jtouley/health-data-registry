@@ -66,7 +66,8 @@ models:
         name: flag_label_overlap_later_label_not_null
   - name: times_both_published
     data_type: bigint
-    description: How many times both labels are published for the same place and period.
+    description: How many rows pair the two labels for the same place and period, including total and region rows
+      and rows with a flag and no number.
     meta:
       logical_type: integer
       physical_type: BIGINT

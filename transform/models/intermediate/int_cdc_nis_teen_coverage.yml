@@ -120,8 +120,7 @@ models:
           rule: interval_text_form
           contract: contracts/cdc_nis_teen_coverage.odcs.yaml
           checks: 'Structural: every interval published on 2026-11-25 (29,636 rows) is two numbers joined by ''
-            to ''. A value in any other form is a change to review before the interval is split into lower and upper
-            ends.'
+            to ''. A value in any other form leaves ci_95_lower and ci_95_upper empty and is a change to review.'
   - odcs_check:
       name: cdc_nis_teen_coverage_interval_ends_in_order
       arguments:

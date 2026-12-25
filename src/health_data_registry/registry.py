@@ -1318,8 +1318,8 @@ class Column:
     # customProperties.textPart {separator, part, parts}: this column is one part of a publisher field that packs
     # several values into one text, e.g. CDC NIS's 95% interval '60.3 to 68.3' (separator ' to ', part 1 of 2
     # is the lower bound). An exact structural fact of the publisher's text, checked on every row: staging
-    # stops the load on a value that isn't exactly `parts` parts, never guessing (hard rule 15: the raw field
-    # stays as sent; the split happens in staging). (separator, part, parts).
+    # leaves the column empty and queues a value that isn't exactly `parts` parts, never guessing (hard rule 15:
+    # the raw field stays as sent; the split happens in staging). (separator, part, parts).
     text_part: tuple[str, int, int] | None = None
     # customProperties.codeList: the closed set of values a column of the project's own records takes, each with
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
