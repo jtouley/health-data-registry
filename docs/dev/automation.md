@@ -8,7 +8,7 @@ our own.
 |---|---|---|---|
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
-| [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
+| [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
@@ -96,7 +96,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
    main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run
-   the failed jobs once CI is green.
+   the failed jobs once CI is green. If the hourly API allowance is used up, it waits and asks again for up to half an
+   hour, then fails; any other answer it can't use fails it at once.
 5. **publish** (main only, in the GitHub environment `hub-publish`) runs once **last-good**, **transform** and
    **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`,
    stages the release locally (all pre-publish checks, including that every
@@ -661,6 +662,16 @@ of the same type, still fails the run, and `tests/test_fuzz_harnesses.py` checks
 Python 3.11 to match the image): `PYTHONPATH=src python fuzz/fuzz_sql_guard.py -max_total_time=60
 fuzz/corpus/fuzz_sql_guard`. Point libFuzzer at an empty scratch directory first if you don't want it to add
 inputs to the seed corpus.
+
+**The inputs earlier runs saved.** The weekly run on main uploads each harness's grown corpus as the artifact
+`cifuzz-corpus-<harness>`. Before either workflow fuzzes, `scripts/fuzz_corpus.py` asks for the two newest by
+name and adds their inputs, without duplicates, to the harness's seeds: three API calls a harness. Two, because a
+weekly run whose lookup failed uploads a set grown from the seeds alone, which must not replace the full one. ClusterFuzzLite's own lookup is turned off
+(`github-token: none` on the fuzzing step, `keep-unaffected-fuzz-targets: true` on a pull request's build), because
+it lists every artifact in the repository, once per harness and once for a coverage report no workflow here makes. On
+25 Dec 2026 those listings used up the hourly API allowance that every workflow shares, so CodeQL's uploads and the
+refresh's CI check failed. If a lookup fails, the harness fuzzes from the repository's seeds and the run shows a
+warning naming it; ClusterFuzzLite's own "Failed to download corpus" line is expected in every run.
 
 Harnesses still to write when their code reaches main: the PDF table parser (`pdf_tables`, the Wayne County
 adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX parsers.
