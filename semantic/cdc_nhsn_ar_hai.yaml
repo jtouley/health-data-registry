@@ -4,7 +4,8 @@ dataset: cdc_nhsn_ar_hai
 # 0.4.0: NHSN's percent resistant by sex and by age group (adults, pediatrics), each read from its one published cell
 # with every other stratifier at its All margin, declared as breakdowns, so get_series answers a question about
 # women or children from NHSN's own rows.
-version: 0.4.0
+# 0.5.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.5.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
@@ -195,3 +196,6 @@ condition_synonyms:
     source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
     quote: "Carbapenem-resistant (CRE)"
     note: "NHSN marks carbapenem resistance as CRE for Enterobacterales and for E. coli, Klebsiella and Enterobacter, which are part of Enterobacterales: each is shown apart and never added."
+data_findings:
+  - rule: interval_filled_where_percent
+    says: "CDC published {n} of the percents resistant in this file without both ends of the 95% confidence interval."

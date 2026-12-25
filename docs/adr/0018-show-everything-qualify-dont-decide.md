@@ -79,7 +79,22 @@ by what it is ("without the total row", "CDC's year-to-date figure"), never as t
 | Clinical and screening C. auris | Kept apart; never added | Added when asked, qualified: "screening detections, not incidence" |
 | Published uncertainty ranges | Always returned | Always returned |
 | A data check that never ran | Not covered | Holds the copy back; the copy before it is served |
-| A data check that ran and failed | Not covered (the code holds the copy back) | Served, with a qualification citing the failed rule |
+| A data check that ran and failed | Not covered (the code holds the copy back) | Served, with a qualification saying what the rule found (amended 25 Dec 2026, below) |
+
+## Amendment: findings are said as facts about the data
+
+The maintainer's decision of 25 Dec 2026: an answer says nothing that makes a doctor question the tool. What a data
+check found is said as a fact about the publisher's data ("HHS's file lists zero adult COVID-19 patients for 364
+hospital-weeks that also report adult COVID-19 admissions"), never as a check that failed, warned or could not be
+judged.
+
+- The sentence for each contract rule, and the figures it is about, is declared in the source's semantic model
+  (`data_findings`). A rule with no declared sentence is said in general words.
+- A finding that has no bearing on the figure asked for, and a check with no value to look at, are left out of the
+  answer. `describe_dataset` lists them all.
+- A check of a table made here (a live read's mart) is never put on the publisher: the answer says how many rows
+  differ from what the publisher sent.
+- A check that never ran still holds the copy back.
 
 ## Consequences
 

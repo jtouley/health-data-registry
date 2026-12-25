@@ -29,6 +29,7 @@ from sqlglot import exp
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
+from health_data_registry.data_findings import every_finding, other_notes, said_of
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
@@ -37,7 +38,6 @@ from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
-from health_data_registry.quality import is_check_note, worked_out
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -2020,6 +2020,7 @@ def describe_dataset(
         "rate_denominator": c.rate_denominator,
         "caveats": (caveats := e.labelled_caveats()),
         "open_questions": list(c.open_questions),
+        "found_in_copy": (found := _findings_in_copy(ds, engine)),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
         "review": e.status,
@@ -2115,6 +2116,7 @@ def describe_dataset(
         lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in caveats]
     if c.open_questions:
         lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
+    lines += _finding_lines(found)
     lines += [
         "",
         f"{NAME_LABEL} {info['source_name']} ({ds.id})",
@@ -2202,6 +2204,17 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
 def row_profile(ds: Dataset, engine: Engine | None) -> dict[str, Any] | None:
     """What the copy on this computer holds, counted (Engine.row_profile), or None when there is none."""
     return engine.row_profile(ds.id) if engine is not None else None
+
+
+def _findings_in_copy(ds: Dataset, engine: Engine | None) -> list[str]:
+    """What the loaded copy holds that differs from how the source describes itself; empty when none is loaded."""
+    m = engine.held_manifest(ds.id) if engine is not None else None
+    return every_finding(ds, m) if m is not None else []
+
+
+def _finding_lines(found: Sequence[str]) -> list[str]:
+    lead = ["", "What the loaded copy holds that differs from how the source describes itself:"]
+    return [*lead, *(f"- {x}" for x in found)] if found else []
 
 
 NO_COPY_YET = "no copy loaded yet; rows are counted once one is."
@@ -4861,14 +4874,12 @@ def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     return notes
 
 
-def copy_notes(ds: Dataset, m: Any, *, checks_only: bool = False) -> list[str]:
-    """The served copy's own notes as an answer says them: a failed or warning data check, a code the contract
-    doesn't list, the access policy. With `checks_only`, the data checks' alone, in the words of an answer worked
-    out from a source's figures (ADR 0018)."""
-    notes = getattr(m, "notes", None) or ()
-    if checks_only:
-        notes = [worked_out(n) for n in notes if is_check_note(n)]
-    return [f"{ds.id}: {n}" for n in notes]
+def finding_notes(
+    ds: Dataset, m: Any, *, conditions: Iterable[str] | None = None, series: Sequence[Series] | None = None
+) -> list[str]:
+    """What the publisher's data holds that bears on these figures, as facts, for every answer that works from a
+    source's figures (ADR 0018; data_findings.py)."""
+    return [f"{ds.id}: {n}" for n in said_of(ds, m, conditions=conditions, series=series)]
 
 
 def copy_note(ds: Dataset) -> str:
@@ -4917,13 +4928,19 @@ def provenance_note(ds: Dataset, m: Any) -> str:
 
 
 def _dataset_notes(
-    ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow], conditions: Sequence[str] = ()
+    ds: Dataset,
+    m: Any,
+    method: str,
+    got: Sequence[SeriesRow],
+    conditions: Sequence[str] = (),
+    series: Sequence[Series] | None = None,
 ) -> list[str]:
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
     # A live read's first note (WHO's terms and attribution) is already in the method.
-    notes += [n for n in copy_notes(ds, m) if n.removeprefix(f"{ds.id}: ") not in method]
+    notes += [f"{ds.id}: {n}" for n in other_notes(m) if n not in method]
+    notes += finding_notes(ds, m, conditions=conditions, series=series)
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]
@@ -5666,7 +5683,7 @@ def get_series(
             if got:
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
-                notes += _dataset_notes(ds, m, method, got, [s.condition])
+                notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     notes += not_read.values()
     notes += same_figure_notes(matches, figures)
     if placeless and not rows and not ran and not refused and not not_read:
@@ -6448,7 +6465,7 @@ def get_aligned_with_gbd(
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
                 answered.append(Read(ds, s, frozenset()))
-                notes += _dataset_notes(ds, m, method, got, [s.condition])
+                notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):

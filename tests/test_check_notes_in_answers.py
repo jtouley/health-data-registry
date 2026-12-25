@@ -1,5 +1,5 @@
-"""Every answer that works from a source's figures says which of that copy's data checks failed or warned, in the
-words that fit the answer (ADR 0018). The analysis tools once showed the figures without them.
+"""Every answer that works from a source's figures says what that copy's checks found, as facts about the publisher's
+data and never as a check that failed or warned (ADR 0018, the maintainer's decision of 25 Dec 2026).
 
 Synthetic sources and rows only (hard rule 5).
 """
@@ -7,14 +7,24 @@ Synthetic sources and rows only (hard rule 5).
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from health_data_registry import analysis, revisions, tools
+from health_data_registry.data_findings import LOAD_RESULTS, every_finding, other_notes, said_of
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import (
+    DataFinding,
+    Dataset,
+    Registry,
+    RegistryError,
+    _check_data_findings,
+    load_registry,
+)
 from tests import analysis_helpers, published_measures_helpers
 from tests.compare_publications_helpers import _cauris_2023
 
@@ -36,9 +46,9 @@ ASKS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
     "age_adjust": ({"condition": "salmonellosis", "location": "Michigan", "year": 2023}, ("toy_age",)),
     "check_signal": ({**MICHIGAN, "year": 2024, "week": 20}, ("toy_weekly",)),
 }
-FAILED = "A data check on this source failed: Made-up failing check of {}"
-WARNED = "A data check on this source gave a warning: Made-up warning check of {}"
-AS_RELEASED = "shown as the publisher released them"  # true of get_series, never of a figure worked out here
+# Words that would make a reader doubt the tool instead of telling them about the data.
+DOUBTS = ("data check", "warning", "could not be judged", "as the publisher released them", "Made-up")
+FACT = "In the copy of {}'s file read here, one feature differs from how the file is usually published"
 
 
 def _rules(ds: str, *, broken: bool) -> str:
@@ -69,8 +79,12 @@ def _notes(out: Any) -> list[str]:
     return [str(n) for n in out["notes"]]
 
 
-def _said(notes: list[str], ds: str, start: str) -> int:
-    return sum(n.startswith(f"{ds}: {start.format(ds)}") for n in notes)
+def _facts(notes: list[str], reg: Registry, ds: str) -> int:
+    return sum(n.startswith(f"{ds}: {FACT.format(reg.get(ds).entry.agency)}") for n in notes)
+
+
+def _doubts(notes: list[str]) -> list[str]:
+    return [n for n in notes if any(w in n for w in DOUBTS)]
 
 
 def test_every_analysis_tool_has_a_question() -> None:
@@ -78,24 +92,22 @@ def test_every_analysis_tool_has_a_question() -> None:
 
 
 @pytest.mark.parametrize("tool", ANALYSIS_TOOLS)
-def test_an_analysis_answer_says_each_sources_failed_and_warning_checks(
+def test_an_analysis_answer_says_what_each_sources_checks_found(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str
 ) -> None:
     reg, engine = _built(tmp_path, monkeypatch, broken=True)
     ask, sources = ASKS[tool]
     notes = _notes(getattr(analysis, tool)(reg, engine, fmt="json", **ask))
-    for ds in sources:  # a population source too, each with its own checks, said once
-        assert (_said(notes, ds, FAILED), _said(notes, ds, WARNED)) == (1, 1), (ds, notes)
-    said = [n for n in notes if "A data check on this source" in n]
-    assert len(said) == 2 * len(sources), said  # and none of a source the answer didn't read
-    assert all("The publisher's figures were used as released" in n for n in said), said
-    assert not any(AS_RELEASED in n for n in notes), notes
+    for ds in sources:  # a population source too, each with its own findings, said once
+        assert _facts(notes, reg, ds) == 1, (ds, notes)
+    assert sum("usually published" in n for n in notes) == len(sources)  # none of a source it didn't read
+    assert not _doubts(notes)
 
 
 def test_nothing_is_said_of_checks_that_passed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     reg, engine = _built(tmp_path, monkeypatch, broken=False)
     for tool, (ask, _sources) in ASKS.items():
-        assert "A data check" not in json.dumps(
+        assert "usually published" not in json.dumps(
             _notes(getattr(analysis, tool)(reg, engine, fmt="json", **ask))
         )
 
@@ -125,8 +137,11 @@ def test_a_publishers_own_rate_carries_its_copys_checks(
     )
     engine = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
     out = getattr(analysis, tool)(reg, engine, condition="FluSurv-NET", fmt="json", **ask)
-    warned = [n for n in _notes(out) if n.startswith(f"{ds}: A data check") and "estimate_type" in n]
-    assert len(warned) == 1 and AS_RELEASED not in warned[0], _notes(out)
+    notes = _notes(out)
+    found = [
+        n for n in notes if n.startswith(f"{ds}: In the copy of CDC's file read here") and "differs" in n
+    ]
+    assert found and not _doubts(notes), notes
 
 
 def test_get_series_and_compare_publications_say_them_too(
@@ -137,8 +152,7 @@ def test_get_series_and_compare_publications_say_them_too(
     series = _notes(
         tools.get_series(reg, engine, condition="legionellosis", locations=["Michigan"], fmt="json")
     )
-    assert _said(series, "toy_weekly", FAILED) and _said(series, "toy_weekly", WARNED)
-    assert any(AS_RELEASED in n for n in series)
+    assert _facts(series, reg, "toy_weekly") == 1 and not _doubts(series)
     reg, engine = _cauris_2023(
         tmp_path, []
     )  # its made-up tables leave a column empty, which a check warns of
@@ -148,3 +162,98 @@ def test_get_series_and_compare_publications_say_them_too(
     assert any(
         n.startswith("cdc_nndss_weekly: ") and "Answers that need it will be blank" in n for n in _notes(out)
     )
+
+
+def _copy(ds: Dataset, *results: dict[str, Any]) -> Any:
+    return SimpleNamespace(notes=[], quality={"tool": "contract-rules", "results": list(results)})
+
+
+def _result(rule: str, status: str = "warn", n: int | None = 364, **more: Any) -> dict[str, Any]:
+    base = {"test": rule, "checks": "What the contract says.", "status": status, "rows_affected": n}
+    return {**base, "observed": n, "column": None, "severity": "warn", **more}
+
+
+REAL = load_registry(published_measures_helpers.ROOT)
+HOSPITALS = REAL.get("hhs_hospital_capacity_facility")
+
+
+def test_a_declared_finding_is_said_only_with_the_figures_it_is_about() -> None:
+    m = _copy(HOSPITALS, _result("zero_patients_beside_admissions"))
+    (fact,) = said_of(HOSPITALS, m, conditions=["COVID-19 patients in hospital"])
+    assert fact.startswith(
+        "HHS's file lists zero adult COVID-19 patients for 364 hospital-weeks that also report"
+    )
+    assert said_of(HOSPITALS, m, conditions=["Influenza patients in hospital"]) == []
+    by_label = {s.condition: s for s in HOSPITALS.semantic.series}
+    assert said_of(HOSPITALS, m, series=[by_label["COVID-19 patients in hospital"]]) == [fact]
+    assert said_of(HOSPITALS, m, series=[by_label["Influenza hospital admissions"]]) == []
+    assert said_of(HOSPITALS, m) == [fact]  # a question put to the whole table
+
+
+def test_a_finding_no_series_reads_is_said_of_the_whole_table_only() -> None:
+    ds = REAL.get("cdc_nndss_weekly")
+    m = _copy(ds, _result("sort_order_eleven_digits", n=420))
+    assert said_of(ds, m, conditions=["Legionellosis"]) == []
+    assert "420 rows" in said_of(ds, m)[0] and "420 rows" in every_finding(ds, m)[0]
+
+
+def test_the_sources_description_lists_what_its_copy_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for broken in (True, False):
+        (tmp_path / str(broken)).mkdir()
+        with monkeypatch.context() as patch:
+            reg, engine = _built(tmp_path / str(broken), patch, broken=broken)
+            text = tools.describe_dataset(reg, "toy_weekly", engine)
+        assert ("differs from how the source describes itself:\n- Differs from this" in text) is broken
+
+
+def test_a_check_with_nothing_to_look_at_is_in_the_sources_description_only() -> None:
+    m = _copy(HOSPITALS, _result("zero_patients_beside_admissions", "not_evaluated", None, column="city"))
+    assert said_of(HOSPITALS, m) == []
+    assert every_finding(HOSPITALS, m) == [
+        "No row has a value in city to compare with this: What the contract says."
+    ]
+
+
+def test_a_check_of_the_table_made_here_is_never_put_on_the_publisher() -> None:
+    m = _copy(
+        HOSPITALS,
+        _result("fct_x_rows_match_int_x", "fail", 3, checks="Rows the answer table has more or fewer"),
+    )
+    assert said_of(HOSPITALS, m) == ["Rows the answer table has more or fewer: 3."]
+
+
+def test_a_hub_copy_is_read_from_its_loads_results() -> None:
+    m = SimpleNamespace(
+        notes=["A data check on this source gave a warning: old words.", "The access policy."],
+        quality={"tool": None, "results": [], LOAD_RESULTS: [_result("zero_patients_beside_admissions")]},
+    )
+    assert other_notes(m) == ["The access policy."]
+    assert len(said_of(HOSPITALS, m)) == 1
+
+
+def test_every_declared_finding_speaks_of_the_data_alone() -> None:
+    said = [f.says for ds in REAL for f in ds.semantic.data_findings]
+    assert said and not [s for s in said if re.search(r"check|warn|fail|judge|registry", s, re.IGNORECASE)]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"says": "No count."},
+        {"says": "{n} rows"},
+        {"says": "{n} rows.", "in_series": False, "metrics": ["m"]},
+    ],
+)
+def test_a_finding_needs_one_counted_sentence(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="data_findings"):
+        DataFinding(rule="r", **bad)
+
+
+@pytest.mark.parametrize("wrong", [{"rule": "no_such_rule"}, {"metrics": ["no_such_metric"]}])
+def test_a_finding_names_only_what_the_source_has(wrong: dict[str, Any]) -> None:
+    f = DataFinding(**{"rule": "zero_patients_beside_admissions", "says": "{n} rows.", **wrong})
+    model = HOSPITALS.semantic.model_copy(update={"data_findings": [f]})
+    with pytest.raises(RegistryError, match="no_such"):
+        _check_data_findings(HOSPITALS.id, HOSPITALS.contract, model)

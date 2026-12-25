@@ -61,8 +61,8 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     _subgroup_phrase,
-    copy_notes,
     elsewhere,
+    finding_notes,
     in_percent,
     is_share,
     message,
@@ -444,13 +444,17 @@ def _flags(p: Point, ds: Dataset) -> str:
 
 
 def _source_notes(
-    engine: Engine, used: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+    engine: Engine,
+    used: Sequence[Dataset],
+    conditions: Mapping[str, Iterable[str]] | None = None,
+    reads: Sequence[Read] = (),
 ) -> list[str]:
     notes: list[str] = []
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
-        notes += copy_notes(ds, m, checks_only=True)
+        read_here = [r.series for r in reads if r.ds.id == ds.id]
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()), series=read_here or None)
         # Every general caveat, never the first few (#289), and every caveat about the conditions this source
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
@@ -520,7 +524,13 @@ class _Run:
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
     ) -> list[str]:
         """An answer's notes in order: the publisher's advice first, then the method, then the sources."""
-        return [*advice, *notes, *prior, *self.notes, *_source_notes(engine, self.used, self.conditions)]
+        return [
+            *advice,
+            *notes,
+            *prior,
+            *self.notes,
+            *_source_notes(engine, self.used, self.conditions, self.reads),
+        ]
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
@@ -791,7 +801,7 @@ def add_own_rates(
         + more
         + ". These are the publisher's figures, not worked out here."
     )
-    out.notes[:] = dict.fromkeys([*out.notes, *_source_notes(engine, run.used, run.conditions)])
+    out.notes[:] = dict.fromkeys([*out.notes, *_source_notes(engine, run.used, run.conditions, run.reads)])
 
 
 # ---------------------------------------------------------------------------------- compare_rates

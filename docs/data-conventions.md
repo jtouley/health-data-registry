@@ -28,8 +28,8 @@ what it leaves out.
   - "weekly counts undercount the year; CDC's year-to-date figure: N";
   - "catchment area only; the state population overstates the denominator";
   - "screening detections, not incidence".
-- **Every such note names where it comes from:** a rule in the source's contract, the result of a data check,
-  or a recorded finding.
+- **Every such note names where it comes from:** a rule in the source's contract, the publisher's own
+  file, or a recorded finding.
 - **Gaps are data.** What is missing, suppressed or covers only part of a place is something you can ask about,
   for example for a paper on gaps in surveillance data.
 - **Published uncertainty ranges always come back.**
@@ -303,6 +303,14 @@ covers (neither: every series). `beside_source` says it only when the answer als
 `said_with_synonyms` names condition synonyms whose own note says it: `get_series` leaves it out when it carries that
 note. A name that doesn't exist fails the load. `query_sql` runs a query as written and carries no constraint.
 
+## What the data checks found in a file
+
+Each contract's rules run on every copy. What they find is said as a fact about the publisher's data, never as a
+check that failed or warned. The semantic model's `data_findings` holds the sentence for a rule (`says`, with `{n}` for
+the count, true whatever the count is) and the figures it is about: `metrics` or `conditions` of its series (neither:
+every series), or `in_series: false` when no series reads them, so only `query_sql` says it. A rule with no sentence is
+said in general words. `describe_dataset` lists every finding in the loaded copy, a column with no values included.
+
 ## Using it with GBD
 
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
@@ -370,10 +378,11 @@ Every fact that changes a number comes from the source's **contract**, never fro
 - A fact in a contract comes only from the publisher's own documentation, an exact fact about the file's
   structure, or a maintainer's reviewed note. Anything else is written down as an open question, and
   `list_caveats` shows it to you.
-- **Every note that qualifies a number names its source:** the contract rule, the data check result or the
+- **Every note that qualifies a number names its source:** the contract rule, the publisher's file or the
   recorded finding it comes from ([#225](https://github.com/jtouley/health-data-registry/issues/225)).
-- **A copy of the data whose checks never ran is never used.** A check that ran is reported, pass or fail; one
-  that didn't run can't vouch for anything. A failed check adds a note and holds nothing back. See
+- **A copy of the data whose checks never ran is never used.** One that didn't run can't vouch for anything.
+  What a check found is said as a fact about the data and holds nothing back
+  ([What the data checks found](#what-the-data-checks-found-in-a-file)). See
   [Show everything](#show-everything-qualify-dont-decide).
 
 **How every source is read is still a draft:** the project's maintainer hasn't checked how its figures are read

@@ -2,7 +2,8 @@ dataset: cdc_nis_child_coverage
 # 0.2.0: each series is one age's own figure (breakdowns, own_groups), so no other age is answered as it.
 # 0.3.0: covers_ages says whose figures these are; a question naming another age group in words still gets them, with a
 # note (#204).
-version: 0.3.0
+# 0.4.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.4.0
 vaccination_coverage: [vaccination_coverage_by_birth_year]
 covers_ages: {groups: [childhood], said: "children 0-35 months"}
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Birth years and
@@ -163,3 +164,6 @@ breakdowns:
     dimension: group
     own_groups: true
     source: "the contract's dimension column (CDC's 'Dimension'), on rows whose group type is Age"
+data_findings:
+  - rule: interval_text_form
+    says: "CDC's file prints {n} of the 95% confidence intervals as something other than two numbers of zero or more, such as a lower end below zero."

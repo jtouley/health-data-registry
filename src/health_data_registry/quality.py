@@ -295,7 +295,7 @@ def _first_sentence(text: str) -> str:
     return text
 
 
-def _phrase(description: str) -> str:
+def column_phrase(description: str) -> str:
     """A contract column description as a phrase inside a sentence: its first sentence, no closing stop."""
     first = _first_sentence(description.strip()).strip().rstrip(".")
     return first[:1].lower() + first[1:] if first[1:2].islower() else first
@@ -322,7 +322,7 @@ def fill_rate_rules(columns: Sequence[Any]) -> tuple[Rule, ...]:
         Rule(
             id=f"{FILL_RATE_PREFIX}{c.name}",
             kind="library",
-            description=f"No row has a value for {_phrase(c.description)}.",
+            description=f"No row has a value for {column_phrase(c.description)}.",
             dimension="completeness",
             severity="warn",
             comparator="mustBeLessThan",
@@ -455,6 +455,7 @@ def measure(con: duckdb.DuckDBPyConnection, table: str, rule: Rule) -> tuple[flo
     return value, int(value) if counts else None
 
 
+# These are the maintainers' words, kept in the manifest and never said in an answer (data_findings.py is).
 # The words a data check's caveat starts with (failed, warned, not judged), and those a fill-rate caveat ends with:
 # how is_check_note tells a data check's note from a copy's other notes, on every origin's stored text.
 _FAILED = "A data check on this source failed: "
@@ -462,10 +463,6 @@ _WARNED = "A data check on this source gave a warning: "
 _UNJUDGED = "A data check on this source could not be judged: "
 _BLANK = " Answers that need it will be blank: ask for another measure, or check the publisher's page."
 _AS_RELEASED = "The numbers are shown as the publisher released them; compare with the publisher's page before relying on them."
-_USED_AS_RELEASED = (
-    "The publisher's figures were used as released; compare them with the publisher's page before relying on this "
-    "answer."
-)
 
 
 def is_check_note(note: str) -> bool:
@@ -473,10 +470,9 @@ def is_check_note(note: str) -> bool:
     return note.startswith((_FAILED, _WARNED, _UNJUDGED)) or note.endswith(_BLANK)
 
 
-def worked_out(note: str) -> str:
-    """A data check's note as an answer worked out from the publisher's figures says it: its numbers are ours, so it
-    never calls them the publisher's. It rewords the note as stored, so copies already built are covered too."""
-    return note.replace(_AS_RELEASED, _USED_AS_RELEASED)
+def fill_rate_note(checks: str) -> str:
+    """An all-empty column, as an answer says it."""
+    return f"{checks}{_BLANK}"
 
 
 def _judged(r: Mapping[str, Any]) -> bool:
@@ -525,7 +521,8 @@ class QualityReport:
         return not self.results and not self.rule_errors
 
     def caveats(self) -> list[str]:
-        """Plain-words caveats for answers: data failures only (a broken rule is a maintainer's job).
+        """Plain-words notes kept in the manifest: data failures only (a broken rule is a maintainer's job). An
+        answer says the finding itself instead, as a fact about the data (data_findings.said_of).
 
         Each says what was found and what to do next (hard rule 12); the rule's id stays in the manifest.
         """
@@ -541,7 +538,7 @@ class QualityReport:
                 )
                 continue
             if str(r["test"]).startswith(FILL_RATE_PREFIX):
-                out.append(f"{r['checks']}{_BLANK}")
+                out.append(fill_rate_note(str(r["checks"])))
                 continue
             lead = _FAILED if r["status"] == "fail" else _WARNED
             out.append(

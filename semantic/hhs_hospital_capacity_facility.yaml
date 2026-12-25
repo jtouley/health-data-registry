@@ -1,7 +1,8 @@
 dataset: hhs_hospital_capacity_facility
 # 0.1.0: first draft. Every figure is read from its one published cell, for one hospital and week; nothing is added
 # or averaged here. Averages per day and weekly totals are separate measures with their own units.
-version: 0.1.0
+# 0.2.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.2.0
 dimensions:
   - {name: week, column: week_start, type: time, grain: week, non_additive: true, non_additive_reason: "the patient and bed figures are averages per day of who was in hospital, and the same patient can be in hospital in more than one week", description: "The first day (a Sunday) of the seven-day reporting week."}
   - {name: hospital, column: hospital_name, type: categorical, non_additive: true, non_additive_reason: "figures under four are hidden for each hospital, so adding hospitals leaves some patients out", description: "The hospital, by the name HHS wrote, in capitals, such as SINAI-GRACE HOSPITAL."}
@@ -160,3 +161,7 @@ series:
     time_dimension: week
     case_status: "laboratory-confirmed"
     asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "hospitalised", "admission", "admissions", "admitted"]
+data_findings:
+  - rule: zero_patients_beside_admissions
+    metrics: [hospital_adult_covid_patients_avg]
+    says: "HHS's file lists zero adult COVID-19 patients for {n} hospital-weeks that also report adult COVID-19 admissions, so a zero there may be a figure the hospital did not send."
