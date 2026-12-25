@@ -15,9 +15,9 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import live, tools
+from health_data_registry import analysis, live, tools
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import COUNT_KINDS, Registry, load_registry
 from health_data_registry.store import RawFetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -213,9 +213,36 @@ def test_a_phrase_reaches_what_it_names_and_nothing_else(
     assert sorted(found) == sources
 
 
-def test_malaria_deaths_can_be_asked_for_by_measure(who_registry: Registry) -> None:
-    found = {ds.id for ds, _ in tools.series_for(who_registry, "malaria", measure="deaths")}
-    assert "who_gho_malaria_deaths" in found
+def test_only_a_reported_count_is_typed_as_a_count(who_registry: Registry) -> None:
+    """A count gets an interval worked out from the number of events, which would stand in for WHO's own range on a
+    modelled figure. Measles cases are the one reported count of cases or deaths."""
+    counts = {
+        ds.id
+        for ds in who_registry
+        if ds.id.startswith("who_gho_") and any(m.kind in COUNT_KINDS for m in ds.semantic.measures)
+    }
+    assert counts == {"who_gho_measles_cases"}
+
+
+def test_malaria_deaths_keep_whos_own_range_in_a_rate_question(
+    who_registry: Registry, tmp_path: Path
+) -> None:
+    ds = "who_gho_malaria_deaths"
+    rows = _synthetic(ds)
+    eng = _engine(who_registry, tmp_path / "lake", ds, rows)
+    mine = next(r for r in rows if r["SpatialDim"] == "AAA" and r["Low"] is not None)
+    out = analysis.get_rate(
+        who_registry,
+        eng,
+        condition=who_registry.get(ds).semantic.series[0].condition,
+        year=int(mine["TimeDim"]),
+        locations=["AAA"],
+        source_id=ds,
+        fmt="json",
+    )
+    assert isinstance(out, dict), out
+    (got,) = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert (float(got["lower_95"]), float(got["upper_95"])) == (float(mine["Low"]), float(mine["High"]))
 
 
 def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Registry) -> None:
