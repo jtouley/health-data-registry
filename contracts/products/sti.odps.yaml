@@ -8,7 +8,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: sti
 name: Sexually transmitted infections (and mpox)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -47,12 +47,25 @@ outputPorts:
       - {property: firstPort, value: true}
   - name: sti_us_annual
     description: >-
-      Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and
-      secondary syphilis for men, women and in total, and syphilis cases by stage among women and among men, in the
-      United States by year, 2015 to 2024, 2024 provisional (CDC STI Surveillance).
+      Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, one row per infection and
+      year, 2015 to 2024, 2024 provisional (CDC STI Surveillance).
     type: tables
-    version: 0.3.1
+    version: 0.4.0
     contractId: sti_us_annual
+  - name: sti_us_rates_by_sex
+    description: >-
+      CDC's rates per 100,000 of chlamydia, gonorrhea and primary and secondary syphilis for men, women and in total,
+      in the United States by year, 2015 to 2024, 2024 provisional (CDC STI Surveillance).
+    type: tables
+    version: 0.1.0
+    contractId: sti_us_rates_by_sex
+  - name: sti_us_syphilis_stage_cases
+    description: >-
+      Reported syphilis cases of each stage among women and among men in the United States by year, 2015 to 2024, 2024
+      provisional (CDC STI Surveillance).
+    type: tables
+    version: 0.1.0
+    contractId: sti_us_syphilis_stage_cases
 customProperties:
   - property: question
     value: "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
