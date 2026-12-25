@@ -156,8 +156,13 @@ def test_only_what_the_new_source_did_to_others_is_reported() -> None:
 def test_an_answer_too_long_to_read_whole_is_never_reported_as_a_change() -> None:
     columns = ["source_id", "location", "year", "value"]
     before = check.summarise({"columns": columns, "rows": [["old", "Michigan", 2024, 3]]}, ["new"])
-    part = check.summarise({"columns": columns, "rows": [], "cut": True}, ["new"])
+    part = check.summarise({"columns": columns, "rows": [["old", "Ohio", 2024, 5]], "cut": True}, ["new"])
     assert [c.split(":")[0] for c in check.answer_changes(before, part, ["new"])] == ["NOT COMPARED"]
+    ahead = check.summarise(
+        {"columns": columns, "rows": [["new", "Michigan", 2025, 4]], "cut": True}, ["new"]
+    )
+    said = [c.split(":")[0] for c in check.answer_changes(before, ahead, ["new"])]
+    assert said == ["NOT COMPARED", "CHANGED"]  # which source comes first is on page 1
 
 
 def test_a_refusal_is_shown_with_its_note() -> None:

@@ -55,6 +55,8 @@ CATALOG_CASES: tuple[str, ...] = (
     "tests/test_transform_gen.py::xlsx_adapters_number_format",
     "tests/test_vocab_routing.py::test_real_catalogs_list_every_named_series_condition",
     "tests/test_vocab_routing.py::test_every_real_catalogued_label_compiles_with_its_aggregation_rule",
+    "tests/test_eval_numbers.py::test_separate_subareas_match_the_contracts_partial_places",
+    "tests/test_covers_ages.py::test_childhood_mmr_reaches_the_childhood_survey",
 )
 # Settings of yours that would change what a step reads. Without a pin, dbt reads the load LATEST names, and its
 # settings stay the same between runs, so it parses only what changed.
@@ -547,7 +549,7 @@ def declared_questions(ds: Dataset) -> list[str]:
 def summarise(out: Any, new: Sequence[str]) -> dict[str, Any]:
     """A get_series answer as rows of (source, place, period, value), its sources in order, and one note."""
     if not isinstance(out, Mapping):
-        return {"rows": [], "sources": [], "note": str(out)[:300], "refused": None}
+        return {"rows": [], "sources": [], "note": str(out)[:300], "refused": None, "cut": False}
     at = {c: i for i, c in enumerate(out.get("columns") or [])}
     rows = [
         [r[at["source_id"]], r[at["location"]], r[at["year"]], r[at["value"]]] for r in out.get("rows") or []
@@ -600,12 +602,12 @@ def held_but_not_returned(
 
 def answer_changes(before: Mapping[str, Any], after: Mapping[str, Any], new: Sequence[str]) -> list[str]:
     """What the new sources changed beside their own rows."""
-    if before.get("cut") or after.get("cut"):
-        return [
-            f"NOT COMPARED: the answer is longer than {MAX_PAGES} pages; the questions by place are compared"
-        ]
     changes = []
-    if (old := before["rows"]) != [r for r in after["rows"] if r[0] not in new]:
+    if before.get("cut") or after.get("cut"):  # the first source is on page 1; the rows need every page
+        changes.append(
+            f"NOT COMPARED: the answer is longer than {MAX_PAGES} pages; its rows are compared by place"
+        )
+    elif (old := before["rows"]) != [r for r in after["rows"] if r[0] not in new]:
         changes.append(f"CHANGED: another source's rows differ (was {len(old)} row(s))")
     was, now = before["sources"][:1], after["sources"][:1]
     if was and was != now:
@@ -742,11 +744,11 @@ def _ask_series(
     named: set[str] = set()
     answered = False
     for condition in conditions:
-        _ask(pair, ds, condition, [], ids)
+        now = _ask(pair, ds, condition, [], ids)
         # Asked of this source alone: with others, its rows may be on a page past the last one read.
         answer = summarise(every_page(*pair[-1], condition, [], ds.id), ids)
         named.update(str(r[1]) for r in answer["rows"] if r[0] == ds.id)
-        answered = answered or ds.id in answer["sources"]
+        answered = answered or ds.id in (answer if now["cut"] else now)["sources"]
     held = held_places([(label, key) for label in named if (key := place_key(ds, label))])
     for condition, places in place_questions(conditions, held):
         if places:
