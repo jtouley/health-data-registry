@@ -1710,7 +1710,7 @@ def _context_fields(context: Context | None) -> dict[str, Any]:
     if context is None:
         return {}
     constraints = [
-        {"id": c.id, "constraint": c.text, "sources": list(c.sources)} for c in context.constraints
+        {"id": c.id or None, "constraint": c.text, "sources": list(c.sources)} for c in context.constraints
     ]
     asked = [{"question": v.question, "answer": v.answer} for v in context.verified]
     said = list(context.instructions)
@@ -1728,10 +1728,15 @@ def _context_lines(context: Context | None) -> list[str]:
     questions: list[str] = []
     for v in context.verified:
         questions += [f"- {v.question}", *([f"  {v.answer}"] if v.answer else [])]
-    queries = (
-        " (run a query shown under one with query_sql)" if any(v.answer for v in context.verified) else ""
+    # A stored query reads what its question asks and no more; get_series also gives a later figure the publisher
+    # printed for the same year (hard rule 2: both are shown).
+    examples = (
+        " (each query under one is a checked example for query_sql; for a count or rate by place and year, ask "
+        "get_series first: it also gives any later figure the publisher printed for the same year)"
+        if any(v.answer for v in context.verified)
+        else ""
     )
-    asked_heading = f"Questions this source can answer{queries}:"
+    asked_heading = f"Questions this source can answer{examples}:"
     sections = (
         ("How to use this source:", list(context.instructions)),
         ("What not to do with these figures:", constraints),
@@ -5623,6 +5628,7 @@ def get_aligned_with_gbd(
         str, tuple[list[str], list[str]]
     ] = {}  # call -> (the rows it sits beside, why it is background)
     skipped: set[str] = set()
+    answered: list[Read] = []
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
@@ -5773,6 +5779,7 @@ def get_aligned_with_gbd(
                 notes.append(no_rows_note(engine, ds, s, unmatched))
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
+                answered.append(Read(ds, s, frozenset()))
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
@@ -5866,6 +5873,8 @@ def get_aligned_with_gbd(
                     f"above says why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    # The contract constraints declared to travel with these series, as in get_series.
+    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
     if context:
         extra["gbd_context"] = [
             f"Background only, not a counterpart to {_listed(list(dict.fromkeys(beside)))}. "

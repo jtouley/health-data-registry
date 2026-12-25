@@ -2505,13 +2505,20 @@ def _context_block(block: Any, where: str) -> Mapping[str, Any]:
 
 
 def _context(blocks: Iterable[Any], where: str) -> Context | None:
-    """The `context` blocks as one, in the order given."""
+    """The `context` blocks as one, in the order given: the contract's, then its table's. As ODCS merges them, a
+    question both levels ask keeps the later (the table's) answer. A constraint is named by its id, so no two share
+    one."""
     read = [_context_block(b, where) for b in blocks]
+    constraints = tuple(_constraint(c, where) for b in read for c in b.get("constraints") or [])
+    ids = [c.id for c in constraints if c.id]
+    if repeated := sorted({i for i in ids if ids.count(i) > 1}):
+        raise RegistryError(f"{where}: two context constraints have the id {repeated[0]!r}")
+    asked = (_verified(v, where) for b in read for v in b.get("verifiedStatements") or [])
     said = (str(b.get("instructions") or "").strip() for b in read)
     context = Context(
         instructions=tuple(text for text in said if text),
-        constraints=tuple(_constraint(c, where) for b in read for c in b.get("constraints") or []),
-        verified=tuple(_verified(v, where) for b in read for v in b.get("verifiedStatements") or []),
+        constraints=constraints,
+        verified=tuple({v.question: v for v in asked}.values()),
     )
     return context if context != Context() else None
 
@@ -3333,7 +3340,7 @@ def _covers(series: Sequence[str], conditions: Sequence[str], s: Series) -> bool
 
 
 class ConstraintNote(_Strict):
-    """A contract constraint (`context.constraints`) that travels with the analysis and series answers about these
+    """A contract constraint (`context.constraints`) that travels with the answers that give figures of these
     series (publisher_advice.py). One no model declares is in describe_dataset only."""
 
     constraint: str  # its id in the source's contract

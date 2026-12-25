@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, tools
+from health_data_registry import analysis, revisions, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import (
     ConstraintNote,
@@ -169,7 +169,9 @@ def test_describe_adds_the_context_and_changes_nothing_else() -> None:
     )
     assert "\n\nWhat not to do with these figures:\n- Do not " in section
     assert "(source: https://ndc.services.cdc.gov/)" in section
-    heading = "Questions this source can answer (run a query shown under one with query_sql):"
+    (heading,) = [x for x in section.splitlines() if x.startswith("Questions this source can answer")]
+    # A stored query gives one figure a year; get_series also gives CDC's later one.
+    assert "ask get_series first" in heading and "query_sql" in heading
     assert f"\n\n{heading}\n- How many" in section
     assert f"  {ANSWERS[ds_id][0]}" in section.splitlines()
 
@@ -190,6 +192,31 @@ def test_a_context_given_as_a_string_is_instructions_alone() -> None:
         "constraints": [],
         "verified_questions": [],
     }
+
+
+def _two_levels(contract_level: dict[str, Any], table_level: dict[str, Any]) -> Context | None:
+    ds = REGISTRY.get("cdc_nndss_weekly")
+    schema = {**ds.contract.raw["schema"][0], "context": table_level}
+    doc = {**ds.contract.raw, "context": contract_level, "schema": [schema]}
+    return parse_contract(doc, expected_id=ds.id).context
+
+
+def test_a_question_asked_at_both_levels_keeps_the_tables_answer() -> None:
+    asked = [{"question": "Which areas?", "answer": a} for a in ("SELECT 1", "SELECT 2")]
+    context = _two_levels({"verifiedStatements": asked[:1]}, {"verifiedStatements": asked[1:]})
+    assert context is not None
+    assert [(v.question, v.answer) for v in context.verified] == [("Which areas?", "SELECT 2")]
+
+
+def test_two_constraints_with_one_id_fail_the_load() -> None:
+    first, second = ({"id": "same", "constraint": f"Do not {x}."} for x in ("add weeks", "add areas"))
+    with pytest.raises(RegistryError, match="two context constraints have the id 'same'"):
+        _two_levels({"constraints": [first]}, {"constraints": [second]})
+    unnamed = _two_levels(
+        *({"constraints": [{"constraint": c["constraint"]}]} for c in (first, second))
+    )  # an id is optional
+    assert unnamed is not None and len(unnamed.constraints) == 2
+    assert [c["id"] for c in tools._context_fields(unnamed)["context"]["constraints"]] == [None, None]
 
 
 def test_a_verified_question_with_no_answer_is_given_alone() -> None:
@@ -297,8 +324,18 @@ def _compare(e: Engine, condition: str, **ask: Any) -> Any:
     )  # fmt: skip
 
 
+def _aligned(e: Engine, condition: str, **ask: Any) -> Any:
+    return tools.get_aligned_with_gbd(
+        e.registry, e, condition=condition, locations=["Michigan"], fmt="json", **ask
+    )
+
+
+def _publications(e: Engine, condition: str, **ask: Any) -> Any:
+    return revisions.compare_publications(e.registry, e, condition=condition, year=2023, fmt="json", **ask)
+
+
 Ask = Callable[..., Any]
-ASKS: tuple[Ask, ...] = (_series, _rate, _trend, _compare)
+ASKS: tuple[Ask, ...] = (_series, _rate, _trend, _compare, _aligned, _publications)
 
 
 def _constraint_notes(out: Any) -> list[str]:
@@ -313,7 +350,7 @@ def test_a_legionellosis_answer_carries_the_constraint_once(ask: Ask, nndss: Eng
 
 
 # C. auris has no trend here: CDC's case status changed in 2023, so too few of these years are one series.
-OTHERS = [(ask, "Tuberculosis") for ask in ASKS] + [(ask, CAURIS) for ask in (_series, _rate, _compare)]
+OTHERS = [(ask, "Tuberculosis") for ask in ASKS] + [(ask, CAURIS) for ask in ASKS if ask is not _trend]
 
 
 @pytest.mark.parametrize(("ask", "condition"), OTHERS)
@@ -337,11 +374,11 @@ def test_a_synonym_note_that_does_not_say_it_keeps_the_constraint(nndss: Engine)
     assert any(n.startswith("cdc_nndss_weekly: 'Legionella' is read as") for n in out["notes"])
 
 
-@pytest.mark.parametrize("ask", [_rate, _trend, _compare])
-def test_an_analysis_answer_has_no_synonym_note_so_keeps_the_constraint(ask: Ask, nndss: Engine) -> None:
+@pytest.mark.parametrize("ask", [ask for ask in ASKS if ask is not _series])
+def test_every_other_answer_has_no_synonym_note_so_keeps_the_constraint(ask: Ask, nndss: Engine) -> None:
     out = ask(nndss, LEGIONNAIRES)
     assert out["rows"] and out["notes"].count(BROADER) == 1
-    assert not any("is read as" in n for n in out["notes"])
+    assert not any(f"'{LEGIONNAIRES}' is read as" in n for n in out["notes"])
 
 
 @pytest.mark.parametrize("condition", [LEGIONELLOSIS, "Tuberculosis"])
