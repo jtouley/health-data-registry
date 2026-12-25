@@ -24,7 +24,7 @@ our own.
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
 | [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; an intent comment before each decrypting job and one comment per run that reached the decrypt step, on the issue "Sealed TEST use log" (pinned as `USE_LOG_ISSUE` in `eval/sealed_run.py`) |
-| [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher; never prints a key ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
+| [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher, and that the Hugging Face token its jobs get can reach their datasets, changing nothing; never prints a key or a dataset name ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
 | [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Manual mutation tests](README.md#manual-mutation-tests)) | By hand only, on main (no schedule; another branch fails the run) | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
 | [`live-checks.yml`](../../.github/workflows/live-checks.yml) | The live publisher checks (`make test-network`), each failed check retried once ([Nightly live checks](#nightly-live-checks-live-checksyml)) | Daily 04:13, and by hand | One tracking issue while any check fails (label `live-checks-failing`), closed on the next green run |
 | [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) | Labels a new issue `needs-triage` unless it already has a type, an area and a priority label, and applies the `type: ...` and `area: ...` an issue form's dropdowns chose (only the options that form offers, one of each; never `type: security`, a priority or a status from an issue's text). Issues another workflow opens with `GITHUB_TOKEN` never start it | When an issue is opened, except by a workflow | Labels on that issue. A failed run leaves the issue unlabelled and fails visibly (`::error::`); re-run it from the Actions tab |
@@ -701,23 +701,51 @@ Sources: GitHub Docs, "Actions limits", "Events that trigger workflows" (schedul
 
 A repository secret can be read by any workflow run on any branch by someone with write access, so the two
 jobs that write public things, and the crawl key check, read their secrets from a GitHub **environment** whose
-deployment rule GitHub enforces, even if a workflow file is edited. Under Settings → Environments, the
-maintainer creates:
+deployment rule GitHub enforces, even if a workflow file is edited. The crawl, sitemap and dashboard jobs that
+hold a Hugging Face token are moving into one too (`crawl`; the dashboard scan first). Under
+Settings → Environments, the maintainer creates:
 
 | Environment | Used by | Deployment branches and tags | Secrets to move into it |
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
-| `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
+| `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_CRAWL_TOKEN`) for the hand-off bucket and the release gate's dataset, which the publish job reads and writes; `HF_PUBLISH_TOKEN`, if set, is used for the upload to the public dataset only |
 | `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
-| `crawl` | `check-crawl-keys.yml` check | Selected branches only: `main` (required: the workflow's own main-only check is only an early refusal) | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY` |
+| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
 
-Required reviewers can be added to any of them; a run then waits for approval, so it may look stuck until
-someone approves it. Until the environments exist, GitHub creates them on the first run
+Required reviewers can be added to any of them but `crawl` (and `eval`, above); a run then waits for approval, so
+it may look stuck until someone approves it. Until the environments exist, GitHub creates them on the first run
 with no rules and the jobs read the repository secrets, so the workflows' own checks (`verify`, `main` only)
-are the only guard; they stay as defence in depth after. Once both environments hold the token, the crawl
-workflows still need a repository-level `HF_CRAWL_TOKEN` (or `HF_TOKEN`) limited to the private and ops
-datasets.
+are the only guard; they stay as defence in depth after.
+
+An environment's secret is used instead of a repository secret of the same name, so an older, narrower `HF_TOKEN`
+in `crawl` would fail every job that moves there. Until `crawl` has one, the repository secret is used. So the jobs
+move in this order:
+
+1. After the change that adds the check merges, the maintainer runs "Check crawl API keys" on `main`, and confirms
+   that `crawl` allows `main` only and has no required reviewer and no wait timer.
+2. The maintainer creates a new Hugging Face token for `crawl`, with read and write access to the private and ops
+   datasets and nothing else, saves it there, and runs the check again. It must not be a copy of the repository's
+   token, which step 7 revokes. The jobs read `HF_CRAWL_TOKEN` first, so if the repository has one,
+   `crawl` needs its own `HF_CRAWL_TOKEN`: an `HF_TOKEN` there would not replace it. A dataset no run has created
+   yet also reads as "not found or no access"; create it private on Hugging Face instead of changing the token.
+   In `crawl-doi.yml`'s count that is the DOI crawl's state datasets (`ops-ingest-<conference>-abstracts`), which
+   its first run creates if its token may create datasets. A blocked source's store is not checked.
+3. The next dashboard scan on `main` writes with the token from `crawl`.
+4. The other crawl, sitemap and dashboard jobs move.
+5. `refresh.yml`'s `fetch`, `last-good`, `raw`, `notes`, `transform` and `clear` jobs move last. The check tests
+   their one dataset (the raw archive), but **not** the private hand-off bucket (`ops-refresh-handoff`), which
+   these jobs also need. `transform` reads `HF_HANDOFF_READ_TOKEN` first, so if the repository has one, it moves
+   into `crawl` with the job (and into `hub-publish`, whose publish job reads it too).
+6. A full refresh passes on `main`.
+7. Only then, the maintainer deletes the repository-level `HF_TOKEN` (and `HF_CRAWL_TOKEN`, if there is one), after
+   checking that nothing else reads it. `refresh.yml`'s publish job runs in `hub-publish`, and only its upload step
+   reads `HF_PUBLISH_TOKEN`: its other steps read `HF_CRAWL_TOKEN`, else `HF_TOKEN`. So `hub-publish` needs one of
+   those, able to read and write `ops-refresh-handoff` and `ops-release-gate`, and `HF_PUBLISH_TOKEN` or `HF_TOKEN`
+   for the public dataset. The check does **not** test `hub-publish`'s token. `deploy-space.yml` uses `space`,
+   which holds its own token. The same goes for a repository-level `HF_HANDOFF_READ_TOKEN`. Then the maintainer
+   **revokes the old tokens on Hugging Face**: deleting a GitHub secret leaves the token itself working, and any
+   branch's workflow could have read it. `hub-publish` and `space` must hold other tokens by then.
 
 ### Secrets and variables
 
@@ -730,7 +758,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
 | `HF_HANDOFF_READ_TOKEN` (optional) | Read-only token for the step in `refresh.yml` transform that takes the lake from the hand-off bucket | Read the ops bucket |
-| `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
+| `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish's upload step | Write to `jtouley/health-data-registry` |
 | `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `fill-dashboards.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 
