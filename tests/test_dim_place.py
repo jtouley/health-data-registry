@@ -12,9 +12,9 @@ import duckdb
 import jinja2
 import pytest
 
-from health_data_registry import geo
+from health_data_registry import geo, tools
 from health_data_registry import transform_gen as tg
-from health_data_registry.registry import load_registry
+from health_data_registry.registry import label_key, load_registry
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -251,3 +251,71 @@ def test_a_fixed_place_never_keys_a_row_about_a_part_of_it() -> None:
             sql = tg.mart_sql(contract, str(_path), registry)
             assert re.search(r"case when .+ then 'US-[^']+' end as \"place_key\"", sql), source
     assert set(checked.values()) == {tg.NO_PLACE_KEY, tg.PLACE_KEY_WHERE}  # both kinds are in the repo today
+
+
+@pytest.mark.parametrize(
+    ("label", "key"),
+    [
+        ("US Virgin Islands", "US-78"),
+        ("U.S. VIRGIN ISLANDS", "US-78"),
+        ("Commonwealth of the Northern Mariana Islands", "US-69"),
+        ("Commonwealth of Northern Mariana Islands", "US-69"),
+        (
+            "Virgin Islands",
+            None,
+        ),  # which ones is said, if at all, in the contract of the source that prints it
+    ],
+)
+def test_a_territorys_other_official_name_is_keyed_and_no_question_reads_it(
+    label: str, key: str | None
+) -> None:
+    # #1151: the Census Bureau prints both names for each code.
+    aliases = {label_key(a): k for a, k in geo.label_aliases().items()}
+    assert aliases.get(label_key(label)) == key
+    assert geo.place(label) is None
+
+
+def test_a_territorys_alias_is_refused_for_questions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    text = (REPO / geo.PLACE_CONTRACT).read_text(encoding="utf-8")
+    allowed = "{alias: u.s. virgin islands, key: US-78, readIn: [labels]}"
+    assert allowed in text
+    path = tmp_path / geo.PLACE_CONTRACT
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        text.replace(allowed, allowed.replace("[labels]", "[labels, questions]")), encoding="utf-8"
+    )
+    monkeypatch.setenv("HDR_REGISTRY", str(tmp_path))
+    geo._load.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="for labels only, another territory"):
+            geo.label_aliases()
+    finally:
+        monkeypatch.undo()
+        geo._load.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("source", "label", "asked", "same"),
+    [
+        ("cdc_nndss_weekly", "U.S. VIRGIN ISLANDS", "United States Virgin Islands", True),
+        ("cdc_nndss_weekly", "Commonwealth of Northern Mariana Islands", "Northern Mariana Islands", True),
+        ("cdc_fluview_ilinet", "Virgin Islands", "U.S. Virgin Islands", True),
+        (
+            "cdc_fluview_ilinet",
+            "Commonwealth of the Northern Mariana Islands",
+            "Northern Mariana Islands",
+            True,
+        ),
+        ("cdc_sti_state_rates", "US Virgin Islands", "Virgin Islands", False),  # which ones isn't guessed
+        ("cdc_fluview_ilinet", "Virgin Islands", "British Virgin Islands", False),
+        ("cdc_fluview_ilinet", "Virginia", "U.S. Virgin Islands", False),
+    ],
+)
+def test_a_question_finds_a_territory_by_any_of_its_official_names(
+    source: str, label: str, asked: str, same: bool
+) -> None:
+    ds = load_registry(REPO).get(source)
+    series = next(s for s in ds.semantic.series if s.location_dimension)
+    column = ds.contract.column(ds.semantic.dimension(str(series.location_dimension)).column)
+    key = tools._place_key(column)
+    assert (key(label) == key(asked)) is same

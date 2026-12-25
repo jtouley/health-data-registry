@@ -45,7 +45,9 @@ models:
   - name: reporting_area_printed_under
     data_type: varchar
     description: The heading row the publisher printed the reporting_area under in the chosen row, as a key (the
-      contract's printedUnder); empty when none comes before it.
+      contract's printedUnder); empty when none comes before it. In a table the contract lists as printed out of
+      heading order (outOfOrder), a row that is no heading takes instead the one heading its own label has in the
+      other tables, and none if it has two or more, or none, there.
   - name: condition_key
     data_type: varchar
     description: 'The condition as the key both tables are matched on (label of int_cdc_nndss_weekly): one row per

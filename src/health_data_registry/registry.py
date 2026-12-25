@@ -1247,6 +1247,17 @@ class Excerpt:
 
 
 @dataclass(frozen=True)
+class PrintedUnder:
+    """customProperties.printedUnder (Column.printed_under). out_of_order: the printed tables whose row order isn't
+    heading order, each as (column, value) pairs over columns of within."""
+
+    heading: str
+    order_by: str
+    within: tuple[str, ...]
+    out_of_order: tuple[tuple[tuple[str, int | str], ...], ...] = ()
+
+
+@dataclass(frozen=True)
 class Column:
     name: str
     physical_type: str
@@ -1351,8 +1362,9 @@ class Column:
     # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
     # structural fact of the table's printed order. (heading column, order column, columns one printed table is
     # within): the heading a row is printed under is the nearest row at or before it, in that order and within
-    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
-    printed_under: tuple[str, str, tuple[str, ...]] | None = None
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under. In a table
+    # listed outOfOrder, a row that is no heading takes the one heading its label has in the other tables.
+    printed_under: PrintedUnder | None = None
     # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
 
@@ -2403,14 +2415,38 @@ def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[
     return spans
 
 
-def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
-    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+def _out_of_order(value: Any, within: list[str], where: str) -> tuple[tuple[tuple[str, int | str], ...], ...]:
+    """printedUnder's outOfOrder: a non-empty list of printed tables, each once, all naming the same columns."""
+    words = (
+        f"{where}: printedUnder's outOfOrder lists the printed tables whose rows aren't in heading order, each "
+        "once, naming the same columns of within with the number or text each has there, such as "
+        "{year: 2023, week: 12}"
+    )
+    if not isinstance(value, list) or not value or not all(isinstance(t, Mapping) and t for t in value):
+        raise RegistryError(words)
+    columns = set(value[0])
+    if not columns <= set(within) or any(set(t) != columns for t in value):
+        raise RegistryError(words)
+    if not all(type(v) in (int, str) for t in value for v in t.values()):
+        raise RegistryError(words)
+    tables = tuple(tuple((n, t[n]) for n in within if n in t) for t in value)
+    if len(set(tables)) != len(tables):
+        raise RegistryError(words)
+    return tables
+
+
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> PrintedUnder | None:
+    """customProperties.printedUnder: {heading, orderBy, within, outOfOrder?}, on a text dimension (a place
+    column)."""
     if value is None:
         return None
     if ptype != "VARCHAR" or role != "dimension":
         raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
-    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
-        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    if not isinstance(value, Mapping) or set(value) - {"outOfOrder"} != {"heading", "orderBy", "within"}:
+        raise RegistryError(
+            f"{where}: printedUnder holds exactly heading, orderBy and within, with outOfOrder beside them if "
+            "it has one"
+        )
     heading, order_by, within = value["heading"], value["orderBy"], value["within"]
     if (
         not isinstance(heading, str)
@@ -2423,20 +2459,27 @@ def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, 
             f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
             "table is within"
         )
-    return heading, order_by, tuple(within)
+    odd = _out_of_order(value["outOfOrder"], within, where) if "outOfOrder" in value else ()
+    return PrintedUnder(heading, order_by, tuple(within), odd)
 
 
 def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
-    names = {c.name for c in cols}
+    types = {c.name: c.physical_type for c in cols}
+    fits = {int: ("BIGINT", "INTEGER"), str: ("VARCHAR",)}
     for c in cols:
-        if c.printed_under is None:
+        if (under := c.printed_under) is None:
             continue
-        heading, order_by, within = c.printed_under
-        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        unknown = [n for n in (under.heading, under.order_by, *under.within) if n not in types]
         if unknown:
             raise RegistryError(
                 f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
             )
+        for name, value in (pair for table in under.out_of_order for pair in table):
+            if types[name] not in fits[type(value)]:
+                raise RegistryError(
+                    f"{contract_id}.{c.name}: printedUnder's outOfOrder gives {name} the value {value!r}, which "
+                    f"a {types[name]} column can't hold"
+                )
 
 
 def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:

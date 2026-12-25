@@ -94,6 +94,7 @@ from health_data_registry.registry import (
     ConformedDimensions,
     Contract,
     Dataset,
+    PrintedUnder,
     Registry,
     RegistryError,
     label_key,
@@ -2287,8 +2288,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "source explains it; empty for a whole place.",
                 )
             )
-        if c.printed_under:
-            heading, order_by, within = c.printed_under
+        if under := c.printed_under:
+            heading, order_by, within = under.heading, under.order_by, under.within
             # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
             # would put every row alone, so every heading would silently come out empty (#563's review). The
             # registry has checked each named column exists.
@@ -2311,7 +2312,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"The heading row the publisher printed this {c.name} row under, as a key (the contract's "
                     f"printedUnder): the nearest row at or before it in {order_by} order, within one "
                     f"{', '.join(within)}, whose {heading} is filled; a heading row is under itself. Empty when "
-                    "no heading row comes before it.",
+                    "no heading row comes before it." + _out_of_order_words(under),
                 )
             )
         if c.flag_codes:
@@ -2348,14 +2349,66 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _out_of_order_words(under: PrintedUnder | None) -> str:
+    """What a heading column's description adds for a source with tables out of heading order."""
+    if under is None or not under.out_of_order:
+        return ""
+    return (
+        " In a table the contract lists as printed out of heading order (outOfOrder), a row that is no heading "
+        "takes instead the one heading its own label has in the other tables, and none if it has two or more, or "
+        "none, there."
+    )
+
+
+def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
+    """A SELECT of `rows`, every row and column, with each printedUnder column that declares outOfOrder read from
+    the other tables' headings in `reach`: both relations already carry derived_columns, whose positional heading
+    is a window, so this is a second step over it. None when no column declares outOfOrder. The intermediate model
+    and compare_publications (revisions.py, over the engine's rows) share it."""
+    derived = {n for n, *_ in derived_columns(contract)}
+    swaps: list[str] = []
+    joins: list[str] = []
+    for c in contract.columns:
+        under = c.printed_under
+        if under is None or not under.out_of_order:
+            continue
+        col = _q(f"{c.name}_printed_under")
+        key = _q(f"{c.name}_key") if f"{c.name}_key" in derived else _key_sql(c.name)
+        tables = " or ".join(
+            "("
+            + " and ".join(f"{_q(n)} = {repr(v) if isinstance(v, int) else _lit(v)}" for n, v in table)
+            + ")"
+            for table in under.out_of_order
+        )
+        odd, u = f"coalesce({tables}, false)", f"_usual_{len(joins)}"
+        heading = f"{u}_heading"
+        learned = _select(
+            f"{key} as {u}_key, min({col}) as {heading}",
+            reach,
+            f"\n  where not {odd}\n  group by all\n  having min({col}) = max({col})",
+        )
+        joins.append("\n".join(["left join (", f"  {learned}", f") as {u} on {u}_key = {key}"]))
+        swaps.append(
+            f"case when {odd} and nullif({_key_sql(under.heading)}, '') is null then {u}_heading "
+            f"else {col} end as {col}"
+        )
+    if not joins:
+        return None
+    body = ",\n  ".join(swaps)
+    return _select(f"_rows.* replace (\n  {body}\n)", f"{rows} as _rows", "\n" + "\n".join(joins))
+
+
 def intermediate_sql(ds: Dataset) -> str:
     derived = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived_columns(ds.contract))
+    select = "\n".join(["select", "  stg.*,", f"  {derived}", f"from {_ref(f'stg_{ds.id}')} as stg", ""])
+    if usual := usual_heading_sql(ds.contract, "printed", "printed"):
+        select = f"with printed as materialized (\n{select})\n{usual}\n"
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
         f"{_live_config(ds)}"
-        f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"
+        f"{select}"
     )
 
 
@@ -3558,7 +3611,7 @@ def _period_columns(
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
                     "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
-                    "that table.",
+                    "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
@@ -3950,7 +4003,7 @@ def publication_pairs(
     places = _place_dimensions(ds)
     cats = [d for d in sem.dimensions if d.type == "categorical"]
     headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
-    order_col = headings[0][1] if headings else None
+    order_col = headings[0].order_by if headings else None
     # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
     # order, so the chosen row never depends on how the engine breaks a tie.
     order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
@@ -3987,7 +4040,8 @@ def publication_pairs(
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
              "(the contract's partialPlaces), in the chosen row; empty otherwise."),
             ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
-             "(the contract's printedUnder); empty when none comes before it."),
+             "(the contract's printedUnder); empty when none comes before it."
+             + _out_of_order_words(contract.column(d.column).printed_under)),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
                 chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))
