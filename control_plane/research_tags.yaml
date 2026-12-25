@@ -24,7 +24,9 @@ tag_rules:
   condition_tags:
     hiv: ['\bhiv\b', '\bpwh\b', '\bplwh\b', 'antiretroviral', '(?-i:\bART\b)', 'human immunodeficiency virus',
           '(?-i:\bAIDS[- ](?:[Dd]efining|[Aa]ssociated|[Rr]elated))', '(?-i:\b[Aa]nd AIDS\b)']
-    hiv_prevention: ['(?-i:\bP[Rr][Ee]P\b)', 'pre-exposure prophylaxis', '(?-i:\bPEP\b)', 'lenacapavir', 'cab-la']
+    # A bare PEP, but not doxy-PEP or doxy PEP (antibiotic STI prophylaxis, tagged stis below); HIV-PEP and nPEP still count.
+    hiv_prevention: ['(?-i:\bP[Rr][Ee]P\b)', 'pre-exposure prophylaxis',
+                     '(?-i:(?:^|[^-A-Za-z ]|(?:[^ Yy]|[^Xx][Yy]) )PEP\b)', '(?-i:\b(?:HIV[- ]|[no])PEP\b)', 'lenacapavir', 'cab-la']
     hepatitis_b: ['hepatitis b', '\bhbv\b']
     hepatitis_c: ['hepatitis c', '\bhcv\b']
     tuberculosis: ['tuberculosis', '(?-i:(?:^|[^0-9\s]|[^0-9]\s)\bTB\b)', 'mycobacterium',
@@ -32,7 +34,9 @@ tag_rules:
     covid19: ['covid', 'sars-cov-2', 'coronavirus[- ](?:disease[- ])?(?:20)?19', '\bmis-c\b[^a-z]']
     mpox: ['\bmpox\b', 'monkeypox']
     syphilis: ['syphilis']
-    stis: ['gonorr', 'chlamydia', 'sexually transmitted', '(?-i:\bSTIs?\b)']
+    stis: ['gonorr', 'chlamydia', 'sexually transmitted', '(?-i:\bSTIs?\b)', '\bdoxy(?:cycline)?[- ]?pep\b',
+           'doxycycline post-?exposure prophylaxis']
+    antimicrobial_stewardship: ['stewardship']
     cryptococcal: ['cryptococ']
     hpv: ['\bhpv\b', 'papillomavirus', 'anal cancer', 'cervical cancer']
     cmv: ['\bcmv\b', 'cytomegalovirus']
