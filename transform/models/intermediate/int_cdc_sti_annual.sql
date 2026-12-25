@@ -3,5 +3,6 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  coalesce((sex = 'Total'), false) AS "is_total_row"
+  coalesce((sex = 'Total'), false) AS "is_total_row",
+  CASE WHEN ends_with(CAST("year" AS VARCHAR), '*') AND CAST("year" AS VARCHAR) <> '*' THEN '''*'' = 2024 data are provisional as of August 14, 2025. (the publisher''s footnote)' END AS "year_period_mark"
 from {{ ref('stg_cdc_sti_annual') }} as stg

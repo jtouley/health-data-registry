@@ -1,0 +1,60 @@
+"""#537: a generic series template names the catalog labels it serves (labels / except_labels), so a question about
+one label binds only the templates that can answer it, never one whose metric filters it out by construction."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from health_data_registry.registry import GenericSeries, RegistryError, load_registry
+
+ROOT = Path(__file__).resolve().parents[1]
+DS = "cdc_sti_state_rates"
+
+
+def test_a_congenital_syphilis_question_binds_only_the_live_birth_rate() -> None:
+    ds = load_registry(ROOT).get(DS)
+    assert [s.metric for s in ds.condition_series("Congenital syphilis")] == [
+        "state_congenital_syphilis_rate"
+    ]
+    for label in ds.entry.conditions.labels:
+        if label != "Congenital syphilis":
+            assert [s.metric for s in ds.condition_series(label)] == ["state_rate"], label
+
+
+def test_a_template_without_labels_serves_every_label() -> None:
+    g = GenericSeries(metric="m", measure="rate", time_dimension="year")
+    assert g.serves("anything")
+    assert not GenericSeries(metric="m", measure="rate", time_dimension="year", labels=["A"]).serves("B")
+    assert not GenericSeries(metric="m", measure="rate", time_dimension="year", except_labels=["A"]).serves(
+        "A"
+    )
+    with pytest.raises(ValueError, match="not both"):
+        GenericSeries(metric="m", measure="rate", time_dimension="year", labels=["A"], except_labels=["B"])
+
+
+def _with_templates(tmp_path: Path, templates: list[dict[str, object]]) -> Path:
+    root = tmp_path / "repo"
+    for d in ("catalog", "contracts", "semantic", "control_plane", "transform"):
+        shutil.copytree(ROOT / d, root / d)
+    path = root / "semantic" / f"{DS}.yaml"
+    model = yaml.safe_load(path.read_text(encoding="utf-8"))
+    model["generic_series"] = templates
+    path.write_text(yaml.safe_dump(model), encoding="utf-8")
+    return root
+
+
+def test_the_registry_refuses_a_label_no_catalog_lists_or_no_template_serves(tmp_path: Path) -> None:
+    base = {"measure": "rate", "location_dimension": "place", "time_dimension": "year"}
+    misspelt = [
+        {**base, "metric": "state_rate", "except_labels": ["Congenital syphillis"]},
+        {**base, "metric": "state_congenital_syphilis_rate", "labels": ["Congenital syphilis"]},
+    ]
+    with pytest.raises(RegistryError, match="doesn't list"):
+        load_registry(_with_templates(tmp_path / "a", misspelt))
+    unserved = [{**base, "metric": "state_congenital_syphilis_rate", "labels": ["Congenital syphilis"]}]
+    with pytest.raises(RegistryError, match="no generic series serves"):
+        load_registry(_with_templates(tmp_path / "b", unserved))

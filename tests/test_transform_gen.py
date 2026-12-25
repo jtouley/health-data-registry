@@ -1730,3 +1730,39 @@ def test_codes_in_enum_and_in_flag_codes_are_read_alike(tmp_path: Path) -> None:
                      tg.staging_yml(ds), tg.intermediate_sql(ds), tg.intermediate_yml(ds)))  # fmt: skip
     assert seen[0] == seen[1]
     assert seen[1][1] == {"cases_flag": ("ZZ",)} and ("ZZ",) in seen[1][2]
+
+
+def test_raw_sources_list_the_xlsx_adapters_number_format_fields() -> None:
+    """#517: the https_file adapter writes '<column> (number format)' beside every sheet column of an xlsx source, so
+    the raw source contract lists each of them (hard rule 15: every field the load hands on), exactly the ones the
+    adapter writes in each xlsx source's synthetic load."""
+    from health_data_registry.registry import load_registry
+    from health_data_registry.transform_gen import number_format_fields, raw_sources
+
+    root = Path(__file__).resolve().parents[1]
+    reg = load_registry(root)
+    xlsx = [ds for ds in reg if number_format_fields(ds)]
+    assert xlsx, "no xlsx source declared"
+    listed = yaml.safe_load(raw_sources(reg))
+    columns = {t["name"]: {c["name"] for c in t["columns"]} for s in listed["sources"] for t in s["tables"]}
+    for ds in xlsx:
+        loads = sorted((root / "tests" / "fixtures" / "transform" / "raw_records" / ds.id).glob("*.ndjson"))
+        written = {k for f in loads for line in f.read_text().splitlines() for k in json.loads(line)}
+        made = set(number_format_fields(ds))
+        assert made == {k for k in written if k.endswith(" (number format)")}, ds.id
+        assert made <= columns[ds.id], ds.id
+
+
+def test_a_source_that_keeps_every_read_keys_on_the_read_date() -> None:
+    """Every stored read is kept, so a row is one place or item on one read: a key without the date would fail the
+    one-row-per-key test as soon as a second read landed."""
+    keyed = [
+        ds
+        for ds in load_registry(REPO)
+        if ds.entry.history is not None
+        and ds.entry.history.keep == "every_read"
+        and tg.primary_key(ds.contract)
+    ]
+    assert keyed
+    for ds in keyed:
+        assert "read_date" in tg.primary_key(ds.contract), ds.id
