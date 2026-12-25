@@ -6666,6 +6666,62 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nndss_weekly_2014_2021
+    description: 'Raw records of NNDSS Weekly Tables, 2014 to 2021 as the adapter hands them on, every value as
+      text: the file exactly as the publisher laid it out; staging reshapes it (weekly_table_rows). Only the full
+      load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - column_name
+      - data_type
+      - field
+      - nndss_table
+      - position
+      - publisher_row
+      - record_kind
+      - row_sha256
+      live_only: false
+    columns:
+    - name: column_name
+      data_type: varchar
+      description: Publisher field column_name, as text; read into column_name (The publisher's own column name
+        of the week's count, with its footnote marks, from which the condition was read.)
+    - name: data_type
+      data_type: varchar
+      description: Publisher field data_type, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: field
+      data_type: varchar
+      description: Publisher field field, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: nndss_table
+      data_type: varchar
+      description: Publisher field nndss_table, as text; read into nndss_table (The data.cdc.gov dataset id the
+        row came from.)
+    - name: position
+      data_type: varchar
+      description: Publisher field position, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: publisher_row
+      data_type: varchar
+      description: Publisher field publisher_row, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: record_kind
+      data_type: varchar
+      description: Publisher field record_kind, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: row_sha256
+      data_type: varchar
+      description: Publisher field row_sha256, as text; read by staging (weekly_table_rows) and kept as it is
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nors_outbreaks
     description: 'Raw records of National Outbreak Reporting System (NORS) as the adapter hands them on, every value
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see

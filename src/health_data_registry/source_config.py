@@ -226,6 +226,14 @@ class SocrataAskBy(Strict):
     date_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # a text or date column written YYYY-MM-DD...
 
 
+class SocrataTable(Strict):
+    """One dataset of a source that is many datasets (SocrataConfig.tables); with mmwr_year, only that year's rows are
+    asked for (a dataset that also repeats rows of another listed one)."""
+
+    id: str = Field(pattern=r"^[a-z0-9]{4}-[a-z0-9]{4}$")
+    mmwr_year: int | None = Field(default=None, ge=1990, le=2100)
+
+
 class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
@@ -237,6 +245,16 @@ class SocrataConfig(Strict):
     select: Literal["contract", "all"] = "contract"
     max_pages: int = cap(10_000, ceiling=10_000)
     ask_by: SocrataAskBy | None = None
+    # A source published as many datasets of different columns (CDC's per-table NNDSS datasets): each is read
+    # whole, and its records are its own column list and its rows as sent (adapters.socrata.table_pages).
+    tables: tuple[SocrataTable, ...] = Field(default=(), max_length=1_000)
+
+    @field_validator("tables")
+    @classmethod
+    def _each_once(cls, v: tuple[SocrataTable, ...]) -> tuple[SocrataTable, ...]:
+        if len({t.id for t in v}) != len(v):
+            raise ValueError("tables lists each dataset once")
+        return v
 
     @model_serializer(mode="wrap")
     def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -249,6 +267,8 @@ class SocrataConfig(Strict):
             data.pop("max_pages", None)
         if self.ask_by is None:
             data.pop("ask_by", None)
+        if not self.tables:
+            data.pop("tables", None)
         return data
 
 

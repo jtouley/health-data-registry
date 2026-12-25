@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -16,6 +17,8 @@ from health_data_registry.access import redact_url
 from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
+from health_data_registry.source_config import SocrataConfig, SocrataTable
+from health_data_registry.store import RawFetch
 
 PAGE_SIZE = 50_000
 
@@ -162,6 +165,85 @@ def _flat(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# The fields of the records of a source that is many datasets (socrata.tables): a ``column`` record per column of
+# each dataset, from its metadata, and a ``row`` record holding one publisher row, as sent, as JSON text. A row record
+# also names the sha256 of the two responses it was read from (its dataset's column list and its page): with hundreds
+# of responses a load, the whole list on every row is too long for dbt to carry.
+TABLE_FIELDS = (
+    "record_kind", "nndss_table", "field", "column_name", "position", "data_type", "publisher_row",
+    "row_sha256",
+)  # fmt: skip
+
+
+def _column_records(table: str, fetcher: Fetcher, host: str) -> tuple[RawFetch, list[dict[str, Any]]]:
+    raw = fetcher(f"https://{host}/api/views/{table}.json")
+    meta = load_json(raw.content, table, raw.url)
+    columns = meta.get("columns") if isinstance(meta, dict) else None
+    keys = ("fieldName", "name", "dataTypeName")
+    if not isinstance(columns, list) or any(
+        not isinstance(c, dict) or any(k not in c for k in keys) for c in columns
+    ):
+        raise LayoutError(f"{table}: malformed columns list from {redact_url(raw.url)}")
+    records = [
+        dict(
+            zip(
+                TABLE_FIELDS,
+                ("column", table, str(c["fieldName"]), str(c["name"]), str(i), str(c["dataTypeName"])),
+                strict=False,
+            )
+        )
+        for i, c in enumerate(columns)
+        if not str(c["fieldName"]).startswith(":")
+    ]
+    return raw, records
+
+
+def table_pages(
+    entry: CatalogEntry,
+    fetcher: Fetcher,
+    tables: Sequence[SocrataTable],
+    *,
+    max_rows: int | None = None,
+    page_size: int | None = None,
+    max_pages: int = MAX_PAGES,
+) -> Iterator[Page]:
+    """Every listed dataset in turn: its column list, then its rows, each row kept whole as the publisher sent it
+    (no $select), with the dataset's id beside it."""
+    host = entry.source.host
+    left = max_rows
+    for table in tables:
+        if left is not None and left <= 0:
+            return
+        raw, columns = _column_records(table.id, fetcher, host)
+        yield Page(fetch=raw, records=columns)
+        where = None if table.mmwr_year is None else f"mmwr_year='{table.mmwr_year}'"
+        source = entry.source.model_copy(update={"api_url": f"https://{host}/resource/{table.id}.json"})
+        for page in pages(
+            entry.model_copy(update={"source": source}), fetcher, max_rows=left, page_size=page_size,
+            select="all", max_pages=max_pages, where=where,
+        ):  # fmt: skip
+            left = None if left is None else left - len(page.records)
+            yield replace(
+                page,
+                records=[
+                    {
+                        "record_kind": "row",
+                        "nndss_table": table.id,
+                        "publisher_row": json.dumps(r, ensure_ascii=False),
+                        "row_sha256": f"{raw.sha256} {page.fetch.sha256}",
+                    }
+                    for r in page.records
+                ],
+            )
+
+
+def table_fields(entry: CatalogEntry, fetcher: Fetcher, tables: Sequence[SocrataTable]) -> set[str]:
+    """The drift check of a many-dataset source: every listed dataset still publishes a column list."""
+    for table in tables:
+        _column_records(table.id, fetcher, entry.source.host)
+    return set(TABLE_FIELDS)
+
+
 def metadata_path(entry: CatalogEntry) -> str:
     return f"/api/views/{entry.source.dataset}.json"
 
@@ -172,6 +254,9 @@ def metadata_url(entry: CatalogEntry) -> str:
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     """The field names the publisher serves today, for the contract drift check."""
+    config = entry.source.config()
+    if isinstance(config, SocrataConfig) and config.tables:
+        return table_fields(entry, fetcher, config.tables)
     raw = fetcher(metadata_url(entry))
     meta = load_json(raw.content, entry.id, raw.url)
     if not isinstance(meta, dict):

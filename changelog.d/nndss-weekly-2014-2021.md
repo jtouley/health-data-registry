@@ -1,0 +1,5 @@
+### Added
+
+- CDC's weekly notifiable disease tables for 2014 to 2021 (`cdc_nndss_weekly_2014_2021`), a source beside the 2022
+  and later tables: cases by state, week and condition, with the year-to-date counts and CDC's flags. Condition names
+  are the ones each year's table printed.

@@ -1,0 +1,761 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nndss_weekly_2014_2021
+name: NNDSS Weekly Tables, 2014 to 2021
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly provisional case counts of notifiable infectious diseases as CDC's NNDSS weekly tables printed
+    them for 2014 to 2021, one data.cdc.gov dataset per table and year.
+  usage: Read the latest MMWR week of a year for year-to-date counts by area and condition. Use cdc_nndss_weekly
+    for 2022 on. Weekly counts added across weeks undercount the year.
+  limitations: Provisional counts that later weeks revise; counts by jurisdiction of residence; no rates, ages,
+    sexes or counties. Condition names and area spellings change between years. Table I (infrequently reported diseases)
+    and the quarterly tuberculosis tables are not included.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/browse?q=NNDSS+TABLE
+    description: The datasets, one per table and year
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/cz39-ahbn.json
+    description: 'Socrata metadata of a 2019 table: column names, notes and flag definitions'
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/ju63-2fep.json
+    description: Socrata metadata of a 2021 table
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/qz8t-eu2e.json
+    description: Socrata metadata of a 2014 table
+  - type: businessDefinition
+    url: https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf
+    description: Reader's guide to NNDSS tables
+  - type: businessDefinition
+    url: https://ndc.services.cdc.gov/
+    description: National surveillance case definitions
+context:
+  instructions: Weekly, provisional counts of notifiable diseases by reporting area from CDC's weekly tables for
+    2014 to 2021. Use it for how many cases of a condition a place had reported so far in one of those years, and
+    say which week the count runs through. For 2022 on use cdc_nndss_weekly.
+  constraints:
+  - id: counts-are-provisional
+    constraint: Do not present a count as final. CDC revises counts in later weeks.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/cz39-ahbn.json
+  - id: not-one-series-with-2022
+    constraint: Do not join these years to the 2022 and later tables as one series without saying that the tables
+      may not count the same way.
+  - id: no-rates-or-breakdowns
+    constraint: Do not give a rate, or an age, sex or county breakdown, as these tables' own. They have none.
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource
+  description: One Socrata dataset per table and year (catalog source.socrata.tables); the raw layer keeps each
+    dataset's column list and each row as sent.
+schema:
+- name: cdc_nndss_weekly_2014_2021
+  physicalName: cdc_nndss_weekly_2014_2021
+  physicalType: table
+  logicalType: object
+  description: One row per reporting area, MMWR year, MMWR week and condition as one table named it.
+  dataGranularityDescription: reporting area x MMWR year x MMWR week x condition
+  context:
+    instructions: For a year's count, read ytd_cases at the latest week that has a number. To 2018 the US total
+      is UNITED STATES; from 2019 it is US RESIDENTS. A flag explains an empty count.
+    constraints:
+    - id: dash-is-not-zero
+      constraint: Do not count an empty value flagged '-' as 0. It means no cases were reported to CDC.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cdc.gov/api/views/cz39-ahbn.json
+    - id: sum-of-weeks-is-not-the-year
+      constraint: 'Do not give counts added across weeks as a year''s count without saying what is wrong with the
+        sum: weekly counts miss late reports.'
+    - id: later-figure-does-not-replace
+      constraint: Do not use the next year's figure for a year (prior_year_ytd_cases) in place of that year's own
+        (ytd_cases), or call either final.
+    - id: summary-areas
+      constraint: Do not add summary areas to the areas they contain without saying so. New York excludes New York
+        City, which has its own row.
+    - id: labels-change
+      constraint: Do not join or add condition names that differ between years without saying that CDC named them
+        differently.
+    verifiedStatements:
+    - question: How many cases of legionellosis did Michigan report each year from 2014 to 2021?
+    - question: How many cases of pertussis were reported in the United States each year?
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/cz39-ahbn.json
+  customProperties:
+  - property: totalRows
+    value: upper(reporting_area) IN ('TOTAL', 'UNITED STATES', 'US RESIDENTS', 'US TERRITORIES', 'NEW ENGLAND',
+      'MID. ATLANTIC', 'MIDDLE ATLANTIC', 'MIDDDLE ATLANTIC', 'E.N. CENTRAL', 'EAST NORTH CENTRAL', 'W.N. CENTRAL',
+      'WEST NORTH CENTRAL', 'S. ATLANTIC', 'SOUTH ATLANTIC', 'E.S. CENTRAL', 'EAST SOUTH CENTRAL', 'W.S. CENTRAL',
+      'WEST SOUTH CENTRAL', 'MOUNTAIN', 'PACIFIC')
+    description: 'The printed summary rows: the US total (UNITED STATES to 2018, US RESIDENTS from 2019), TOTAL,
+      US TERRITORIES and the census divisions (MIDDDLE ATLANTIC is CDC''s own misprint in one 2019 table). Matched
+      by name, never by row order. Non-US residents is its own group, not a sum.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    description: A reporting area is matched to dim_place by its name, ignoring case and dots; the older short names
+      and the two US total rows are declared. TOTAL, US TERRITORIES, NON-US RESIDENTS and the census divisions are
+      not places in dim_place.
+    value:
+      place:
+        match: state_name
+        column: reporting_area
+        places:
+          UNITED STATES:
+            key: USA
+            level: nation
+          US RESIDENTS:
+            key: USA
+            level: nation
+          DIST. OF COL.:
+            key: US-11
+          AMER. SAMOA:
+            key: US-60
+          C.N.M.I.:
+            key: US-69
+          VIRGIN ISL.:
+            key: US-78
+          U.S. VIRGIN ISLANDS:
+            key: US-78
+      time:
+        year: mmwr_year
+        dateBasis: the MMWR year of the report
+  - property: idDimensions
+    value:
+      condition: condition
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period:
+      - mmwr_year
+      - mmwr_week
+      provisionalFlag: null
+    description: Condition is the publisher's column-name label; case status is in some labels only; no event or
+      ICD-10 code is published.
+  quality:
+  - id: rows_with_area_year_and_week
+    type: sql
+    dimension: completeness
+    severity: warn
+    mustBe: 0
+    query: SELECT COUNT(*) FROM {object} WHERE reporting_area IS NULL OR mmwr_year IS NULL OR mmwr_week IS NULL
+    description: 'Every row names its area, year and week. A warning: two of CDC''s 2019 to 2020 datasets hold rows
+      with none (shifted or empty cells); they are kept as sent.'
+  - id: rows_staging_to_intermediate
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: intermediate
+      compare: staging
+    dimension: consistency
+    severity: error
+    description: The intermediate model only adds columns beside each staging row.
+  - id: one_row_per_area_week_condition
+    type: sql
+    dimension: uniqueness
+    severity: warn
+    mustBe: 0
+    query: SELECT COUNT(*) FROM (SELECT mmwr_year, mmwr_week, reporting_area, condition FROM {object} WHERE reporting_area
+      IS NOT NULL GROUP BY mmwr_year, mmwr_week, reporting_area, condition HAVING COUNT(*) > 1) AS d
+    description: 'One row per area, week and condition. A warning: some of CDC''s 2014 to 2018 datasets repeat an
+      area''s week, a few with different figures; every row is kept.'
+  - id: cumulative_year_is_the_table_year
+    type: sql
+    dimension: consistency
+    severity: error
+    mustBe: 0
+    query: SELECT COUNT(*) FROM {object} WHERE cumulative_year <> mmwr_year
+    description: The current-year cumulative column is named for the row's MMWR year, so the two cumulative figures
+      are not swapped.
+  - id: total_matches_areas
+    type: sql
+    dimension: consistency
+    severity: warn
+    mustBe: 0
+    query: SELECT COUNT(*) FROM (SELECT SUM(CASE WHEN upper(reporting_area) = 'TOTAL' THEN week_cases END) AS printed,
+      SUM(CASE WHEN upper(reporting_area) NOT IN ('TOTAL', 'UNITED STATES', 'US RESIDENTS', 'US TERRITORIES', 'NEW
+      ENGLAND', 'MID. ATLANTIC', 'MIDDLE ATLANTIC', 'MIDDDLE ATLANTIC', 'E.N. CENTRAL', 'EAST NORTH CENTRAL', 'W.N.
+      CENTRAL', 'WEST NORTH CENTRAL', 'S. ATLANTIC', 'SOUTH ATLANTIC', 'E.S. CENTRAL', 'EAST SOUTH CENTRAL', 'W.S.
+      CENTRAL', 'WEST SOUTH CENTRAL', 'MOUNTAIN', 'PACIFIC') THEN week_cases END) AS added FROM {object} WHERE mmwr_year
+      >= 2019 GROUP BY mmwr_year, mmwr_week, condition) AS g WHERE printed <> COALESCE(added, 0)
+    description: From 2019 TOTAL is the sum of the states, DC, New York City, the territories and non-US residents.
+      It holds in nearly every condition-week; a warning names the rest, which are CDC's own figures.
+  - id: us_total_matches_areas
+    type: sql
+    dimension: consistency
+    severity: warn
+    mustBe: 0
+    query: SELECT COUNT(*) FROM (SELECT SUM(CASE WHEN upper(reporting_area) = 'UNITED STATES' THEN week_cases END)
+      AS printed, SUM(CASE WHEN upper(reporting_area) NOT IN ('TOTAL', 'UNITED STATES', 'US RESIDENTS', 'US TERRITORIES',
+      'NEW ENGLAND', 'MID. ATLANTIC', 'MIDDLE ATLANTIC', 'MIDDDLE ATLANTIC', 'E.N. CENTRAL', 'EAST NORTH CENTRAL',
+      'W.N. CENTRAL', 'WEST NORTH CENTRAL', 'S. ATLANTIC', 'SOUTH ATLANTIC', 'E.S. CENTRAL', 'EAST SOUTH CENTRAL',
+      'W.S. CENTRAL', 'WEST SOUTH CENTRAL', 'MOUNTAIN', 'PACIFIC', 'AMER. SAMOA', 'C.N.M.I.', 'GUAM', 'PUERTO RICO',
+      'VIRGIN ISL.') THEN week_cases END) AS added FROM {object} WHERE mmwr_year <= 2018 GROUP BY mmwr_year, mmwr_week,
+      condition) AS g WHERE printed <> COALESCE(added, 0)
+    description: To 2018 UNITED STATES is the sum of the states, DC and New York City; territories are left out
+      (table notes). It holds in nearly every condition-week; a warning names the rest, which are CDC's own figures.
+  properties:
+  - name: reporting_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Reporting area as the table wrote it: the US total (UNITED STATES to 2018, US RESIDENTS from 2019),
+      TOTAL, a census division, a state, New York City, a territory, US territories or non-US residents. A case
+      is counted in the reporting jurisdiction that sends it to CDC when the patient''s country of usual residence
+      is the United States, a territory, unknown or not reported, otherwise under non-US residents (2019 to 2021
+      table notes). Spellings differ between the 2014-2018 and 2019-2021 tables.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: reporting_area
+    - property: partialPlaces
+      value:
+        New York: New York State excluding New York City, which NNDSS reports as its own area; not the whole state
+      description: 'Structural, from the tables: NEW YORK and NEW YORK CITY are separate rows in every year, and
+        both are needed for the US total (the reconciliation rules us_total_matches_areas and total_matches_areas).'
+    examples:
+    - MICHIGAN
+    - UNITED STATES
+    - US RESIDENTS
+    - DIST. OF COL.
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: MMWR (epidemiological) year of the weekly table.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwr_year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: MMWR week of the weekly table, 1 to 52, or 53 in 53-week years (2014 and 2020).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwr_week
+    quality:
+    - id: week_in_range
+      type: custom
+      engine: dbt-expectations
+      implementation:
+        check: values_between
+        model: staging
+        min: 1
+        max: 53
+      dimension: conformity
+      severity: error
+      description: An MMWR week is 1 to 52, or 53 in 53-week years.
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Notifiable condition as the table's own column names give it, with footnote marks removed and runs
+      of spaces read as one. Spellings differ between years (for example 'Syphilis, primary and secondary' and 'Syphilis,
+      Primary and secondary') and are kept as published, never joined.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: condition
+    - property: countsDeaths
+      value:
+        Influenza-associated pediatric mortality: deaths of children with influenza reported to CDC, not cases of
+          influenza
+      description: 'An exact structural fact from CDC''s own condition name: notified as a death, with its own case
+        definition (https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/).'
+    - property: countsDeathsAges
+      value:
+        Influenza-associated pediatric mortality:
+          min: 0
+          max: 17
+      description: 'CDC''s case definition: ''Influenza-associated deaths in all persons aged <18 years should be
+        reported'' (https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/).'
+    examples:
+    - Legionellosis
+    - Candida auris, clinical
+    - Syphilis, primary and secondary
+  - name: week_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cases reported for this condition and area in this MMWR week (publisher column 'Current week').
+      Empty where the flag column gives a code; never read as 0. Under influenza-associated pediatric mortality
+      this counts deaths of children under 18, not cases.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: current_week
+    - property: unit
+      value: '1'
+    quality:
+    - id: week_cases_empty_only_where_flagged
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE week_cases IS NULL AND (week_cases_flag IS NULL OR trim(week_cases_flag)
+        = '')
+      mustBe: 0
+      description: An empty count carries CDC's flag giving the reason; an empty cell with no flag is a gap CDC's
+        table does not explain.
+    - id: total_week_cases_staging_to_intermediate
+      type: custom
+      engine: dbt-expectations
+      implementation:
+        check: total_matches
+        model: intermediate
+        compare: staging
+      dimension: consistency
+      severity: error
+      description: 'A checksum between layers, not an answer: the week''s counts add up the same in staging and
+        the intermediate model.'
+  - name: week_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on week_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated
+      (the 2020 and 2021 table notes; 2019 tables print NC without defining it).'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: current_week_flag
+    - property: flagFor
+      value: week_cases
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: noCasesCode
+      value: '-'
+      description: 'Table notes of every year: ''-: No reported cases'' (the 2019 to 2021 notes add ''The reporting
+        jurisdiction did not submit any cases to CDC''; 2017 and 2018 print the dash as an em dash). Read as not
+        reported, never 0, as cdc_nndss_weekly reads the same code.'
+    quality:
+    - id: week_cases_flag_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-'
+        - U
+        - N
+        - NN
+        - NP
+        - NC
+      mustBe: 0
+      description: 'Flags are the codes the table notes list. A warning, not an error: CDC''s 2015 hepatitis table
+        and one 2019 table put numbers or area names in a flag column.'
+  - name: median_52_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Median weekly count over the previous 52 weeks (publisher column ''Previous 52 weeks Med''), printed
+      in the 2014 to 2018 tables only; empty from 2019. A median: never add it up. Empty where the flag column gives
+      a code; never read as 0. Under influenza-associated pediatric mortality this counts deaths of children under
+      18, not cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_52_week_median
+    - property: unit
+      value: '1'
+    - property: mayBeEmpty
+      value: true
+      description: The 2019 to 2021 tables print no median.
+  - name: median_52_week_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on median_52_week, exactly as written: ''-'' no reported cases, U unavailable, N not
+      reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published,
+      NC not calculated (the 2020 and 2021 table notes; 2019 tables print NC without defining it).'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_52_week_median_flag
+    - property: flagFor
+      value: median_52_week
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    quality:
+    - id: median_52_week_flag_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-'
+        - U
+        - N
+        - NN
+        - NP
+        - NC
+      mustBe: 0
+      description: 'Flags are the codes the table notes list. A warning, not an error: CDC''s 2015 hepatitis table
+        and one 2019 table put numbers or area names in a flag column.'
+  - name: max_52_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Highest weekly count in the previous 52 weeks for this condition and area (publisher column ''Previous
+      52 weeks Max''), counting only weeks when the condition was reportable there. A maximum: never add it up.
+      Empty where the flag column gives a code; never read as 0. Under influenza-associated pediatric mortality
+      this counts deaths of children under 18, not cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: previous_52_week_max
+    - property: unit
+      value: '1'
+    quality:
+    - id: max_52_week_empty_only_where_flagged
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE max_52_week IS NULL AND (max_52_week_flag IS NULL OR trim(max_52_week_flag)
+        = '')
+      mustBe: 0
+      description: An empty count carries CDC's flag giving the reason; an empty cell with no flag is a gap CDC's
+        table does not explain.
+  - name: max_52_week_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on max_52_week, exactly as written: ''-'' no reported cases, U unavailable, N not
+      reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published,
+      NC not calculated (the 2020 and 2021 table notes; 2019 tables print NC without defining it).'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: previous_52_week_max_flag
+    - property: flagFor
+      value: max_52_week
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    quality:
+    - id: max_52_week_flag_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-'
+        - U
+        - N
+        - NN
+        - NP
+        - NC
+      mustBe: 0
+      description: 'Flags are the codes the table notes list. A warning, not an error: CDC''s 2015 hepatitis table
+        and one 2019 table put numbers or area names in a flag column.'
+  - name: ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cumulative cases so far in this MMWR year up to and including this week (publisher column ''Cum
+      <year>'' of the table''s own year). Cumulative: take the latest week, never sum across weeks. Empty where
+      the flag column gives a code; never read as 0. Under influenza-associated pediatric mortality this counts
+      deaths of children under 18, not cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cumulative_ytd
+    - property: unit
+      value: '1'
+    quality:
+    - id: ytd_cases_empty_only_where_flagged
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE ytd_cases IS NULL AND (ytd_cases_flag IS NULL OR trim(ytd_cases_flag)
+        = '')
+      mustBe: 0
+      description: An empty count carries CDC's flag giving the reason; an empty cell with no flag is a gap CDC's
+        table does not explain.
+  - name: ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on ytd_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated
+      (the 2020 and 2021 table notes; 2019 tables print NC without defining it).'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cumulative_ytd_flag
+    - property: flagFor
+      value: ytd_cases
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: noCasesCode
+      value: '-'
+      description: 'Table notes of every year: ''-: No reported cases'' (the 2019 to 2021 notes add ''The reporting
+        jurisdiction did not submit any cases to CDC''; 2017 and 2018 print the dash as an em dash). Read as not
+        reported, never 0, as cdc_nndss_weekly reads the same code.'
+    quality:
+    - id: ytd_cases_flag_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-'
+        - U
+        - N
+        - NN
+        - NP
+        - NC
+      mustBe: 0
+      description: 'Flags are the codes the table notes list. A warning, not an error: CDC''s 2015 hepatitis table
+        and one 2019 table put numbers or area names in a flag column.'
+  - name: prior_year_ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cumulative cases in the previous MMWR year up to the same week, as printed in this week's table
+      (publisher column 'Cum <year before>'). Nothing says it counts the same as that year's own year-to-date, so
+      it is shown beside ytd_cases, never in its place. Empty where the flag column gives a code; never read as
+      0. Under influenza-associated pediatric mortality this counts deaths of children under 18, not cases.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cumulative_ytd_previous_year
+    - property: unit
+      value: '1'
+    quality:
+    - id: prior_year_ytd_cases_empty_only_where_flagged
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE prior_year_ytd_cases IS NULL AND (prior_year_ytd_cases_flag IS
+        NULL OR trim(prior_year_ytd_cases_flag) = '')
+      mustBe: 0
+      description: An empty count carries CDC's flag giving the reason; an empty cell with no flag is a gap CDC's
+        table does not explain.
+  - name: prior_year_ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on prior_year_ytd_cases, exactly as written: ''-'' no reported cases, U unavailable,
+      N not reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published,
+      NC not calculated (the 2020 and 2021 table notes; 2019 tables print NC without defining it).'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cumulative_ytd_previous_year_flag
+    - property: flagFor
+      value: prior_year_ytd_cases
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: noCasesCode
+      value: '-'
+      description: 'Table notes of every year: ''-: No reported cases'' (the 2019 to 2021 notes add ''The reporting
+        jurisdiction did not submit any cases to CDC''; 2017 and 2018 print the dash as an em dash). Read as not
+        reported, never 0, as cdc_nndss_weekly reads the same code.'
+    quality:
+    - id: prior_year_ytd_cases_flag_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - '-'
+        - U
+        - N
+        - NN
+        - NP
+        - NC
+      mustBe: 0
+      description: 'Flags are the codes the table notes list. A warning, not an error: CDC''s 2015 hepatitis table
+        and one 2019 table put numbers or area names in a flag column.'
+  - name: cumulative_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The year named by the table's current-year cumulative column, which is the table's own year.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cumulative_year
+  - name: nndss_table
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The data.cdc.gov dataset id the row came from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: nndss_table
+  - name: column_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The publisher's own column name of the week's count, with its footnote marks, from which the condition
+      was read.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: column_name
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+  description: 'CDC''s Use of Agency Materials page (https://www.cdc.gov/other/agencymaterials.html): most information
+    on CDC''s websites is in the public domain, with a few exceptions. The Socrata metadata has no licence field.'
+- property: citation
+  value: Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS
+    weekly tables, 2014-2021. https://data.cdc.gov
+- property: refresh
+  value: annual
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh reads every listed dataset again and stores each column list and row as sent.
+- property: geographyBasis
+  value: 'reporting jurisdiction: a case is counted in the jurisdiction that sends it to NNDSS; from 2019 the table
+    notes assign cases of residents of other countries to non-US residents'
+  description: 'Table notes (2019 and 2021 metadata): ''Cases are assigned to the reporting jurisdiction submitting
+    the case to NNDSS, if the case''s country of usual residence is the U.S., a U.S. territory, unknown, or null''.'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: the publisher marks no counts as unreliable and publishes no rates. Empty counts carry a
+      flag.'
+- property: caseStatusByCondition
+  value:
+  - condition: Candida auris, clinical
+    fromYear: null
+    toYear: 2022
+    caseStatus: confirmed and probable cases
+  description: 'CDC WONDER''s NNDSS help (https://wonder.cdc.gov/wonder/help/nndss.html): ''Beginning in 2023, only
+    confirmed cases of Candida auris clinical are published ... whereas in previous years, confirmed and probable
+    case classification statuses were published.'''
+- property: openQuestions
+  value:
+  - 'Where the 2019 datasets exist twice (weeks 1-21 and weeks 1-52), the 52-week one is loaded. They agree except
+    Q fever''s week counts (for example US RESIDENTS, 2019 week 1, Q fever, Acute: 7 in the 21-week copy, 8 in the
+    52-week one). Which did CDC publish?'
+  - CDC's 2015 hepatitis table (65xe-6neq) holds type C's current-week numbers in the flag column, and its 2015
+    giardiasis table (mpdg-hf57) holds the 52-week maximum in the median's flag column. Are these the publisher's
+    column mix-ups, and may they be read as the figures? Until declared, they are kept as published and not read
+    as figures.
+  - Some condition names carry CDC's own misprints ('Toxic shock snydrome', 'Severe ... desease', 'Nonneuroinvasiveś',
+    'Dengue virus infections s'). May any be read as the correct spelling?
+  - Which names across years are one series (for example 'Salmonellosis' and the 'Salmonellosis (excluding ...)'
+    names; 'Hepatitis (viral, acute) type A', '(by type) A' and 'Hepatitis A, acute')? None is declared, so each
+    is shown apart.
+  - 2019 tables print the flag NC without defining it in their notes; its meaning is taken from the 2020 and 2021
+    notes. Right?
+  - 'A 2019 table (5nfe-wsjn) has 70 rows with shifted columns and another (d2zt-4m8y) 59 rows holding only one
+    flag: neither has an area, year or week. They are kept and flagged.'
+  - Do the counts for a year in the next year's table (prior_year_ytd_cases) count the same things as that year's
+    own year-to-date? Nothing says so.
+  - 'Table I (infrequently reported diseases, 2014-2018) and the quarterly tuberculosis tables are not loaded: separate
+    layouts.'
+  - 'Licence: the Socrata metadata has no licence field; maintainer to confirm these datasets are not among CDC''s
+    exceptions.'
