@@ -15,6 +15,7 @@ from health_data_registry import build_manifest as bm
 from health_data_registry import release_gate as rg
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
+from health_data_registry.quality import rules_for
 from health_data_registry.registry import load_registry
 from tests.conftest import write_registry
 
@@ -125,3 +126,16 @@ def test_the_generated_staging_model_builds_over_a_required_value_it_cant_read(
     got = run(tmp_path, monkeypatch, qualify)
     assert got.model_errors == [] and got.models_built == 1
     assert [f["test"] for f in got.data_failures] == ["stg_toy_cases_year_not_null"]
+
+
+def test_a_contracts_own_grain_rule_is_structural_like_one_row_per_key() -> None:
+    """A repeated key is a double-counted figure whether the grain is declared as a primary key or written as the
+    contract's own SQL rule, so neither is downgraded to a warning."""
+    found = [
+        f"{ds.id}_{r.id}"
+        for ds in load_registry(ROOT)
+        for r in rules_for(ds.contract)
+        if r.id.startswith("one_row_per_") or r.id in ("grain_unique", "grain_is_unique")
+    ]
+    assert found
+    assert not [name for name in found if not rg.structural(name, "odcs_check")]
