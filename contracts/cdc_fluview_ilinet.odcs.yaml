@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.5.0
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
@@ -58,9 +58,10 @@ schema:
             column: region
             places:
               X: {key: USA, level: nation}
+              Virgin Islands: {key: US-78}
               New York City: {key: US-36/nyc, level: city}
           time: {mmwrYear: mmwr_year}
-        description: "On national rows CDC writes X in region; that row is the United States. A state or jurisdiction is matched by name, New York City to its own city key. A name that matches no place, such as Region 1 to Region 10, is queued."
+        description: "On national rows CDC writes X in region; that row is the United States. Virgin Islands is the U.S. Virgin Islands: CDC, U.S. Influenza Surveillance System: Purpose and Methods (CDC Stacks 101972, https://stacks.cdc.gov/view/cdc/101972/cdc_101972_DS1.pdf, read 2026-12-25), names it among the places ILINet covers. A state or jurisdiction is matched by name, New York City to its own city key. A name that matches no place, such as Region 1 to Region 10, is queued."
       - property: idDimensions
         value:
           condition: null
@@ -177,6 +178,7 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: "REGION"}
+          - {property: askedAs, value: {"United States Virgin Islands": "Virgin Islands"}, description: "The place CDC prints here as Virgin Islands (see conformedDimensions)."}
       - name: mmwr_year
         physicalType: INTEGER
         logicalType: integer

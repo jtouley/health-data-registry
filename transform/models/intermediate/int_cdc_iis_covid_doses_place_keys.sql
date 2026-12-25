@@ -25,6 +25,8 @@ left join (
             union select 'REPUBLIC OF PALAU', 'PLW'
             union select 'MARSHALL ISLANDS', 'MHL'
             union select 'FEDERATED STATES OF MICRONESIA', 'FSM'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key

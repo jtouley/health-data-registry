@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: infectious_disease
 description:
@@ -119,7 +119,8 @@ schema:
       part of a state (New York without New York City, the source contract''s partialPlaces), city (New York City),
       territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents,
       or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed under no heading,
-      or under a summary row rather than a census division, keeps its row and says so here. Compare places of one level only.'
+      or under a summary row rather than a census division, keeps its row and says so here. CDC printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s
+      heading is the one it has in every other week (the source contract''s printedUnder). Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension

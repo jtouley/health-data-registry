@@ -324,7 +324,7 @@ outputPorts:
   - name: cdc_fluview_ilinet
     description: ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept.
     type: tables
-    version: 0.5.0
+    version: 0.6.0
     contractId: cdc_fluview_ilinet
     customProperties:
     - property: hosted
@@ -508,7 +508,7 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.8.0
+    version: 0.9.0
     contractId: cdc_nndss_weekly
     customProperties:
     - property: hosted
