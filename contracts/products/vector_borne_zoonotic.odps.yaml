@@ -8,22 +8,24 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: vector_borne_zoonotic
 name: Vector-borne and zoonotic diseases
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: 'Asked "West Nile, Lyme, ehrlichiosis by place and season?", it answers by place and year for Lyme disease and West
-    Nile virus disease: CDC''s Lyme disease cases by county for 2022 onward, and CDC ArboNET''s West Nile virus disease cases
-    by state, 1999 to 2025, with each row''s source and snapshot. Ehrlichiosis is loaded but is not a port of this product yet
-    (laterSources).'
+    Nile virus disease (CDC''s Lyme disease cases by county for 2022 onward, and CDC ArboNET''s West Nile virus disease cases
+    by state, 1999 to 2025), and for ehrlichiosis, anaplasmosis and the other tickborne and arboviral diseases by reporting
+    area: finalized 2023 counts from the NNDSS annual tables, and provisional weekly counts from the NNDSS weekly tables for
+    the season, with each row''s source and snapshot.'
   usage: 'Read one port at a time, and show ports side by side: county Lyme counts, ArboNET West Nile counts and NNDSS counts
     are different counts, never added together or ranked. In the West Nile port, never add neuroinvasive cases to all disease
     cases or the cumulative rows to the yearly rows, and compare places and years with the neuroinvasive rows (CDC''s advice).
-    Never join case-definition eras into one trend.'
-  limitations: 'Yearly only, so the season can''t be read yet; Lyme disease 2022 onward only. Already loaded but not yet ports:
-    the NNDSS annual tables, which carry ehrlichiosis and anaplasmosis (cdc_nndss_annual_tables), NNDSS weekly counts
-    (cdc_nndss_weekly) and CDC''s 1992 to 2007 and 2008 to 2021 Lyme tables (cdc_lyme_county_1992_2007,
-    cdc_lyme_county_2008_2021). Every contract is a draft until the maintainer reviews it.'
+    In the NNDSS ports, never add labels together or a total row to the areas it covers. Never join case-definition eras into
+    one trend.'
+  limitations: 'The NNDSS ports are by reporting area, not county. Weekly counts are provisional and carry no Lyme disease or
+    spotted fever rickettsiosis; the annual port holds 2023 only. Lyme disease by county is 2022 onward only: CDC''s 1992 to
+    2007 and 2008 to 2021 tables (cdc_lyme_county_1992_2007, cdc_lyme_county_2008_2021) are not ports yet. Every contract is a
+    draft until the maintainer reviews it.'
 tags:
 - infectious-disease
 - vector-borne
@@ -39,6 +41,12 @@ inputPorts:
   - name: fct_cdc_arbonet_wnv
     version: 0.3.0
     contractId: fct_cdc_arbonet_wnv
+  - name: fct_cdc_nndss_annual_tables
+    version: 0.5.1
+    contractId: fct_cdc_nndss_annual_tables
+  - name: fct_cdc_nndss_weekly
+    version: 0.6.0
+    contractId: fct_cdc_nndss_weekly
 # END generated ports
 outputPorts:
 - name: lyme_county_cases
@@ -56,6 +64,18 @@ outputPorts:
   type: tables
   version: 0.1.0
   contractId: west_nile_state_cases
+- name: tickborne_arboviral_nndss_annual
+  description: Ehrlichiosis, anaplasmosis, West Nile and the other tickborne and arboviral diseases, finalized annual cases by
+    reporting area as CDC printed them in the NNDSS annual tables (2023), each label its own series.
+  type: tables
+  version: 0.1.0
+  contractId: tickborne_arboviral_nndss_annual
+- name: tickborne_arboviral_nndss_weekly
+  description: Tickborne and arboviral diseases, provisional weekly cases by reporting area and MMWR week (CDC NNDSS weekly
+    tables), for the season, each label its own series.
+  type: tables
+  version: 0.1.0
+  contractId: tickborne_arboviral_nndss_weekly
 customProperties:
 - property: question
   value: West Nile, Lyme, ehrlichiosis by place and season?
@@ -63,12 +83,6 @@ customProperties:
   description: Sources this product will read once its view is built. Each is already on main, with its own mart; none is
     a port yet.
   value:
-  - source: cdc_nndss_annual_tables
-    why: ehrlichiosis and anaplasmosis, and other arboviral and tickborne rows, by state and year (fct_cdc_nndss_annual_tables);
-      its view is still to be built
-  - source: cdc_nndss_weekly
-    why: weekly arboviral and tickborne rows, the only weekly counts for a season (fct_cdc_nndss_weekly); its view is still
-      to be built
   - source: cdc_lyme_county_1992_2007
     why: Lyme disease 1992 to 2007 (fct_cdc_lyme_county_1992_2007), never one trend with 2022 onward; whether it is a separate
       port is the maintainer's choice
