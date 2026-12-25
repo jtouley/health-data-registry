@@ -159,8 +159,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # the shared alert script
       issues: write # open or comment on the discovery issue
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/alert_issue.sh
+          sparse-checkout-cone-mode: false
       - name: Open or comment on the dataset-discovery issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -184,11 +190,4 @@ jobs:
               echo "keeps that portal's earlier rows meanwhile."
             fi
           } > body.md
-          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "\"$TITLE\" in:title" --json number,title \
-            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md --label "$LABELS"
-          fi
+          scripts/alert_issue.sh "$(cat body.md)"

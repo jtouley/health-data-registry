@@ -44,6 +44,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import threading
 from collections import Counter
 from collections.abc import Mapping
@@ -415,20 +416,37 @@ def _split(url: str) -> tuple[str, str | None]:
 
 def evict(root: Path, max_bytes: int, keep: set[Path]) -> list[Path]:
     """Keep a cache under max_bytes: remove the least recently used files first, never one in `keep`."""
-    files = [p for p in root.rglob("*") if p.is_file()] if root.is_dir() else []
-    total = sum(p.stat().st_size for p in files)
+    files: list[tuple[int, int, Path]] = []  # (last use, size, path)
+    for p in root.rglob("*") if root.is_dir() else []:
+        with contextlib.suppress(FileNotFoundError):  # another reader of this cache removed it
+            st = p.stat()
+            if stat.S_ISREG(st.st_mode):
+                files.append((st.st_mtime_ns, st.st_size, p))
+    total = sum(size for _, size, _ in files)
     removed: list[Path] = []
     # Last use is the modification time fetch() sets on every read (os.utime): access times are not kept on
     # relatime or noatime mounts, so they can't order a cache.
-    for p in sorted(files, key=lambda f: f.stat().st_mtime_ns):
+    for _, size, p in sorted(files, key=lambda f: f[0]):
         if total <= max_bytes:
             break
         if p.resolve() in keep:
             continue
-        total -= p.stat().st_size
-        p.unlink()
+        total -= size
+        p.unlink(missing_ok=True)
         removed.append(p)
     return removed
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Replace `path` with `text`, whole or not at all: an offline restart reads these files."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
@@ -598,11 +616,9 @@ class Hub:
         path = self._tag_cache_path(repo)
         tags = self._read_cached_tags(repo)
         tags[tag] = commit
-        try:
+        with contextlib.suppress(OSError):
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(tags, sort_keys=True), encoding="utf-8")
-        except OSError:
-            pass
+            _write_whole(path, json.dumps(tags, sort_keys=True))
 
     def _dropped_path(self, repo: str, tag: str) -> Path:
         return self._tag_cache_path(repo).with_name(f".dropped-{tag}.json")
@@ -612,7 +628,7 @@ class Hub:
         path = self._dropped_path(repo, tag)
         try:
             if self._dropped:
-                path.write_text(json.dumps(sorted(self._dropped)), encoding="utf-8")
+                _write_whole(path, json.dumps(sorted(self._dropped)))
             else:
                 path.unlink(missing_ok=True)
         except OSError:

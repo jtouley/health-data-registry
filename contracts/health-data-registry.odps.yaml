@@ -393,6 +393,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_iis_covid_doses
+    description: Monthly cumulative count and share of people with at least one COVID-19 vaccine dose this season, from jurisdictions' immunization registries (IIS), by age group and jurisdiction, 2023-24 onward.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_iis_covid_doses
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables

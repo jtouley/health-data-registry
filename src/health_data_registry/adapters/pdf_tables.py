@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import re
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -414,16 +414,28 @@ def parse_page(
         rows.append(
             TableRow(page=page.number, group=group, label=label, cells=_cells(line, header.columns, spec))
         )
-    # Every labelled cell between the first and last data row must have produced a row: a label left over
-    # means a row of values was skipped, and a dropped row is a wrong total.
-    if rows:
-        first, last = min(seen_bands), max(seen_bands)
-        for ri, words in sorted(label_text.items()):
-            if first <= ri <= last and ri not in seen_bands:
-                raise PdfLayoutError(
-                    f"page {page.number}: row {_join(words)!r} has a label but no values were read"
-                )
+    _no_label_left(page.number, rows, seen_bands, label_text, spec)
     return rows, header
+
+
+def _no_label_left(
+    page: int,
+    rows: Sequence[TableRow],
+    seen_bands: set[int],
+    label_text: Mapping[int, list[Word]],
+    spec: TableSpec,
+) -> None:
+    """Every labelled cell between the first and last data row must have produced a row: a label left over means a
+    row of values was skipped, and a dropped row is a wrong total. Beside a lone grand total there is no such range,
+    so any label but the header's own is one."""
+    if not rows:
+        return
+    first, last = (min(seen_bands), max(seen_bands)) if seen_bands else (0, max(label_text, default=0))
+    for ri, words in sorted(label_text.items()):
+        if not seen_bands:
+            words = [w for w in words if not _is_header_word(w.text, spec)]
+        if words and first <= ri <= last and ri not in seen_bands:
+            raise PdfLayoutError(f"page {page}: row {_join(words)!r} has a label but no values were read")
 
 
 def _join(words: Sequence[Word]) -> str:
