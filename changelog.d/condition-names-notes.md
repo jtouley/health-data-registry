@@ -1,5 +1,6 @@
 ### Changed
 
-- Asking by a short or everyday name (for example "West Nile", "ILI", "CS", "P&S syphilis" or "HIV infection", and
-  the virus names of the CDC ArboNET diseases) now comes with a plain note on what the figure counts, with CDC's
-  own words and page. The figures are unchanged (#781).
+- Asking by a short or everyday name (for example "C. diff", "MRSA bacteremia" spelled out, "CLABSI", "West Nile",
+  "ILI", "P&S syphilis" or "HIV infection") now comes with a plain note on what the figure counts, with the
+  publisher's words and page. For CMS hospital infection ratios the MRSA and C. difficile notes say they count
+  hospital-onset, laboratory-identified events, not every clinical case. The figures are unchanged (#781).
