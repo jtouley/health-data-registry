@@ -170,6 +170,8 @@ def fill_private(
             f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "
             "on this lake reads it instead of the private hub copy; delete it to read the hub copy again"
         )
+    for name, why in summary.unread.items():
+        print(f"FAIL {dataset_id}: partition {name} couldn't be read: {why}", file=sys.stderr)
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
@@ -177,7 +179,7 @@ def fill_private(
             file=sys.stderr,
         )
         return 1
-    return 0
+    return 1 if summary.unread else 0
 
 
 def _missing_place_or_apa(registry: Registry) -> int:

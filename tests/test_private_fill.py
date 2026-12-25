@@ -120,6 +120,15 @@ def test_a_fill_that_stops_keeps_the_places_it_finished(reg: Registry, tmp_path:
     assert stored == ["c-42.jsonl", "s-0.jsonl"]  # Wayne, where it stopped, left nothing half-written
 
 
+def test_a_page_not_as_described_is_named_and_the_next_place_is_read(reg: Registry, tmp_path: Path) -> None:
+    pages = site_pages()
+    changed = {u: b"<html><body>Moved</body></html>" for u in pages if "AreaCode=42&" in u}
+    summary, _clock = _fill(reg, tmp_path, Site({**pages, **changed}))
+    assert changed and list(summary.unread) == ["c-42"] and summary.failed is None
+    assert "c-82" in summary.written and "c-42" not in summary.written  # Wayne comes after it
+    assert not (private.area(tmp_path, DS) / "c-42.jsonl").exists()
+
+
 def test_an_unknown_partition_is_refused_before_any_request(reg: Registry, tmp_path: Path) -> None:
     site = Site(site_pages())
     with pytest.raises(ValueError, match="no partition c-99"):
