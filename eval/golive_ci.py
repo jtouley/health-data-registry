@@ -1,11 +1,10 @@
 """The go-live pipeline's unattended steps, for CI (.github/workflows/golive-eval.yml): plan, write, judge, summarize.
 
-The maintainer's rule (2 Dec 2026): "If it's not in CI for new datasets then it's never going to get done, this is
-why we have eval, why would I review these". So the three-agent pipeline of eval/README.md ("Go-live runs") runs in
-CI with the Claude API, in the GitHub environment `eval`:
+The three-agent pipeline of eval/README.md ("Go-live runs"), in CI with the Claude API, in the GitHub environment
+`eval`. It is optional and gates nothing; only the maintainer starts it, naming the datasets (hard rule 17):
 
-    plan       the datasets to run: every `hosting: public` dataset that hasn't passed the gate for its current
-               contract text (or the ones asked for), whose dbt models are complete, up to the config's cap.
+    plan       the datasets to run: of the ones asked for (without any, every `hosting: public` dataset that hasn't
+               passed for its current contract text), those whose dbt models are complete, up to the config's cap.
     write      the question writer: one API call per set, each with its own focus (control_plane/golive.yaml,
                ci.focuses). Every query in the key is run read-only on the lake's snapshot, and its result is kept
                with the key, so expected answers are computed from the lake. Questions whose query fails, or that
@@ -415,11 +414,22 @@ def plan(
     ordered = _order(registry, priority, eligible, tried, turn * limits.max_datasets_per_run)
     run = ordered[: limits.max_datasets_per_run]
     for ds_id in ordered[limits.max_datasets_per_run :]:
-        skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)")
-    for name in dict.fromkeys([*priority, *asked]):
-        if name not in registry.datasets:
-            skip(name, "not a catalogued dataset")
+        skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets; name it in another run")
+    for name, why in _never_planned(registry, [*priority, *asked]).items():
+        skip(name, why)
     return run, skipped
+
+
+def _never_planned(registry: Registry, names: Sequence[str]) -> dict[str, str]:
+    """Why each of `names` that the plan's loop never reaches is not run: not catalogued, or a list no tool reads."""
+    served = registry.served().datasets
+    return {
+        n: "a place-code reference list: no tool reads it, so it has no questions"
+        if n in registry.datasets
+        else "not a catalogued dataset"
+        for n in names
+        if n not in served
+    }
 
 
 def _repo_file(file: str, root: Path) -> str:
