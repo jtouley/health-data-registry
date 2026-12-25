@@ -158,7 +158,7 @@ jobs:
       # an outage of either fails no CI run (#252). make transform still checks every cached file's sha256 against
       # transform/package-digests.yml (scripts/dbt_packages.py) and runs dbt deps when anything differs, so a stale
       # or altered cache can't stand in for the reviewed packages. The weekly refresh restores nothing from cache.
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: transform/dbt_packages
           key: dbt-packages-${{ hashFiles('transform/package-lock.yml', 'transform/package-digests.yml') }}
