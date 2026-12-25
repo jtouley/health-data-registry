@@ -96,7 +96,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
    main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run
-   the failed jobs once CI is green.
+   the failed jobs once CI is green. If the hourly API allowance is used up, it waits and asks again for up to half an
+   hour, then fails; any other answer it can't use fails it at once.
 5. **publish** (main only, in the GitHub environment `hub-publish`) runs once **last-good**, **transform** and
    **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`,
    stages the release locally (all pre-publish checks, including that every
@@ -661,6 +662,16 @@ of the same type, still fails the run, and `tests/test_fuzz_harnesses.py` checks
 Python 3.11 to match the image): `PYTHONPATH=src python fuzz/fuzz_sql_guard.py -max_total_time=60
 fuzz/corpus/fuzz_sql_guard`. Point libFuzzer at an empty scratch directory first if you don't want it to add
 inputs to the seed corpus.
+
+**The inputs earlier runs saved.** The weekly run on main uploads each harness's grown corpus as the artifact
+`cifuzz-corpus-<harness>`. Before either workflow fuzzes, `scripts/fuzz_corpus.py` asks for the two newest by
+name and adds their inputs, without duplicates, to the harness's seeds: three API calls a harness. Two, because a
+weekly run whose lookup failed uploads a set grown from the seeds alone, which must not replace the full one. ClusterFuzzLite's own lookup is turned off
+(`github-token: none` on the fuzzing step, `keep-unaffected-fuzz-targets: true` on a pull request's build), because
+it lists every artifact in the repository, once per harness and once for a coverage report no workflow here makes. On
+25 Dec 2026 those listings used up the hourly API allowance that every workflow shares, so CodeQL's uploads and the
+refresh's CI check failed. If a lookup fails, the harness fuzzes from the repository's seeds and the run shows a
+warning naming it; ClusterFuzzLite's own "Failed to download corpus" line is expected in every run.
 
 Harnesses still to write when their code reaches main: the PDF table parser (`pdf_tables`, the Wayne County
 adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX parsers.
