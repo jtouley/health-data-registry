@@ -80,7 +80,7 @@ sprawl-accept-new: ## Add today's new findings to both baselines and record chan
 	$(UV) run python scripts/check_sprawl.py --accept-new
 	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
 
-source: ## Check one new source before its PR: make source ID=<id> (ID="a b c" for several); gates nothing
+source: ## Check one new source before its PR: make source ID=<id> (ID="a b c" for several; ONLY=answers, ASK="q; q"); gates nothing
 	@test -n "$(ID)" || { echo 'Usage: make source ID=<dataset id> (ID="a b" for several)'; exit 2; }
 	$(UV) run python -m scripts.source_check $(ID)
 

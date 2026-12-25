@@ -683,6 +683,12 @@ A source that only needs configuration takes three files, written by hand: `cata
    give its condition a narrower name.
 4. Add a `changelog.d/` note, commit and open the PR.
 
+The answers step also asks each place label the source holds one by one, runs `compare_rates` and `get_trend` on each
+of its series, and first reads the public sources that hold the same conditions into the scratch lake.
+`ASK="one question; another"` adds questions whose ranking is compared, so no second checkout of main is needed. After
+an edit, `make source ID=<id> ONLY=answers` runs generate, validate and the answers alone (it reads the source again
+when its contract changed). The last run before the PR is the full one.
+
 The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
 the real data that reach no `dim_place` key; only the dbt build does. A source whose terms forbid keeping a copy is
 read into memory only, and dbt is skipped for it.
