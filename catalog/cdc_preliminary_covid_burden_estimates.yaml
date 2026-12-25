@@ -1,0 +1,56 @@
+id: cdc_preliminary_covid_burden_estimates
+title: Preliminary U.S. COVID-19 Burden Estimates
+summary: "CDC's preliminary modelled ranges of cumulative US COVID-19 illnesses, outpatient visits, hospitalizations and deaths since the start of each respiratory season."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Coronavirus and Other Respiratory Viruses Division, National Center for Immunization and Respiratory Diseases"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years: {start: 2024, end: null}
+# National only: the table has five columns (burden, season, date, low, high; https://data.cdc.gov/api/views/ahrf-yqdt.json, read 2026-12-25).
+geography: [nation]
+shape: estimate_table
+grain: "One row is one published range for one kind of burden (illnesses, outpatient visits, hospitalizations, deaths) in one respiratory season, cumulative from the season's start through the week ending on the row's date: the lower and upper bounds of CDC's modelled 95% high density interval, with no point estimate. A few weeks have more than one row."
+refresh: weekly
+licence:
+  # The dataset's Socrata metadata says "Public Domain U.S. Government" (read 2026-12-25).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, Coronavirus and Other Respiratory Viruses Division, National Center for Immunization and Respiratory Diseases. Preliminary U.S. COVID-19 Burden Estimates. https://data.cdc.gov/d/ahrf-yqdt (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  portal: socrata
+  host: data.cdc.gov
+  dataset: ahrf-yqdt
+  landing_url: https://data.cdc.gov/d/ahrf-yqdt
+  api_url: https://data.cdc.gov/resource/ahrf-yqdt.json
+codebook_url: https://data.cdc.gov/api/views/ahrf-yqdt.json
+caveats:
+  - "These are modelled estimates, not counts of cases, hospital admissions or death certificates: CDC estimates a range from laboratory-confirmed hospitalizations in COVID-NET (dataset description)."
+  - "CDC publishes only the lower and upper bounds of a 95% high density interval: no point estimate, and none is worked out here."
+  - "Each row is the cumulative estimate since the start of that respiratory season through the week ending on its date (dataset description; CDC's burden page says from October 1), so never add rows across weeks. Read the latest week for a season so far."
+  - "Preliminary: Data are preliminary and subject to change as updated data become available. (dataset note). A later week's cumulative range can be lower than an earlier one's."
+  - "On 2026-12-25 the week ending 2026-10-03 (season 2025-2026) had two rows for each kind of burden, and the two illness ranges differ (5,700,000 to 15,200,000 and 5,700,000 to 15,100,000). CDC doesn't say which row is right; all are kept, so read every row for a week."
+  - "Weeks are missing (read 2026-12-25): none dated for weeks ending 21 and 28 December 2024, 28 June 2025, 4 October 2025 to 24 January 2026 (the first 17 weeks of the 2025-2026 season), 27 June 2026, 25 July 2026, or 10 October to 21 November 2026. CDC doesn't say why."
+  - "National (United States) only; no state, age, sex or race breakdown in this table."
+  - "CDC says the estimation method changed between the surveillance periods (more surveillance sites, new adjustment factors and multipliers), so compare seasons with caution (dataset note)."
+  - "CDC also publishes Preliminary Estimates of Cumulative COVID-19 Hospitalizations by Week (xnjn-rdmd), whose range for the same week differs from this table's; CDC's text doesn't say why. That table is not loaded here."
+gbd:
+  # Proposed GBD key, not reviewed (hard rules 1 and 3). No location column: every row is national.
+  location_column: null
+  causes:
+    - {condition: "COVID-19", cause: "COVID-19", pathogen: null}
+conditions:
+  dimension: null
+  # Provenance: the dataset's name and description on data.cdc.gov name the one virus the whole table is about.
+  source: "CDC's name and description of this dataset on data.cdc.gov (checked 25 Dec 2026): Preliminary U.S. COVID-19 Burden Estimates, for severe acute respiratory syndrome coronavirus 2 (SARS-CoV-2)."
+  labels:
+    - "COVID-19"
+contract: contracts/cdc_preliminary_covid_burden_estimates.odcs.yaml
+semantic_model: semantic/cdc_preliminary_covid_burden_estimates.yaml
+status: draft
+hosting: public
