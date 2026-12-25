@@ -22,3 +22,11 @@
 # A changed top-level pre-commit key: .pre-commit-config.yaml :: top-level <key> <digest>
 # Say why in a comment above each entry.
 # An entry clears every identical line in its file, any number of times, in every pull request, until it is removed.
+
+# Saved tables of live sources (kept_live): each falls back to reading the publisher, or stops one source's job,
+# whatever failed; the one SQL string takes column names and types checked against fixed patterns just above it.
+src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 - no copy to be had: the publisher is read as before
+src/health_data_registry/kept_live.py :: f"INSERT INTO \"{ds.id}\" SELECT * FROM read_json(?, columns={{{typed}}}, format='newline_delimited')",  # noqa: S608 - names checked above
+src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 - a passing publisher error is tried again, anything else is not
+src/health_data_registry/query.py :: except Exception:  # noqa: BLE001 - an unreadable copy is as if there were none
+src/health_data_registry/query.py :: except Exception:  # noqa: BLE001 - only a fallback: the publisher's own refusal stands

@@ -21,8 +21,7 @@ grain: One row is one week of statewide COVID-19 doses, on the current-season ch
 refresh: weekly
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
-    live and never stored
+  name: michigan.gov's terms, which forbid copying without the State's written permission
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services. Michigan COVID-19 immunization doses by week.
@@ -49,8 +48,7 @@ caveats:
   for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
 - Doses in a week are counts of doses, not of people.
 - The week used here includes a year.
-- michigan.gov's terms forbid copying its content without the State's written permission, so this source
-  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+- michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
 gbd:
   location_column: null

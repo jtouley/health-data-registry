@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import stat
 import threading
 import time
@@ -426,3 +427,18 @@ def test_the_workflow_keeps_one_source_at_a_time_and_stores_only_from_main() -> 
     assert job["strategy"]["max-parallel"] == 1
     env = job["steps"][-1]["env"]
     assert "refs/heads/main" in env["HF_TOKEN"] and "--no-store" in env["KEEP"]
+
+
+def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads_it() -> None:
+    """How an answer was read is something the server knows when it answers, so it is said once, in code. A caveat,
+    summary or licence name keeps to the publisher and its terms."""
+    ours = re.compile(
+        r"(?i)read live|live from|never (?:stored|copied|mirrored|republished)|read (?:live )?at run time"
+    )
+    said = [
+        (ds.id, text)
+        for ds in (registry().get(i) for i in LIVE)
+        for text in (ds.entry.summary or "", ds.entry.licence.name or "", *ds.entry.caveats)
+        if ours.search(text)
+    ]
+    assert not said
