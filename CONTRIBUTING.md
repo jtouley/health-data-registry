@@ -3,7 +3,8 @@
 Issues and pull requests are welcome. The project has one maintainer, so for anything larger than a small fix,
 open an issue first to agree the change.
 
-- **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`.
+- **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`. A
+  Wrong number report starts with `type: bug` and `priority: p1`.
 - **Issues carry a type, an area and a priority.** Every issue an agent files carries a `type: ...`, an
   `area: ...` and a `priority: ...` label (p0 only when a physician is misled or blocked today), and a phase label
   when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks

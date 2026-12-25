@@ -60,6 +60,15 @@ def test_a_whole_text_or_an_excerpt_is_a_leak_whatever_its_case_punctuation_or_s
     assert publish.private_leaks(registry, lake, out) == [leak("quoted.md"), leak("short.md")]
 
 
+def test_text_stored_with_its_markup_is_found_with_or_without_it(tmp_path: Path, registry: Registry) -> None:
+    lake, out = tmp_path / "lake", tmp_path / "out"
+    marked = "<jats:p>We found <b>12</b> cases of <jats:italic>C. auris</jats:italic>, p &amp;lt;0.05, in 2023.</jats:p>"
+    hold(private.area(lake, SOURCE), [{"abstract_text": marked}])
+    staged(out, "read.md", "Notes: We found 12 cases of C. auris, p <0.05, in 2023.")
+    staged(out, "sent.md", marked)
+    assert publish.private_leaks(registry, lake, out) == [leak("read.md"), leak("sent.md")]
+
+
 def test_only_the_abstract_text_column_is_searched_so_shared_metadata_never_blocks_a_release(
     tmp_path: Path, registry: Registry
 ) -> None:
