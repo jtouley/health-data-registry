@@ -9,7 +9,7 @@ Nothing here names a source, and the figure itself is never changed or withheld 
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -197,18 +197,33 @@ def same_figure(a: tuple[Dataset, Series], b: tuple[str, str]) -> bool:
     return any((x.dataset, x.series) == b for x in a[1].same_figure_as)
 
 
+# One series' loaded figures, by what places them: (place, year, kind of figure) to the value.
+Figures = Mapping[tuple[object, ...], float | None]
+
+
 def same_figure_notes(
-    matches: Sequence[tuple[Dataset, Series]], found: Iterable[tuple[str, str]]
+    matches: Sequence[tuple[Dataset, Series]], figures: Mapping[tuple[str, str], Figures]
 ) -> list[str]:
-    """For the series that gave an answer row (`found`: source id, label), which of them print one figure (#882)."""
-    got = set(found)
-    return list(
-        dict.fromkeys(
-            f"'{s.label}' ({ds.id}) and '{same.series}' ({same.dataset}) are one figure printed in two tables "
-            f"({same.source}): they are shown each as published, never as two counts to add or compare."
-            for ds, s in matches
-            if (ds.id, s.label) in got
-            for same in s.same_figure_as
-            if (same.dataset, same.series) in got
-        )
-    )
+    """For the series that gave an answer (`figures`: source id and label, to what was read), which of them print
+    one figure (#882). Said once for a pair, and only as far as the loaded copies bear it out: where they differ on
+    a place and year both hold, the note says so instead; where they hold none in common, nothing is said."""
+    out: dict[frozenset[tuple[str, str]], str] = {}
+    for ds, s in matches:
+        mine = (ds.id, s.label)
+        for same in s.same_figure_as:
+            other = (same.dataset, same.series)
+            pair = frozenset((mine, other))
+            if pair in out or mine not in figures or other not in figures:
+                continue
+            a, b = figures[mine], figures[other]
+            if not (shared := a.keys() & b.keys()):
+                continue
+            names = f"'{s.label}' ({ds.id}) and '{same.series}' ({same.dataset})"
+            out[pair] = (
+                f"{names} are one figure printed in two tables ({same.source}): they are shown each as published, "
+                "never as two counts to add or compare."
+                if all(a[k] == b[k] for k in shared)
+                else f"{names} are declared to print one figure in two tables ({same.source}), but the copies read "
+                "here differ, so one may have been revised or read at another time: never add them."
+            )
+    return list(out.values())

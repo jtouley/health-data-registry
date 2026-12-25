@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import analysis
+from health_data_registry import analysis, published, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
 from tests import analysis_helpers
@@ -247,19 +247,156 @@ def test_counts_that_differ_by_a_breakdown_are_each_worked_out_never_the_first(t
 # ------------------------------------------------------------------ #543: a sum over suppressed values is a minimum
 
 
-def test_a_sum_over_values_the_publisher_suppresses_says_at_least(tmp_path: Path) -> None:
+def test_a_rule_that_declares_no_marker_for_the_count_is_never_called_a_minimum(tmp_path: Path) -> None:
+    """#543: a publisher_suppressed rule may withhold a label, not the count (CDC's Lyme files); without a declared
+    marker on the count's own flag column nothing is said to be suppressed."""
     rule = '{kind: none, description: "None stated (toy)."}'
-    suppressed = '{kind: publisher_suppressed, threshold: 16, description: "Shown as <16 (toy)."}'
+    suppressed = (
+        '{kind: publisher_suppressed, threshold: 5, description: "Only the label is withheld (toy)."}'
+    )
     recs = [*yearly_records(), {"state": "Michigan", "year": 2020, "grp": "All", "cases": None, "rate": None}]
     reg, eng = serve(tmp_path, yearly_contract().replace(rule, suppressed), yearly_semantic(), recs)
     rows = table(
         analysis.get_rate(reg, eng, condition="shigellosis", year=2020, locations=["Michigan"], fmt="json")
     )
-    flags = rows[0]["flags"]
-    assert "at least 150: 1 value the publisher shows as suppressed (below 16) is not in it" in flags
-    assert "unreliableRule, publisher_suppressed" in flags
+    assert "had no number in the source" in rows[0]["flags"] and "suppress" not in rows[0]["flags"]
     out = eng.query_metric("toy_yearly", "cases", group_by=["state", "year"])
-    assert "has at least the sum shown" in out["method"]
+    assert "at least the sum shown" not in out["method"]
+
+
+@pytest.mark.parametrize(
+    ("source", "column", "marker"),
+    [
+        ("detroit_dhd_covid_deaths_daily", "deaths", "<16"),
+        ("cdc_lyme_county", "frequency", None),
+        ("cdc_nhsn_ar_hai", "isolates_resistant", None),
+    ],
+)
+def test_only_a_declared_flag_makes_a_count_suppressed(source: str, column: str, marker: str | None) -> None:
+    assert load_registry().get(source).contract.suppression_marker(column) == marker
+
+
+# ------------------------------------------------------------------ #882: said only as far as the copies agree
+
+
+@pytest.mark.parametrize(
+    ("extra_cases", "says"), [(0, "are one figure printed"), (1, "copies read here differ")]
+)
+def test_one_figure_is_claimed_once_and_only_while_the_copies_agree(
+    tmp_path: Path, extra_cases: int, says: str
+) -> None:
+    recs = yearly_records()
+    other = [{**r, "cases": int(r["cases"]) + extra_cases} for r in recs]
+    reg, eng = serve(tmp_path, yearly_contract(), yearly_semantic(), recs,
+                     extra={"toy_twin": (TWIN_CONTRACT, TWIN_SEMANTIC, other)})  # fmt: skip
+    answers = [
+        analysis.get_rate(reg, eng, condition="shigellosis", year=2020, locations=["Michigan"], fmt="json"),
+        analysis.get_trend(
+            reg, eng, condition="shigellosis", location="Michigan", year_start=2015, year_end=2022, fmt="json"
+        ),  # fmt: skip
+        tools.get_series(reg, eng, condition="shigellosis", locations=["Michigan"], fmt="json"),
+    ]
+    for out in answers:
+        assert isinstance(out, dict)
+        said = [n for n in out["notes"] if "one figure" in n]
+        assert len(said) == 1 and says in said[0], out["notes"]
+
+
+# ------------------------------------------------------------------ #548: breakdowns that don't match
+
+
+CASES_EACH = """\
+  - {condition: shigellosis, label: Shigellosis cases as published, metric: cases_each, measure: cases,
+     location_dimension: state, time_dimension: year}
+"""
+
+
+def views(michigan: str | None, ohio: str | None, later: str | None = None) -> list[dict[str, Any]]:
+    """Each state printed under its own view; Michigan under `later` from 2019, where given."""
+    return [
+        {**r, "grp": ohio if r["state"] == "Ohio" else (later if later and r["year"] >= 2019 else michigan)}
+        for r in yearly_records()
+    ]
+
+
+def compared(tmp_path: Path, records: list[dict[str, Any]], semantic: str = "") -> Any:
+    reg, eng = serve(
+        tmp_path,
+        yearly_contract().replace(
+            prop("grp", "VARCHAR", "dimension", required=True), prop("grp", "VARCHAR", "dimension")
+        ),
+        semantic or yearly_semantic(CASES_EACH),
+        records,
+    )
+    return reg, eng, analysis.compare_rates(reg, eng, condition="shigellosis", location="Michigan", year=2020,
+                                            other_location="Ohio", fmt="json")  # fmt: skip
+
+
+def test_two_sides_under_different_breakdowns_are_named_and_said_to_differ(tmp_path: Path) -> None:
+    _, _, out = compared(tmp_path, views("All", "Race view"))
+    (ratio,) = [r["what"] for r in table(out) if r["what"].startswith("rate ratio")]
+    assert "Michigan (grp: All)" in ratio and "Ohio (grp: Race view)" in ratio
+    assert any("not the same breakdown" in n for n in out["notes"])
+
+
+def test_an_empty_breakdown_value_is_a_value_of_its_own(tmp_path: Path) -> None:
+    _, _, out = compared(tmp_path, views("All", None))
+    assert any("Ohio (grp: not stated)" in r["what"] for r in table(out))
+
+
+def test_values_that_name_separate_series_are_never_compared(tmp_path: Path) -> None:
+    semantic = yearly_semantic(CASES_EACH).replace(
+        "non_additive_reason: two views of one count}",
+        "non_additive_reason: two views of one count, separates: true}",
+    )
+    _, _, out = compared(tmp_path, views("All", "Race view"), semantic)
+    assert not [r for r in table(out) if r["what"].startswith("rate ratio")]
+    said = [n for n in out["notes"] if "No rate ratio" in n]
+    assert said and "held only as grp: All" in said[0] and "only as grp: Race view" in said[0], out["notes"]
+
+
+def test_a_trend_across_two_labels_says_it_joins_them(tmp_path: Path) -> None:
+    reg, eng, _ = compared(tmp_path, views("All", "All", later="Race view"))
+    out = analysis.get_trend(reg, eng, condition="shigellosis", location="Michigan", year_start=2015,
+                             year_end=2022, fmt="json")  # fmt: skip
+    assert isinstance(out, dict)
+    assert any("the trend joins figures" in n and "grp: All; grp: Race view" in n for n in out["notes"])
+
+
+def test_two_figures_nothing_tells_apart_are_never_picked_between(tmp_path: Path) -> None:
+    recs = [*yearly_records(), {"state": "Michigan", "year": 2020, "grp": "All", "cases": 999, "rate": 9.9}]
+    reg, eng, out = compared(tmp_path, recs)
+    assert not [r for r in table(out) if r["what"].startswith("rate ratio")]
+    assert any("nothing the publisher prints tells them apart" in n for n in out["notes"])
+    trend = analysis.get_trend(reg, eng, condition="shigellosis", location="Michigan", year_start=2015,
+                               year_end=2022, fmt="json")  # fmt: skip
+    (row,) = table(trend)
+    assert row["points_used"] == 7 and "2020" in row["left_out"], row
+
+
+# ------------------------------------------------------------------ #824: which change, in which years
+
+
+def test_a_weekly_fit_says_only_the_changes_inside_the_weeks_it_fitted() -> None:
+    reg = load_registry()
+    ds = reg.get("cdc_tb_race_ethnicity")
+    s = next(s for s in ds.semantic.series if s.group_changes)
+    fits = published._Fits()
+    fits.years = {2023, 2024}
+    assert not published._change_notes(ds, s, fits)
+    fits.years = {2002, 2003}
+    assert any("from 2003" in n for n in published._change_notes(ds, s, fits))
+
+
+def test_a_definition_and_a_group_change_in_one_year_are_both_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    ds = load_registry().get("cdc_tb_race_ethnicity")
+    s = next(s for s in ds.semantic.series if s.group_changes)
+    monkeypatch.setattr(published, "case_definition_years", lambda *_: [(2003, "toy")])
+    fits = published._Fits()
+    fits.years, fits.split_at = {2002, 2003}, {2003}
+    notes = published._change_notes(ds, s, fits)
+    assert any("case definition changed in 2003" in n for n in notes)
+    assert any("from 2003" in n and "split there" in n for n in notes), notes
 
 
 def test_a_twin_whose_counts_differ_is_never_set_aside(tmp_path: Path) -> None:

@@ -415,4 +415,26 @@ def test_the_asian_rate_trend_is_split_at_2003_and_both_tables_totals_are_said_t
     assert not any("case definition changed in 2003" in n for n in trend["notes"])
     both = analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, fmt="json")
     assert isinstance(both, dict)
-    assert any("are one figure printed in two tables" in n for n in both["notes"]), both["notes"]
+    # The two synthetic loads hold different totals (1,100 and 1,000), so the answer says that, once, and never
+    # that they are one figure; get_series says it too.
+    series = tools.get_series(reg, eng, condition="tuberculosis", fmt="json")
+    assert isinstance(series, dict)
+    for out in (both, series):
+        said = [n for n in out["notes"] if "one figure" in n]
+        assert len(said) == 1 and "the copies read here differ" in said[0], out["notes"]
+
+
+def test_a_comparison_between_groups_says_which_groups_definition_changed(
+    loaded: tuple[Registry, Engine],
+) -> None:
+    """#824: comparing two race groups across 2003, the note names the group whose definition changed."""
+    reg, eng = loaded
+    asian = next(s for s in reg.get(RACE).semantic.series if s.group_changes)
+    other = "Non-Hispanic | Black or African American"
+    out = analysis.compare_rates(reg, eng, condition="tuberculosis", location="United States", year=2002,
+                                 other_year=2024, group_by="race_ethnicity",
+                                 group=str(asian.filters["race_ethnicity"]), other_group=other, source_id=RACE,
+                                 fmt="json")  # fmt: skip
+    assert isinstance(out, dict), out
+    said = [n for n in out["notes"] if "from 2003" in n]
+    assert said and f"in '{asian.label}', the group no longer includes" in said[0], out["notes"]

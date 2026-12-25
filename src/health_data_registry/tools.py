@@ -34,6 +34,7 @@ from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import row_status
 from health_data_registry.private import CAVEAT_NOTE
+from health_data_registry.publisher_advice import Figures, same_figure_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -5130,6 +5131,10 @@ def _nearest_series(
     return None
 
 
+def _figure_values(got: Sequence[SeriesRow]) -> Figures:
+    return {(r.place, r.year, r.observation_type): r.value for r in got}
+
+
 @asks_places("locations")
 @paged("get_series")
 @_or_nearest
@@ -5203,6 +5208,7 @@ def get_series(
     rows: list[list[Any]] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
     answered: list[tuple[Dataset, Series]] = []
+    figures: dict[tuple[str, str], Figures] = {}  # what each series gave, for figures two tables print (#882)
     placeless: list[tuple[Dataset, Series]] = []
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
@@ -5234,6 +5240,7 @@ def get_series(
             ran.append((ds, s, unmatched))
             if got:
                 answered.append((ds, s))
+                figures[(ds.id, s.label)] = _figure_values(got)
             for r in got:
                 rows.append(
                     [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, row_case_status(ds, s, r), row_case_definition(ds, s, r), ds.id, m.retrieved_at[:19]]
@@ -5248,6 +5255,7 @@ def get_series(
                 notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
+    notes += same_figure_notes(matches, figures)
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
         # "nothing is shown for" it, as if the figure were known not to be its.

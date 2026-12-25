@@ -879,14 +879,15 @@ def _changes_of_groups(
     dim: str,
     groups: Sequence[str | None],
 ) -> list[GroupChange]:
-    """The dated group changes of the series pinned to the groups compared, where each group is its own series."""
+    """The dated group changes of the series pinned to the groups compared, where each group is its own series, each
+    saying which group's series changed."""
     changes = {
-        c.year: c
+        (c.year, s.label): c.model_copy(update={"change": f"in '{s.label}', {c.change}"})
         for ds, s in found
         if _group_key(ds, s, dim) == key and s.filters.get(dim) in groups
         for c in s.group_changes
     }
-    return [changes[y] for y in sorted(changes)]
+    return [changes[k] for k in sorted(changes)]
 
 
 def _weeks_text(key: Any, week: int | None, other: int | None) -> str:
@@ -1139,7 +1140,7 @@ def get_trend(
                     rows += got
                     run.shows(ds, s, _years(fitted), fitted)
                     uses += _sets_years_apart(fitted)
-        notes += _change_notes(ds, s, pts, fits)
+        notes += _change_notes(ds, s, fits)
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
             + (
@@ -1188,11 +1189,12 @@ def get_trend(
     )
 
 
-def _change_notes(ds: Dataset, s: Series, pts: Sequence[Point], fits: _Fits) -> list[str]:
-    """What a trend says of the dated changes inside its years: a case definition's, split at or (a weekly fit)
-    crossed, and a change in who the series' group counts, in its own words."""
-    group_years = {y for y, _ in group_change_years(s)}
-    split, crossed = fits.split_at - group_years, fits.crossed - fits.split_at - group_years
+def _change_notes(ds: Dataset, s: Series, fits: _Fits) -> list[str]:
+    """What a trend says of the dated changes inside the years it fitted: a case definition's, split at or (a weekly
+    fit) crossed, and a change in who the series' group counts, in its own words. Each is read from its own list, so
+    two in one year are both said."""
+    defined = {y for y, _ in case_definition_years(ds, s.condition)}
+    split, crossed = fits.split_at & defined, (fits.crossed - fits.split_at) & defined
     notes = []
     if split:
         notes.append(
@@ -1205,8 +1207,8 @@ def _change_notes(ds: Dataset, s: Series, pts: Sequence[Point], fits: _Fits) -> 
             "within these weeks; this weekly trend is one fit across the change, so part of it may be the "
             "definition, not the disease."
         )
-    years = [y for p in pts if (y := p.when.calendar_year) is not None]
-    return notes + group_change_notes(ds, s, years, split=bool(fits.split_at & group_years))
+    grouped = bool(fits.split_at & {y for y, _ in group_change_years(s)})
+    return notes + group_change_notes(ds, s, fits.years, split=grouped)
 
 
 def _series_rows(
@@ -1238,6 +1240,7 @@ class _Fits:
     def __init__(self) -> None:
         self.split_at: set[int] = set()
         self.crossed: set[int] = set()
+        self.years: set[int] = set()  # the calendar years of the figures fitted
 
     def of(
         self,
@@ -1254,6 +1257,7 @@ class _Fits:
         """The trend rows of one place's one series (`every`), each with the points it was fitted to."""
         weekly = all(p.when.weekly for p in every)
         mine_all = _latest_weeks(every, span) if weekly else every
+        self.years.update(y for p in mine_all if (y := p.when.calendar_year) is not None)
         parts = _definition_parts(mine_all, changes, weekly=weekly)
         inside = _changes_inside(changes, mine_all, weekly=weekly)
         (self.split_at if len(parts) > 1 else self.crossed).update(inside)

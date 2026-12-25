@@ -26,6 +26,7 @@ from health_data_registry.period_status import (
 from health_data_registry.publisher_advice import (
     TREND,
     YEARS,
+    Figures,
     Read,
     advice_notes,
     beside_series,
@@ -119,6 +120,8 @@ class Obs:
     # A published figure's breakdown (the dimensions the question neither grouped by nor fixed), as (dimension,
     # value): what can tell two figures for one place and year apart (#548).
     breakdown: tuple[tuple[str, str], ...] = ()
+    # The publisher's suppression marker (e.g. '<16') and how many of the values with no number carry it (#543).
+    marked: tuple[str, int] = ("", 0)
 
 
 def _place_name(text: str) -> str:
@@ -180,8 +183,9 @@ def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -
         if not part and first > f"{key[when]}-01-01":
             part = f"covers only from {first}"
         rows.append([*key, sum(values) if values else None, len(got) - len(values),
-                     flags[0] if flags and not values else None, part or None, _summed_status(got, at)])  # fmt: skip
-    cols = [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark", "period_status"]
+                     flags[0] if flags and not values else None, part or None, _summed_status(got, at),
+                     tuple(flags)])  # fmt: skip
+    cols = [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark", "period_status", "empty_flags"]
     return {**out, "columns": cols, "rows": rows}
 
 
@@ -211,35 +215,66 @@ def _one_year(s: Series, period: str) -> int:
 
 
 def _breakdown_values(row: Sequence[Any], columns: Sequence[str]) -> tuple[tuple[str, str], ...]:
+    """A published figure's breakdown; an empty cell is a value of its own ("not stated"), so that figure is told
+    apart from one that states it."""
     return tuple(
-        (c.removeprefix(BREAKDOWN_PREFIX), str(row[i]))
+        (c.removeprefix(BREAKDOWN_PREFIX), "not stated" if row[i] is None else str(row[i]))
         for i, c in enumerate(columns)
-        if c.startswith(BREAKDOWN_PREFIX) and row[i] is not None
+        if c.startswith(BREAKDOWN_PREFIX)
     )
+
+
+def _per_figure(ds: Dataset) -> set[str]:
+    return {d.name for d in ds.semantic.dimensions if d.per_figure}
 
 
 def _apart_dimensions(
     ds: Dataset, keyed: Iterable[tuple[tuple[Any, ...], tuple[tuple[str, str], ...]]]
 ) -> frozenset[str]:
-    """The breakdown dimensions whose value differs between figures that share a key (place, year, kind): an
-    analysis keeps those figures apart and never takes the first of two (#548). A fact of one figure
-    (Dimension.per_figure) never sets a series apart."""
+    """The breakdown dimensions an analysis keeps figures apart by, never taking the first of two (#548): one whose
+    value differs between figures that share a key (place, year, kind), or whose values name separate series
+    (Dimension.separates: units, sites, targets). A fact of one figure (Dimension.per_figure) never does."""
     seen: dict[tuple[tuple[Any, ...], str], set[str]] = {}
+    everywhere: dict[str, set[str]] = {}
     for key, values in keyed:
         for name, value in values:
             seen.setdefault((key, name), set()).add(value)
-    per_figure = {d.name for d in ds.semantic.dimensions if d.per_figure}
-    return frozenset(name for (_, name), values in seen.items() if len(values) > 1) - per_figure
+            everywhere.setdefault(name, set()).add(value)
+    clash = {name for (_, name), values in seen.items() if len(values) > 1}
+    separate = {d.name for d in ds.semantic.dimensions if d.separates}
+    clash |= {name for name, values in everywhere.items() if name in separate and len(values) > 1}
+    return frozenset(clash) - _per_figure(ds)
 
 
 def _apart_key(values: tuple[tuple[str, str], ...], dims: frozenset[str]) -> tuple[tuple[str, str], ...]:
     return tuple((n, v) for n, v in values if n in dims)
 
 
+def _words(key: tuple[tuple[str, str], ...]) -> str:
+    return ", ".join(f"{n.replace('_', ' ')}: {v}" for n, v in key)
+
+
 def _told(key: tuple[tuple[str, str], ...]) -> str:
     """A breakdown key beside a place, e.g. " (view: Age)" ('' for none)."""
-    words = ", ".join(f"{n.replace('_', ' ')}: {v}" for n, v in key)
-    return f" ({words})" if words else ""
+    return f" ({_words(key)})" if key else ""
+
+
+def _differing(ds: Dataset, breakdowns: Iterable[tuple[tuple[str, str], ...]]) -> frozenset[str]:
+    """The breakdown dimensions whose value is not the same on all of these figures."""
+    values: dict[str, set[str]] = {}
+    for breakdown in breakdowns:
+        for name, value in breakdown:
+            values.setdefault(name, set()).add(value)
+    return frozenset(name for name, found in values.items() if len(found) > 1) - _per_figure(ds)
+
+
+def _marked(ds: Dataset, s: Series, row: Sequence[Any], at: Mapping[str, int]) -> tuple[str, int]:
+    """(the suppression marker, how many of this row's values with no number carry it): ('', 0) where the contract
+    declares no marker for the series' measure, or the row's flags aren't kept one by one."""
+    marker = ds.contract.suppression_marker(ds.semantic.measure(ds.semantic.metric(s.metric).measure).column)
+    if marker is None or "empty_flags" not in at:
+        return "", 0
+    return marker, sum(1 for flag in row[at["empty_flags"]] if flag == marker)
 
 
 def read_series(
@@ -328,6 +363,7 @@ def read_series(
                 suppressed,
                 YEAR_END if running else "as_published",
                 _breakdown_values(r, out["columns"]),
+                _marked(ds, s, r, at),
             )
         )
         if "restated" in at and str(r[at["restated_status"]] or "").startswith(RESTATED_STATUS):
@@ -1019,18 +1055,20 @@ def _partial_population(place: str, year: int, n: int) -> str:
     )
 
 
-def _partial_sum(o: Obs, ds: Dataset) -> str:
-    """The note on a count that is the sum of its group's reported values only. Where the publisher blanks small
-    counts itself (the contract's unreliableRule publisher_suppressed, e.g. Detroit's '<16'), the sum is a minimum,
-    said as one and citing the rule (#543); no range is guessed for the values left out (hard rule 1)."""
+def _partial_sum(o: Obs) -> str:
+    """The note on a count that is the sum of its group's reported values only. Where some of the others carry the
+    publisher's own suppression marker (e.g. Detroit's '<16'), the sum is a minimum, said as one (#543); only those
+    are called suppressed, and no range is guessed for them (hard rule 1)."""
     n = o.suppressed
-    rule = ds.contract.unreliable
-    if rule.kind == "publisher_suppressed" and o.value is not None:
-        below = f" (below {rule.threshold:g})" if rule.threshold is not None else ""
+    marker, marked = o.marked
+    if marked and o.value is not None:
+        rest = (
+            f", and {n - marked} more had no number in the source for no stated reason" if n > marked else ""
+        )
         return (
-            f"at least {o.value:g}: {n} value{'s' if n != 1 else ''} the publisher shows as suppressed{below} "
-            f"{'are' if n != 1 else 'is'} not in it (the contract's unreliableRule, publisher_suppressed), so the "
-            "true count is this or more"
+            f"at least {o.value:g}: the publisher shows {marked} value{'s' if marked != 1 else ''} as '{marker}' "
+            f"(the contract's unreliableRule, publisher_suppressed){rest}; none is in the sum, so the true count "
+            "is this or more"
         )
     return (
         f"the count is the sum of the reported values only: {n} value{'s' if n != 1 else ''} in it had no number "
@@ -1262,7 +1300,7 @@ def _rate_rows(
             if (
                 o.value is not None and o.suppressed
             ):  # said with or without a rate: the count itself may be too low
-                flags.append(_partial_sum(o, ds))
+                flags.append(_partial_sum(o))
             if o.flag:
                 flags.append(f"source flag: {o.flag}")
             if changing := _change_flag(o.status, ds):
@@ -1467,7 +1505,7 @@ def _get_rate_counts(
         *_restatement_notes([r.observation for r in rows]),
         *_not_cases_notes([(r.label, r.measure) for r in rows]),
         *dict.fromkeys(n for r in rows if (n := r.unit_note)),
-        *same_figure_notes(matches, [(r.case_ds.id, r.label) for r in rows]),
+        *same_figure_notes(matches, _rate_figures(rows)),
     ]
     if unmatched:
         out_notes.append(f"No rows for: {', '.join(unmatched)}.")
@@ -1489,6 +1527,14 @@ def _get_rate_counts(
 
 
 # ---------------------------------------------------------------------------------- compare_rates
+
+
+def _rate_figures(rows: Sequence[RateRow]) -> dict[tuple[str, str], Figures]:
+    """Each series' counts as read, for figures two tables print (#882)."""
+    out: dict[tuple[str, str], dict[tuple[object, ...], float | None]] = {}
+    for r in rows:
+        out.setdefault((r.case_ds.id, r.label), {})[(r.place, r.year, r.observation)] = r.cases
+    return dict(out)
 
 
 def _compared_once(
@@ -1518,29 +1564,92 @@ def _compared_once(
     )
 
 
-def _comparison_pairs(a_rows: Sequence[RateRow], b_rows: Sequence[RateRow]) -> list[tuple[RateRow, RateRow]]:
-    """One comparison per kind of figure present on both sides (a running total's year-end figure and next year's
-    restatement of it), each on its own: a ratio never sets one kind against the other. Figures for one side that
-    differ by a breakdown (a label in two views) are each compared with the other side's figure of the same
-    breakdown, never the first of them (#548)."""
+def _sides(
+    a_rows: Sequence[RateRow], b_rows: Sequence[RateRow]
+) -> list[tuple[str, tuple[tuple[str, str], ...], list[RateRow], list[RateRow]]]:
+    """(kind of figure, breakdown, one side's rows with a rate, the other's) for each kind and breakdown."""
     both = [*a_rows, *b_rows]
     if not both:
         return []
     apart = _apart_dimensions(
         both[0].case_ds, (((r.place, r.year, r.observation), r.breakdown) for r in both)
     )
-    pairs = []
-    for obs, key in dict.fromkeys((r.observation, _apart_key(r.breakdown, apart)) for r in both):
+    keys = dict.fromkeys((r.observation, _apart_key(r.breakdown, apart)) for r in both)
+    out = []
+    for obs, key in keys:
         a, b = (
-            next(
-                (r for r in side if r.est and r.observation == obs and _apart_key(r.breakdown, apart) == key),
-                None,
-            )
+            [r for r in side if r.est and r.observation == obs and _apart_key(r.breakdown, apart) == key]
             for side in (a_rows, b_rows)
         )
-        if a is not None and b is not None:
-            pairs.append((replace(a, breakdown=key), replace(b, breakdown=key)))
+        out.append((obs, key, a, b))
+    return out
+
+
+def _one_figure(rows: Sequence[RateRow]) -> RateRow | None:
+    """The one figure these rows are, or None where there are none, or several that nothing printed tells apart."""
+    return rows[0] if len({(r.cases, r.population) for r in rows}) == 1 else None
+
+
+def _comparison_pairs(a_rows: Sequence[RateRow], b_rows: Sequence[RateRow]) -> list[tuple[RateRow, RateRow]]:
+    """One comparison per kind of figure present on both sides (a running total's year-end figure and next year's
+    restatement of it), each on its own: a ratio never sets one kind against the other. Figures for one side that
+    differ by a breakdown (a label in two views) are each compared with the other side's figure of the same
+    breakdown, never the first of them (#548). Where the two figures of a pair carry different breakdown values,
+    each is named by them."""
+    pairs = []
+    for _, key, a_side, b_side in _sides(a_rows, b_rows):
+        a, b = _one_figure(a_side), _one_figure(b_side)
+        if a is None or b is None:
+            continue
+        differ = _differing(a.case_ds, (a.breakdown, b.breakdown))
+        pairs.append(
+            (
+                replace(a, breakdown=(*key, *_apart_key(a.breakdown, differ - {n for n, _ in key}))),
+                replace(b, breakdown=(*key, *_apart_key(b.breakdown, differ - {n for n, _ in key}))),
+            )
+        )
     return pairs
+
+
+def _no_pair_reason(
+    a_rows: Sequence[RateRow], b_rows: Sequence[RateRow], a_side: tuple[str, int], b_side: tuple[str, int]
+) -> str:
+    """Why two sides that both have a rate are not compared: different kinds of figure, breakdowns that don't match,
+    or several figures that nothing tells apart."""
+    sides = _sides(a_rows, b_rows)
+    named = [f"{place} in {year}" for place, year in (a_side, b_side)]
+    if any(len({(r.cases, r.population) for r in side}) > 1 for _, _, a, b in sides for side in (a, b)):
+        return (
+            "one side has more than one figure for the same place and year, and nothing the publisher prints tells "
+            "them apart"
+        )
+    kinds = [list(dict.fromkeys(r.observation for r in rows if r.est)) for rows in (a_rows, b_rows)]
+    if not set(kinds[0]) & set(kinds[1]):
+        return (
+            f"{named[0]} has a rate only as {', '.join(kinds[0])} and {named[1]} only as {', '.join(kinds[1])}, "
+            "and a comparison uses the same kind of figure on both sides"
+        )
+    held = [
+        " and ".join(dict.fromkeys(_words(key) or "no breakdown" for _, key, a, b in sides if (a, b)[i]))
+        for i in (0, 1)
+    ]
+    return (
+        f"{named[0]} is held only as {held[0]} and {named[1]} only as {held[1]}, and a comparison uses the same "
+        "breakdown on both sides"
+    )
+
+
+def _differing_notes(pairs: Sequence[tuple[RateRow, RateRow]]) -> list[str]:
+    """Said where the two figures compared carry different breakdown values."""
+    return list(
+        dict.fromkeys(
+            f"The two sides are not the same breakdown in the publisher's table ({a.place} {a.year}: "
+            f"{_words(a.breakdown)}; {b.place} {b.year}: {_words(b.breakdown)}), so part of any difference may be "
+            "that, not the disease."
+            for a, b in pairs
+            if a.breakdown != b.breakdown
+        )
+    )
 
 
 def _named_apart(a: RateRow, b: RateRow) -> tuple[RateRow, RateRow]:
@@ -1625,12 +1734,8 @@ def _compare_rates_counts(
         kinds_a = list(dict.fromkeys(r.observation for r in a_rows if r.est))
         kinds_b = list(dict.fromkeys(r.observation for r in b_rows if r.est))
         if kinds_a and kinds_b:
-            # Both sides have a rate, but of different kinds (a running total's year-end figure on one side, next
-            # year's restatement on the other): the two are never set against each other.
-            reason = (
-                f"{location} in {year} has a rate only as {', '.join(kinds_a)} and {loc_b} in {year_b} only as "
-                f"{', '.join(kinds_b)}, and a comparison uses the same kind of figure on both sides"
-            )
+            # Both sides have a rate, but none that can be set against the other.
+            reason = _no_pair_reason(a_rows, b_rows, (location, year), (loc_b, year_b))
         else:
             side, missing = ((location, year), a_rows) if not kinds_a else ((loc_b, year_b), b_rows)
             why = "; ".join(missing[0].flags) if missing else "no count was found"
@@ -1667,7 +1772,11 @@ def _compare_rates_counts(
         # Divided by different populations (people aged 13 and over on one side, everyone on the other): the same
         # comparison with both counts over the whole population, beside it (ADR 0018).
         if a.pop_ages != b.pop_ages and (wa := _on_whole_population(a)) and (wb := _on_whole_population(b)):
-            table += _comparison_rows(wa, wb, len(pairs) > 1, " (both on the whole population)")
+            table += _comparison_rows(
+                *_named_apart(wa, wb),
+                len({x.observation for x, _ in pairs}) > 1,
+                " (both on the whole population)",
+            )
             like_for_like = True
     a, b = pairs[0]
     qualified = [(ds, sr) for ds, sr in matches if ds.id == a.case_ds.id and sr.label == a.label]
@@ -1718,7 +1827,7 @@ def _compare_rates_counts(
             if x.pop_ages != y.pop_ages
         ),
     ]
-    out_notes += _figure_notes(a, once)
+    out_notes += [*_figure_notes(a, once), *_differing_notes(pairs)]
     if a.year != b.year:
         try:
             defs = case_definition_years(a.case_ds, _series_condition(a.case_ds, a.label))
@@ -1896,14 +2005,44 @@ def _fits(
     return rows, []
 
 
+def _obs_figures(got: Sequence[Obs]) -> Figures:
+    return {(o.place, o.year, o.observation): o.value for o in got}
+
+
 def _trend_series(ds: Dataset, got: Sequence[Obs]) -> list[tuple[str, str, list[Obs]]]:
     """(observation, breakdown words, rows) for each series a trend fits on its own: one per kind of figure, and
-    one per breakdown where figures for one place and year differ by it (#548)."""
+    one per breakdown that keeps figures apart (#548)."""
     apart = _apart_dimensions(ds, (((o.place, o.year, o.observation), o.breakdown) for o in got))
     series: dict[tuple[str, tuple[tuple[str, str], ...]], list[Obs]] = {}
     for o in got:
         series.setdefault((o.observation, _apart_key(o.breakdown, apart)), []).append(o)
-    return [(observation, _told(key), rows) for (observation, key), rows in series.items()]
+    return [(observation, _told(key), _one_a_year(rows)) for (observation, key), rows in series.items()]
+
+
+def _one_a_year(rows: Sequence[Obs]) -> list[Obs]:
+    """One row for each place and year. Where several hold different values and nothing tells them apart, the year
+    is marked as not usable, so none of them is fitted or picked."""
+    years: dict[tuple[str, int], list[Obs]] = {}
+    for o in rows:
+        years.setdefault((o.place, o.year), []).append(o)
+    return [
+        got[0]
+        if len({o.value for o in got}) == 1
+        else replace(got[0], not_total="more than one figure, and nothing printed tells them apart")
+        for got in years.values()
+    ]
+
+
+def _mixed_notes(ds: Dataset, label: str, sub: Sequence[Obs]) -> list[str]:
+    """Said where the years of one fit carry different breakdown values."""
+    fitted = [o for o in sub if o.value is not None and not o.not_total]
+    if not (differ := _differing(ds, (o.breakdown for o in fitted))):
+        return []
+    held = dict.fromkeys(_words(_apart_key(o.breakdown, differ)) for o in fitted)
+    return [
+        f"'{label}' ({ds.id}): the trend joins figures the publisher's table tells apart ({'; '.join(held)}), so "
+        "part of the change may be that, not the disease."
+    ]
 
 
 def _get_trend_counts(
@@ -1958,6 +2097,7 @@ def _get_trend_counts(
     used: list[Dataset] = []
     conditions: dict[str, set[str]] = {}  # each source's conditions whose series answered
     too_few: list[str] = []
+    read: dict[tuple[str, str], Figures] = {}  # what each series gave, for figures two tables print (#882)
     no_denominator: dict[str, dict[str, None]] = {}  # each place, and its years with no population
     unread = Unread()
     try:
@@ -1977,7 +2117,9 @@ def _get_trend_counts(
                 continue
             used.append(ds)
             conditions.setdefault(ds.id, set()).add(s.condition)
+            read[(ds.id, s.label)] = _obs_figures(got)
             for observation, told, sub in _trend_series(ds, got):
+                notes += _mixed_notes(ds, s.label + told, sub)
                 for eff, years in _segments([o.year for o in sub], changes):
                     seg = [o for o in sub if o.year in years]
                     left_out = [f"{o.year} not the year's total ({o.not_total})" for o in seg if o.not_total]
@@ -2165,7 +2307,7 @@ def _get_trend_counts(
         )
     )
     out_notes += spelling_notes([str(r[1]) for r in table])
-    out_notes += same_figure_notes(matches, [(str(r[11]), str(r[1])) for r in table])
+    out_notes += same_figure_notes(matches, read)
     if fit_on == "counts":
         out_notes.append(
             "This is a trend in case counts: population growth or decline is not taken into account, so part of "

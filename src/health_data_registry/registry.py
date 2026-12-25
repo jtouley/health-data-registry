@@ -2204,6 +2204,16 @@ class Contract:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
 
+    def suppression_marker(self, column: str) -> str | None:
+        """The flag the publisher shows in place of a small value of this column, e.g. '<16': only where the
+        unreliableRule is publisher_suppressed with a threshold and the column's flag column declares that very
+        code. Any other rule of that kind may withhold a label or an estimate, not this count, so None."""
+        rule, flag = self.unreliable, self.flag_column(column)
+        if rule.kind != "publisher_suppressed" or rule.threshold is None or flag is None:
+            return None
+        marker = f"<{rule.threshold:g}"
+        return marker if marker in dict(flag.flag_codes) else None
+
     def margin_column(self, column: str) -> Column | None:
         """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
         return next((c for c in self.columns if c.printed_beside == column), None)
