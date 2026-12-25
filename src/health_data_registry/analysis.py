@@ -62,6 +62,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     elsewhere,
+    finding_notes,
     link_notes,
     linked_labels,
     message,
@@ -487,8 +488,7 @@ def _undeclared_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]
     """For a source whose contract declares no case-definition change: its open questions about caseDefinitions
     (_open_definition_notes), or, when it has none, the one note that the answer assumes one definition throughout."""
     return _open_definition_notes(ds, years) or [
-        f"{ds.id}: the contract records no change in case definition, so this answer assumes the definition "
-        f"stayed the same over these years{_span_words(years)}."
+        f"{ds.id}: this answer assumes the case definition stayed the same over these years{_span_words(years)}."
     ]
 
 
@@ -517,14 +517,10 @@ def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> st
     unrecorded = str(contract_property(ds, "caseDefinitionYearsUnrecorded") or "").strip()
     if unrecorded:
         return (
-            f"{ds.id}: {unrecorded.rstrip('.')}. The contract doesn't yet record the years a definition changed, "
-            "so this is one trend fitted across them and it may mix definitions. Use get_series to read each "
-            "year with its case definition, and list_caveats for the open question."
+            f"{ds.id}: {unrecorded.rstrip('.')}. This is one trend fitted across all the years, so it may mix "
+            "definitions; the publisher's case definition page says which applies each year."
         )
-    return (
-        f"{ds.id}: the contract records no change in case definition, so this trend assumes the definition "
-        "stayed the same over these years."
-    )
+    return f"{ds.id}: this trend assumes the case definition stayed the same over these years."
 
 
 def is_count(value: float | None) -> bool:
@@ -638,6 +634,7 @@ def _source_notes(
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()))
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in data_notes(ds, (conditions or {}).get(ds.id, ()))]
         if m.partial:
@@ -1459,7 +1456,7 @@ def _rule_notes(datasets: Sequence[Dataset]) -> list[str]:
         notes.append(
             f"{ds.id}: unreliable rates are flagged by the source's own rule: {rule.text}"
             if rule
-            else f"{ds.id}: the source's contract records no unreliable-rate rule for a computed rate "
+            else f"{ds.id}: no rate worked out here is flagged as unreliable "
             f"({ds.contract.unreliable.description}), so none is flagged; with small counts read the interval, "
             "which is wide."
         )
@@ -2996,8 +2993,7 @@ def _check_signal_counts(
             + (f"; and {len(gaps) - 5} more" if len(gaps) > 5 else "")
             + ". A week with no number is never counted as 0"
             + (
-                f" ('{zero}' is {ds.entry.agency}'s 'no reported cases', read as not reported: the contract's "
-                "noCasesCode)"
+                f" ('{zero}' is {ds.entry.agency}'s 'no reported cases', read as not reported)"
                 if zero
                 else ""
             )

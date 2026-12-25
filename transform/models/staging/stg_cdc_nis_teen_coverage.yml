@@ -34,8 +34,7 @@ models:
     data_type: varchar
     description: The dose or definition the coverage counts, for vaccines whose name doesn't carry it, for example
       '≥1 Dose Tdap', 'Up-to-Date, Males and Females' for HPV, '≥2 Doses or history of disease' for varicella. Empty
-      when the dose is in the vaccine name. What up to date means for each vaccine and year is an open question
-      (up_to_date_definition).
+      when the dose is in the vaccine name. What up to date means for each vaccine and year isn't established (up_to_date_definition).
     meta:
       logical_type: string
       physical_type: VARCHAR

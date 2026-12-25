@@ -9,17 +9,19 @@ import asyncio
 import json
 import re
 from pathlib import Path
+from typing import Any
 
-from health_data_registry import format_choice, publication, tools
+from health_data_registry import analysis, format_choice, publication, tools
 from health_data_registry.query import Engine
 from health_data_registry.server import INSTRUCTIONS, build_server
-from tests.breakdown_helpers import REG
+from tests import source_cdc_abcs_group_a_strep_helpers as gas
+from tests.breakdown_helpers import REG, _engine
 
 ROOT = Path(__file__).resolve().parents[1]
 
 DOUBT = re.compile(
     r"not yet (been )?(reviewed|confirmed)|unreviewed|\bnot reviewed|hasn't (yet )?(passed|checked)|"
-    r"maintainer's decision|we have not|we haven't|not yet checked|not been checked|Review status|maintainer confirms|wait[s]? for a maintainer|test questions|not passed yet|reviewed contract|is not known here|awaiting (the )?maintainer|awaits maintainer|until a maintainer|"
+    r"maintainer's decision|maintainer's declaration|contract records no|contract doesn't yet|warn until|\(ADR \d|see openQuestions|the open question|not yet in the|unconfirmed by|we have not|we haven't|not yet checked|not been checked|Review status|maintainer confirms|wait[s]? for a maintainer|test questions|not passed yet|reviewed contract|is not known here|awaiting (the )?maintainer|awaits maintainer|until a maintainer|"
     r"maintainer('s)? (review\b|hasn't)|pending (a |maintainer |)review|\b(is|still) a draft\b|"
     r"\bdraft (contract|choice|rubric)|reviewed by (a|the) maintainer",
     re.IGNORECASE,
@@ -59,3 +61,36 @@ def test_no_description_helper_or_doc_casts_doubt_on_the_tool(tmp_path: Path) ->
     for p in files:
         bad += _found(str(p.relative_to(ROOT)), p.read_text(encoding="utf-8"))
     assert not bad, "\n".join(bad[:40])
+
+
+def test_no_text_an_answer_can_quote_from_the_registry_files_casts_doubt() -> None:
+    """Every contract, catalog and semantic-model text a tool can quote, as loaded (data answers quote metric and
+    measure descriptions, units and case definitions, which an empty lake never reaches)."""
+    pointer = re.compile(r"open ?[Qq]uestion|not yet in the contract|not confirmed")
+    bad: list[str] = []
+    for ds in REG:
+        texts = [ds.semantic.model_dump_json(), ds.entry.model_dump_json(exclude={"source"})]
+        texts += [f"{c.description} {c.unit} {c.meaning} {c.flag_codes}" for c in ds.contract.columns]
+        texts += [
+            f"{ds.contract.rate_denominator} {ds.contract.unreliable_rule} {ds.contract.geography_basis}"
+        ]
+        for text in texts:
+            bad += _found(ds.id, text)
+            bad += [
+                f"{ds.id}: {text[max(0, m.start() - 90) : m.end() + 20]!r}" for m in pointer.finditer(text)
+            ]
+    assert not bad, "\n".join(sorted(set(bad))[:60])
+
+
+def test_no_data_answer_casts_doubt_on_the_tool(tmp_path: Path) -> None:
+    """Real models over synthetic records: series rows, a trend across years and the notes beside them."""
+    eng = _engine(tmp_path, {gas.DS: gas.RECORDS})
+    ask: dict[str, Any] = {"condition": gas.BUG, "source_id": gas.DS, "fmt": "json"}
+    outs = [
+        tools.get_series(REG, eng, **ask),
+        tools.get_aligned_with_gbd(REG, eng, condition=gas.BUG, locations=[], fmt="json"),
+        analysis.get_rate(REG, eng, year=2022, **ask),
+        analysis.get_trend(REG, eng, location="ABCs surveillance areas", **ask),
+    ]
+    bad = [line for out in outs for line in _found("answer", _said(out))]
+    assert not bad, "\n".join(bad[:30])

@@ -44,7 +44,6 @@ caveats:
   - "Counts are by reporting year; CDC updates the table once a year after health departments verify the data."
   - Three rows have no usable county code (Oregon 1992, 13 cases; Pennsylvania 1992 and 1993, 1,173 and 1,082 cases).
     They count toward their state and the nation, never a county, so county figures there are incomplete.
-  - The data don't say which surveillance case definition applies to each year.
 gbd:
   # GBD 2023 has no Lyme disease cause (IHME GBD connector lookup_term, 2026-11-25: no match), so nothing is keyed
   # to a GBD cause. States are written as postal codes, which geo.py resolves to the GBD state names.

@@ -25,10 +25,18 @@ import duckdb
 import pytest
 import yaml
 
-from health_data_registry import cli, contract_changes, contract_check, decisions, hub
+from health_data_registry import (
+    cli,
+    contract_changes,
+    contract_check,
+    contract_history,
+    decisions,
+    hub,
+)
 from health_data_registry.contract_changes import ChangeConfigError, classify, load_config, problems
 from health_data_registry.decisions import KINDS, DecisionError, DecisionLog, Event
 from health_data_registry.hub import Hub, HubError
+from health_data_registry.ratchet import GitError
 from health_data_registry.registry import load_registry, parse_contract
 from tests.contract_compatibility_helpers import (
     HOSTED,
@@ -1006,3 +1014,74 @@ def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path:
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert any("was deleted" in f for f in found)
+
+
+def test_a_shallow_clone_that_fails_says_history_is_cut_off(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Cut-off history makes a kept earlier text look as if git never held it: say the clone is shallow."""
+    origin, first = _repo(tmp_path)
+    earlier = _contract(origin, HOSTED[0]).read_bytes()
+    _bump(origin, HOSTED[0], _reword, "patch")
+    _commit(origin, "a metadata bump")
+    kept = contract_history.history_path(
+        HOSTED[0], str(yaml.safe_load(earlier)["version"]), hashlib.sha256(earlier).hexdigest()
+    )
+    for name, depth in (("shallow", ["--depth", "1"]), ("full", [])):
+        clone = tmp_path / name
+        _git(tmp_path, "clone", "-q", *depth, origin.as_uri(), str(clone))
+        (clone / kept).parent.mkdir(parents=True)
+        (clone / kept).write_bytes(earlier)
+    check = ["--base", "HEAD", "--root"]
+    said = f"git fetch --unshallow origin {contract_check.MAIN_REFSPEC}"
+
+    assert contract_check.main([*check, str(tmp_path / "shallow")]) == 1
+    err = capsys.readouterr().err
+    assert "not a text its contract ever had in git" in err and said in err
+    assert contract_check.main(["--base", first, "--root", str(tmp_path / "shallow")]) == 1  # could not run
+    assert said in capsys.readouterr().err
+
+    assert contract_check.main([*check, str(tmp_path / "full")]) == 0
+    (tmp_path / "full" / kept).write_bytes(earlier + b"# in no commit\n")
+    assert contract_check.main([*check, str(tmp_path / "full")]) == 1
+    err = capsys.readouterr().err
+    assert "FAIL " in err and "shallow" not in err
+
+
+def test_the_advised_fetch_gives_a_single_branch_clone_its_merge_base(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`git clone -b <branch>` with a depth tracks only that branch: `git fetch origin main` creates no origin/main."""
+    origin, base = _repo(tmp_path)
+    for branch in ("work", "main"):  # both move on from the base, so a depth of 1 cuts it off
+        _git(origin, "checkout", "-q", *(["-b"] if branch == "work" else []), branch)
+        for n in (1, 2):
+            (origin / f"{branch}-{n}").write_text("x")
+            _commit(origin, f"{branch} {n}")
+
+    def clone(name: str, *depth: str) -> Path:
+        _git(tmp_path, "clone", "-q", *depth, "--single-branch", "-b", "work", origin.as_uri(), name)
+        return tmp_path / name
+
+    def merge_base(root: Path, fetch: str) -> str:
+        _git(root, *fetch.split()[1:])
+        return _git(root, "merge-base", "origin/main", "HEAD")
+
+    old = clone("old", "--depth", "1")
+    with pytest.raises(GitError, match="origin/main"):
+        merge_base(old, "git fetch --unshallow origin main")
+    new = clone("new", "--depth", "1")
+    assert contract_check.main(["--base", "", "--root", str(new)]) == 1
+    err = capsys.readouterr().err
+    advised = re.findall(r"`(git fetch [^`]+)`", err)
+    assert len(advised) == 1 and "result above" not in err  # one instruction, and there is no result
+    assert merge_base(new, advised[0]) == base
+
+    full = clone("full")  # the plain fetch beside it, in a single-branch clone with all its history
+    with pytest.raises(GitError, match="origin/main"):
+        merge_base(full, "git fetch origin main")
+    plain = f"git fetch origin {contract_check.MAIN_REFSPEC}"
+    assert merge_base(full, plain) == base
+    for path in ("Makefile", "scripts/commit_checks.py"):
+        text = (REPO / path).read_text(encoding="utf-8").replace('"\n            "', "")
+        assert plain in text and advised[0] in text, path

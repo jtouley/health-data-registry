@@ -36,6 +36,10 @@ caveats:
   - "Some estimated cumulative rates for the current season are published with an empty estimate."
   - "Clinical outcome percents (ICU, mechanical ventilation, in-hospital death, underlying condition) are per season, not per week."
   - "Clinical outcome percents have no confidence interval, and FluSurv-NET's 2025-26 intensive care (72.8) and ventilation (50.2) percents are far above other seasons for no stated reason: don't compare them."
+  - "Some 2026-27 clinical outcome percents are 0.0, unlike earlier seasons; CDC doesn't say whether these are true zeros or too few patients, so don't quote them as no ICU admissions or no deaths."
+  - "CDC doesn't say which standard population its age-adjusted rates use, so don't set them beside rates adjusted to the US 2000 population."
+  - "Some 2026-27 clinical outcome percents are 0.0, unlike earlier seasons; CDC doesn't say whether these are true zeros or too few patients, so don't quote them as no ICU admissions or no deaths."
+  - "CDC doesn't say which standard population its age-adjusted rates use, so don't set them beside rates adjusted to the US 2000 population."
 gbd:
   location_column: state
   causes:

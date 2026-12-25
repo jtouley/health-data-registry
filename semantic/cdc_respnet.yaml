@@ -13,7 +13,8 @@ dataset: cdc_respnet
 # 0.6.0: the "age-adjusted cumulative rate" series are gone: they asked for every race together, a row CDC never
 # publishes age-adjusted, so they never held one.
 # 0.6.1: the season's description says how far the published weeks run differs by network and year.
-version: 0.6.1
+# 0.7.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.7.0
 # Seasons are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: virus_network, column: surveillance_network, type: categorical, non_additive: true, non_additive_reason: "Combined sits beside COVID-19, influenza and RSV, which it already includes", description: "Which virus the hospitalizations are for, by surveillance network (from CDC's dataset description): COVID-NET is COVID-19, FluSurv-NET is influenza, RSV-NET is RSV, and Combined is the three together."}
@@ -301,3 +302,7 @@ breakdowns:
     dimension: age_group
     label: "{label}, ages {value}"
     source: "the contract's age_category column (CDC's age groups; Overall for all ages)"
+data_findings:
+  - rule: overall_clinical_percent_far_from_other_seasons
+    metrics: [percent_admitted_to_icu, percent_invasive_mechanical_ventilation, percent_in_hospital_death, percent_with_underlying_condition]
+    says: "In CDC's file, {n} of the all-ages clinical percents (intensive care, mechanical ventilation, in-hospital death or an underlying condition) are more than twice the median of the same network's other seasons."

@@ -103,7 +103,7 @@ def test_rate_without_a_rule_says_so_and_never_hard_codes_one(tmp_path: Path) ->
     reg, eng = build(tmp_path, rules="customProperties:\n" + NONE_RULE)
     out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, fmt="json")
     assert "unreliable" not in rows_by(out, "location")["Wyoming"]["flags"]
-    assert any("records no unreliable-rate rule" in n for n in out["notes"])
+    assert any("no rate worked out here is flagged as unreliable" in n for n in out["notes"])
 
 
 def test_relative_width_rule_and_bad_rule(tmp_path: Path) -> None:
@@ -273,7 +273,7 @@ def test_trend_without_definition_changes_says_it_assumes_none(tmp_path: Path) -
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
     fitted = fits(out)  # 2024, still in progress, is a row of its own
     assert len(fitted) == 1 and fitted[0]["years"] == "2015-2023"
-    assert any("assumes the definition stayed the same" in n for n in out["notes"])
+    assert any("assumes the case definition stayed the same" in n for n in out["notes"])
 
 
 def test_trend_refuses_too_few_points(env: tuple[Registry, Engine]) -> None:

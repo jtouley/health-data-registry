@@ -791,8 +791,8 @@ def build_server(
 
     @tool
     def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
-        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the
-        a list of Michigan sources, and dashboards found on government health pages that aren't
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a
+        list of Michigan sources, and dashboards found on government health pages that aren't
         loaded. For each: what it is and who publishes it, how current it is (as the publisher says), whether it
         may be the same data as a source already loaded, whether it may hold one row per person (then it is listed
         by name and columns only, and never loaded), and an automated screen's rating, which is only a

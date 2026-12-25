@@ -52,7 +52,7 @@ The same list, as the server itself describes each tool to Claude:
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years and what the publisher doesn't say about its figures. |
 | `find_prior_work` | Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with its link and where its record came from. record_type says which each one is. |
-| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the a list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -737,8 +737,9 @@ A tool never shows a stack trace or an error code to you. It says, in plain word
 Under the rule [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide),
 a figure that may mislead comes back with a note instead of a refusal. When the figure itself can't be worked out
 (nothing to divide, no week with a number), the tool returns the closest data it holds, says how it differs from
-what you asked, and suggests the next question. A data check that fails holds nothing back: the answer carries a
-note saying what it found. A new copy is held back only when it has no rows or its checks could not all run. That
+what you asked, and suggests the next question. A data check that fails holds nothing back: the answer
+says what it found as a fact about the publisher's file (for example, how many hospital-weeks list zero patients
+beside admissions) where that bears on the figure you asked for, and `describe_dataset` lists everything found. A new copy is held back only when it has no rows or its checks could not all run. That
 case shows you no refusal: the tool answers from the copy before it, and the fetch time in the provenance line says
 how old that copy is. If the numbers look older than the publisher's page, run the
 [Something's wrong](helpers.md#somethings-wrong) helper.

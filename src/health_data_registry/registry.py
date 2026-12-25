@@ -1493,7 +1493,7 @@ def _unreliable(value: Any, where: str) -> UnreliableSpec:
             f"{where}: customProperties must declare unreliableRule as {{kind, description[, threshold]}}; kind is "
             f"one of {', '.join(UNRELIABLE_KINDS)} (none when the publisher states no rule)"
         )
-    kind, desc = str(value.get("kind", "")), str(value.get("description") or "").strip()
+    kind, desc = str(value.get("kind", "")), as_fact(str(value.get("description") or "").strip())
     if kind not in UNRELIABLE_KINDS or not desc:
         raise RegistryError(
             f"{where}: unreliableRule needs a kind ({', '.join(UNRELIABLE_KINDS)}) and a description quoting the "
@@ -2028,29 +2028,75 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
     return None if col.period_marks else col.name
 
 
-_MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|an open question|open question(?: '[^']*')?)\)")
-# How a contract's text that states what isn't known reads in an answer: a fact about the data, never that the tool
-# hasn't finished checking it (the maintainer's decision of 25 Dec 2026).
-_AS_FACT = (
-    (re.compile(r"is an open question"), "isn't stated by the publisher"),
-    (re.compile(r"(is|are) not yet confirmed(?: with [A-Z]\w+)?"), "isn't stated by the publisher"),
-    (re.compile(r"not yet confirmed"), "not stated by the publisher"),
-    (re.compile(r"\s*\(the maintainer's decision of [^)]*\)"), ""),
-    (re.compile(r"wait(s?) for a maintainer"), "shouldn't be made"),
+# What a contract, catalog or semantic-model text says about its own unfinished work, and how an answer says it: a
+# fact about the data with no claim about the publisher, and no pointer to the maintainer's open questions, which no
+# answer shows (the maintainer's decision of 25 Dec 2026). In order; applied to every such text as it loads.
+_OPEN = r"open ?[Qq]uestions?(?: '[^']*')?"
+_AS_FACT = tuple(
+    (re.compile(pattern), words)
+    for pattern, words in (
+        (r"is one of the contract's open questions", "isn't established"),
+        (r"(?:is|remains) an open question(?: in the contract)?", "isn't established"),
+        (r"are an open question(?: in the contract)?", "aren't established"),
+        (r"(is) not yet confirmed(?: with [A-Z]\w+)?", "isn't established"),
+        (r"(are) not yet confirmed(?: with [A-Z]\w+)?", "aren't established"),
+        (r"not yet confirmed|not confirmed yet", "not established"),
+        (r"\bis not confirmed\b", "isn't established"),
+        (r"\bare not confirmed\b", "aren't established"),
+        (rf"\bis {_OPEN}", "isn't established"),
+        (rf"\bare {_OPEN}", "aren't established"),
+        (
+            rf"\s*\((?:an |see |see the |see the contract's |the contract's )?{_OPEN}(?: in the contract)?\)",
+            "",
+        ),
+        (rf"[;,:] (?:an |see )?(?:the |the contract's )?{_OPEN}(?: in the contract)?", ""),
+        (rf"\s*See (?:the )?{_OPEN}\.", ""),
+        (r" and openQuestions", ""),
+        (r"[;,] not yet in the contract", ""),
+        (r"\s*\(warn until(?:[^()]|\([^()]*\))*\)", ""),
+        (r"\s*\((?:ADR \d{4}|#\d+(?:, #\d+)*)\)", ""),
+        (r"[;,] a maintainer confirms it", ""),
+        (r"\s*\(maintainer's declaration[^)]*\)", ""),
+        (r"the contract records no codebook statement on whether", "it isn't established whether"),
+        (r"\bunconfirmed\b", "not established"),
+        (r" until [^.;)]*? is read\b", ""),
+        (r"\s*\(the maintainer's decision of [^)]*\)", ""),
+        (r"wait(s?) for a maintainer", "shouldn't be made"),
+    )
 )
 
 
 def as_fact(text: str) -> str:
-    """A contract's text as an answer says it: without the contract's pointers to its own open questions."""
-    text = _MAINTAINER_POINTER.sub("", text)
+    """A registry file's text as an answer says it."""
     for pattern, words in _AS_FACT:
         text = pattern.sub(words, text)
     return text
 
 
+def _facts(value: Any) -> Any:
+    """as_fact over every string of a parsed YAML file."""
+    if isinstance(value, str):
+        return as_fact(value)
+    if isinstance(value, dict):
+        return {k: _facts(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_facts(v) for v in value]
+    return value
+
+
 def _plain_basis(text: str | None) -> str | None:
     """geographyBasis as an answer says it."""
     return None if text is None else as_fact(text)
+
+
+def _denominator(text: str | None) -> str | None:
+    """rateDenominator as an answer says it: without the word that marks it as still being settled."""
+    return None if text is None else as_fact(text).removeprefix("unresolved: ")
+
+
+def _coded(codes: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """A flag column's codes with each meaning as an answer says it."""
+    return tuple((code, as_fact(means)) for code, means in codes)
 
 
 def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
@@ -2517,7 +2563,7 @@ def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     is_, is_not = (str(value[k] or "").strip() for k in ("is", "isNot"))
     if not is_ or not is_not:
         raise RegistryError(f"{where}: measureMeaning's 'is' and 'isNot' each need plain words")
-    return is_, is_not
+    return as_fact(is_), as_fact(is_not)
 
 
 def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, int, int | None], ...]:
@@ -2764,17 +2810,17 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 name=name,
                 physical_type=ptype,
                 logical_type=logical,
-                description=desc,
+                description=as_fact(desc),
                 required=bool(p.get("required", False)),
                 role=role,
                 source_field=source_field,
-                unit=None if cp.get("unit") is None else str(cp.get("unit")),
+                unit=None if cp.get("unit") is None else as_fact(str(cp.get("unit"))),
                 missing_codes=tuple(str(m) for m in missing),
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
                 note_for=_text(cp.get("noteFor")),
-                flag_codes=codes,
+                flag_codes=_coded(codes),
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
@@ -2818,6 +2864,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
+    _check_evidence(top_custom.get("evidence"), expected_id)
     oq = top_custom.get("openQuestions") or []
     _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
@@ -2868,7 +2915,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_plain_basis(_text(top_custom.get("geographyBasis"))),
-        rate_denominator=_text(top_custom.get("rateDenominator")),
+        rate_denominator=_denominator(_text(top_custom.get("rateDenominator"))),
         quality=_quality(doc, expected_id),
         checks=_checks(doc, expected_id),
         raw_load=_raw_load(
@@ -2933,6 +2980,36 @@ def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
             raise RegistryError(f"{where}: gbdScope declares {cond!r} twice")
         out[cond] = cast(GbdScope, scope)
     return out
+
+
+def _check_evidence(value: Any, where: str) -> None:
+    """Each evidence entry (a list of mappings, or one mapping) says when it was read (retrieved_at), and every
+    sha256 anywhere inside it is whole."""
+    for entry in value if isinstance(value, list) else [value]:
+        if isinstance(entry, Mapping) and not entry.get("retrieved_at"):
+            raise RegistryError(
+                f"{where}: an evidence entry has no retrieved_at: add the date you read the publisher's page or file "
+                f"(entry: {entry.get('url') or entry.get('read') or sorted(entry)})"
+            )
+    _check_evidence_hashes(value, where)
+
+
+def _check_evidence_hashes(value: Any, where: str) -> None:
+    """Every key ending in sha256 (raw_sha256, rendered_text_sha256, ...), at any depth of mappings and lists, holds a
+    whole SHA-256, so a mistyped one fails validate. No hash is required."""
+    if isinstance(value, list):
+        for item in value:
+            _check_evidence_hashes(item, where)
+    if not isinstance(value, Mapping):
+        return
+    for key, got in value.items():
+        if not str(key).endswith("sha256"):
+            _check_evidence_hashes(got, where)
+        elif not (isinstance(got, str) and _SHA256.fullmatch(got)):
+            raise RegistryError(
+                f"{where}: the evidence entry's {key} is {got!r}, which is not a SHA-256: write the 64 lower-case "
+                "hex characters (0-9 and a-f), in quotes"
+            )
 
 
 def _check_case_definitions(value: Any, where: str) -> None:
@@ -3063,7 +3140,7 @@ def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
     from health_data_registry.quality import QualityRuleInvalid, parse_rules
 
     try:
-        return parse_rules(doc, where)
+        return parse_rules(_facts(doc), where)
     except QualityRuleInvalid as e:
         raise RegistryError(str(e)) from e
 
@@ -3441,6 +3518,34 @@ def _covers(series: Sequence[str], conditions: Sequence[str], s: Series) -> bool
     if not series and not conditions:
         return True
     return s.label in series or s.condition in conditions
+
+
+class DataFinding(_Strict):
+    """What a contract rule's finding means for a reader, as a fact about the publisher's data (data_findings.py).
+    One no model declares is said in general words."""
+
+    rule: str  # its id in the source's contract
+    says: str  # one sentence, true whatever the count, with {n} where the count goes
+    # What it is about: series of these metrics or conditions; neither named means every series of the source.
+    metrics: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    # False: about figures or fields no series reads, so only an answer from the whole table (query_sql) says it.
+    in_series: bool = True
+
+    @model_validator(mode="after")
+    def _counted(self) -> DataFinding:
+        if self.says.count("{n}") != 1 or not self.says.rstrip().endswith("."):
+            raise ValueError("data_findings.says is one sentence with {n} once, where the count goes")
+        if not self.in_series and (self.metrics or self.conditions):
+            raise ValueError("data_findings: one no series reads names no metrics or conditions")
+        return self
+
+    def covers(self, s: Series) -> bool:
+        return self.in_series and (
+            not (self.metrics or self.conditions)
+            or s.metric in self.metrics
+            or s.condition in self.conditions
+        )
 
 
 class ConstraintNote(_Strict):
@@ -3957,6 +4062,8 @@ class SemanticModel(_Strict):
     publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
     # The contract's constraints that are said beside this source's figures.
     constraint_notes: list[ConstraintNote] = Field(default_factory=list)
+    # What the contract's rules find in the data, as a reader is told it.
+    data_findings: list[DataFinding] = Field(default_factory=list)
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -4747,7 +4854,7 @@ def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
 
 
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
-    raw = _yaml(entry_path)
+    raw = _facts(_yaml(entry_path))
     try:
         entry = CatalogEntry.model_validate(raw)
     except ValidationError as e:
@@ -4769,7 +4876,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
             "which runs on every live read"
         )
     try:
-        semantic = SemanticModel.model_validate(_yaml(semantic_path))
+        semantic = SemanticModel.model_validate(_facts(_yaml(semantic_path)))
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
@@ -5207,6 +5314,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
     _check_constraint_notes(entry.id, entry, contract, semantic)
+    _check_data_findings(entry.id, entry, contract, semantic)
     _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
@@ -5356,6 +5464,29 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
             raise RegistryError(
                 f"{dataset}: publisher_advice names {early[0]}, before this source's first year"
             )
+
+
+def _check_data_findings(
+    dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
+    """Every rule, metric and condition data_findings names exists, and no rule is declared twice."""
+    from health_data_registry.quality import rules_for
+
+    rules = {r.id for r in rules_for(contract)}
+    metrics = {s.metric for s in semantic.series}
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    seen: set[str] = set()
+    for f in semantic.data_findings:
+        unknown = [f.rule] if f.rule not in rules or f.rule in seen else []
+        unknown += [x for x in f.metrics if x not in metrics] + [
+            x for x in f.conditions if x not in conditions
+        ]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: data_findings names {unknown[0]!r}, which is not a rule, series metric or "
+                "condition of this source, or is declared twice"
+            )
+        seen.add(f.rule)
 
 
 def _check_constraint_notes(

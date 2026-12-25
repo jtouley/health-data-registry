@@ -118,7 +118,7 @@ models:
   - name: data_source
     data_type: varchar
     description: Which programs supplied the site's data, as written (State_Territory, CDC_Verily, CDC_Biobot, WastewaterSCAN;
-      comma-separated when more than one). WastewaterSCAN's terms are an open question in the source contract.
+      comma-separated when more than one). WastewaterSCAN's terms aren't established in the source contract.
     meta:
       logical_type: string
       physical_type: VARCHAR

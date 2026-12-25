@@ -23,6 +23,7 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline, derived_marts
+from health_data_registry.data_findings import LOAD_RESULTS, other_notes, said_of
 from health_data_registry.period_status import (
     PART_YEAR,
     PART_YEARS,
@@ -810,7 +811,7 @@ def compile_metric(
             "(flag gives the publisher's reason)."
             + (
                 f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
-                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
+                "so it is one of those."
                 if zero is not None
                 else ""
             )
@@ -1124,8 +1125,7 @@ def sum_rules(ds: Dataset) -> SumRules:
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,
         empty_meaning=(
-            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
-            "maintainer's declaration in the contract (noCasesCode)."
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported."
             if zero
             else ""
         ),
@@ -2957,7 +2957,9 @@ class Engine:
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
             "build_manifest_sha256": m.build_manifest_sha256 if m else None,
-            "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
+            "quality": {k: v for k, v in m.quality.items() if k != LOAD_RESULTS}
+            if m and m.quality
+            else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,
                 hub_url=self.hub.url.split("@")[0]
@@ -3213,7 +3215,8 @@ class Engine:
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
             m = self.manifests[i]
-            printed = list(m.notes) if m.origin in ("publisher", "private") else []
+            printed = other_notes(m) if m.origin in ("publisher", "private") else []
+            printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
             caveats += [f"{i}: {n}" for n in data_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
@@ -3410,7 +3413,9 @@ def envelope(
             notes.insert(0, blocked)
         if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
             notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
+    notes = (
+        other_notes(m) + said_of(ds, m) + notes
+    )  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,

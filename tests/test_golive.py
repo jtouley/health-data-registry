@@ -469,10 +469,7 @@ def test_a_kept_dataset_stays_kept_after_it_passes_until_its_entry_is_removed(tm
     # A release made before it passed still carries the kept copy: still read, with a note saying it passed.
     assert golive.grandfathered_match(ds, sm, files)
     note = golive.kept_note(ds)
-    assert (
-        note.startswith("This source has passed the go-live checks")
-        and "copy published on 25 Nov 2026" in note
-    )
+    assert note.startswith("These numbers are served from") and "copy published on 25 Nov 2026" in note
     assert golive.copy_words("hf://x@release-2026-02-30") == "an earlier published copy"  # no such day
     assert golive.copy_words("hf://x@release-2026-11-25.2") == "the copy published on 25 Nov 2026"
     assert golive.copy_words(None) == "an earlier published copy"

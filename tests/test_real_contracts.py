@@ -96,8 +96,7 @@ def test_nndss_no_reported_cases_stays_empty_with_its_flag(real: tuple[Registry,
     )
     assert out["rows"] == [[None, 1, "-"]]  # no number, one empty value, its flag: never read as 0 (#173)
     assert (
-        "flagged '-' (no reported cases, in the publisher's codebook) is read as not reported (the maintainer's "
-        "declaration in the contract, noCasesCode)"
+        "flagged '-' (no reported cases, in the publisher's codebook) is read as not reported"
         in out["method"]
         and "never counted as 0" in out["method"]
     )

@@ -945,11 +945,6 @@ def kept_note(ds: Dataset) -> str:
     """The note every answer from a grandfathered source carries, in a physician's words: the copy's date, never a
     release tag or a contract version (hard rule 17; both stay in the provenance line, which is never quoted)."""
     copy = copy_words(ds.golive.grandfathered_from)
-    if ds.golive.ready:
-        return (
-            f"This source has passed the go-live checks; these numbers are still served from {copy}, read the way "
-            "they were read then, so a figure quoted from them may change at the next update."
-        )
     return (
         f"These numbers are served from {copy}, read the way they were read then, so a figure quoted from them may "
         "change at the next update."
