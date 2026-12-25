@@ -67,7 +67,7 @@ literature_words:
 search_filler:
   [a, an, and, or, of, in, "on", to, the, due, caused, by, with, from, for, secondary, case, cases, exist, exists,
    existing, find, search, searching, look, see, rare, known, ever, before, similar, describe, described,
-   describing, has, have, had, is, are, was, were, do, does, did, can, could, would, i, we, my, our, get, please,
+   describing, after, during, following, has, have, had, is, are, was, were, do, does, did, can, could, would, i, we, my, our, get, please,
    know, if, whether, patient, patients, man, woman, child, male, female, old, year, years, month, months]
 
 # Names find_prior_work searches a condition under together, and says so. `relation` is how they relate, said as is
@@ -97,6 +97,21 @@ search_names:
   - names: [transcatheter aortic valve replacement, transcatheter aortic valve implantation, transcatheter aortic valve, TAVR, TAVI]
     relation: the names of one procedure and its valve
     source: TAVR and TAVI are the two names in use
+  - names: [heart transplantation, cardiac transplantation, heart transplant, cardiac transplant]
+    relation: names of one operation
+    source: MeSH D016027
+  - names: [kidney transplantation, renal transplantation, kidney transplant, renal transplant]
+    relation: names of one operation
+    source: MeSH D016030
+  - names: [left ventricular assist device, LVAD, ventricular assist device, Heart-Assist Devices]
+    relation: heart pumps, of which an LVAD is the kind for the left ventricle, so a report may be about another kind
+    source: MeSH D006353
+  - names: [mycotic aneurysm, infected aneurysm, "Aneurysm, Infected"]
+    relation: names of one condition
+    source: MeSH D000785
+  - names: [nontuberculous mycobacteria, non-tuberculous mycobacteria, atypical mycobacteria, NTM, "Mycobacterium Infections, Nontuberculous"]
+    relation: names of one group of organisms and of infection with them
+    source: MeSH D009170 and D009165
 
 # The fellow's own literature connectors a literature question is handed to, by name; this server never calls them.
 literature_connectors:

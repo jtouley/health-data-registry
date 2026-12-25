@@ -608,6 +608,11 @@ def test_a_year_before_the_source_starts_says_so(
         ("Propionibacterium endocarditis", "Endocarditis from Cutibacterium"),
         ("TAVR endocarditis", "Endocarditis after TAVI"),
         ("Streptococcus gallolyticus endocarditis", "Streptococcus bovis endocarditis"),
+        ("toxoplasmosis after heart transplant", "Toxoplasmosis: a case following cardiac transplantation"),
+        ("kidney transplant aortitis", "Aortitis in a man with a renal transplant"),
+        ("LVAD candidemia", "Candidemia with a ventricular assist device"),
+        ("melioidosis mycotic aneurysm", "Infected aneurysm due to melioidosis"),
+        ("pacemaker infection nontuberculous mycobacteria", "Pacemaker infection: atypical mycobacteria"),
     ],
 )
 def test_a_renamed_organism_is_found_under_either_name(
@@ -618,6 +623,15 @@ def test_a_renamed_organism_is_found_under_either_name(
     assert len(_named(out)) == 1
     said = " ".join(out["notes"])  # type: ignore[index]
     assert "was also searched as" in said and "https://pubmed.ncbi.nlm.nih.gov/?term=" in said
+
+
+def test_a_transplant_of_another_organ_is_not_a_heart_transplant(catalogue: Registry, tmp_path: Path) -> None:
+    other = article("1", title="Chagas disease and heart failure in a renal transplant recipient")
+    _harvest(catalogue, tmp_path, {"1": (2024, other)})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="Chagas after heart transplant", fmt="json"
+    )
+    assert _named(out) == []
 
 
 def test_an_unrelated_condition_has_no_other_names(catalogue: Registry, tmp_path: Path) -> None:
