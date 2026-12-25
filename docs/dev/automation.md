@@ -116,7 +116,9 @@ ends green with a notice and does nothing. Each starts working on its next run a
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
    publishes a correction for the same date as `release-<date>.2`. A release always holds
-   every public source, new or kept. `export-public` also compares each source's row count with the last release's
+   every public source, new or kept. The upload's commit also deletes, from the hub's main branch, the folder of any
+   catalogued source this release doesn't carry (one that has moved to a private store, for example), but only a folder
+   whose own `manifest.json` a release wrote; earlier tags still hold it. `export-public` also compares each source's row count with the last release's
    (`publish.row_drop_since`): a copy with far fewer rows (`row_drop_warn_fraction` in
    `control_plane/ingestion.yaml`) gets a note in every answer and stops nothing. The count before the drop is kept in
    the source's release manifest (`rows_before_drop`), so the note stays until the rows come back. Nothing is

@@ -1654,7 +1654,12 @@ def export_public(
         result.tag = plan.already_published
         result.unchanged = True
     elif to_hub:
-        result.tag = uploader(out, dest, release) if uploader else upload_hf(out, dest, release, api=api)
+        ids = [ds.id for ds in registry]
+        result.tag = (
+            uploader(out, dest, release)
+            if uploader
+            else upload_hf(out, dest, release, api=api, catalogued=ids)
+        )
     return result
 
 
@@ -1680,13 +1685,45 @@ def _tagged_manifest(api: Any, repo_id: str, tag: str) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def upload_hf(out: Path, dest: str, release: dict[str, Any], api: Any = None) -> str:
-    """One commit with the release, then its new tag on that commit.
+def _left_behind(api: Any, repo_id: str, release: Mapping[str, Any], catalogued: Iterable[str]) -> list[str]:
+    """The hub's folders for ``catalogued`` sources this release doesn't carry, which an earlier release left: their
+    cards would still describe how a source used to be served. A folder counts only when its own manifest.json is a
+    release's entry for that source. One that can't be checked is left, with a warning, and never holds a release."""
+    gone = set(catalogued) - set(release["sources"])
+    try:
+        there = {f.path for f in api.list_repo_tree(repo_id, repo_type="dataset")}
+    except Exception as e:  # whatever the hub answers, the release itself goes out
+        _log.warning("the hub's folders from earlier releases couldn't be listed (%s)", type(e).__name__)
+        return []
+    return [name for name in sorted(gone & there) if _is_release_folder(api, repo_id, name)]
+
+
+def _is_release_folder(api: Any, repo_id: str, name: str) -> bool:
+    """Whether the hub's folder ``name`` holds the manifest.json a release writes for the source of that name."""
+    try:
+        path = api.hf_hub_download(repo_id, f"{name}/manifest.json", repo_type="dataset")
+        held = json.loads(Path(path).read_text(encoding="utf-8"))
+        ours = isinstance(held, dict) and held.get("source") == name and bool(held.get("release_id"))
+    except Exception as e:  # as above
+        _log.warning(
+            "%s: its folder on the hub couldn't be checked, so it is left (%s)", name, type(e).__name__
+        )
+        return False
+    if not ours:
+        _log.warning("%s: its folder on the hub isn't one a release wrote, so it is left", name)
+    return ours
+
+
+def upload_hf(
+    out: Path, dest: str, release: dict[str, Any], api: Any = None, catalogued: Iterable[str] = ()
+) -> str:
+    """One commit with the release, then its new tag on that commit. The same commit deletes the folders earlier
+    releases left for ``catalogued`` sources this one doesn't carry (_left_behind); their tags still hold them.
 
     The token is read only from HF_TOKEN at run time. Tags are immutable: this never deletes or moves one, and
     refuses if the release's tag already exists (export_public picks a new tag for a correction).
     """
-    from huggingface_hub import CommitOperationAdd, HfApi
+    from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
 
     repo_id = hf_repo_id(dest)
     api = api or HfApi(token=os.environ.get("HF_TOKEN"))
@@ -1694,10 +1731,13 @@ def upload_hf(out: Path, dest: str, release: dict[str, Any], api: Any = None) ->
     api.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
     if tag in {t.name for t in api.list_repo_refs(repo_id, repo_type="dataset").tags}:
         raise PublishCheckFailed(f"{repo_id} already has the tag {tag}; published releases are never moved")
-    ops = [
+    ops: list[CommitOperationAdd | CommitOperationDelete] = [
         CommitOperationAdd(path_in_repo=p.relative_to(out).as_posix(), path_or_fileobj=str(p))
         for p in upload_files(out)
     ]
+    for name in _left_behind(api, repo_id, release, catalogued):
+        _log.warning("%s isn't in this release, so its folder is deleted from the hub's main branch", name)
+        ops.append(CommitOperationDelete(path_in_repo=f"{name}/", is_folder=True))
     rid = str(release["release_id"])
     corrects = f", supersedes {release['supersedes']}" if release.get("supersedes") else ""
     commit = api.create_commit(

@@ -423,6 +423,7 @@ class FakeApi:
         self.tmp = tmp
         self.changelog = changelog
         self.calls: list[tuple[str, Any]] = []
+        self.folders: dict[str, Any] = {}  # main's folders, each with its manifest.json (None: it has none)
 
     def create_repo(self, repo_id: str, **kw: Any) -> None:
         self.calls.append(("create_repo", (repo_id, kw)))
@@ -435,10 +436,21 @@ class FakeApi:
         assert kw == {"repo_type": "dataset"}
         return SimpleNamespace(tags=[SimpleNamespace(name=t) for t in [*self.tags, "v-other"]])
 
+    def list_repo_tree(self, repo_id: str, **kw: Any) -> Any:
+        assert kw == {"repo_type": "dataset"}
+        return [SimpleNamespace(path=p) for p in ["README.md", *self.folders]]
+
     def hf_hub_download(self, repo_id: str, filename: str, **kw: Any) -> str:
         from huggingface_hub.errors import EntryNotFoundError
 
         assert self.tmp is not None and kw["repo_type"] == "dataset"
+        if "/" in filename:
+            held = self.folders[filename.partition("/")[0]]
+            if held is None:
+                raise EntryNotFoundError("none")
+            p = self.tmp / "folder-manifest.json"
+            p.write_text(json.dumps(held))
+            return str(p)
         if filename == "CHANGELOG.md":
             if not self.changelog:
                 raise EntryNotFoundError("none")
@@ -529,6 +541,42 @@ def test_correction_gets_a_new_tag_and_never_moves_one(
     # A third export of other data that day supersedes the .2 correction.
     api3 = FakeApi({f"release-{RUN}": "old-id", f"release-{RUN}.2": "second"}, tmp_path)
     assert _export(tmp_path, hub_registry, hub_lake, api3).tag == f"release-{RUN}.3"
+
+
+def test_folders_of_sources_no_longer_carried_leave_with_the_release(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path
+) -> None:
+    def entry(name: str) -> dict[str, Any]:
+        return {"source": name, "release_id": "2026-11-17-aaaa", "hosted": False}
+
+    _export(tmp_path, hub_registry, hub_lake, FakeApi(tmp=tmp_path))
+    release = json.loads((tmp_path / "st" / "manifest.json").read_text())
+    api = FakeApi(tmp=tmp_path)
+    api.folders = {
+        "toy_cases": entry("toy_cases"),  # in this release
+        "now_private": entry("now_private"),
+        "bare": None,
+        "copied": entry("another"),
+        "someone_elses": {"title": "not a release's"},
+        "uncatalogued": entry("uncatalogued"),
+    }
+    ids = ["toy_cases", "toy_listed", "never_published", *(f for f in api.folders if f != "uncatalogued")]
+    publish.upload_hf(tmp_path / "st", "hf://datasets/org/hub", release, api=api, catalogued=ids)
+    assert [c[0] for c in api.calls] == ["create_repo", "create_commit", "create_tag"]
+    ops = api.calls[1][1]["operations"]
+    gone = [(op.path_in_repo, op.is_folder) for op in ops if type(op).__name__ == "CommitOperationDelete"]
+    assert gone == [("now_private/", True)] and len(ops) > 1
+
+
+def test_a_hub_that_cant_list_its_folders_still_gets_the_release(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    class NoTree(FakeApi):
+        def list_repo_tree(self, repo_id: str, **kw: Any) -> Any:
+            raise OSError("timed out")
+
+    assert _export(tmp_path, hub_registry, hub_lake, NoTree(tmp=tmp_path)).tag == f"release-{RUN}"
+    assert "couldn't be listed" in caplog.text
 
 
 def test_upload_refuses_an_existing_tag(tmp_path: Path, hub_registry: Registry, hub_lake: Path) -> None:
