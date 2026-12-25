@@ -95,6 +95,14 @@ class Crawl:
         self.units = {}
         self._write()
 
+    def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
+        """A saved answer that said the publisher couldn't answer just now: the unit is asked again, and is a
+        publisher error like a failed request. A request that isn't saved is a caller's mistake."""
+        key = _unit(url, args, kwargs)
+        del self.units[key]
+        self.errors[key] = f"{redact_url(url)}: {why}"
+        self._write()
+
     def saved(self, url: str, *args: Any, **kwargs: Any) -> RawFetch | None:
         """A unit's response as saved, when its bytes are here and unchanged."""
         return self.held(_unit(url, args, kwargs))
@@ -135,6 +143,10 @@ class Saving:
 
     def __init__(self, crawl: Crawl, get: Getter, replay: bool) -> None:
         self.crawl, self.get, self.replay = crawl, get, replay
+
+    def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
+        if self.replay:
+            self.crawl.unanswered(url, why, *args, **kwargs)
 
     def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
         return self.replay and self.crawl.saved(url, *args, **kwargs) is not None

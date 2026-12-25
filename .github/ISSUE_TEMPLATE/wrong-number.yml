@@ -1,7 +1,7 @@
 name: Wrong number
 description: A result does not match what the publisher published.
 title: "Wrong number: "
-labels: ["type: bug"]
+labels: ["type: bug", "priority: p1"]
 body:
   - type: markdown
     attributes:

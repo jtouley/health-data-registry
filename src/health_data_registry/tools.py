@@ -27,13 +27,15 @@ from sqlglot import exp
 
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
+from health_data_registry.conditions import Name
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import row_status
+from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
+from health_data_registry.publisher_advice import Read, advice_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -43,7 +45,9 @@ from health_data_registry.query import (
     QueryRefused,
     _q,
     breakdown_notes,
+    measure_flag,
     next_step_for,
+    no_number_columns,
 )
 from health_data_registry.registry import (
     ATTRIBUTION_LICENCES,
@@ -55,6 +59,7 @@ from health_data_registry.registry import (
     Breakdown,
     Column,
     ConditionMatching,
+    Context,
     Dataset,
     GenericSeries,
     Registry,
@@ -332,7 +337,7 @@ def _part_text(value: Any) -> str:
         return "; ".join(f"{k}: {_part_text(v)}" for k, v in value.items())
     if isinstance(value, list | tuple):
         return "; ".join(_part_text(v) for v in value)
-    return str(value)
+    return getattr(value, "said", str(value))
 
 
 # The last decline built in this context, with its code, so the hosted server's counters can tell a decline from an
@@ -1102,7 +1107,19 @@ def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[s
     hits = {n.label for n in names if every <= set(n.name_words.split())} or {
         n.label for n in names if words <= set(n.name_words.split())
     }
-    return [n.label for n in own if n.label in hits]
+    return [n.label for n in own if n.label in hits and not _other_letter(want, n.name_words)]
+
+
+def _other_letter(want: str, name: str) -> bool:
+    """Whether the words asked say one letter after a word ("group A", "hepatitis B") and the name says another
+    letter there and not that one ("group B"): a different organism, never a looser match of the same words."""
+    asked, named = want.split(), name.split()
+    said = set(zip(asked, asked[1:], strict=False))
+    held = set(zip(named, named[1:], strict=False))
+    return any(
+        len(letter) == 1 and (word, letter) not in held and any(w == word and len(x) == 1 for w, x in held)
+        for word, letter in said
+    )
 
 
 def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
@@ -1113,14 +1130,23 @@ def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
     return list(seen.values())
 
 
+def _synonyms_read(
+    registry: Registry, condition: str, datasets: Sequence[Dataset]
+) -> Iterator[tuple[Dataset, list[str], Name]]:
+    """Each source that read the words through a declared synonym: the labels they were read as and its row."""
+    for ds in sources(datasets):
+        labels, syn = registry.conditions.exact(ds.id, condition)
+        if (
+            syn is not None and syn.note is not None
+        ):  # a catalog alias reads as the label itself, with no note
+            yield ds, labels, syn
+
+
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
     """For each source that read the words through a declared synonym (dim_condition): which of its labels they
     were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
     notes = []
-    for ds in sources(datasets):
-        labels, syn = registry.conditions.exact(ds.id, condition)
-        if syn is None or syn.note is None:  # a catalog alias reads as the label itself, with no note
-            continue
+    for ds, labels, syn in _synonyms_read(registry, condition, datasets):
         shown = "; ".join(f"'{x}'" for x in labels)
         notes.append(
             f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
@@ -1328,6 +1354,21 @@ def _age_step(registry: Registry, condition: str, source_id: str | None, otherwi
     return otherwise
 
 
+def _left_out_hints(registry: Registry, condition: str, source_id: str | None) -> list[str]:
+    """For a label the words name that its source's templates all leave out (except_labels), the source's own
+    series of that label, each named with what to ask: said first, so word overlap never crowds them out."""
+    out: list[str] = []
+    for ds in registry:
+        if not ds.semantic.generic_series or (source_id and ds.id != source_id):
+            continue
+        for label in _generic_labels_asking(registry, ds, condition):
+            own = [s.label for s in ds.semantic.series if s.condition == label]
+            if own and not ds.condition_series(label):
+                said = " and ".join(f"{x} ({ds.id})" for x in dict.fromkeys(own))
+                out.append(f"{said}: ask for '{label}'")
+    return out
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -1372,6 +1413,7 @@ def unknown_condition(
     )
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
     near = [
+        *_left_out_hints(registry, condition, source_id),
         *gated_hints(registry, condition, source_id),
         *table_only_sources(registry, condition),
         *nearest[: matching.nearest_max_labels],
@@ -1811,6 +1853,46 @@ def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
     return metrics
 
 
+def _context_fields(context: Context | None) -> dict[str, Any]:
+    """The contract's `context` as describe_dataset's JSON carries it: no key at all when there is none."""
+    if context is None:
+        return {}
+    constraints = [
+        {"id": c.id or None, "constraint": c.text, "sources": list(c.sources)} for c in context.constraints
+    ]
+    asked = [{"question": v.question, "answer": v.answer} for v in context.verified]
+    said = list(context.instructions)
+    return {"context": {"instructions": said, "constraints": constraints, "verified_questions": asked}}
+
+
+def _context_lines(context: Context | None) -> list[str]:
+    """The contract's `context` under plain headings, for describe_dataset's text; an empty section is left out."""
+    if context is None:
+        return []
+    constraints = [
+        f"- {c.text}" + (f" (source: {', '.join(c.sources)})" if c.sources else "")
+        for c in context.constraints
+    ]
+    questions: list[str] = []
+    for v in context.verified:
+        questions += [f"- {v.question}", *([f"  {v.answer}"] if v.answer else [])]
+    # A stored query reads what its question asks and no more; get_series also gives a later figure the publisher
+    # printed for the same year (hard rule 2: both are shown).
+    examples = (
+        " (each query under one is a checked example for query_sql; for a count or rate by place and year, ask "
+        "get_series first: it also gives any later figure the publisher printed for the same year)"
+        if any(v.answer for v in context.verified)
+        else ""
+    )
+    asked_heading = f"Questions this source can answer{examples}:"
+    sections = (
+        ("How to use this source:", list(context.instructions)),
+        ("What not to do with these figures:", constraints),
+        (asked_heading, questions),
+    )
+    return [line for heading, body in sections if body for line in ("", heading, *body)]
+
+
 def describe_dataset(
     registry: Registry, source_id: str, engine: Engine | None = None, *, fmt: Fmt = "csv"
 ) -> Out:
@@ -1869,6 +1951,7 @@ def describe_dataset(
         "one_row_is": e.grain,
         "years": _years(ds),
         "geography": e.geography,
+        **_context_fields(c.context),
         "semantic_version": s.version,
         "series_metrics": _series_metrics(ds),
         "generic_series": [
@@ -1922,6 +2005,7 @@ def describe_dataset(
         f"Publisher: {e.publisher}",
         f"One row is: {e.grain}",
         f"Years: {info['years']}. Places: {', '.join(e.geography)}. Last fetched: {info['last_fetched'] or 'n/a'}.",
+        *_context_lines(c.context),
         "",
         "Conditions you can ask for with get_series:",
     ]
@@ -1936,12 +2020,15 @@ def describe_dataset(
             f"- condition={cond!r}"
             + (f" with one of the words {', '.join(repr(w) for w in gate)}" if gate else "")
             + ": "
+            # Series that read the same here (a condition's weekly, running-total and prior-year series) are said once.
             + "; ".join(
-                f"{x.label} ({x.measure}"
-                + (f", case status {x.case_status}" if x.case_status else "")
-                + (f", case definition: {x.case_definition}" if x.case_definition else "")
-                + ")"
-                for x in xs
+                dict.fromkeys(
+                    f"{x.label} ({x.measure}"
+                    + (f", case status {x.case_status}" if x.case_status else "")
+                    + (f", case definition: {x.case_definition}" if x.case_definition else "")
+                    + ")"
+                    for x in xs
+                )
             )
         )
     for b in s.breakdowns:
@@ -1970,15 +2057,7 @@ def describe_dataset(
             f"Where these names come from: {e.conditions.source}",
         ]
     lines += ["", "Values you can filter on (dimension_values):"]
-    columns_of = {d.name: d.column for d in s.dimensions}
-    for name, dv in info["dimension_values"].items():
-        shown = (
-            _period_text(dv) if "first" in dv else ", ".join(str(v) for v in dv["values"]) or "none listed"
-        )
-        # The column query_sql reads is named beside the filter's name whenever the two differ.
-        sql_col = columns_of.get(name, name)
-        shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
-        lines.append(f"- {shown_name} ({dv['from']}): {shown}")
+    lines += _filter_value_lines(ds, info["dimension_values"])
     lines += ["", "What each column means:"] + [f"- {col.name}: {col.description}" for col in c.columns]
     for col in c.columns:
         if col.meaning:
@@ -2033,7 +2112,40 @@ def describe_dataset(
     return "\n".join(lines) + "\n"
 
 
+def _filter_value_lines(ds: Dataset, dimension_values: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """describe_dataset's text line for each filterable dimension. A place spelled in two casings is one entry."""
+    s = ds.semantic
+    columns_of = {d.name: d.column for d in s.dimensions}
+    place_names = {x.location_dimension for x in s.series} | {x.location_dimension for x in s.generic_series}
+    lines = []
+    for name, dv in dimension_values.items():
+        if "first" in dv:
+            shown = _period_text(dv)
+        else:
+            said = one_per_casing(dv["values"]) if name in place_names else [str(v) for v in dv["values"]]
+            shown = ", ".join(said) or "none listed"
+            if len(said) < len(dv["values"]):
+                shown += f". {BOTH_CASINGS}"
+        # The column query_sql reads is named beside the filter's name whenever the two differ.
+        sql_col = columns_of.get(name, name)
+        shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
+        lines.append(f"- {shown_name} ({dv['from']}): {shown}")
+    return lines
+
+
 NO_VALUES = "not available: no copy of the data is on this computer yet, and this server's record of the source lists none"
+
+
+BOTH_CASINGS = "'A / B' is one place the publisher spells both ways; query_sql matches the spelling exactly, so give it both."
+
+
+def one_per_casing(values: Iterable[Any]) -> list[str]:
+    """One entry for each value, naming every casing it comes in ('AMERICAN SAMOA / American Samoa'), in first-seen
+    order: for text a person reads. Each spelling is kept as the publisher wrote it."""
+    spellings: dict[str, list[str]] = {}
+    for v in map(str, values):
+        spellings.setdefault(v.casefold(), []).append(v)
+    return [" / ".join(found) for found in spellings.values()]
 
 
 def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
@@ -2940,6 +3052,19 @@ def _labels_asked(ds: Dataset, hits: set[str], asked: set[str]) -> tuple[list[st
     return named, picked or named
 
 
+def _what_it_supports(registry: Registry, ds: Dataset, specific: set[str], hits: Iterable[str]) -> str:
+    """The labels a question's words name, then a few of the source's series: never only another condition's series
+    beside a condition the source was matched on ("legionella" on NNDSS, whose first series are C. auris)."""
+    labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
+    series = list(ds.semantic.series[:4])
+    # Only the words this source matched, and only where its first series aren't all it has: a long question stays fast.
+    more = len(ds.semantic.series) > len(series)
+    named = [s for w in sorted(hits)[:6] for _, s in series_for(registry, w, None, ds.id)] if more else []
+    if named and not any(s in named for s in series):
+        series = named[:4]
+    return "; ".join(dict.fromkeys([*labels, *(f"{s.label} ({s.measure})" for s in series)]))
+
+
 def _series_names(ds: Dataset, labels: Sequence[str]) -> list[str]:
     """The named series' own words for condition labels ("C. auris (clinical cases)"), else the label."""
     return list(
@@ -3422,12 +3547,10 @@ def suggest_datasets(
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
             not_served.add(e.id)
-        listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
-        labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
-        supports = "; ".join(dict.fromkeys(labels + listed))
         # What it contributes (ROLES), from its declarations: the condition labels named, which of them the question
         # picks, whether they count people, and the level it reports at.
         named_labels, picked = _labels_asked(ds, set(hits), asked) if hits else ([], [])
+        supports = _what_it_supports(registry, ds, specific, hits)
         picked_by_source[e.id] = picked
         role = "none"
         if picked and not why_not and COVARIATE not in e.research_areas:
@@ -3713,12 +3836,46 @@ def suggest_datasets(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
             "server on your own computer can load them (see the setup guide)."
         )
+    columns = ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS]
+    short, cut_note = _briefly(
+        columns, [[*r[:4], roles[r[0]], *r[5:]] for r in rows], _about(registry, hits_by_source, specific)
+    )
     return Result(
-        ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS],
-        [[*r[:4], roles[r[0]], *r[5:]] for r in rows],
-        notes,
+        columns,
+        short,
+        [*notes, *cut_note],
         extra=extra,
     ).render(fmt)
+
+
+# Every source is in the table. A "no" one that doesn't cover the condition asked is given without its series, citation
+# and record: with them the answer to one question ran past what a client can read. Its licence and review state stay.
+BRIEF_NO_ROWS = (
+    "To keep this answer readable, a source marked no comes without what it supports and its citation, unless it "
+    "covers a condition you asked about. None is left out: describing a source gives the rest."
+)
+_BRIEF_DROPS = frozenset(
+    {"what_it_supports", "source_url", "retrieved_at", "citation", "audit_raw_sha256", "audit_snapshot_id",
+     "audit_contract_version"}
+)  # fmt: skip
+
+
+def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str]) -> set[str]:
+    """The sources that cover a condition asked, by the same words their verdict was judged on."""
+    return {ds.id for ds in registry if _hits_or_asked_with(ds, hits[ds.id], specific)}
+
+
+def _briefly(
+    columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
+) -> tuple[list[list[Any]], list[str]]:
+    """Each "no" row for a source not `about` the condition asked, without the columns in _BRIEF_DROPS; and the note
+    that says so, where any was cut."""
+    drop = {i for i, c in enumerate(columns) if c in _BRIEF_DROPS}
+    short = [
+        ["" if i in drop else v for i, v in enumerate(r)] if r[1] == "no" and r[0] not in about else r
+        for r in rows
+    ]
+    return short, [BRIEF_NO_ROWS] if short != rows else []
 
 
 # The county note of #922, said by the feasibility sentences instead whenever they speak (never twice).
@@ -4421,6 +4578,61 @@ def not_by_place(s: Series, locations: Sequence[str]) -> bool:
     return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
 
 
+def _fetched_in_a_year(engine: Engine, ds: Dataset, s: Series, rows: Sequence[object]) -> str:
+    """When the copy of a yearly read was fetched; "" for a read that isn't by year or holds no rows, a population
+    (one day's estimate) and a running total (which says so itself)."""
+    grain = next((d.grain for d in ds.semantic.dimensions if d.name == s.time_dimension), None)
+    by_year = grain == "year" and s.measure != "population"
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
+    return engine.manifest(ds.id).retrieved_at if by_year and not running and rows else ""
+
+
+def _part_year(status: str, year: object, fetched: str) -> str:
+    """The status, a year still running when the copy was fetched marked as a part year (period_status)."""
+    # get_series joins several marks into one status, so a part year may be said after another of them.
+    if not fetched or not str(year).isdigit() or any(m in status.lower() for m in PART_YEARS):
+        return status
+    return year_not_over(status, int(str(year)), fetched)
+
+
+def _count_as_whole(ds: Dataset, s: Series) -> Callable[[Any], Any]:
+    """How a series' value is given: a whole number of a count never as a float (14119, not 14119.0: a count held
+    in a decimal column). A rate, percent or estimate, and a number with a fraction, is left exactly as it is."""
+    kind = ds.semantic.measure(ds.semantic.metric(s.metric).measure).kind
+    if kind not in ("count", "record_count", "running_count"):
+        return lambda v: v
+    return lambda v: int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+UNLISTED_CODE = "this source's notes say what its codes mean, where the publisher does"
+
+
+def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str | None) -> str:
+    """Why a published figure has no number, as far as the registry's copy shows (hard rules 1 and 2): the code the
+    publisher wrote, with its meaning only where the contract's flag codes give one; else that the cell is empty, or,
+    where the contract has codes for no number that the copy doesn't keep, that it can't tell which."""
+    measure = ds.semantic.measure(ds.semantic.metric(metric).measure)
+    flag = measure_flag(ds, measure)
+    meanings = dict(flag.flag_codes) if flag else {}
+    meaning = meanings.get(printed or marked or "")
+    # A meaning the contract or catalog gives only in prose is in the answer's notes, so none is denied here.
+    means = f"meaning: {meaning.rstrip('. ')}" if meaning else UNLISTED_CODE
+    if printed:
+        return f'not published as a number: the publisher printed "{printed}"; {means}'
+    if marked and meaning:
+        # A flag kept in another field: only a declared code is read as one (a free note stays in the flag column). It
+        # is given as the publisher's mark, never as the reason: some declared codes don't mean "no number".
+        return f'no number is published for this row; the publisher marks it "{marked}"; {means}'
+    codes = [c for c in ds.contract.column(measure.column).missing_codes if c.strip()]
+    if codes and not no_number_columns(ds, measure)[0]:
+        listed = ", ".join(f'"{c}"' for c in codes)
+        return (
+            "suppressed or not published: no number for this row. The publisher's cell is empty or holds a code "
+            f"for no number ({listed}), and the registry's copy doesn't keep which"
+        )
+    return "suppressed or not published: the publisher's cell for this row is empty"
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -4464,6 +4676,7 @@ def series_rows(
     )
     rows: list[SeriesRow] = []
     at = {c: i for i, c in enumerate(out["columns"])}
+    counted = _count_as_whole(ds, s)
 
     def get(r: Sequence[Any], name: str) -> Any:
         return r[at[name]] if name in at else None
@@ -4477,7 +4690,12 @@ def series_rows(
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    told = breakdown_notes(out["rows"], out["columns"], n_keys)
+    told = breakdown_notes(
+        out["rows"], out["columns"], n_keys, [d.name for d in ds.semantic.dimensions if d.said_always]
+    )
+    # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so
+    # (as the analysis tools mark it). A running total says so itself; a population is one day's estimate.
+    fetched = _fetched_in_a_year(engine, ds, s, out["rows"])
     for r, apart in zip(out["rows"], told, strict=True):
         label, partial = s.place_coverage or "as published", None
         if loc_col is not None:
@@ -4512,7 +4730,7 @@ def series_rows(
             )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2, ADR 0018).
-            status = "suppressed or not published: the publisher's cell for this row is empty" + also
+            status = _no_number_words(ds, s.metric, get(r, "printed"), get(r, "marked")) + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
         if get(r, "release") is not None and not get(r, "not_listed"):
@@ -4521,9 +4739,11 @@ def series_rows(
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
                 "earlier releases' figures for it are in the table (query_sql)"
             )
-        status += apart  # which of two published figures for one place and year this is
+        status = (
+            _part_year(status, year, fetched) + apart
+        )  # which of two published figures for one place and year this is
         rows.append(
-            SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
+            SeriesRow(label, year, counted(r[n_keys]), status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
         )  # fmt: skip
         r_status = str(get(r, "restated_status") or "")
@@ -4533,7 +4753,7 @@ def series_rows(
                 f"({r_status}); kept apart from the year-end figure, never merged with it"
             )
             rows.append(
-                SeriesRow(label, year, get(r, "restated"), revised, None, None, get(r, "restated_flag"),
+                SeriesRow(label, year, counted(get(r, "restated")), revised, None, None, get(r, "restated_flag"),
                           "subsequent_year_restatement", partial)
             )  # fmt: skip
     return rows, unmatched, str(out["method"])
@@ -5454,6 +5674,13 @@ def get_series(
         *spelling_notes(labels),
         *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
     ]
+    # The contract constraints declared to travel with these series. get_series carries the general caveats, and
+    # the synonym notes above, so a constraint either says is left out.
+    reads = [Read(ds, s, frozenset()) for ds, s in answered]
+    synonyms = {
+        (ds.id, syn.name_key) for ds, _, syn in _synonyms_read(registry, condition, [d for d, _ in matches])
+    }
+    notes[0:0] = advice_notes(engine, reads, (), caveats_told=True, synonyms_told=synonyms)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
@@ -5845,6 +6072,36 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
     )
 
 
+def _first(places: Sequence[str]) -> str:
+    """The first 80 places, comma separated, with " ..." when there are more."""
+    return ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+
+
+class _SaidAs(str):
+    """A part's value that reads differently in a text answer: JSON holds the string itself, text prints `said`
+    (_part_text). A decline is built once and rendered either way (_or_nearest), so it carries both."""
+
+    said: str
+
+    def __new__(cls, value: str, said: str) -> _SaidAs:
+        out = super().__new__(cls, value)
+        out.said = said
+        return out
+
+
+def _places_said(ds: Dataset, col: Column, places: Sequence[str]) -> str:
+    """The values a decline lists for a source's place column. Sampling sites known only by an anonymous ID are no
+    use as a list: where the table says which counties each serves, the answer says how to find them."""
+    # Sites are values no place list knows. A source keyed by state has the same county column and lists its states.
+    if "counties_served" in ds.contract.column_names and not any(geo.place(p) for p in places):
+        return (
+            f"{len(places)} sampling sites, each known only by an ID, not by name. To find the sites serving a "
+            f"county, ask query_sql for the columns {col.name}, state_territory and counties_served of the "
+            f"table {ds.id}, keeping the rows whose counties_served names your county."
+        )
+    return _SaidAs(_first(places), _first(one_per_casing(places)))
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -5872,7 +6129,7 @@ def matched_nothing(
             # A state row that covers only part of the state (NNDSS New York leaves out New York City) may not
             # hold the place asked for, so it is never offered as the nearest thing served.
             partial = {name for raw, name in by_raw.items() if col.partial_note(str(raw))}
-            available[f"{ds.id} places"] = ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+            available[f"{ds.id} places"] = _places_said(ds, col, places)
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
@@ -5985,6 +6242,7 @@ def get_aligned_with_gbd(
         str, tuple[list[str], list[str]]
     ] = {}  # call -> (the rows it sits beside, why it is background)
     skipped: set[str] = set()
+    answered: list[Read] = []
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
@@ -6135,6 +6393,7 @@ def get_aligned_with_gbd(
                 notes.append(no_rows_note(engine, ds, s, unmatched))
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
+                answered.append(Read(ds, s, frozenset()))
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
@@ -6228,6 +6487,8 @@ def get_aligned_with_gbd(
                     f"above says why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    # The contract constraints declared to travel with these series, as in get_series.
+    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
     if context:
         extra["gbd_context"] = [
             f"Background only, not a counterpart to {_listed(list(dict.fromkeys(beside)))}. "
@@ -6383,10 +6644,27 @@ def get_provenance(
     return Result(cols, rows, notes)
 
 
+def _release_checks_pending(engine: Engine | None, ds: Dataset) -> bool:
+    """On the hosted server, whether this source's data answers carry CHECKS_PENDING for the hub release's sake
+    (hub.release_checks_note), from the release manifest the server already read: nothing is fetched."""
+    if engine is None or not engine.hosted or engine.hub is None:
+        return False
+    return bool(engine.hub.held_checks_note(ds))
+
+
+@paged("list_caveats")
 def list_caveats(
-    registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
-) -> Out:
+    registry: Registry,
+    engine: Engine | None,
+    *,
+    source_id: str | None = None,
+    condition: str | None = None,
+    fmt: Fmt = "csv",
+) -> Result:
+    """Every caveat row, in catalog order. No row is read from any source, so a page's pin names no version and
+    holds the rows themselves. Without an engine, the whole answer."""
     rows: list[list[Any]] = []
+    pending: list[str] = []
     # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
     # question about one condition gets that condition's caveats and the general ones, never another condition's
     # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
@@ -6401,41 +6679,58 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        if not condition:
-            rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
-        else:
-            matched = serving[ds.id]
-            own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
-            rows += [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
-            shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
-            others = [
-                k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown
+        rows += _catalog_caveat_rows(ds, serving[ds.id] if condition else None)
+        rows += _standing_caveat_rows(ds)
+        if ds.golive.ready and _release_checks_pending(engine, ds):
+            pending.append(ds.id)
+    # A note, not a row: it is known only once the server has read the release, which can happen between two pages,
+    # and a page's pin holds the rows.
+    each = ", each" if len(pending) > 1 else ""
+    notes = [f"{', '.join(pending)}{each}: {CHECKS_PENDING}"] if pending else []
+    return Result(["source_id", "kind", "caveat"], rows, notes)
+
+
+def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any]]:
+    """The catalog's caveats: every one, or (a question naming a condition) the general ones and the matched
+    conditions' own, with one row naming the conditions whose caveats aren't listed."""
+    if matched is None:
+        return [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+    own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
+    rows = [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
+    shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
+    others = [k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown]
+    if others:
+        # Nothing hidden (hard rule 2): say they exist, and how to read them.
+        rows.append(
+            [
+                ds.id,
+                "other conditions",
+                f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
+                "listed here; ask for this source's caveats without naming a condition to see every one.",
             ]
-            if others:
-                # Nothing hidden (hard rule 2): say they exist, and how to read them.
-                rows.append([
-                    ds.id,
-                    "other conditions",
-                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
-                    "listed here; ask for this source's caveats without naming a condition to see every one.",
-                ])  # fmt: skip
-        rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
-        rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
-        if not ds.contract.quality:
-            rows.append(
-                [
-                    ds.id,
-                    "data checks",
-                    "No checks written for this source run on these numbers. Only the general checks "
-                    "run: that the table has rows, and a warning when an optional column is empty in every row. "
-                    "Compare with the publisher's page before relying on them.",
-                ]
-            )
-        if ds.entry.status != "reviewed":
-            rows.append([ds.id, "review", DRAFT_NOTE])
-        if not ds.golive.ready:
-            rows.append([ds.id, "automated checks", CHECKS_PENDING])
-    return Result(["source_id", "kind", "caveat"], rows).render(fmt)
+        )
+    return rows
+
+
+def _standing_caveat_rows(ds: Dataset) -> list[list[Any]]:
+    """The rows from the contract and the source's standing: open questions, unreliable values, checks, review."""
+    rows = [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
+    rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
+    if not ds.contract.quality:
+        rows.append(
+            [
+                ds.id,
+                "data checks",
+                "No checks written for this source run on these numbers. Only the general checks "
+                "run: that the table has rows, and a warning when an optional column is empty in every row. "
+                "Compare with the publisher's page before relying on them.",
+            ]
+        )
+    if ds.entry.status != "reviewed":
+        rows.append([ds.id, "review", DRAFT_NOTE])
+    if not ds.golive.ready:
+        rows.append([ds.id, "automated checks", CHECKS_PENDING])
+    return rows
 
 
 UNLOADED_LIMIT = 25

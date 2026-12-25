@@ -8492,7 +8492,7 @@ sources:
       publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST pointer
       names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_tb_age_group.odcs.yaml
       load: snapshot
       load_key: []
@@ -9361,7 +9361,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/census_county_pop.odcs.yaml
       load: snapshot
       load_key: []
@@ -9431,7 +9431,7 @@ sources:
       text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
       staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/census_state_pop_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -10587,7 +10587,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -10609,7 +10609,7 @@ sources:
     - name: Measure Values
       data_type: varchar
       description: Publisher field Measure Values, as text; read into coverage (Coverage as the chart's data carry
-        it.)
+        it, in percent (0 to 100).)
     - name: Measure Values flag
       data_type: varchar
       description: Publisher field Measure Values flag, as text; read into coverage_flag (A suppression marker on
@@ -10768,7 +10768,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
       load: snapshot
       load_key: []
@@ -10793,7 +10793,7 @@ sources:
     - name: SUM(Cumulative Cvg)
       data_type: varchar
       description: Publisher field SUM(Cumulative Cvg), as text; read into coverage (Cumulative coverage as the
-        chart's data carry it. Empty on Doses by Week.)
+        chart's data carry it, in percent (0 to 100). Empty on Doses by Week.)
     - name: SUM(Cumulative Cvg) flag
       data_type: varchar
       description: Publisher field SUM(Cumulative Cvg) flag, as text; read into coverage_flag (A suppression marker
@@ -12533,7 +12533,7 @@ sources:
       from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
       every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/mdhhs_sti_county.odcs.yaml
       load: snapshot
       load_key: []

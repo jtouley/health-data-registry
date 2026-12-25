@@ -61,9 +61,28 @@ TITLES: dict[str, str] = {
 }
 
 
+# The tools that can read a publisher's site while they answer (Engine._fetch_live, for a source whose licence keeps
+# it out of the hub release): openWorldHint is true for these and false for the rest (#717). A test calls every tool
+# and checks this list.
+READS_LIVE: frozenset[str] = frozenset(
+    {
+        "get_series",
+        "get_aligned_with_gbd",
+        "get_rate",
+        "compare_rates",
+        "get_trend",
+        "age_adjust",
+        "check_signal",
+        "get_provenance",
+        "query_sql",
+    }
+)
+
+
 def _annotations(name: str) -> types.ToolAnnotations:
-    """READ_ONLY with the tool's title; a KeyError here means a new tool has no title in TITLES yet."""
-    return READ_ONLY.model_copy(update={"title": TITLES[name]})
+    """READ_ONLY with the tool's title and openWorldHint; a KeyError here means a new tool has no title in TITLES
+    yet."""
+    return READ_ONLY.model_copy(update={"title": TITLES[name], "open_world_hint": name in READS_LIVE})
 
 
 Fmt = Literal["csv", "json"]
@@ -717,13 +736,21 @@ def build_server(
             fmt,
         )
 
-    @tool
-    def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
+    @paged_tool
+    def list_caveats(
+        source_id: str | None = None,
+        condition: str | None = None,
+        page: int | None = None,
+        pin: str | None = None,
+        fmt: Fmt = "csv",
+    ) -> Out:
         """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
         and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",
-            lambda: tools.list_caveats(reg, source_id=source_id, condition=condition, fmt=fmt),
+            lambda: tools.list_caveats(
+                reg, eng, source_id=source_id, condition=condition, page=page, pin=pin, fmt=fmt
+            ),
             fmt,
         )
 

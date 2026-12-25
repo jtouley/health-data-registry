@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from health_data_registry import geo, published, stats
+from health_data_registry import coverage, geo, published, stats
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
 from health_data_registry.period_status import (
@@ -156,13 +156,25 @@ def _shown_place(s: Series, area: str) -> str:
 def _not_answered(ds: Dataset, s: Series, locations: Sequence[str]) -> list[str]:
     """The places asked that a series with one figure for the publisher's whole area doesn't answer: any other place.
     When the place asked is that whole area (the nation, for a national source, or the city the figure is declared
-    for), the figure is read for it. None for a series by place, whose labels are matched instead."""
+    for), or the area's own name ("FoodNet sites"), the figure is read for it. None for a series by place, whose
+    labels are matched instead."""
     if s.location_dimension is not None:
         return []
     if s.place_is is not None:
         return elsewhere(s, locations)
     area = _unlocated_place(ds, s)
-    return list(locations) if any(_place_name(p) != area for p in locations) else []
+    return (
+        list(locations)
+        if any(_place_name(p) != area and not _names_the_area(s, p) for p in locations)
+        else []
+    )
+
+
+def _names_the_area(s: Series, asked: str) -> bool:
+    """Whether words that name no known place are the series' own name for its area ("FoodNet sites"): every one is a
+    word of its place_coverage. A misspelt or foreign place ("Michgan", "Toronto") is not, and gets no figure."""
+    said = coverage.words(asked)
+    return geo.key_for(asked) is None and bool(said) and said <= coverage.words(s.place_coverage or "")
 
 
 def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -> dict[str, Any]:
@@ -262,7 +274,9 @@ def read_series(
     rows: list[Obs] = []
     # A running total by its metric's aggregation: as-published and summed rows carry period_status too.
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
-    told = breakdown_notes(out["rows"], out["columns"], n)
+    told = breakdown_notes(
+        out["rows"], out["columns"], n, [d.name for d in ds.semantic.dimensions if d.said_always]
+    )
     # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so.
     # A running total says so itself; a population is one day's estimate; a week or month is not the year.
     by_year = s.measure != "population" and s.week_dimension not in extra

@@ -42,8 +42,9 @@ models:
       name: sti_nndss_weekly_no_respelt_condition_left_out
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
-        compare_row_condition: lower(trim("condition")) in ('chancroid', 'chlamydia trachomatis infection', 'gonorrhea',
-          'mpox', 'syphilis, congenital', 'syphilis, primary and secondary')
+        compare_row_condition: lower(trim(regexp_replace("condition", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('chancroid', 'chlamydia trachomatis infection', 'gonorrhea', 'mpox', 'syphilis, congenital',
+          'syphilis, primary and secondary')
       config:
         severity: warn
   columns:

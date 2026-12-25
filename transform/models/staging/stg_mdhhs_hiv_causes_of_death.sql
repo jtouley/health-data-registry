@@ -6,11 +6,11 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("YEAR(Death Yr) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("YEAR(Death Yr) (alias)") AS BIGINT) WHEN regexp_full_match(trim("YEAR(Death Yr) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("YEAR(Death Yr) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("YEAR(Death Yr) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("YEAR(Death Yr) (alias)") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("COD subgroup (alias)") <> '' THEN "COD subgroup (alias)" END AS "cause",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
-  TRY_CAST(NULLIF(trim("SUM(COD Percent) (alias)"), '') AS DOUBLE) AS "share",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
+  CASE WHEN regexp_full_match(trim("SUM(COD Count) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(COD Count) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(COD Count) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(COD Count) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(COD Count) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(COD Count) (alias)") AS DOUBLE) AS BIGINT) END END AS "deaths",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(COD Percent) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(COD Percent) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "share",
+  CASE WHEN regexp_full_match(trim("SUM(Total Deaths) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Total Deaths) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Total Deaths) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Total Deaths) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Total Deaths) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Total Deaths) (alias)") AS DOUBLE) AS BIGINT) END END AS "total_deaths",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_causes_of_death') }}

@@ -169,6 +169,8 @@ def fill_private(
             f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "
             "on this lake reads it instead of the private hub copy; delete it to read the hub copy again"
         )
+    for name, why in summary.unread.items():
+        print(f"FAIL {dataset_id}: partition {name} couldn't be read: {why}", file=sys.stderr)
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
@@ -176,7 +178,7 @@ def fill_private(
             file=sys.stderr,
         )
         return 1
-    return 0
+    return 1 if summary.unread else 0
 
 
 def _missing_place_or_apa(registry: Registry) -> int:
@@ -874,8 +876,8 @@ def choose_output_format(a: argparse.Namespace) -> int:
 
 def caps_report(a: argparse.Namespace) -> int:
     """The maintainer's report from the hosted server's log: per tool and source_id, how often a call read 5,000
-    rows or more and how often its answer was over HDR_MAX_RESULT_CHARS. A source near the top needs its marts
-    aggregated further (the maintainer's decision of 12 Dec 2026)."""
+    rows or more, how often its answer was over HDR_MAX_RESULT_CHARS and how often a read didn't finish. A source
+    near the top needs its marts aggregated further (the maintainer's decision of 12 Dec 2026)."""
     from health_data_registry.hosted import caps_report as report
 
     if a.log is None:
@@ -904,9 +906,9 @@ def caps_report(a: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers")
+    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers,failed_reads")
     for h in hits:
-        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large}")
+        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large},{h.failed}")
     return 0
 
 
@@ -1513,7 +1515,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     re_.add_argument("--check", action="store_true", help="fail if the export differs from the log")
     cr = sub.add_parser(
         "caps-report",
-        help="from the hosted server's log: per tool and source_id, how often the row cap or the size cap was hit",
+        help="from the hosted server's log: per tool and source_id, the large reads, very large answers and failed reads",
     )
     cr.add_argument(
         "log",
