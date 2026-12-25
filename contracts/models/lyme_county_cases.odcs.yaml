@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: lyme_county_cases
 name: Data product view - Lyme disease cases by county from CDC
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -23,8 +23,9 @@ description:
     state and a known county belongs to is not decided here (hard rule 1). Cases are by county of residence, not where the
     tick bite happened; counts only, no rates; CDC suppresses small groups. Yearly counts only, with no month or week, so
     the season of Lyme disease can''t be read from this port. Every row of the mart is kept, suppressed and unknown counties
-    included, so the suppression stays visible. CDC''s 1992 to 2007 and 2008 to 2021 Lyme tables, ArboNET West Nile cases
-    and the NNDSS arboviral and tickborne rows are already loaded, each in its own mart, and are later ports of this product.'
+    included, so the suppression stays visible. CDC''s 1992 to 2007 and 2008 to 2021 Lyme tables, and the NNDSS arboviral and tickborne rows are
+    already loaded, each in its own mart, and are later ports of this product. ArboNET West Nile cases are their own port
+    (west_nile_state_cases).'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_lyme_county.odcs.yaml
@@ -84,8 +85,9 @@ schema:
     required: true
     description: The table CDC published the row in, 2022 onward. Lyme disease data are split into separate tables for 1992
       to 2007, 2008 to 2021 and 2022 onward, where the case definitions changed (dataset description); this table is 2022
-      onward, from which high-incidence states report on laboratory evidence alone. Which definition applies to each year
-      within a table is an open question. Add counts within one era only.
+      onward, from which high-incidence states report on laboratory evidence alone. The source contract dates the 2022 definition
+      (caseDefinitions); within the earlier tables, the year each definition took effect is an open question. Add counts
+      within one era only.
     customProperties:
     - property: role
       value: dimension

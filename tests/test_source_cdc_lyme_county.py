@@ -18,6 +18,7 @@ import pytest
 from health_data_registry import analysis, quality, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
+from tests.fixture_lake_helpers import built, fixture_records
 from tests.source_cdc_lyme_county_helpers import MID, NOW, OLD, RECORDS, ROOT, _lake, _rows
 
 
@@ -197,15 +198,42 @@ def test_a_label_outside_the_codebook_warns_and_never_blocks(ds: str, row: Row, 
     assert any("gave a warning" in c for c in report.caveats())
 
 
-@pytest.mark.parametrize(("ds", "span"), [(NOW, "2022 onward"), (MID, "2008 to 2021"), (OLD, "1992 to 2007")])
-def test_a_trend_says_it_may_cross_a_case_definition_change(ds: str, span: str) -> None:
-    """No dated caseDefinitions yet: get_trend's note says the fit may mix definitions, never that one held."""
+@pytest.mark.parametrize(
+    ("ds", "titles"),
+    [(MID, "titled 2008, 2011 and 2017"), (OLD, "titled 1995 (the same as the 1990 one) and 1996")],
+)
+def test_a_trend_names_the_case_definitions_cdc_has_not_dated(ds: str, titles: str) -> None:
+    """CDC gives these definitions a title year and no effective date: get_trend's note names them and says the fit
+    may mix definitions, never that one held."""
     reg = load_registry(ROOT)
     note = analysis._case_definition_note(reg.get(ds), [])
-    assert note.startswith(f"{ds}: The CSTE Lyme disease case definition may have changed within {span}")
+    assert note.startswith(f"{ds}: CDC lists Lyme disease case definitions {titles}")
     assert "may mix definitions" in note and "assumes the definition stayed the same" not in note
     # A dated change still splits the fit, and a source with neither keeps the plain assumption.
     assert "split there" in analysis._case_definition_note(reg.get(ds), [(2011, "CSTE 2011")])
     assert "assumes the definition stayed the same" in analysis._case_definition_note(
         reg.get("cdc_haicviz_isa"), []
     )
+
+
+def test_a_trend_from_2022_names_the_dated_case_definition_change(tmp_path: Path) -> None:
+    """CDC dates the 2022 definition (high-incidence states report on laboratory evidence alone): a trend names it
+    instead of saying one may have been crossed."""
+    base = fixture_records(NOW)[0]
+    records = [
+        base | {"year": str(year), "state": "MI", "frequency": str(40 + n)}
+        for n, year in enumerate((2022, 2023, 2024))
+    ]
+    engine, _manifest = built(tmp_path, NOW, records)
+    out = analysis.get_trend(
+        engine.registry,
+        engine,
+        condition="Lyme disease",
+        location="Michigan",
+        source_id=NOW,
+        fit_on="counts",
+        fmt="json",
+    )
+    assert isinstance(out, dict), out
+    notes = " ".join(out["notes"])
+    assert "the case definition changed in 2022" in notes and "may mix definitions" not in notes
