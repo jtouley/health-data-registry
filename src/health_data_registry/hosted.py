@@ -643,6 +643,9 @@ class CallGuard:
     BUSY at once. It is refused while the engine is poisoned, like every call. One that outlives its deadline is
     answered as out of time and keeps its slot until it ends; it poisons nothing, since it holds no engine.
 
+    A call declined before any tool body (decline: an unknown tool or bad arguments) takes no engine, lock, slot or
+    thread, so it is answered at once however long the engine is busy.
+
     The engine lock is never held past a call's deadline. A query runs in a child process that isolation.py kills
     at its own timer, at the deadline; that kill, not this guard, stops a query. When a body ignores its deadline
     anyway (stuck inside a library call outside a query), the guard interrupts the engine connections (which
@@ -859,6 +862,17 @@ class CallGuard:
         self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
         self.metrics.record(tool, "refused", kind, time.monotonic() - start)
         return refused
+
+    def decline(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
+        """Count and return a refusal built before any tool body ran (server._Server): `fn` only words it."""
+        start = time.monotonic()
+        if self.poisoned():
+            return self._refuse_unstarted(tool, POISONED, "poisoned", start, fmt)
+        out = fn()
+        outcome, kind = outcome_of(out)
+        self.metrics.record_shape(tool, [], wire_size(out), self.cfg.max_result_chars)
+        self.metrics.record(tool, outcome, kind, time.monotonic() - start)
+        return out
 
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         arrived = arrived_at()  # the budget runs from the request's arrival, not from this thread's turn

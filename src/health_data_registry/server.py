@@ -283,10 +283,14 @@ class _Server(MCPServer):
     a raw error or by silently dropping an argument: each becomes a plain-words decline (hard rule 12), run through
     the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
-    def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
+    def __init__(
+        self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out],
+        decline: Callable[[str, Callable[[], Out], Fmt], Out] | None = None, **kw: Any,
+    ) -> None:  # fmt: skip
         # No subscriptions/listen: nothing here ever publishes, and an open listen stream would hold up a stop.
         super().__init__(*args, subscriptions=False, **kw)
         self.safe = safe
+        self.decline = decline
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
         with deadline.arriving():  # before the hop to a worker thread, which may have to wait for one
@@ -324,8 +328,12 @@ class _Server(MCPServer):
         def answer() -> Out:
             return tools.message(text, fmt, refused=refused, next_step=step, did_you_mean=did_you_mean or [])
 
-        # The guard blocks (it waits for the engine), so it runs off the event loop, as every tool body does.
-        out = await anyio.to_thread.run_sync(self.safe, name, answer, fmt)
+        if self.decline is not None:
+            # It waits for nothing, so it runs here: every worker thread may be waiting for the engine.
+            out = self.decline(name, answer, fmt)
+        else:
+            # `safe` may block, so it runs off the event loop, as every tool body does.
+            out = await anyio.to_thread.run_sync(self.safe, name, answer, fmt)
         body = out if isinstance(out, str) else json.dumps(out)
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=body)],
@@ -350,7 +358,10 @@ def build_server(
     def safe(tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         return guard(tool, fn, fmt) if guard is not None else _safe(fn, fmt)
 
-    mcp = _Server("health-data-registry", version=__version__, instructions=INSTRUCTIONS, safe=safe)
+    mcp = _Server(
+        "health-data-registry", version=__version__, instructions=INSTRUCTIONS, safe=safe,
+        decline=getattr(guard, "decline", None),
+    )  # fmt: skip
 
     def paged_tool(fn: Callable[..., Out]) -> Callable[..., Out]:
         """A tool that returns rows: its description says how long answers come in pages."""

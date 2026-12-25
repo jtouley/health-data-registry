@@ -167,7 +167,8 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   local stdio server keeps running queries in-process: one clinician on their own computer, where a runaway query
   costs only their own session, and where the child would mostly add time without the memory limit.
 - **One engine user at a time:** `query.Engine` holds one DuckDB connection and isn't thread safe, so calls
-  queue; a call that can't start within its budget gets a plain "busy, try again in a minute".
+  queue; a call that can't start within its budget gets a plain "busy, try again in a minute". A call declined
+  before any tool runs (an unknown tool, a bad argument) reads no data and is answered at once.
 - **Result size: pages, not refusals.** Measured as the text block plus the SDK's structured copy of it (the SDK
   sends both). Paging is in the tools layer (`paging.py`), so stdio, HTTP and the CLI page alike: an answer over
   `HDR_PAGE_CHARS` comes back as page 1 with real rows, a `Page 1 of N: rows 1–k of T` header, a Next line with
