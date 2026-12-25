@@ -34,7 +34,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
-| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, and check each contract against the official ODCS schema |
+| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, check each contract against the official ODCS schema, and check the output-format rubric (`format_rubric.yaml`) loads |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
 | `uv run health-data-registry gate --run-date D`, then `gate --confirm <tag>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold): run it before the upload and confirm after; `--commit` defaults to `$GITHUB_SHA`; logs to `lake/ops/` |
 
@@ -181,6 +181,8 @@ src/health_data_registry/
                   semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
+  format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
+                  draft): every rule sourced, unknowns named, never a prediction of publication
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
   helpers.py      the clinician workflows: MCP prompts, and the source of docs/helpers.md and the
                   template's Claude Code skills (template/.claude/skills/)
