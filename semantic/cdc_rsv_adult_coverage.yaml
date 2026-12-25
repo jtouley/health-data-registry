@@ -24,7 +24,7 @@ dimensions:
   - {name: category, column: indicator_category_label, type: categorical, non_additive: true, non_additive_reason: "categories of one measure are shares of the same adults and are never added here", description: "Yes for coverage, or a vaccination and intent level."}
   - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "vaccination received is cumulative through each week, so weeks overlap, and intent is a separate survey estimate each week", description: "The date the survey week ends."}
 measures:
-  - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %; this scale is not confirmed", scale_unconfirmed: true, description: "Weighted share of adults, as published (0 to 1): cumulative through the week for vaccination received (Up-to-date, and 'Received a vaccination'); the other intent levels come from that week's interviews only."}
+  - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %; this scale is not confirmed", scale_unconfirmed: true, description: "Weighted share of adults, as published (0 to 1): cumulative through the week for vaccination received (Up-to-date, and 'Vaccinated'); the other intent levels come from that week's interviews only."}
 metrics:
   - name: weekly_vaccination_coverage
     description: "Weekly cumulative share of adults in one age group, place and demographic group ever vaccinated against RSV (Up-to-date, Yes), as published (a proportion from 0 to 1) and never added up."
