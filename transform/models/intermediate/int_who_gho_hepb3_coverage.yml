@@ -14,7 +14,6 @@ models:
     contract: contracts/who_gho_hepb3_coverage.odcs.yaml
     contract_id: who_gho_hepb3_coverage
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: who_gho_hepb3_coverage_has_rows

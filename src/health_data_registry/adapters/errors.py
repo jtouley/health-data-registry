@@ -21,7 +21,8 @@ class LayoutError(ValueError):
 
 
 class LiveReadTooLarge(ValueError):
-    """A live read would need more of the publisher's pages than one answer has time for; nothing was fetched.
+    """A live read would need more of the publisher's pages than one answer has time for; no page was fetched
+    (the publisher's robots.txt may have been).
 
     The publisher's pages are read one at a time at the host's pace (crawl.Robots: ten seconds or more), and one
     answer has a fixed time on the hosted server, so a question about many places is refused before the

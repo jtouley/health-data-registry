@@ -15,7 +15,6 @@ models:
     contract: contracts/models/dim_census_state_pop_age.odcs.yaml
     contract_id: dim_census_state_pop_age
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

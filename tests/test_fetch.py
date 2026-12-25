@@ -784,6 +784,27 @@ def test_fetch_readTimeout_appliesAtBothWaits(
     assert capped.value.code == "timeout"
 
 
+def test_fetch_timeout_saysWhetherTheRequestWasSent(
+    source: LocalHttpsSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source.routes["/slow.json"] = Canned(body=CSV, delay_before_headers_s=1.0)
+    with pytest.raises(FetchRefused) as sent:
+        _get(source.url("/slow.json"), read_timeout=0.2)
+    assert sent.value.code == "timeout" and sent.value.sent
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # takes the connection, never shakes hands
+        monkeypatch.setattr(
+            fetch_mod, "_open_tcp",
+            lambda _a, _p, timeout: socket.create_connection(silent.getsockname(), timeout=timeout),
+        )  # fmt: skip
+        for limit in ({"timeout": 0.2}, {}):  # the whole fetch's deadline, then the connect timeout alone
+            if not limit:
+                monkeypatch.setattr(fetch_mod, "CONNECT_TIMEOUT_S", 0.2)
+            with pytest.raises(FetchRefused) as unsent:
+                _get(source.url("/slow.json"), **limit)
+            assert unsent.value.code == "timeout" and not unsent.value.sent
+
+
 def test_fetch_readTimeout_mustBePositive() -> None:
     with pytest.raises(ValueError, match="read_timeout"):
         _get("https://localhost/x.csv", read_timeout=0)
@@ -1042,3 +1063,18 @@ def test_an_uninstalled_run_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(fetch_mod, "public_addresses", lambda host: pytest.fail("looked the host up"))
     with pytest.raises(fetch_mod.NotInstalled, match="uv sync"):
         fetch_mod.fetch("https://data.example.gov/x", allowed_hosts={"data.example.gov"}, max_bytes=10)
+
+
+def test_a_damaged_saved_file_is_set_aside_when_the_same_file_arrives_again(
+    source: LocalHttpsSource, tmp_path: Path
+) -> None:
+    source.routes["/rates.csv"] = Canned(body=CSV)
+    kept = _get(source.url("/rates.csv"), spool=tmp_path).path
+    assert kept is not None and kept.name == hashlib.sha256(CSV).hexdigest()
+    kept.write_bytes(CSV[:5])
+    again = _get(source.url("/rates.csv"), spool=tmp_path)
+    assert again.path == kept and kept.read_bytes() == CSV
+    (bad,) = (tmp_path / ".flagged").iterdir()
+    assert bad.read_bytes() == CSV[:5]
+    _get(source.url("/rates.csv"), spool=tmp_path)  # intact: nothing more is set aside
+    assert len(list((tmp_path / ".flagged").iterdir())) == 1

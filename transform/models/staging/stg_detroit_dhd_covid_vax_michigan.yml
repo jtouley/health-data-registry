@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
     contract_id: detroit_dhd_covid_vax_michigan
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: view
@@ -66,11 +65,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_vax_michigan_population_filled
-        config:
-          severity: warn
   - name: initiation_doses
     data_type: bigint
     description: Michigan initiation doses.

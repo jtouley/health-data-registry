@@ -1,4 +1,5 @@
 dataset: cdc_atlasplus_hiv_historic
+# 0.5.0: condition_synonyms (HIV infection), moved here from the catalog's aliases (#781).
 # 0.4.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. National only (Geography 'US'). Every figure is read from its one published cell, never added:
 # each plain series pins every grouping column to CDC's all-groups category ('Ages 13 years and older', 'All
@@ -14,7 +15,7 @@ dataset: cdc_atlasplus_hiv_historic
 # 0.3.0 (#859): every count series counts persons aged 13 and older (CDC's 'Ages 13 years and older' row), and says so
 # (ages), so the rate tools divide it by the Census population aged 13 and over where one is loaded (#817);
 # every rate computed from these counts changes, so a minor bump, as ahead_ehe_indicators' 0.2.0 (#817).
-version: 0.4.0
+version: 0.5.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator counts different people (diagnoses, deaths, persons living with HIV, AIDS, care) or is a percentage or score", description: "Which figure the row holds, as CDC names it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the file holds the United States only", description: "The United States ('US')."}
@@ -335,3 +336,15 @@ publisher_advice:
     years: [2022, 2023, 2024]
     quote: "Preliminary data should not be included when assessing trends."
     source: https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+# The quote is from the Technical Notes of CDC's National HIV Surveillance System tables, the system behind every
+# indicator here but the Medical Monitoring Project's (stigma, unstable housing).
+condition_synonyms:
+  - synonym: "HIV infection"
+    labels: ["HIV"]
+    kind: other_name
+    source: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"
+    quote: "a diagnosis of HIV infection regardless of stage of disease"
+    note: "These HIV figures are about diagnosed HIV infection; infections not yet diagnosed aren't counted in them."

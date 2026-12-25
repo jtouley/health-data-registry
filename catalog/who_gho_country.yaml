@@ -30,7 +30,7 @@ source:
 codebook_url: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
 caveats:
   - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
-  - "WHO's Terms and Conditions for datasets allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization. The list is fetched from WHO at run time, never mirrored."
+  - "WHO's Terms and Conditions for datasets allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization."
   - "On 2026-12-23 WHO listed 234 countries and areas. Six had no WHO region (CHI, HKG, MAC, ME1, PRS, XKX). Georgia is GEO, in the European region; it is not the US state of Georgia."
 gbd:
   location_column: country_code

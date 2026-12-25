@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mmwr_calendar
 name: MMWR calendar
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Every MMWR (epidemiologic) week with the Sunday it starts and the Saturday it ends, so a publisher's MMWR year and week can be read as dates."
-  usage: "Join on MMWR year and week. Computed by the dbt model transform/models/reference/mmwr_calendar.sql from CDC's rule; no data file is read."
-  limitations: "A publisher may assign a case to an MMWR week by onset, diagnosis, laboratory or report date (CDC's overview), so the week's dates say when the week ran, not which date the case was counted by."
+  usage: "Join on MMWR year and week, or on week_start or week_end alone: each is unique. Computed by the dbt model transform/models/reference/mmwr_calendar.sql from CDC's rule; no data file is read."
+  limitations: "A publisher may assign a case to an MMWR week by onset, diagnosis, laboratory or report date (CDC's overview), so the week's dates say when the week ran, not which date the case was counted by. It covers MMWR years 1997 to 2030 (the dbt variables mmwr_first_year and mmwr_last_year): a row outside them keeps its place with no calendar dates, and a warning lists it."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/wp-content/uploads/MMWR_Week_overview.pdf", description: "CDC, MMWR Weeks: business rules for assigning MMWR week (checked 2026-11-25)"}
 schema:
@@ -42,16 +42,18 @@ schema:
         physicalType: DATE
         logicalType: date
         required: true
+        unique: true
         description: "The Sunday the MMWR week starts."
         customProperties: [{property: role, value: attribute}]
       - name: week_end
         physicalType: DATE
         logicalType: date
         required: true
+        unique: true
         description: "The Saturday the MMWR week ends."
         customProperties: [{property: role, value: attribute}]
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: a calendar computed from CDC's published rule."}}
   - property: openQuestions
     value:
-      - "Which years should the calendar cover? It covers the years set by the dbt variables mmwr_first_year and mmwr_last_year (1997 to 2030), which span every catalogued weekly source and the 1997-98 season onward of CDC's ILINet, a weekly source planned in issue #542; a maintainer confirms on review."
+      - "Which years should the calendar cover? It covers the years set by the dbt variables mmwr_first_year and mmwr_last_year (1997 to 2030), which span every catalogued weekly source and the 1997-98 season onward of CDC's ILINet, which joins this calendar; a maintainer confirms on review."
