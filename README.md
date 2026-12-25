@@ -122,9 +122,6 @@ question to ask next, so you can set the two side by side. It never says which n
 
 If Claude gives a number with no source beside it, ask: "Where did that number come from?"
 
-One thing isn't done yet: no second person has checked the rules this tool uses to read each source. Every
-answer says so. Until that check is done, compare important figures with the publisher's page.
-
 ## Who made it, and getting help
 
 Jason Touleyrou ([jtouley](https://github.com/jtouley)) made it and looks after it on his own. It's open source.
@@ -182,7 +179,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place), hospital (one hospital building, not the place its patients live in). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched, and each licence named once in the notes. geography_level: nation (the United States as a whole); region (a group of states, such as an HHS or Census region); state (a US state or territory); county (a US county); city (a city or other local area); country (a country or area, as WHO or a reporting-area table lists it); who_region (a WHO region); world (no one place: conference abstracts and published case reports); surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place); sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place); hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |

@@ -34,7 +34,7 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
+from health_data_registry.period_status import PART_YEARS, not_final, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
 from health_data_registry.query import (
@@ -560,6 +560,18 @@ def _without_age_words(text: str, age_words: set[str]) -> str:
     return " ".join(w for w in norm_label(text).split() if w not in age_words)
 
 
+def _without_age_phrase(text: str, age_words: set[str], leads: set[str]) -> str:
+    """_without_age_words, also leaving out a declared question word that introduces the age words ("among
+    adolescents"), so it is never left over as part of a name (#449)."""
+    words = norm_label(text).split()
+    after = [*words[1:], ""]
+    return " ".join(
+        w
+        for w, n in zip(words, after, strict=True)
+        if w not in age_words and not (w in leads and n in age_words)
+    )
+
+
 def _as_vaccination(registry: Registry, text: str) -> str:
     """A question naming an age group and a vaccine no disease shares a name with, with the word for vaccination it
     means: "childhood MMR" as "childhood MMR vaccination". Any other question as it is."""
@@ -603,7 +615,7 @@ def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition:
     if ds.semantic.vaccination_coverage and s.metric not in ds.semantic.vaccination_coverage:
         # A series about vaccination that isn't coverage ("vaccination exemption") is named without that word.
         beside |= set(registry.words.vaccination_words)
-    stripped = _without_age_words(condition, beside)
+    stripped = _without_age_phrase(condition, beside, {norm_label(w) for w in registry.words.question_words})
     if not stripped or stripped == norm_label(condition):
         return False
     said = set(stripped.split())
@@ -756,13 +768,17 @@ def series_for(
     def read(ds: Dataset, words: str) -> list[Series]:
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
+        # As asked, then in the other declared forms of its words ("hospitalizations", "hospitalisations").
+        said_as = [words, *coverage.other_spellings(norm_label(words))]
         matched = [
-            s for s in ds.semantic.series if _names(registry, ds, s, words, condition, measure, source_id)
+            s
+            for s in ds.semantic.series
+            if any(_names(registry, ds, s, x, condition, measure, source_id) for x in said_as)
         ]
         if matched:
             return [s for s in matched if fits(s)]
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        labels = _generic_labels_asking(registry, ds, words)
+        labels = dict.fromkeys(y for x in said_as for y in _generic_labels_asking(registry, ds, x))
         return [s for label in labels for s in ds.condition_series(label) if fits(s) and asked(s)]
 
     for ds in registry:
@@ -775,7 +791,43 @@ def series_for(
             (ds, s)
             for s in ([x for i, x in enumerate(by_label) if x not in by_label[:i]] or read(ds, condition))
         ]
-    return found
+    # The series of the ages the question names come first; the others are still shown, after them (#449).
+    ages = asked_age_groups(registry, condition)
+    return sorted(found, key=lambda x: _of_other_ages(x[0], x[1], ages))
+
+
+def _of_other_ages(ds: Dataset, s: Series, ages: set[str]) -> bool:
+    covers = series_covers_ages(ds.semantic, s)
+    return bool(ages and covers is not None and not ages & set(covers.groups))
+
+
+def _coverage_wording(registry: Registry, named: str) -> str:
+    """The words to ask a vaccine's coverage with: "<vaccine> vaccination coverage" (#449)."""
+    asks, holds = registry.words.vaccination_words, registry.words.coverage_words
+    if not asks or not holds:
+        return named
+    said = {norm_label(w) for w in (*asks, *holds)}
+    vaccine = " ".join(w for w in named.split() if norm_label(w) not in said)
+    return f"{vaccine} {asks[0]} {holds[0]}".strip()
+
+
+def _coverage_ask(registry: Registry, ds: Dataset, hits: Iterable[str]) -> str:
+    """For a source whose vaccination coverage a question named without saying so ("Tdap in Michigan"): the series
+    of the vaccines named, and the words that reach them."""
+    said = set(hits)
+    named = [
+        s
+        for s in ds.semantic.series
+        if s.asked_with
+        and s.metric in ds.semantic.vaccination_coverage
+        # The letter is part of the disease: "hepatitis a" never names the hepatitis B series by the bare word.
+        and coverage.condition_hits(said, frozenset(coverage.words(s.condition)))
+    ]
+    if not named:
+        return ""
+    labels = "; ".join(dict.fromkeys(s.label for s in named))
+    asks = dict.fromkeys(repr(_coverage_wording(registry, s.condition)) for s in named)
+    return f"ask for {' or '.join(asks)}: it holds {labels}"
 
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
@@ -855,7 +907,19 @@ def gated_out(
 ) -> list[tuple[Dataset, Series]]:
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
-    asked again with the word. Never read here."""
+    asked again with the word. Never read here. Read as asked, then in the other declared forms of its words,
+    as series_for reads them (#496)."""
+    found: dict[tuple[str, str], tuple[Dataset, Series]] = {}
+    for said_as in [condition, *coverage.other_spellings(norm_label(condition))]:
+        for ds, s in _gated_out_as(registry, said_as, source_id, measure):
+            found.setdefault((ds.id, s.label), (ds, s))
+    return list(found.values())
+
+
+def _gated_out_as(
+    registry: Registry, condition: str, source_id: str | None, measure: str | None
+) -> list[tuple[Dataset, Series]]:
+    """gated_out for the words in one spelling."""
     condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     said = set(want.split())
@@ -910,6 +974,7 @@ def gated_hints(
         words = set(norm_label(s.asked_with[0]).split())
         base = s.condition if words <= said else condition
         ask = f"{base} {s.asked_with[0]}"
+        ask = _hint_wording(registry, ds, s, base, ask, measure, source_id)
         # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
         # name it (an earlier edition's).
         unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
@@ -922,6 +987,43 @@ def gated_hints(
         more, it = (f" and {len(said_of) - 1} more", "them") if len(said_of) > 1 else ("", "it")
         out.append(f"{said_of[0]}{more}: ask for '{ask}' to see {it}")
     return out
+
+
+def _coverage_asks(registry: Registry, condition: str, own_step: bool = False) -> list[str]:
+    """The wording that reaches the vaccination coverage the words name without asking for it (#449): none where
+    the answer has its own next step."""
+    if own_step:
+        return []
+    worded = _coverage_wording(registry, condition)
+    if any(
+        s.asked_with and s.metric in ds.semantic.vaccination_coverage
+        for ds, s in gated_out(registry, condition)
+    ) and series_for(registry, worded):
+        return [worded]
+    return []
+
+
+def _hint_wording(
+    registry: Registry,
+    ds: Dataset,
+    s: Series,
+    base: str,
+    ask: str,
+    measure: str | None,
+    source_id: str | None,
+) -> str:
+    """A vaccination coverage series is asked as "<vaccine> vaccination coverage" where those words name it."""
+    if s.metric not in ds.semantic.vaccination_coverage:
+        return ask
+    worded = _coverage_wording(registry, base)
+    return worded if _names(registry, ds, s, worded, worded, measure, source_id) else ask
+
+
+def _vaccination_step(asks: Sequence[str], otherwise: str | None) -> str | None:
+    """The next step for a vaccine named without asking for its coverage (_coverage_asks), else `otherwise`."""
+    if asks:
+        return f"For the percent of people vaccinated, ask for {' or '.join(map(repr, asks))}."
+    return otherwise
 
 
 def offered_note(hints: Sequence[str], source_id: str | None) -> list[str]:
@@ -1557,11 +1659,13 @@ def unknown_condition(
         )
     else:
         step = None
+    # A vaccine named without asking for its coverage, unless the answer has its own next step (one source was
+    # asked, a spelling is offered, or one kind of figure is needed).
+    asks = _coverage_asks(registry, condition, bool(source_id or did_you_mean or what))
+    step = _vaccination_step(asks, step)
     step = _age_step(registry, condition, source_id, step)
     return message(
-        f"{who} '{condition}'"
-        + (f" as {what}" if what else "")
-        + (", but other sources here do, listed below." if elsewhere else "."),
+        _declined(who, condition, what, bool(elsewhere), bool(asks)),
         fmt,
         refused="unknown_condition",
         next_step=step,
@@ -1571,6 +1675,15 @@ def unknown_condition(
         outside_registry=_gbd_causes_named(registry, condition, places, year)
         or (gbd_burden_calls(registry, condition, places, year, "incidence") if gbd_fallback else []),
     )
+
+
+def _declined(who: str, condition: str, what: str, elsewhere: bool, asks: bool) -> str:
+    """The first line of an unknown condition's answer."""
+    if asks:
+        return f"'{condition}' alone doesn't say which figure you want."
+    as_what = f" as {what}" if what else ""
+    tail = ", but other sources here do, listed below." if elsewhere else "."
+    return f"{who} '{condition}'{as_what}{tail}"
 
 
 def _gbd_places(places: Sequence[str]) -> list[str]:
@@ -3032,6 +3145,32 @@ def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
 
 
+def _coverage_phrases(ds: Dataset) -> set[str]:
+    """The asked_with phrases of more than one word of a source's vaccination coverage series."""
+    return {
+        w
+        for s in _all_series(ds)
+        if s.metric in ds.semantic.vaccination_coverage
+        for w in s.asked_with
+        if " " in w
+    }
+
+
+def _gate_phrase_words(registry: Registry, low: str) -> set[str]:
+    """The words of each vaccination coverage gate phrase of more than one word the question uses whole ("up to
+    date"): they say what is asked of a condition and never name one (#449)."""
+    phrases = {p for ds in registry for p in _coverage_phrases(ds)}
+    return set().union(*(coverage.words(p) for p in phrases if coverage.phrase_pattern([p]).search(low)))
+
+
+def _figure_kind_words(registry: Registry, asked_ages: set[str]) -> set[str]:
+    """Beside an age group, "coverage" and "vaccination" say what kind of figure is wanted, not which source matches
+    better: the vaccine named does, then the ages (#449)."""
+    if not asked_ages:
+        return set()
+    return {*registry.words.coverage_words, *registry.words.vaccination_words}
+
+
 def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked: set[str]) -> list[str]:
     """The asked_with words of the gated series, among those of the labels a question names, whose gate the
     question uses ("polio vaccination coverage" opens NIS-Child's "Polio" coverage), else []."""
@@ -3044,7 +3183,8 @@ def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked:
             for s in _label_series(ds, x)
             if s.asked_with and _gate_used(registry, s, asked)
             for w in s.asked_with
-            if w.lower() in words
+            # "up to date" is one gate phrase, not a single word (#449).
+            if w.lower() in words or (w in _coverage_phrases(ds) and coverage.words(w) <= words)
         }
     )
 
@@ -3120,11 +3260,13 @@ def _gated_why(
     registry: Registry, ds: Dataset, hits: Sequence[str], asked: set[str], topic_words: set[str]
 ) -> list[str]:
     gated = _only_when_asked_with(ds)
-    if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
-        return [f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"]
-    if hits and (words_asked := _gated_labels(registry, ds, set(hits), asked)):
-        return [f"answers only a question that asks about {' or '.join(repr(w) for w in words_asked)}"]
-    return []
+    if not (gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds))):
+        gated = _gated_labels(registry, ds, set(hits), asked) if hits else []
+    if not gated:
+        return []
+    why = f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"
+    ask = _coverage_ask(registry, ds, hits)
+    return [f"{why}; {ask}" if ask else why]
 
 
 def _apply_beside_gate(ds: Dataset, role: str, gate_asked: Sequence[str], beside: bool) -> tuple[str, str]:
@@ -3525,6 +3667,7 @@ def suggest_datasets(
     # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
     described = {w for w in topic_words if w in said}
     specific -= {w.lower() for w in death_words} | said | _age_group_words(registry)
+    specific -= _gate_phrase_words(registry, low)
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -3567,6 +3710,7 @@ def suggest_datasets(
     ]  # fmt: skip
     kinds = _kinds_asked(registry, low)
     asked_ages = asked_age_groups(registry, low)
+    implied |= _figure_kind_words(registry, asked_ages)
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -6638,7 +6782,13 @@ ETIOLOGY_MEASURES = ("deaths", "dalys", "ylds", "ylls")
 # get_aligned_with_gbd's columns for client code only: the CSV a clinician reads shows each row's plain note instead.
 JSON_ONLY_COLUMNS = ("gbd_relationship", "gbd_reasons")
 BACKGROUND_REASONS = frozenset(
-    {"year_outside_coverage", "broader_pathogen_scope", "narrower_pathogen_scope", "scope_undeclared"}
+    {
+        "year_outside_coverage",
+        "period_incomplete",
+        "broader_pathogen_scope",
+        "narrower_pathogen_scope",
+        "scope_undeclared",
+    }
 )
 
 
@@ -6789,6 +6939,7 @@ def get_aligned_with_gbd(
                         condition=s.label,
                         measure=s.measure,
                         year=row_year,
+                        period_incomplete=not_final(r.status, r.observation_type),
                         mapped=xw is not None,
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
@@ -7702,6 +7853,15 @@ def _selection_note(ds: Dataset, name: str) -> list[str]:
     return [f"{name}: {INFECTION_ONLY_CAVEAT}"] if ds.entry.served_by_infection_tag else []
 
 
+def _counted_over(ds: Dataset) -> str:
+    """What a coverage line's count is over, where that is not every abstract of the meeting."""
+    return (
+        " among those our word rules read as about an infection (the only ones searched)"
+        if ds.entry.served_by_infection_tag
+        else ""
+    )
+
+
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
     """The years a source's store holds. For published papers, and for a meeting served by infection tag, a year read
     in full that serves nothing is held too: it was searched, and had no record."""
@@ -7851,6 +8011,10 @@ def _reports_missing(
             said = "aren't loaded here yet, so none were searched"
         elif gap := sorted(seen["asked"] - seen["held"]):
             said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
+        elif seen["narrower"]:
+            said = (
+                f"are only partly loaded here ({_narrower_words(seen['narrower'])}), so not all were searched"
+            )
         else:
             continue
         return [
@@ -7988,6 +8152,7 @@ def find_prior_work(
         seen = scope.setdefault(
             name,
             {
+                "of": _counted_over(ds),
                 "read": False,
                 "asked": set(),
                 "held": set(),
@@ -7995,6 +8160,7 @@ def find_prior_work(
                 "part": set(),
                 "gone": set(),
                 "so_far": set(),
+                "narrower": set(),
                 "hit": set(),
             },
         )
@@ -8019,6 +8185,7 @@ def find_prior_work(
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
         _note_shortfall(seen, cover, engine.private_missing(ds.id), engine.private_so_far(ds.id))
+        seen["narrower"] |= {y for y, _ in cover} & engine.private_narrower(ds.id)
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -8291,7 +8458,18 @@ def _note_shortfall(
 
 
 def _unfinished(scope: dict[str, dict[str, Any]]) -> set[tuple[str, int]]:
-    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]}
+    """The conference years that never count 0: still being read, or read before the collection was widened."""
+    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]} | {
+        (name, y) for name, c in scope.items() for y in c["narrower"]
+    }
+
+
+def _narrower_words(years: Iterable[int]) -> str:
+    runs = _year_runs(sorted(years))
+    return (
+        f"{runs} {'was' if len(set(years)) == 1 else 'were'} read before this collection was widened, so a report "
+        "only the wider selection covers may be missing there"
+    )
 
 
 def _read_so_far(year: int, n: int, total: int | None) -> str:
@@ -8300,11 +8478,13 @@ def _read_so_far(year: int, n: int, total: int | None) -> str:
 
 def _counts_incomplete(scope: dict[str, dict[str, Any]]) -> list[str]:
     said = [f"{name}: {_read_so_far(*year)}" for name, c in scope.items() for year in sorted(c["so_far"])]
-    if not said:
-        return []
-    return [
-        f"These counts are not complete. A year still being read counts only what is in: {'; '.join(said)}."
-    ]
+    narrower = [f"{name}: {_narrower_words(c['narrower'])}" for name, c in scope.items() if c["narrower"]]
+    out = []
+    if said:
+        out.append(f"A year still being read counts only what is in: {'; '.join(said)}.")
+    if narrower:
+        out.append(f"{'; '.join(narrower)}, and its count is a lower bound.")
+    return ["These counts are not complete. " + " ".join(out)] if out else []
 
 
 def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
@@ -8322,6 +8502,22 @@ def _so_far_words(years: Iterable[tuple[int, int, int | None]]) -> str:
     )
 
 
+def _lacks(c: Mapping[str, Any]) -> tuple[list[int], str]:
+    """The years asked that the index doesn't hold, and the words for everything it lacks of one conference."""
+    gap = sorted(c["asked"] - c["held"])
+    narrower = c.get("narrower", set()) & c["searched"]
+    part = sorted((c.get("part", set()) - narrower) & c["searched"])
+    lacks = (
+        f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
+        "abstract not listed there may still have been presented"
+        if part
+        else ""
+    ) + (f"; {_narrower_words(narrower)}" if narrower else "")
+    lacks += f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else ""
+    lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
+    return gap, lacks
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -8329,15 +8525,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
     lines: list[str] = []
     partial = False
     for name, c in scope.items():
-        gap = sorted(c["asked"] - c["held"])
-        part = sorted(c.get("part", set()) & c["searched"])
-        lacks = (
-            f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
-            "abstract not listed there may still have been presented"
-            if part
-            else ""
-        ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
-        lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
+        gap, lacks = _lacks(c)
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -8346,9 +8534,10 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
         else:
             n = len(c["hit"])
             lines.append(
-                f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
+                f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c.get('of', '')} in "
+                f"{_year_runs(sorted(c['searched']))}{lacks}."
             )
-        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        short = any(c.get(k) for k in ("part", "gone", "so_far", "narrower", "of"))  # "of": only a selection
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 

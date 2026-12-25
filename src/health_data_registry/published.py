@@ -976,6 +976,7 @@ def _compare_one(
             diff_row[7] = why_none
     except stats.StatsError as e:
         diff_row[7] = f"no interval: {e}"
+    bounds: tuple[float, float] | None = None
     if bv <= 0 or av < 0:
         ratio_row[7] = f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
     else:
@@ -983,6 +984,7 @@ def _compare_one(
         try:
             if has_ci and av > 0:
                 r = stats.ratio_of_estimates(av, a_ci, bv, b_ci)
+                bounds = (r.lower, r.upper)
                 ratio_row[4:6] = [_sig(r.lower), _sig(r.upper)]
             else:
                 ratio_row[7] = why_none
@@ -996,11 +998,8 @@ def _compare_one(
                           ratio_row[7], ds.id]  # fmt: skip
     if ratio_row[3] is not None:
         pct_row[3] = _sig(100.0 * (av / bv - 1.0))
-        if ratio_row[4] is not None:
-            pct_row[4:6] = [
-                _sig(100.0 * (float(ratio_row[4]) - 1.0)),
-                _sig(100.0 * (float(ratio_row[5]) - 1.0)),
-            ]
+        if bounds is not None:  # from the unrounded bounds, never the ratio row's rounded text
+            pct_row[4:6] = [_sig(100.0 * (b - 1.0)) for b in bounds]
     rows += [ratio_row, diff_row, pct_row]
     if has_ci:
         # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
@@ -1891,6 +1890,9 @@ def _signal_row(row: list[Any], mine: Sequence[Point], year: int, week: int) -> 
         row[11] = f"not checked: {REPEATED}"
         return row
     by_week = {stats.mmwr_week(p.when.day): p for p in mine if p.when.day}
+    if not by_week:
+        row[11] = "not checked: no week of this series is in the data"
+        return row
 
     def mean(y: int, first: int) -> float | str:
         got = [by_week.get((y, w)) for w in range(first, first + WINDOW)]
